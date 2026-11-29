@@ -98,4 +98,24 @@ class SettingsSearchTest {
         val keys = SettingsEntries.all().map { it.key }
         assertEquals(keys.size, keys.toSet().size)
     }
+
+    @Test
+    fun bookServerLivesUnderSettingsServers() {
+        val names = mapOf(
+            SettingsEntries.ServerAccount.title to "Book server",
+            SettingsEntries.ServerAccount.summary to "Browse, download and sync books with calibre-web, Komga, BookOrbit, liseur-sync or OPDS",
+            SettingsEntries.ServerAccount.section to "Servers",
+            Route.Settings.settingsTitle to "Settings",
+            Route.ServerAccount.settingsTitle to "Book server",
+            Route.GoogleDrive.settingsTitle to "Google Drive",
+            Route.Hardcover.settingsTitle to "Hardcover",
+        )
+        val result = SettingsSearch.resolve(listOf(SettingsEntries.ServerAccount), SearchContext()) { names[it] ?: "?" }
+        assertEquals(Route.Settings, result.single().entry.page)
+        assertEquals("Settings › Servers", result.single().path)
+        assertEquals(listOf("Book server"), titles("calibre", result))
+        assertEquals("Book server", names[Route.ServerAccount.settingsTitle])
+        assertEquals("Google Drive", names[Route.GoogleDrive.settingsTitle])
+        assertEquals("Hardcover", names[Route.Hardcover.settingsTitle])
+    }
 }

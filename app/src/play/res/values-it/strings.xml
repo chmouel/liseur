@@ -74,8 +74,13 @@
     <string name="companion_gemini_key_missing">Aggiungi la tua chiave API Gemini nella pagina Servizi esterni e chiavi API perché il compagno di lettura possa usare Gemini.</string>
     <string name="companion_gemini_model_recommended">Consigliato per il compagno di lettura</string>
     <string name="companion_gemini_privacy">Il testo del libro prima del paragrafo selezionato viene inviato a Google con la tua chiave Gemini, e capitoli interi se i riassunti in background sono attivi. Google può addebitare queste richieste.</string>
-    <string name="hardcover_settings_summary">Segnala le tue letture al tuo account Hardcover</string>
-    <string name="reading_services_title">Servizi di lettura</string>
+    <string name="hardcover_settings_summary">Non connesso · Tieni traccia di progressi e recensioni</string>
+    <string name="hardcover_search_summary">Tracker di lettura · Tieni traccia di progressi, valutazioni e recensioni</string>
+    <string name="hardcover_subtitle">Tracciamento letture</string>
+    <string name="hardcover_row_connected">Tracciamento letture · @%1$s</string>
+    <string name="hardcover_row_connecting">Tracciamento letture · Connessione…</string>
+    <string name="hardcover_row_paused">@%1$s · Solo sincronizzazione manuale</string>
+    <string name="hardcover_row_token_refused">Token rifiutato · Incolla un nuovo token</string>
     <string name="hardcover_intro">Liseur può comunicare a Hardcover cosa stai leggendo, a che punto sei, quando hai iniziato e finito, e sincronizzare voti e recensioni. Lo stato e l\'avanzamento di lettura vengono inviati in una sola direzione; il selettore di edizioni mostra solo dati pubblici del catalogo.</string>
     <string name="hardcover_intro_evaluations">I voti e le recensioni si sincronizzano in entrambe le direzioni. La tua recensione viene pubblicata come recensione pubblica su Hardcover.</string>
     <string name="hardcover_token_label">Token API</string>
@@ -154,8 +159,19 @@
     <string name="hardcover_conflict_review_too_long">Questa recensione di Hardcover è troppo lunga per essere importata in Liseur.</string>
     <string name="hardcover_conflict_stale">Il valore di Liseur è cambiato nel frattempo. Controllalo e scegli di nuovo.</string>
     <string name="hardcover_review_public_note">Pubblica. Pubblicata anche come tua recensione su Hardcover.</string>
-    <string name="drive_sync_settings_summary">Sincronizza libreria e avanzamento di lettura con Google Drive</string>
+    <string name="drive_sync_settings_summary">Non connesso · Sincronizza libri e avanzamento di lettura</string>
+    <string name="drive_sync_search_summary">Sincronizza libri, avanzamento di lettura e note tra dispositivi</string>
     <string name="drive_welcome_connect_library_hint">Google Drive, Calibre, BookOrbit, OPDS e molti altri.</string>
+    <string name="drive_sync_server_active_notice">Connesso a %1$s (%2$s). Collegando Google Drive sostituirai la connessione al server dei libri mantenendo i libri scaricati e la cronologia di lettura.</string>
+    <string name="server_drive_active_notice">Google Drive (%1$s) sta sincronizzando la tua libreria. Collegando un server dei libri metterai in pausa la sincronizzazione di Google Drive su questo dispositivo; i dati su Drive e i libri locali verranno mantenuti.</string>
+    <string name="drive_sync_row_reconnect">%1$s · Riconnessione necessaria</string>
+    <string name="drive_sync_row_failed">%1$s · Sincronizzazione non riuscita</string>
+    <string name="drive_sync_row_paused">%1$s · Sincronizzazione in pausa</string>
+    <plurals name="drive_sync_row_conflicts">
+        <item quantity="one">%1$s · %2$d conflitto di sincronizzazione</item>
+        <item quantity="many">%1$s · %2$d di conflitti di sincronizzazione</item>
+        <item quantity="other">%1$s · %2$d conflitti di sincronizzazione</item>
+    </plurals>
     <string name="drive_sync_intro">Mantieni catalogo e avanzamento di lettura sincronizzati tra i dispositivi usando i dati dell\'app su Google Drive. I file EPUB selezionati vengono salvati in una cartella Liseur su Drive.</string>
     <string name="drive_sync_status_active">Attiva</string>
     <string name="drive_sync_status_paused">In pausa</string>

@@ -110,7 +110,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.R
 import com.chmouel.liseur.sync.LibrarySyncBackend
 import com.chmouel.liseur.data.calibre.BulkBatch
@@ -186,36 +185,7 @@ fun ServerAccountScreen(
         onLaunched = onLocalNetworkRequestLaunched,
         onResult = onLocalNetworkResult,
     )
-    val driveActive by librarySync.active.collectAsStateWithLifecycle(false)
-    var driveSelected by rememberSaveable(librarySync.supportsBookServerOption) {
-        mutableStateOf(librarySync.supportsBookServerOption && state.server == null)
-    }
-    var pickingDriveKind by rememberSaveable { mutableStateOf(false) }
-    var driveSwitchRequested by rememberSaveable { mutableStateOf(false) }
     var confirmDisconnectVisible by rememberSaveable { mutableStateOf(false) }
-    val settingsFocus = SettingsFocus.key
-    LaunchedEffect(settingsFocus, librarySync.settingsFocusKey) {
-        if (settingsFocus != null && settingsFocus == librarySync.settingsFocusKey && librarySync.supportsBookServerOption) {
-            driveSwitchRequested = true
-            driveSelected = true
-            if (state.editingAddress) onCancelEditAddress()
-        }
-    }
-    LaunchedEffect(state.server, state.serverLoaded, driveActive, driveSwitchRequested) {
-        driveSwitchRequested = nextSwitchRequested(
-            requested = driveSwitchRequested,
-            serverLoaded = state.serverLoaded,
-            hasServer = state.server != null,
-        )
-        driveSelected = nextLibrarySyncSelected(
-            serverLoaded = state.serverLoaded,
-            current = driveSelected,
-            hasServer = state.server != null,
-            switchRequested = driveSwitchRequested,
-            backendActive = driveActive,
-            supported = librarySync.supportsBookServerOption,
-        )
-    }
     LifecycleResumeEffect(Unit) {
         onRefreshLocalNetworkAccess()
         onPauseOrDispose { }
@@ -250,64 +220,10 @@ fun ServerAccountScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 val server = state.server
-                val showingDrive = showsLibrarySyncSection(
-                    hasServer = server != null,
-                    editingAddress = state.editingAddress,
-                    supported = librarySync.supportsBookServerOption,
-                    selected = driveSelected,
-                    switchRequested = driveSwitchRequested,
-                )
-                if (showingDrive) {
-                    librarySync.BookServerSelectedRow(
-                        enabled = server == null,
-                        onClick = { pickingDriveKind = true },
-                    )
-                    if (server != null) {
-                        TextButton(
-                            onClick = {
-                                driveSwitchRequested = false
-                                driveSelected = false
-                            },
-                            modifier = Modifier.align(Alignment.End),
-                        ) {
-                            Text(stringResource(R.string.cancel))
-                        }
+                if (server == null || state.editingAddress) {
+                    if (server == null) {
+                        librarySync.ActiveSyncNotice()
                     }
-                    if (pickingDriveKind && server == null) {
-                        ServerKindSheet(
-                            selected = state.kind,
-                            onPick = {
-                                onKindChange(it)
-                                driveSelected = false
-                                pickingDriveKind = false
-                            },
-                            onDismiss = { pickingDriveKind = false },
-                            extraSelected = true,
-                            extraFirstOption = { sel, pick ->
-                                librarySync.BookServerPickerRow(selected = sel, onPick = pick)
-                            },
-                            onPickExtra = {
-                                driveSelected = true
-                                pickingDriveKind = false
-                            },
-                        )
-                    }
-                    librarySync.SettingsSection()
-                    // Drive is the active upload destination, so the same
-                    // device-wide policy decides what a new book does.
-                    if (driveActive) {
-                        ServerSection(
-                            title = stringResource(R.string.upload_policy),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.upload_policy_summary),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            UploadPolicyChoice(selected = state.uploadPolicy, onSelected = onSetUploadPolicy)
-                        }
-                    }
-                } else if (server == null || state.editingAddress) {
                     if (server == null && state.lostToRestore) {
                         Notice(
                             text = stringResource(R.string.server_lost_to_restore),
@@ -336,16 +252,6 @@ fun ServerAccountScreen(
                         onConnect = onConnect,
                         prompt = localNetwork,
                         addressOnly = state.editingAddress,
-                        extraFirstOption = if (librarySync.supportsBookServerOption && !state.editingAddress) {
-                            { sel, pick -> librarySync.BookServerPickerRow(selected = sel, onPick = pick) }
-                        } else {
-                            null
-                        },
-                        onPickExtra = if (librarySync.supportsBookServerOption && !state.editingAddress) {
-                            { driveSelected = true }
-                        } else {
-                            null
-                        },
                     )
                     if (state.editingAddress) {
                         TextButton(
@@ -446,14 +352,6 @@ fun ServerAccountScreen(
                             }
                         }
                     }
-                    if (librarySync.supportsBookServerOption) {
-                        librarySync.BookServerSwitchAction(
-                            onClick = {
-                                driveSwitchRequested = true
-                                driveSelected = true
-                            },
-                        )
-                    }
                 } else {
                     ConnectedCard(
                         server = server,
@@ -478,14 +376,6 @@ fun ServerAccountScreen(
                         onCancelDownloadAll = onCancelDownloadAll,
                         onDismissBatch = onDismissBatch,
                     )
-                    if (librarySync.supportsBookServerOption && !state.editingAddress) {
-                        librarySync.BookServerSwitchAction(
-                            onClick = {
-                                driveSwitchRequested = true
-                                driveSelected = true
-                            },
-                        )
-                    }
                     if (state.localNetworkBlocked) {
                         LocalNetworkNotice(
                             text = stringResource(R.string.server_local_network_blocked),
@@ -528,30 +418,26 @@ fun ServerAccountScreen(
                         prompt = localNetwork,
                     )
                 }
-                if (!showingDrive) {
-                    val secretNote = when (server?.kind ?: state.kind) {
-                        ServerKind.CALIBRE -> R.string.server_password_storage_note
-                        ServerKind.KOMGA -> R.string.server_api_key_storage_note
-                        ServerKind.LISEUR_SYNC -> R.string.server_token_storage_note
-                        ServerKind.BOOKORBIT -> R.string.server_bookorbit_storage_note
-                        // With no catalog connected there is no catalog
-                        // password to account for, and the form is not on
-                        // screen to offer one either.
-                        ServerKind.CUSTOM -> if (server != null && server.catalogUrl == null) {
-                            R.string.server_custom_kosync_storage_note
-                        } else {
-                            R.string.server_custom_storage_note
-                        }
+                val secretNote = when (server?.kind ?: state.kind) {
+                    ServerKind.CALIBRE -> R.string.server_password_storage_note
+                    ServerKind.KOMGA -> R.string.server_api_key_storage_note
+                    ServerKind.LISEUR_SYNC -> R.string.server_token_storage_note
+                    ServerKind.BOOKORBIT -> R.string.server_bookorbit_storage_note
+                    // With no catalog connected there is no catalog
+                    // password to account for, and the form is not on
+                    // screen to offer one either.
+                    ServerKind.CUSTOM -> if (server != null && server.catalogUrl == null) {
+                        R.string.server_custom_kosync_storage_note
+                    } else {
+                        R.string.server_custom_storage_note
                     }
-                    Text(
-                        stringResource(secretNote),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 24.dp),
-                    )
-                } else {
-                    Spacer(Modifier.padding(bottom = 16.dp))
                 }
+                Text(
+                    stringResource(secretNote),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 24.dp),
+                )
             }
         }
     }
@@ -799,7 +685,7 @@ private fun BulkDownloadStatus(
  * navigate by.
  */
 @Composable
-private fun ServerSection(
+internal fun ServerSection(
     title: String,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -898,8 +784,6 @@ private fun ConnectForm(
      * same three fields twice offered to mirror or to contradict it.
      */
     addressOnly: Boolean = false,
-    extraFirstOption: (@Composable (selected: Boolean, onPick: () -> Unit) -> Unit)? = null,
-    onPickExtra: (() -> Unit)? = null,
 ) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
@@ -933,14 +817,6 @@ private fun ConnectForm(
                 picking = false
             },
             onDismiss = { picking = false },
-            extraSelected = false,
-            extraFirstOption = extraFirstOption,
-            onPickExtra = onPickExtra?.let { pick ->
-                {
-                    picking = false
-                    pick()
-                }
-            },
         )
     }
     val custom = state.kind == ServerKind.CUSTOM
@@ -2102,7 +1978,7 @@ private fun SameBookCard(
 internal enum class NoticeTone { GOOD, NEUTRAL, PROBLEM }
 
 @Composable
-internal fun Notice(text: String, tone: NoticeTone) {
+internal fun Notice(text: String, tone: NoticeTone, modifier: Modifier = Modifier) {
     val color = when (tone) {
         NoticeTone.GOOD -> MaterialTheme.colorScheme.primary
         NoticeTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -2111,7 +1987,7 @@ internal fun Notice(text: String, tone: NoticeTone) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Icon(
             imageVector = when (tone) {
@@ -2274,7 +2150,7 @@ private fun UploadPolicy.detailRes(): Int = when (this) {
  * book leaving the device or not.
  */
 @Composable
-private fun UploadPolicyChoice(
+internal fun UploadPolicyChoice(
     selected: UploadPolicy,
     onSelected: (UploadPolicy) -> Unit,
 ) {

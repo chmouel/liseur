@@ -81,8 +81,13 @@
     <string name="companion_gemini_model_recommended">Recommended for the reading companion</string>
     <string name="companion_gemini_privacy">Book text before your selected paragraph is sent to Google on your Gemini key, and whole chapters once background recaps are on. Google may charge for these requests.</string>
     <string name="hardcover_title" translatable="false">Hardcover</string>
-    <string name="hardcover_settings_summary">Report your reading to your Hardcover account</string>
-    <string name="reading_services_title">Reading services</string>
+    <string name="hardcover_settings_summary">Not connected · Track progress &amp; reviews</string>
+    <string name="hardcover_search_summary">Reading tracker · Track progress, ratings and reviews</string>
+    <string name="hardcover_subtitle">Reading tracker</string>
+    <string name="hardcover_row_connected">Reading tracker · @%1$s</string>
+    <string name="hardcover_row_connecting">Reading tracker · Connecting…</string>
+    <string name="hardcover_row_paused">@%1$s · Manual sync only</string>
+    <string name="hardcover_row_token_refused">Token refused · Paste a new token</string>
     <string name="hardcover_intro">Liseur can tell Hardcover what you are reading, how far along you are, when you started and finished, and sync your ratings and reviews. Your reading status and progress are sent one way; the edition picker shows public catalogue details only.</string>
     <string name="hardcover_intro_evaluations">Ratings and reviews sync both ways. Your review is published as your public Hardcover review.</string>
     <string name="hardcover_token_label">API token</string>
@@ -162,8 +167,18 @@
     <string name="hardcover_conflict_stale">Liseur\'s value changed meanwhile. Check it and choose again.</string>
     <string name="hardcover_review_public_note">Public. Also published as your Hardcover review.</string>
     <string name="drive_sync_title" translatable="false">Google Drive</string>
-    <string name="drive_sync_settings_summary">Sync your library and reading progress with Google Drive</string>
+    <string name="drive_sync_settings_summary">Not connected · Sync books &amp; reading progress</string>
+    <string name="drive_sync_search_summary">Sync books, reading progress and notes across devices</string>
     <string name="drive_welcome_connect_library_hint">Google Drive, Calibre, BookOrbit, OPDS and many others.</string>
+    <string name="drive_sync_server_active_notice">Connected to %1$s (%2$s). Connecting Google Drive will replace your book server connection while keeping downloaded books and reading history.</string>
+    <string name="server_drive_active_notice">Google Drive (%1$s) is currently syncing your library. Connecting a book server will pause Google Drive sync on this device; your Drive data and local books will be kept.</string>
+    <string name="drive_sync_row_reconnect">%1$s · Reconnect needed</string>
+    <string name="drive_sync_row_failed">%1$s · Sync failed</string>
+    <string name="drive_sync_row_paused">%1$s · Syncing paused</string>
+    <plurals name="drive_sync_row_conflicts">
+        <item quantity="one">%1$s · %2$d sync conflict</item>
+        <item quantity="other">%1$s · %2$d sync conflicts</item>
+    </plurals>
     <string name="drive_sync_intro">Keep your catalog and reading progress in sync across devices using Google Drive app data. Selected EPUB files are stored in a Liseur folder in Drive.</string>
     <string name="drive_sync_status_active">Active</string>
     <string name="drive_sync_status_paused">Paused</string>

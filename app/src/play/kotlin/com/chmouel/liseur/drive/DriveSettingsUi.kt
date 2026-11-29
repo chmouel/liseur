@@ -17,20 +17,27 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -46,14 +53,18 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -80,19 +92,26 @@ import androidx.compose.ui.unit.sp
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.MetadataOverrideFields
+import com.chmouel.liseur.data.db.RemoteServer
+import com.chmouel.liseur.data.settings.UploadPolicy
 import com.chmouel.liseur.domain.PersonalEvaluation
 import com.chmouel.liseur.providers.PlaySettingsEntries
 import com.chmouel.liseur.reader.chrome.findActivity
 import com.chmouel.liseur.ui.BusyIndicator
 import com.chmouel.liseur.ui.LocalEInk
+import com.chmouel.liseur.ui.contentWidthCap
 import com.chmouel.liseur.ui.settings.ConnectionRow
 import com.chmouel.liseur.ui.settings.ConnectionStatusBadge
 import com.chmouel.liseur.ui.settings.ConnectionStatusTone
+import com.chmouel.liseur.ui.settings.Notice
+import com.chmouel.liseur.ui.settings.NoticeTone
+import com.chmouel.liseur.ui.settings.PaneBackButton
 import com.chmouel.liseur.ui.settings.RowDivider
-import com.chmouel.liseur.ui.settings.ServerProviderPickerOptionRow
-import com.chmouel.liseur.ui.settings.ServerProviderSelectorCard
-import com.chmouel.liseur.ui.settings.search.SettingsFocus
+import com.chmouel.liseur.ui.settings.ServerSection
+import com.chmouel.liseur.ui.settings.UploadPolicyChoice
+import com.chmouel.liseur.ui.settings.labelRes
 import com.chmouel.liseur.ui.settings.search.settingsAnchor
+import com.chmouel.liseur.ui.windowWidth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -110,6 +129,7 @@ internal fun resolveDriveUiConnectionState(state: DriveSettingsUiState): DriveUi
     val account = state.account
     val hasError = state.errorMessageRes != null ||
         !state.errorMessage.isNullOrBlank() ||
+        state.unresolvedConflictsCount > 0 ||
         (!account?.lastError.isNullOrBlank() && account?.state != DriveAccount.STATE_PAUSED)
     return when {
         state.busy && account == null -> DriveUiConnectionState.CONNECTING
@@ -121,6 +141,25 @@ internal fun resolveDriveUiConnectionState(state: DriveSettingsUiState): DriveUi
     }
 }
 
+internal fun driveConnectionBadge(state: DriveUiConnectionState): Pair<Int, ConnectionStatusTone>? = when (state) {
+    DriveUiConnectionState.DISCONNECTED -> null
+    DriveUiConnectionState.CONNECTING, DriveUiConnectionState.SYNCING ->
+        R.string.drive_sync_status_syncing to ConnectionStatusTone.SYNCING
+    DriveUiConnectionState.ERROR ->
+        R.string.drive_sync_status_error to ConnectionStatusTone.ERROR
+    DriveUiConnectionState.PAUSED ->
+        R.string.drive_sync_status_paused to ConnectionStatusTone.PAUSED
+    DriveUiConnectionState.ACTIVE ->
+        R.string.drive_sync_status_active to ConnectionStatusTone.ACTIVE
+}
+
+@Composable
+private fun driveActiveAccountName(controller: DriveAccountController): String? {
+    val state by controller.overviewState.collectAsState(initial = DriveSettingsUiState())
+    val account = state.account?.takeIf { it.state == DriveAccount.STATE_ACTIVE } ?: return null
+    return account.displayName
+}
+
 @Composable
 internal fun GoogleDriveLogo(modifier: Modifier = Modifier) {
     Image(
@@ -130,111 +169,133 @@ internal fun GoogleDriveLogo(modifier: Modifier = Modifier) {
     )
 }
 
-/** Short status shown on the Settings > Book server row when Google Drive is linked. */
 @Composable
-internal fun driveConnectedSummary(controller: DriveAccountController): String? {
-    val state by controller.uiState.collectAsState(initial = DriveSettingsUiState())
-    val account = state.account ?: return null
-    val statusLabel = statusLabelFor(account.state)
-    return "${stringResource(R.string.drive_sync_title)} · ${
-        stringResource(R.string.drive_sync_account_summary, account.displayName, statusLabel)
-    }"
-}
-
-/** Server-type selector card matching [com.chmouel.liseur.ui.settings.ServerKindRow]. */
-@Composable
-internal fun DriveBookServerSelectedRow(
-    enabled: Boolean,
-    onClick: () -> Unit,
+internal fun DriveActiveSyncNotice(
+    controller: DriveAccountController,
+    modifier: Modifier = Modifier,
 ) {
-    ServerProviderSelectorCard(
-        title = stringResource(R.string.drive_sync_title),
-        description = stringResource(R.string.drive_sync_settings_summary),
-        leadingIcon = { GoogleDriveLogo() },
-        enabled = enabled,
-        onClick = onClick,
+    val accountName = driveActiveAccountName(controller) ?: return
+    Notice(
+        text = stringResource(R.string.server_drive_active_notice, accountName),
+        tone = NoticeTone.NEUTRAL,
+        modifier = modifier,
     )
 }
 
-/** Switch entry on a connected main server; the controller confirms before disconnecting it. */
-@Composable
-internal fun DriveBookServerSwitchAction(onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-    ) {
-        GoogleDriveLogo(Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(stringResource(R.string.drive_sync_use_instead))
-    }
-}
-
-/** First option row in [com.chmouel.liseur.ui.settings.ServerKindSheet] on Play builds. */
-@Composable
-internal fun DriveBookServerPickerRow(
-    selected: Boolean,
-    onPick: () -> Unit,
-) {
-    ServerProviderPickerOptionRow(
-        title = stringResource(R.string.drive_sync_title),
-        description = stringResource(R.string.drive_sync_settings_summary),
-        selected = selected,
-        onPick = onPick,
-        leadingIcon = { GoogleDriveLogo() },
-        syncLine = stringResource(R.string.server_sync_exact),
-        syncIcon = Icons.Outlined.Sync,
-    )
-}
-
-/** Settings > Library entry linking straight to the Google Drive section on Services. */
+/** Settings > Servers entry linking straight to the Google Drive page. */
 @Composable
 internal fun DriveSettingsEntry(
     controller: DriveAccountController,
     onOpen: () -> Unit,
 ) {
-    val state by controller.uiState.collectAsState(initial = DriveSettingsUiState())
+    val state by controller.overviewState.collectAsState(initial = DriveSettingsUiState())
+    val uiState = resolveDriveUiConnectionState(state)
     val account = state.account
-    val subtitle = if (account != null) {
-        val statusLabel = statusLabelFor(account.state)
-        if (state.unresolvedConflictsCount > 0) {
-            val conflictsLabel = pluralStringResource(
-                R.plurals.drive_sync_conflicts_count,
+    val subtitle = when {
+        account == null -> stringResource(R.string.drive_sync_settings_summary)
+        account.state == DriveAccount.STATE_NEEDS_RECONNECT ->
+            stringResource(R.string.drive_sync_row_reconnect, account.displayName)
+        state.unresolvedConflictsCount > 0 ->
+            pluralStringResource(
+                R.plurals.drive_sync_row_conflicts,
                 state.unresolvedConflictsCount,
-                state.unresolvedConflictsCount,
-            )
-            stringResource(
-                R.string.drive_sync_account_summary_conflicts,
                 account.displayName,
-                statusLabel,
-                conflictsLabel,
+                state.unresolvedConflictsCount,
             )
-        } else {
-            stringResource(R.string.drive_sync_account_summary, account.displayName, statusLabel)
-        }
-    } else {
-        stringResource(R.string.drive_sync_settings_summary)
+        uiState == DriveUiConnectionState.ERROR ->
+            stringResource(R.string.drive_sync_row_failed, account.displayName)
+        uiState == DriveUiConnectionState.PAUSED ->
+            stringResource(R.string.drive_sync_row_paused, account.displayName)
+        else -> account.displayName
     }
+    val badgePair = driveConnectionBadge(uiState)
     RowDivider()
     ConnectionRow(
-        icon = { GoogleDriveLogo(Modifier.size(24.dp)) },
+        icon = { GoogleDriveLogo(Modifier.size(28.dp)) },
         title = stringResource(R.string.drive_sync_title),
         subtitle = subtitle,
-        onClick = {
-            SettingsFocus.key = PlaySettingsEntries.GoogleDrive.key
-            onOpen()
+        onClick = onOpen,
+        badge = badgePair?.let { (labelRes, tone) ->
+            { ConnectionStatusBadge(label = stringResource(labelRes), tone = tone) }
         },
         modifier = Modifier.settingsAnchor(PlaySettingsEntries.GoogleDrive),
     )
 }
 
-/** Play-only Google Drive Sync Settings group rendered on the Book server page. */
+/** Dedicated Google Drive settings page opened from Settings > Servers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DriveSettingsScreen(
+    controller: DriveAccountController,
+    mainServer: RemoteServer?,
+    uploadPolicy: UploadPolicy,
+    onSetUploadPolicy: (UploadPolicy) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val state by controller.uiState.collectAsState(initial = DriveSettingsUiState())
+    val driveActive = state.account?.state == DriveAccount.STATE_ACTIVE
+
+    Scaffold(
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeTopAppBar(
+                title = { Text(stringResource(R.string.drive_sync_title)) },
+                navigationIcon = { PaneBackButton(onBack) },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { padding ->
+        Box(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                Modifier
+                    .widthIn(max = contentWidthCap(windowWidth()))
+                    .fillMaxWidth()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (mainServer != null && !driveActive) {
+                    Notice(
+                        text = stringResource(
+                            R.string.drive_sync_server_active_notice,
+                            stringResource(mainServer.kind.labelRes()),
+                            mainServer.baseUrl.substringAfter("://").trimEnd('/'),
+                        ),
+                        tone = NoticeTone.NEUTRAL,
+                    )
+                }
+                DriveSettingsSection(controller = controller, state = state)
+                if (driveActive) {
+                    ServerSection(
+                        title = stringResource(R.string.upload_policy),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.upload_policy_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        UploadPolicyChoice(selected = uploadPolicy, onSelected = onSetUploadPolicy)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Play-only Google Drive Sync Settings card rendered on the Google Drive page. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DriveSettingsSection(controller: DriveAccountController) {
-    val state by controller.uiState.collectAsState(initial = DriveSettingsUiState())
+internal fun DriveSettingsSection(
+    controller: DriveAccountController,
+    state: DriveSettingsUiState,
+) {
     val scope = rememberCoroutineScope()
     var confirmDisconnectVisible by rememberSaveable { mutableStateOf(false) }
 
@@ -336,9 +397,7 @@ internal fun DriveSettingsSection(controller: DriveAccountController) {
             width = 1.dp,
             color = if (eInk) scheme.outline else scheme.outlineVariant.copy(alpha = 0.65f),
         ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .settingsAnchor(PlaySettingsEntries.GoogleDrive),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1384,11 +1443,4 @@ private fun conflictFieldLabel(domain: String, field: String?): String? {
         MetadataOverrideFields.COVER -> stringResource(R.string.drive_sync_conflict_field_cover)
         else -> field
     }
-}
-
-@Composable
-private fun statusLabelFor(state: String): String = when (state) {
-    DriveAccount.STATE_ACTIVE -> stringResource(R.string.drive_sync_status_active)
-    DriveAccount.STATE_NEEDS_RECONNECT -> stringResource(R.string.drive_sync_status_needs_reconnect)
-    else -> stringResource(R.string.drive_sync_status_paused)
 }

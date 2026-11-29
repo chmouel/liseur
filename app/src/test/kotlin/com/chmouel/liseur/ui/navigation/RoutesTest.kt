@@ -23,6 +23,15 @@ class RoutesTest {
         assertEquals(settings, decodeRoutes(encodeRoutes(settings)))
         val search = listOf(Route.Library, Route.Settings, Route.About, Route.SettingsSearch)
         assertEquals(search, decodeRoutes(encodeRoutes(search)))
+        val servers = listOf(Route.Library, Route.Settings, Route.ServerAccount, Route.GoogleDrive, Route.Hardcover)
+        assertEquals(servers, decodeRoutes(encodeRoutes(servers)))
+    }
+
+    @Test
+    fun serverPagesAreSettingsPages() {
+        assertTrue(Route.ServerAccount.isSettingsPage)
+        assertTrue(Route.GoogleDrive.isSettingsPage)
+        assertTrue(Route.Hardcover.isSettingsPage)
     }
 
     @Test

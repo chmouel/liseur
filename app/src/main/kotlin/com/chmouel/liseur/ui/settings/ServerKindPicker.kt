@@ -423,11 +423,7 @@ internal fun ServerKindSheet(
     onPick: (ServerKind) -> Unit,
     onDismiss: () -> Unit,
     showSync: Boolean = true,
-    extraSelected: Boolean = false,
-    extraFirstOption: (@Composable (selected: Boolean, onPick: () -> Unit) -> Unit)? = null,
-    onPickExtra: (() -> Unit)? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
     LiseurModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -448,15 +444,8 @@ internal fun ServerKindSheet(
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
             )
             val entries = ServerKind.entries
-            if (extraFirstOption != null && onPickExtra != null) {
-                extraFirstOption(extraSelected, onPickExtra)
-                val firstEntrySelected = !extraSelected && entries.firstOrNull() == selected
-                if (!extraSelected && !firstEntrySelected) {
-                    SheetOptionDivider()
-                }
-            }
             entries.forEachIndexed { index, kind ->
-                val isSelected = !extraSelected && kind == selected
+                val isSelected = kind == selected
                 ServerProviderPickerOptionRow(
                     title = stringResource(kind.labelRes()),
                     description = stringResource(kind.taglineRes()),
@@ -467,7 +456,7 @@ internal fun ServerKindSheet(
                     syncIcon = if (showSync) kind.syncIcon() else null,
                 )
                 val nextKind = entries.getOrNull(index + 1)
-                val nextSelected = nextKind != null && !extraSelected && nextKind == selected
+                val nextSelected = nextKind != null && nextKind == selected
                 if (nextKind != null && !isSelected && !nextSelected) {
                     SheetOptionDivider()
                 }

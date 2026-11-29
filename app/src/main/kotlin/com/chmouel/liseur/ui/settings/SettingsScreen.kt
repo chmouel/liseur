@@ -1,8 +1,12 @@
 package com.chmouel.liseur.ui.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -48,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -63,8 +68,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.BuildConfig
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.KosyncPeer
 import com.chmouel.liseur.data.db.LibraryFolder
 import com.chmouel.liseur.data.db.RemoteServer
+import com.chmouel.liseur.data.remote.PositionSyncStatus
+import com.chmouel.liseur.data.remote.ServerKind
+import com.chmouel.liseur.data.remote.SyncFailure
+import com.chmouel.liseur.data.remote.SyncReport
 import com.chmouel.liseur.data.settings.AppSettings
 import com.chmouel.liseur.data.settings.ReaderThemeChoice
 import com.chmouel.liseur.data.settings.ThemeMode
@@ -82,6 +92,7 @@ import com.chmouel.liseur.ui.settings.search.settingsAnchor
 import com.chmouel.liseur.ui.windowWidth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 
 private const val LISEUR_SYNC_REPO_URL = "https://github.com/chmouel/liseur-sync"
 
@@ -121,10 +132,11 @@ fun SettingsScreen(
     flavorReadingRows: @Composable () -> Unit = {},
     /** Rows for the AI features and the services they use: translation, the reading companion, servers and keys. */
     intelligenceRows: @Composable () -> Unit = {},
-    /** Rows a build flavor adds to Library, after the book servers. */
-    flavorLibraryRows: @Composable () -> Unit = {},
-    /** Optional flavor-backed Book server summary when no RemoteServer is connected. */
-    librarySyncSummary: String? = null,
+    /** Rows a build flavor adds to Servers, after the book server. */
+    flavorServerRows: @Composable () -> Unit = {},
+    serverSyncStatus: Flow<PositionSyncStatus> = flowOf(PositionSyncStatus.Idle),
+    serverSyncReport: Flow<SyncReport> = flowOf(SyncReport()),
+    kosyncPeer: Flow<KosyncPeer?> = flowOf(null),
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val folders by libraryFolders.collectAsStateWithLifecycle(emptyList())
@@ -294,12 +306,7 @@ fun SettingsScreen(
                         },
                     )
                 }
-                SettingsGroup(
-                    title = stringResource(R.string.settings_library),
-                    onHelp = { showLibraryHelp.value = true },
-                    helpDescription = stringResource(R.string.settings_library_help_title),
-                ) {
-                    val catalog by server.collectAsStateWithLifecycle(null)
+                SettingsGroup(title = stringResource(R.string.settings_library)) {
                     ConnectionRow(
                         icon = { Icon(Icons.Outlined.Dashboard, contentDescription = null) },
                         title = stringResource(R.string.library_style),
@@ -315,28 +322,6 @@ fun SettingsScreen(
                         onClick = { choosingStyle = true },
                         modifier = Modifier.settingsAnchor(SettingsEntries.LibraryStyle),
                     )
-                    RowDivider()
-                    ConnectionRow(
-                        icon = { Icon(Icons.Outlined.CloudDownload, contentDescription = null) },
-                        title = stringResource(R.string.server_account),
-                        // Connected: say to what. Not connected: say what it
-                        // would do. A row that always reads as an invitation
-                        // makes a connected server look unconnected.
-                        subtitle = catalog?.let {
-                            val user = it.username?.takeIf { name -> name.isNotBlank() }
-                            if (user == null) {
-                                // An open catalog, or a connection that
-                                // only carries positions, has no name to
-                                // be signed in under.
-                                stringResource(R.string.server_connected_anon, it.baseUrl)
-                            } else {
-                                stringResource(R.string.server_connected, it.baseUrl, user)
-                            }
-                        } ?: librarySyncSummary ?: stringResource(R.string.settings_account_detail),
-                        onClick = onOpenAccount,
-                        modifier = Modifier.settingsAnchor(SettingsEntries.ServerAccount),
-                    )
-                    flavorLibraryRows()
                     RowDivider()
                     ConnectionRow(
                         icon = {
@@ -358,6 +343,45 @@ fun SettingsScreen(
                         onClick = onOpenWatchedFolders,
                         modifier = Modifier.settingsAnchor(SettingsEntries.LibraryFolders),
                     )
+                }
+
+                SettingsGroup(
+                    title = stringResource(R.string.settings_servers),
+                    onHelp = { showLibraryHelp.value = true },
+                    helpDescription = stringResource(R.string.settings_library_help_title),
+                ) {
+                    val catalog by server.collectAsStateWithLifecycle(null)
+                    val syncStatus by serverSyncStatus.collectAsStateWithLifecycle(PositionSyncStatus.Idle)
+                    val syncReport by serverSyncReport.collectAsStateWithLifecycle(SyncReport())
+                    val peer by kosyncPeer.collectAsStateWithLifecycle(null)
+                    val paired = peer != null && catalog?.kind?.hostsKosyncPeer == true
+                    val rowState = resolveBookServerRowState(
+                        server = catalog,
+                        syncStatus = syncStatus,
+                        syncReport = syncReport,
+                        paired = paired,
+                    )
+                    val badgePair = rowState
+                        .takeIf { it != ServerUiConnectionState.DISCONNECTED }
+                        ?.let(::serverConnectionBadge)
+                    ConnectionRow(
+                        icon = {
+                            val current = catalog
+                            if (current != null) {
+                                ServerKindLogo(current.kind, Modifier.size(28.dp))
+                            } else {
+                                Icon(Icons.Outlined.CloudDownload, contentDescription = null)
+                            }
+                        },
+                        title = stringResource(R.string.server_account),
+                        subtitle = bookServerRowSubtitle(catalog, rowState, syncStatus, syncReport, paired),
+                        onClick = onOpenAccount,
+                        badge = badgePair?.let { (labelRes, tone) ->
+                            { ConnectionStatusBadge(label = stringResource(labelRes), tone = tone) }
+                        },
+                        modifier = Modifier.settingsAnchor(SettingsEntries.ServerAccount),
+                    )
+                    flavorServerRows()
                 }
 
                 SettingsGroup(stringResource(R.string.settings_intelligence)) {
@@ -492,12 +516,67 @@ internal fun BackupActionRow(
     )
 }
 
+internal fun resolveBookServerRowState(
+    server: RemoteServer?,
+    syncStatus: PositionSyncStatus,
+    syncReport: SyncReport,
+    paired: Boolean,
+): ServerUiConnectionState {
+    if (server == null) return ServerUiConnectionState.DISCONNECTED
+    if (server.needsLiseurSyncPairing) return ServerUiConnectionState.PAUSED
+    if (syncStatus == PositionSyncStatus.Syncing) return ServerUiConnectionState.SYNCING
+    if (syncStatus is PositionSyncStatus.Failed || syncReport.unresolved > 0) return ServerUiConnectionState.ERROR
+    if (server.kind == ServerKind.CUSTOM && !paired) return ServerUiConnectionState.PAUSED
+    return resolveServerUiConnectionState(
+        server = server,
+        syncStatus = syncStatus,
+        busy = false,
+        paired = paired,
+    )
+}
+
+@Composable
+private fun bookServerRowSubtitle(
+    server: RemoteServer?,
+    state: ServerUiConnectionState,
+    syncStatus: PositionSyncStatus,
+    syncReport: SyncReport,
+    paired: Boolean,
+): String {
+    if (server == null) return stringResource(R.string.settings_account_detail)
+    val kindLabel = stringResource(server.kind.labelRes())
+    val host = server.baseUrl.substringAfter("://").trimEnd('/')
+    if (server.needsLiseurSyncPairing) {
+        return stringResource(R.string.server_row_re_pair, kindLabel)
+    }
+    if (state == ServerUiConnectionState.ERROR) {
+        val failed = (syncStatus as? PositionSyncStatus.Failed)?.reason
+        return when {
+            failed == SyncFailure.LocalNetworkBlocked ->
+                stringResource(R.string.server_row_local_network, kindLabel)
+            syncReport.unresolved > 0 ->
+                pluralStringResource(
+                    R.plurals.server_row_needs_review,
+                    syncReport.unresolved,
+                    kindLabel,
+                    syncReport.unresolved,
+                )
+            else -> stringResource(R.string.server_row_sync_failed, kindLabel)
+        }
+    }
+    if (server.kind == ServerKind.CUSTOM && !paired) {
+        return stringResource(R.string.server_row_custom_catalog, kindLabel, host)
+    }
+    return stringResource(R.string.server_row_connected, kindLabel, host)
+}
+
 /**
  * A server row that says where it points once it points anywhere.
  *
  * The icon is the same family the account screens themselves use, so
  * the row reads as a door into them rather than a new kind of thing.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ConnectionRow(
     icon: @Composable () -> Unit,
@@ -506,19 +585,46 @@ internal fun ConnectionRow(
     onClick: () -> Unit,
     /** What accessibility reads for [subtitle] when it shows more than words, such as a flag. */
     subtitleDescription: String? = null,
+    subtitleError: Boolean = false,
+    badge: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val largeFont = LocalDensity.current.fontScale >= 1.35f
     ListItem(
-        headlineContent = { Text(title) },
+        headlineContent = {
+            if (badge != null && largeFont) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(title)
+                    badge()
+                }
+            } else {
+                Text(title)
+            }
+        },
         supportingContent = {
             Text(
                 subtitle,
+                color = if (subtitleError) MaterialTheme.colorScheme.error else Color.Unspecified,
                 modifier = subtitleDescription?.let { Modifier.semantics { contentDescription = it } } ?: Modifier,
             )
         },
-        leadingContent = { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { icon() } },
+        leadingContent = { Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) { icon() } },
         trailingContent = {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+            if (badge != null && !largeFont) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    badge()
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+                }
+            } else {
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
+            }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier.clickable(role = Role.Button, onClick = onClick),

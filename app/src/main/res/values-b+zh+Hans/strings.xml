@@ -996,6 +996,7 @@
     <string name="settings_dictionary_alt_language_auto">自动</string>
     <string name="settings_dictionary_alt_language_auto_detail">应用的语言，用于以其他语言写成的书</string>
     <string name="settings_library">书库</string>
+    <string name="settings_servers">服务器</string>
 
 
     <string name="books_export_title">导出离线图书</string>
@@ -1027,7 +1028,16 @@
     <string name="settings_backup_error_partial">备份仅部分恢复成功。</string>
     <string name="settings_library_help_title">图书服务器</string>
     <string name="settings_library_help_body">连接一台图书服务器（calibre-web、Komga、liseur-sync 或 OPDS 书库），即可浏览、下载并同步阅读进度。自定义 OPDS 连接可搭配 KOReader 同步服务器以同步阅读位置。\n\nliseur-sync 还能同步仅存在于本机的图书。您可以在 %1$s 上自建。</string>
-    <string name="settings_account_detail">浏览、下载并与 calibre-web、Komga、BookOrbit、liseur-sync 或 OPDS 同步。</string>
+    <string name="settings_account_detail">未连接 · Calibre、Komga、OPDS 等</string>
+    <string name="settings_account_search_summary">浏览、下载并与 calibre-web、Komga、BookOrbit、liseur-sync 或 OPDS 同步</string>
+    <string name="server_row_connected" formatted="true">%1$s · %2$s</string>
+    <string name="server_row_custom_catalog" formatted="true">%1$s · %2$s · 仅书目</string>
+    <string name="server_row_re_pair" formatted="true">%1$s · 重新登录以同步</string>
+    <string name="server_row_local_network" formatted="true">%1$s · 需要本地网络访问权限</string>
+    <string name="server_row_sync_failed" formatted="true">%1$s · 无法同步阅读进度</string>
+    <plurals name="server_row_needs_review">
+        <item quantity="other">%1$s · %2$d 本书需要确认</item>
+    </plurals>
     <string name="settings_search">搜索设置</string>
     <string name="settings_search_prompt">输入设置名称或说明中的词语。</string>
     <string name="settings_search_no_results">没有与“%1$s”匹配的设置。</string>
@@ -1448,9 +1458,9 @@
         <item quantity="other">%d 分钟</item>
     </plurals>
     <string name="services_title">外部服务和 API 密钥</string>
-    <string name="services_entry_summary">服务器和 API 密钥</string>
+    <string name="services_entry_summary">语音服务器和 API 密钥</string>
     <string name="services_manage">管理服务</string>
-    <string name="services_servers">服务器</string>
+    <string name="services_servers">语音和翻译服务器</string>
     <string name="services_server">服务器</string>
     <string name="services_server_address">地址</string>
     <string name="services_server_name">名称</string>

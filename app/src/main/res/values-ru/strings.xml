@@ -977,6 +977,7 @@
     <string name="settings_dictionary_alt_language_auto">Автоматически</string>
     <string name="settings_dictionary_alt_language_auto_detail">Язык приложения, для книг на другом языке</string>
     <string name="settings_library">Библиотека</string>
+    <string name="settings_servers">Серверы</string>
     <string name="books_export_title">Экспортировать книги офлайн</string>
     <string name="books_export_detail">Скопируйте все EPUB, доступные офлайн, в папку. Имена существующих файлов будут пропущены.</string>
     <string name="books_export_progress">Экспорт книг: %1$d из %2$d</string>
@@ -1123,7 +1124,19 @@
     </plurals>
     <string name="settings_library_help_title">Серверы книг</string>
     <string name="settings_library_help_body" formatted="true">Подключите сервер книг (calibre-web, Komga, liseur-sync или каталог OPDS), чтобы просматривать, скачивать книги и синхронизировать место чтения. Своё подключение OPDS можно связать с сервером синхронизации KOReader для позиций чтения.\n\nliseur-sync также синхронизирует книги, которые есть только на этом телефоне. Запустите свой с %1$s.</string>
-    <string name="settings_account_detail">Просмотр, загрузка и синхронизация с calibre-web, Komga, BookOrbit, liseur-sync или OPDS.</string>
+    <string name="settings_account_detail">Не подключено · Calibre, Komga, OPDS и др.</string>
+    <string name="settings_account_search_summary">Просмотр, загрузка и синхронизация с calibre-web, Komga, BookOrbit, liseur-sync или OPDS</string>
+    <string name="server_row_connected" formatted="true">%1$s · %2$s</string>
+    <string name="server_row_custom_catalog" formatted="true">%1$s · %2$s · Только каталог</string>
+    <string name="server_row_re_pair" formatted="true">%1$s · Войдите снова для синхронизации</string>
+    <string name="server_row_local_network" formatted="true">%1$s · Нужен доступ к локальной сети</string>
+    <string name="server_row_sync_failed" formatted="true">%1$s · Не удалось синхронизировать прогресс</string>
+    <plurals name="server_row_needs_review">
+        <item quantity="one">%1$s · %2$d книга требует проверки</item>
+        <item quantity="few">%1$s · %2$d книги требуют проверки</item>
+        <item quantity="many">%1$s · %2$d книг требуют проверки</item>
+        <item quantity="other">%1$s · %2$d книги требуют проверки</item>
+    </plurals>
     <string name="settings_search">Поиск по настройкам</string>
     <string name="settings_search_prompt">Введите слово из названия или описания настройки.</string>
     <string name="settings_search_no_results">Нет настроек по запросу «%1$s».</string>
@@ -1648,9 +1661,9 @@
         <item quantity="other">%d минуты</item>
     </plurals>
     <string name="services_title">Внешние сервисы и API-ключи</string>
-    <string name="services_entry_summary">Серверы и API-ключи</string>
+    <string name="services_entry_summary">Речевые серверы и API-ключи</string>
     <string name="services_manage">Управление сервисами</string>
-    <string name="services_servers">Серверы</string>
+    <string name="services_servers">Серверы речи и перевода</string>
     <string name="services_server">Сервер</string>
     <string name="services_server_address">Адрес</string>
     <string name="services_server_name">Название</string>

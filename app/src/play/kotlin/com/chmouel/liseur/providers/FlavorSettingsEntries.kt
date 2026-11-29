@@ -22,31 +22,32 @@ internal object PlaySettingsEntries {
     )
     val Hardcover = SettingsEntry(
         key = "hardcover",
-        page = Route.Services,
-        title = R.string.hardcover_title,
-        summary = R.string.hardcover_settings_summary,
-        section = R.string.reading_services_title,
-    )
-    val ReadingServices = SettingsEntry(
-        key = "reading_services",
         page = Route.Settings,
-        title = R.string.reading_services_title,
-        summary = R.string.hardcover_settings_summary,
-        section = R.string.settings_library,
+        title = R.string.hardcover_title,
+        summary = R.string.hardcover_search_summary,
+        section = R.string.settings_servers,
+    )
+    val HardcoverAutoSync = SettingsEntry(
+        key = "hardcover_auto_sync",
+        page = Route.Hardcover,
+        title = R.string.hardcover_auto_sync,
+        summary = R.string.hardcover_auto_sync_detail,
+        section = R.string.hardcover_title,
+        shown = { it.hardcoverConnected },
     )
     val GoogleDrive = SettingsEntry(
         key = "google_drive",
-        page = Route.ServerAccount,
+        page = Route.Settings,
         title = R.string.drive_sync_title,
-        summary = R.string.drive_sync_settings_summary,
-        section = R.string.server_title,
+        summary = R.string.drive_sync_search_summary,
+        section = R.string.settings_servers,
     )
 }
 
 internal val flavorSettingsEntries: List<SettingsEntry> = listOf(
     PlaySettingsEntries.GeminiKey,
     PlaySettingsEntries.GoogleDrive,
-    PlaySettingsEntries.ReadingServices,
     PlaySettingsEntries.Hardcover,
+    PlaySettingsEntries.HardcoverAutoSync,
     PlaySettingsEntries.Reporting,
 )
