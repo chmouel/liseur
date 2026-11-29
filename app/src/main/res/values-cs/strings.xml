@@ -1001,6 +1001,7 @@
     <string name="settings_dictionary_alt_language_auto">Automaticky</string>
     <string name="settings_dictionary_alt_language_auto_detail">Jazyk aplikace pro knihy v jiném jazyce</string>
     <string name="settings_library">Knihovna</string>
+    <string name="settings_servers">Servery</string>
     <string name="books_export_title">Exportovat knihy dostupné offline</string>
     <string name="books_export_detail">Zkopíruje všechny offline soubory EPUB do složky. Soubory s již existujícími názvy přeskočí.</string>
     <string name="books_export_progress">Export knih: %1$d z %2$d</string>
@@ -1147,7 +1148,19 @@
     </plurals>
     <string name="settings_library_help_title">Knižní servery</string>
     <string name="settings_library_help_body" formatted="true">Připoj jeden knižní server (calibre-web, Komga, liseur-sync nebo katalog OPDS) pro procházení, stahování a synchronizaci pozic čtení. Vlastní katalog OPDS lze pro pozice čtení propojit se synchronizačním serverem KOReader.\n\nliseur-sync synchronizuje i knihy, které jsou jen v tomto telefonu. Vlastní server si můžeš spustit z %1$s.</string>
-    <string name="settings_account_detail">Procházení, stahování a synchronizace s calibre-web, Komga, BookOrbit, liseur-sync nebo OPDS.</string>
+    <string name="settings_account_detail">Nepřipojeno · Calibre, Komga, OPDS a další</string>
+    <string name="settings_account_search_summary">Procházení, stahování a synchronizace s calibre-web, Komga, BookOrbit, liseur-sync nebo OPDS</string>
+    <string name="server_row_connected" formatted="true">%1$s · %2$s</string>
+    <string name="server_row_custom_catalog" formatted="true">%1$s · %2$s · Pouze katalog</string>
+    <string name="server_row_re_pair" formatted="true">%1$s · Pro synchronizaci se znovu přihlaste</string>
+    <string name="server_row_local_network" formatted="true">%1$s · Je vyžadován přístup k místní síti</string>
+    <string name="server_row_sync_failed" formatted="true">%1$s · Postup se nepodařilo synchronizovat</string>
+    <plurals name="server_row_needs_review">
+        <item quantity="one">%1$s · %2$d kniha vyžaduje kontrolu</item>
+        <item quantity="few">%1$s · %2$d knihy vyžadují kontrolu</item>
+        <item quantity="many">%1$s · %2$d knihy vyžaduje kontrolu</item>
+        <item quantity="other">%1$s · %2$d knih vyžaduje kontrolu</item>
+    </plurals>
     <string name="settings_search">Hledat v nastavení</string>
     <string name="settings_search_prompt">Zadej slovo z názvu nebo popisu nastavení.</string>
     <string name="settings_search_no_results">Žádné nastavení neodpovídá „%1$s“.</string>
@@ -1685,9 +1698,9 @@
         <item quantity="other">%d minut</item>
     </plurals>
     <string name="services_title">Externí služby a klíče API</string>
-    <string name="services_entry_summary">Servery a klíče API</string>
+    <string name="services_entry_summary">Hlasové servery a klíče API</string>
     <string name="services_manage">Spravovat služby</string>
-    <string name="services_servers">Servery</string>
+    <string name="services_servers">Hlasové a překladové servery</string>
     <string name="services_server">Server</string>
     <string name="services_server_address">Adresa</string>
     <string name="services_server_name">Název</string>

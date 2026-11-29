@@ -74,8 +74,13 @@
     <string name="companion_gemini_key_missing">请在“外部服务和 API 密钥”页面添加你的 Gemini API 密钥，阅读伴侣才能使用 Gemini。</string>
     <string name="companion_gemini_model_recommended">推荐用于阅读伴侣</string>
     <string name="companion_gemini_privacy">所选段落之前的书籍文本会使用你的 Gemini 密钥发送给 Google；开启后台摘要后会发送整章内容。Google 可能对这些请求收费。</string>
-    <string name="hardcover_settings_summary">将阅读情况同步到你的 Hardcover 账户</string>
-    <string name="reading_services_title">阅读服务</string>
+    <string name="hardcover_settings_summary">未连接 · 跟踪阅读进度与书评</string>
+    <string name="hardcover_search_summary">阅读追踪 · 跟踪阅读进度、评分与书评</string>
+    <string name="hardcover_subtitle">阅读追踪</string>
+    <string name="hardcover_row_connected">阅读追踪 · @%1$s</string>
+    <string name="hardcover_row_connecting">阅读追踪 · 正在连接…</string>
+    <string name="hardcover_row_paused">@%1$s · 仅手动同步</string>
+    <string name="hardcover_row_token_refused">令牌被拒绝 · 请粘贴新令牌</string>
     <string name="hardcover_intro">Liseur 可以告诉 Hardcover 你在读什么、读到哪里、何时开始和读完，并同步你的评分和书评。阅读状态和进度为单向发送；版本选择器只显示公开的目录信息。</string>
     <string name="hardcover_intro_evaluations">评分和书评双向同步。你的书评会作为你在 Hardcover 上的公开书评发布。</string>
     <string name="hardcover_token_label">API 令牌</string>
@@ -152,8 +157,17 @@
     <string name="hardcover_conflict_review_too_long">这条 Hardcover 书评太长，无法导入 Liseur。</string>
     <string name="hardcover_conflict_stale">Liseur 中的值在此期间已更改。请检查后重新选择。</string>
     <string name="hardcover_review_public_note">公开。也会作为你在 Hardcover 上的书评发布。</string>
-    <string name="drive_sync_settings_summary">将书库和阅读进度与 Google Drive 同步</string>
+    <string name="drive_sync_settings_summary">未连接 · 同步图书与阅读进度</string>
+    <string name="drive_sync_search_summary">在设备间同步图书、阅读进度和笔记</string>
     <string name="drive_welcome_connect_library_hint">Google Drive、Calibre、BookOrbit、OPDS 等多种书库。</string>
+    <string name="drive_sync_server_active_notice">已连接到 %1$s（%2$s）。连接 Google Drive 将替换当前的图书服务器连接，同时保留已下载的图书和阅读记录。</string>
+    <string name="server_drive_active_notice">Google Drive（%1$s）正在同步你的书库。连接图书服务器将在此设备上暂停 Google Drive 同步；云端硬盘数据和本地图书会保留。</string>
+    <string name="drive_sync_row_reconnect">%1$s · 需要重新连接</string>
+    <string name="drive_sync_row_failed">%1$s · 同步失败</string>
+    <string name="drive_sync_row_paused">%1$s · 同步已暂停</string>
+    <plurals name="drive_sync_row_conflicts">
+        <item quantity="other">%1$s · %2$d 个同步冲突</item>
+    </plurals>
     <string name="drive_sync_intro">利用 Google Drive 应用数据在设备间同步书目和阅读进度。选定的 EPUB 文件会存储在云端硬盘的 Liseur 文件夹中。</string>
     <string name="drive_sync_status_active">已启用</string>
     <string name="drive_sync_status_paused">已暂停</string>

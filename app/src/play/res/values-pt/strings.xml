@@ -74,8 +74,13 @@
     <string name="companion_gemini_key_missing">Adicione sua chave de API do Gemini na página Serviços externos e chaves de API para o assistente de leitura usar o Gemini.</string>
     <string name="companion_gemini_model_recommended">Recomendado para o assistente de leitura</string>
     <string name="companion_gemini_privacy">O texto anterior ao parágrafo selecionado é enviado ao Google com sua chave do Gemini; com resumos em segundo plano ativados, capítulos inteiros também são enviados. O Google pode cobrar por essas solicitações.</string>
-    <string name="hardcover_settings_summary">Informe suas leituras à sua conta do Hardcover</string>
-    <string name="reading_services_title">Serviços de leitura</string>
+    <string name="hardcover_settings_summary">Desconectado · Acompanhar progresso e resenhas</string>
+    <string name="hardcover_search_summary">Rastreador de leitura · Acompanhar progresso, avaliações e resenhas</string>
+    <string name="hardcover_subtitle">Rastreador de leitura</string>
+    <string name="hardcover_row_connected">Rastreador de leitura · @%1$s</string>
+    <string name="hardcover_row_connecting">Rastreador de leitura · Conectando…</string>
+    <string name="hardcover_row_paused">@%1$s · Apenas sincronização manual</string>
+    <string name="hardcover_row_token_refused">Token recusado · Cole um novo token</string>
     <string name="hardcover_intro">O Liseur pode informar ao Hardcover o que você está lendo, em que ponto está, quando começou e terminou, e sincronizar suas avaliações e resenhas. O status e o progresso de leitura são enviados apenas em uma direção; o seletor de edições mostra apenas dados públicos do catálogo.</string>
     <string name="hardcover_intro_evaluations">As avaliações e resenhas sincronizam nos dois sentidos. Sua resenha é publicada como sua resenha pública no Hardcover.</string>
     <string name="hardcover_token_label">Token de API</string>
@@ -154,8 +159,19 @@
     <string name="hardcover_conflict_review_too_long">Esta resenha do Hardcover é longa demais para ser trazida ao Liseur.</string>
     <string name="hardcover_conflict_stale">O valor do Liseur mudou nesse meio-tempo. Confira e escolha de novo.</string>
     <string name="hardcover_review_public_note">Pública. Também é publicada como sua resenha no Hardcover.</string>
-    <string name="drive_sync_settings_summary">Sincronize sua biblioteca e progresso de leitura com o Google Drive</string>
+    <string name="drive_sync_settings_summary">Desconectado · Sincronizar livros e progresso de leitura</string>
+    <string name="drive_sync_search_summary">Sincronizar livros, progresso de leitura e notas entre dispositivos</string>
     <string name="drive_welcome_connect_library_hint">Google Drive, Calibre, BookOrbit, OPDS e muitos outros.</string>
+    <string name="drive_sync_server_active_notice">Conectado a %1$s (%2$s). Conectar o Google Drive substituirá a conexão com o servidor de livros, mantendo os livros baixados e o histórico de leitura.</string>
+    <string name="server_drive_active_notice">O Google Drive (%1$s) está sincronizando sua biblioteca. Conectar um servidor de livros pausará a sincronização do Google Drive neste dispositivo; seus dados do Drive e os livros locais serão mantidos.</string>
+    <string name="drive_sync_row_reconnect">%1$s · Reconexão necessária</string>
+    <string name="drive_sync_row_failed">%1$s · Falha na sincronização</string>
+    <string name="drive_sync_row_paused">%1$s · Sincronização em pausa</string>
+    <plurals name="drive_sync_row_conflicts">
+        <item quantity="one">%1$s · %2$d conflito de sincronização</item>
+        <item quantity="many">%1$s · %2$d de conflitos de sincronização</item>
+        <item quantity="other">%1$s · %2$d conflitos de sincronização</item>
+    </plurals>
     <string name="drive_sync_intro">Mantenha seu catálogo e progresso de leitura sincronizados entre dispositivos usando os dados do aplicativo no Google Drive. Os arquivos EPUB selecionados são armazenados em uma pasta Liseur no Drive.</string>
     <string name="drive_sync_status_active">Ativa</string>
     <string name="drive_sync_status_paused">Em pausa</string>

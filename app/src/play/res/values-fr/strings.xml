@@ -74,8 +74,13 @@
     <string name="companion_gemini_key_missing">Ajoutez votre clé API Gemini dans la page Services externes et clés API pour que le compagnon de lecture utilise Gemini.</string>
     <string name="companion_gemini_model_recommended">Recommandé pour le compagnon de lecture</string>
     <string name="companion_gemini_privacy">Le texte du livre avant le paragraphe sélectionné est envoyé à Google avec votre clé Gemini, et des chapitres entiers si les résumés en arrière-plan sont activés. Google peut facturer ces requêtes.</string>
-    <string name="hardcover_settings_summary">Signaler vos lectures à votre compte Hardcover</string>
-    <string name="reading_services_title">Services de lecture</string>
+    <string name="hardcover_settings_summary">Non connecté · Suivre votre progression et vos critiques</string>
+    <string name="hardcover_search_summary">Suivi de lecture · Suivre votre progression, vos notes et vos critiques</string>
+    <string name="hardcover_subtitle">Suivi de lecture</string>
+    <string name="hardcover_row_connected">Suivi de lecture · @%1$s</string>
+    <string name="hardcover_row_connecting">Suivi de lecture · Connexion…</string>
+    <string name="hardcover_row_paused">@%1$s · Synchronisation manuelle uniquement</string>
+    <string name="hardcover_row_token_refused">Jeton refusé · Collez un nouveau jeton</string>
     <string name="hardcover_intro">Liseur peut indiquer à Hardcover ce que vous lisez, où vous en êtes, quand vous avez commencé et terminé, et synchroniser vos notes et critiques. Le statut et la progression de lecture sont envoyés dans un seul sens ; le sélecteur d\'édition n\'affiche que des informations publiques du catalogue.</string>
     <string name="hardcover_intro_evaluations">Les notes et les critiques se synchronisent dans les deux sens. Votre critique est publiée comme votre critique publique sur Hardcover.</string>
     <string name="hardcover_token_label">Jeton d\'API</string>
@@ -154,8 +159,19 @@
     <string name="hardcover_conflict_review_too_long">Cette critique Hardcover est trop longue pour être importée dans Liseur.</string>
     <string name="hardcover_conflict_stale">La valeur de Liseur a changé entre-temps. Vérifiez-la et choisissez à nouveau.</string>
     <string name="hardcover_review_public_note">Public. Publié aussi comme votre critique Hardcover.</string>
-    <string name="drive_sync_settings_summary">Synchronisez votre bibliothèque et votre progression de lecture avec Google Drive</string>
+    <string name="drive_sync_settings_summary">Non connecté · Synchroniser les livres et la progression</string>
+    <string name="drive_sync_search_summary">Synchroniser vos livres, votre progression et vos notes entre appareils</string>
     <string name="drive_welcome_connect_library_hint">Google Drive, Calibre, BookOrbit, OPDS et bien d\'autres.</string>
+    <string name="drive_sync_server_active_notice">Connecté à %1$s (%2$s). Connecter Google Drive remplacera votre connexion au serveur de livres tout en conservant les livres téléchargés et l\'historique de lecture.</string>
+    <string name="server_drive_active_notice">Google Drive (%1$s) synchronise actuellement votre bibliothèque. Connecter un serveur de livres mettra en pause la synchronisation Google Drive sur cet appareil ; vos données Drive et vos livres locaux seront conservés.</string>
+    <string name="drive_sync_row_reconnect">%1$s · Reconnexion requise</string>
+    <string name="drive_sync_row_failed">%1$s · Échec de la synchronisation</string>
+    <string name="drive_sync_row_paused">%1$s · Synchronisation en pause</string>
+    <plurals name="drive_sync_row_conflicts">
+        <item quantity="one">%1$s · %2$d conflit de synchronisation</item>
+        <item quantity="many">%1$s · %2$d de conflits de synchronisation</item>
+        <item quantity="other">%1$s · %2$d conflits de synchronisation</item>
+    </plurals>
     <string name="drive_sync_intro">Synchronisez votre catalogue et votre progression entre vos appareils grâce aux données d\'application de Google Drive. Les fichiers EPUB sélectionnés sont stockés dans un dossier Liseur sur Drive.</string>
     <string name="drive_sync_status_active">Active</string>
     <string name="drive_sync_status_paused">En pause</string>

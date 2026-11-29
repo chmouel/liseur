@@ -934,6 +934,7 @@
     <string name="settings_dictionary_alt_language_auto">Automatisch</string>
     <string name="settings_dictionary_alt_language_auto_detail">Die Sprache der App, für Bücher in einer anderen Sprache</string>
     <string name="settings_library">Bibliothek</string>
+    <string name="settings_servers">Server</string>
     <string name="books_export_title">Offline-Bücher exportieren</string>
     <string name="books_export_detail">Kopiere alle offline verfügbaren EPUBs in einen Ordner. Vorhandene Dateinamen werden übersprungen.</string>
     <string name="books_export_progress">Bücher werden exportiert: %1$d von %2$d</string>
@@ -1046,7 +1047,17 @@
     </plurals>
     <string name="settings_library_help_title">Buchserver</string>
     <string name="settings_library_help_body" formatted="true">Verbinde einen Buchserver (calibre-web, Komga, liseur-sync oder einen OPDS-Katalog), um zu stöbern, herunterzuladen und deine Stelle zu synchronisieren. Eine benutzerdefinierte OPDS-Verbindung kann für Lesepositionen mit einem KOReader-Sync-Server gekoppelt werden.\n\nliseur-sync synchronisiert auch Bücher, die es nur auf diesem Handy gibt. Betreibe deinen eigenen von %1$s.</string>
-    <string name="settings_account_detail">Mit calibre-web, Komga, BookOrbit, liseur-sync oder OPDS stöbern, herunterladen und synchronisieren.</string>
+    <string name="settings_account_detail">Nicht verbunden · Calibre, Komga, OPDS &amp; mehr</string>
+    <string name="settings_account_search_summary">Mit calibre-web, Komga, BookOrbit, liseur-sync oder OPDS stöbern, herunterladen und synchronisieren</string>
+    <string name="server_row_connected" formatted="true">%1$s · %2$s</string>
+    <string name="server_row_custom_catalog" formatted="true">%1$s · %2$s · Nur Katalog</string>
+    <string name="server_row_re_pair" formatted="true">%1$s · Zum Synchronisieren erneut anmelden</string>
+    <string name="server_row_local_network" formatted="true">%1$s · Zugriff auf lokales Netzwerk erforderlich</string>
+    <string name="server_row_sync_failed" formatted="true">%1$s · Fortschritt konnte nicht synchronisiert werden</string>
+    <plurals name="server_row_needs_review">
+        <item quantity="one">%1$s · %2$d Buch prüfen</item>
+        <item quantity="other">%1$s · %2$d Bücher prüfen</item>
+    </plurals>
     <string name="settings_search">Einstellungen durchsuchen</string>
     <string name="settings_search_prompt">Gib ein Wort aus dem Namen oder der Beschreibung einer Einstellung ein.</string>
     <string name="settings_search_no_results">Keine Einstellung passt zu „%1$s“.</string>
@@ -1526,9 +1537,9 @@
         <item quantity="other">%d Minuten</item>
     </plurals>
     <string name="services_title">Externe Dienste und API-Schlüssel</string>
-    <string name="services_entry_summary">Server und API-Schlüssel</string>
+    <string name="services_entry_summary">Sprachserver und API-Schlüssel</string>
     <string name="services_manage">Dienste verwalten</string>
-    <string name="services_servers">Server</string>
+    <string name="services_servers">Sprach- und Übersetzungsserver</string>
     <string name="services_server">Server</string>
     <string name="services_server_address">Adresse</string>
     <string name="services_server_name">Name</string>

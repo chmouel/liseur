@@ -74,8 +74,13 @@
     <string name="companion_gemini_key_missing">Füge deinen Gemini-API-Schlüssel auf der Seite Externe Dienste und API-Schlüssel hinzu, damit der Lesebegleiter Gemini nutzen kann.</string>
     <string name="companion_gemini_model_recommended">Empfohlen für den Lesebegleiter</string>
     <string name="companion_gemini_privacy">Text aus dem Buch vor dem ausgewählten Absatz wird mit deinem Gemini-Schlüssel an Google gesendet, bei aktivierten Hintergrund-Zusammenfassungen ganze Kapitel. Google kann diese Anfragen berechnen.</string>
-    <string name="hardcover_settings_summary">Deinen Lesefortschritt an dein Hardcover-Konto melden</string>
-    <string name="reading_services_title">Lesedienste</string>
+    <string name="hardcover_settings_summary">Nicht verbunden · Fortschritt &amp; Rezensionen verfolgen</string>
+    <string name="hardcover_search_summary">Lesetracker · Lesefortschritt, Bewertungen und Rezensionen verfolgen</string>
+    <string name="hardcover_subtitle">Lesetracker</string>
+    <string name="hardcover_row_connected">Lesetracker · @%1$s</string>
+    <string name="hardcover_row_connecting">Lesetracker · Verbinde…</string>
+    <string name="hardcover_row_paused">@%1$s · Nur manuelle Synchronisierung</string>
+    <string name="hardcover_row_token_refused">Token abgelehnt · Neues Token einfügen</string>
     <string name="hardcover_intro">Liseur kann Hardcover mitteilen, was du liest, wie weit du bist, wann du angefangen und aufgehört hast, und deine Bewertungen und Rezensionen synchronisieren. Lesestatus und Fortschritt werden in eine Richtung gesendet; die Ausgabenauswahl zeigt nur öffentliche Katalogdaten.</string>
     <string name="hardcover_intro_evaluations">Bewertungen und Rezensionen werden in beide Richtungen synchronisiert. Deine Rezension wird als öffentliche Hardcover-Rezension veröffentlicht.</string>
     <string name="hardcover_token_label">API-Token</string>
@@ -154,8 +159,18 @@
     <string name="hardcover_conflict_review_too_long">Diese Hardcover-Rezension ist zu lang, um in Liseur übernommen zu werden.</string>
     <string name="hardcover_conflict_stale">Der Wert in Liseur hat sich inzwischen geändert. Prüfe ihn und wähle erneut.</string>
     <string name="hardcover_review_public_note">Öffentlich. Wird auch als deine Hardcover-Rezension veröffentlicht.</string>
-    <string name="drive_sync_settings_summary">Bibliothek und Lesefortschritt mit Google Drive synchronisieren</string>
+    <string name="drive_sync_settings_summary">Nicht verbunden · Bücher &amp; Lesefortschritt synchronisieren</string>
+    <string name="drive_sync_search_summary">Bücher, Lesefortschritt und Notizen geräteübergreifend synchronisieren</string>
     <string name="drive_welcome_connect_library_hint">Google Drive, Calibre, BookOrbit, OPDS und viele weitere.</string>
+    <string name="drive_sync_server_active_notice">Mit %1$s (%2$s) verbunden. Das Verbinden von Google Drive ersetzt deine Buchserver-Verbindung, wobei heruntergeladene Bücher und der Leseverlauf erhalten bleiben.</string>
+    <string name="server_drive_active_notice">Google Drive (%1$s) synchronisiert derzeit deine Bibliothek. Das Verbinden eines Buchservers pausiert die Google-Drive-Synchronisierung auf diesem Gerät; deine Drive-Daten und lokalen Bücher bleiben erhalten.</string>
+    <string name="drive_sync_row_reconnect">%1$s · Erneute Verbindung nötig</string>
+    <string name="drive_sync_row_failed">%1$s · Synchronisierung fehlgeschlagen</string>
+    <string name="drive_sync_row_paused">%1$s · Synchronisierung pausiert</string>
+    <plurals name="drive_sync_row_conflicts">
+        <item quantity="one">%1$s · %2$d Synchronisierungskonflikt</item>
+        <item quantity="other">%1$s · %2$d Synchronisierungskonflikte</item>
+    </plurals>
     <string name="drive_sync_intro">Halte Katalog und Lesefortschritt über deine Google-Drive-App-Daten geräteübergreifend synchron. Ausgewählte EPUB-Dateien werden in einem Liseur-Ordner in Drive gespeichert.</string>
     <string name="drive_sync_status_active">Aktiv</string>
     <string name="drive_sync_status_paused">Pausiert</string>

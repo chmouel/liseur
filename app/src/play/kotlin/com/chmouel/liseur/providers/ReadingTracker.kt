@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,28 +43,32 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +85,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -98,6 +105,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.room.withTransaction
 import com.chmouel.liseur.R
 import com.chmouel.liseur.container
@@ -144,10 +152,12 @@ import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.contentWidthCap
 import com.chmouel.liseur.ui.library.BookCover
 import com.chmouel.liseur.ui.settings.ConnectionRow
+import com.chmouel.liseur.ui.settings.ConnectionStatusBadge
+import com.chmouel.liseur.ui.settings.ConnectionStatusTone
+import com.chmouel.liseur.ui.settings.PaneBackButton
 import com.chmouel.liseur.ui.settings.RowDivider
-import com.chmouel.liseur.ui.settings.SettingsGroup
+import com.chmouel.liseur.ui.settings.ServerLogoTile
 import com.chmouel.liseur.ui.settings.SwitchRow
-import com.chmouel.liseur.ui.settings.search.SettingsFocus
 import com.chmouel.liseur.ui.settings.search.settingsAnchor
 import com.chmouel.liseur.ui.windowWidth
 import java.io.File
@@ -156,10 +166,15 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -174,7 +189,10 @@ import org.json.JSONObject
 internal class ReadingTracker(context: Context, private val database: LiseurDatabase) {
     private val context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val store by lazy { HardcoverDatabase.open(this.context) }
+    private val storeOpened = MutableStateFlow(false)
+    private val store by lazy {
+        HardcoverDatabase.open(this.context).also { storeOpened.value = true }
+    }
 
     val hardcover: HardcoverRepository by lazy {
         HardcoverRepository(
@@ -188,6 +206,17 @@ internal class ReadingTracker(context: Context, private val database: LiseurData
 
     private val connecting = MutableStateFlow(false)
     private val connectFailure = MutableStateFlow<SyncFailure?>(null)
+
+    private val storeAvailable: Flow<Boolean> = storeOpened
+        .map { opened -> opened || used() }
+        .distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val connected: Flow<Boolean> = storeAvailable
+        .flatMapLatest { available ->
+            if (available) hardcover.account.map { it != null } else flowOf(false)
+        }
+        .distinctUntilChanged()
 
     /** Sends books still queued from before the process stopped, which no worker may be waiting on. */
     fun resume() {
@@ -445,77 +474,217 @@ internal class ReadingTracker(context: Context, private val database: LiseurData
     }
 
     /**
-     * The Library row that leads to the reading services, on the Services
-     * page where every account lives.
+     * The Servers row that leads to the dedicated Hardcover page.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Composable
     fun SettingsEntry(onOpen: () -> Unit) {
-        val account by remember { if (used()) hardcover.account else flowOf(null) }.collectAsState(initial = null)
+        val account by remember {
+            storeAvailable.flatMapLatest { available ->
+                if (available) hardcover.account else flowOf(null)
+            }
+        }.collectAsState(initial = null)
+        val busy by connecting.collectAsState()
+        val uiState = resolveHardcoverUiConnectionState(account, busy)
+        val current = account
+        val subtitle = when (uiState) {
+            HardcoverUiConnectionState.DISCONNECTED ->
+                stringResource(R.string.hardcover_settings_summary)
+            HardcoverUiConnectionState.CONNECTING ->
+                stringResource(R.string.hardcover_row_connecting)
+            HardcoverUiConnectionState.ERROR ->
+                stringResource(R.string.hardcover_row_token_refused)
+            HardcoverUiConnectionState.PAUSED ->
+                stringResource(R.string.hardcover_row_paused, current?.username.orEmpty())
+            HardcoverUiConnectionState.ACTIVE ->
+                stringResource(R.string.hardcover_row_connected, current?.username.orEmpty())
+        }
+        val badgePair = hardcoverConnectionBadge(uiState)
         RowDivider()
         ConnectionRow(
-            icon = { Icon(Icons.Outlined.TaskAlt, contentDescription = null) },
-            title = stringResource(R.string.reading_services_title),
-            subtitle = account?.let { stringResource(R.string.hardcover_connected_as, it.username) }
-                ?: stringResource(R.string.hardcover_settings_summary),
-            onClick = {
-                SettingsFocus.key = PlaySettingsEntries.Hardcover.key
-                onOpen()
+            icon = {
+                Image(
+                    painter = painterResource(R.drawable.ic_hardcover_logo),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                )
             },
-            modifier = Modifier.settingsAnchor(PlaySettingsEntries.ReadingServices),
+            title = stringResource(R.string.hardcover_title),
+            subtitle = subtitle,
+            subtitleError = uiState == HardcoverUiConnectionState.ERROR,
+            onClick = onOpen,
+            badge = badgePair?.let { (labelRes, tone) ->
+                { ConnectionStatusBadge(label = stringResource(labelRes), tone = tone) }
+            },
+            modifier = Modifier.settingsAnchor(PlaySettingsEntries.Hardcover),
         )
     }
 
-    /** The reading services group on the Services page. */
+    /** Dedicated Hardcover settings page opened from Settings > Servers. */
+    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
     @Composable
-    fun Rows() {
+    fun SettingsScreen(onBack: () -> Unit) {
         val account by hardcover.account.collectAsState(initial = null)
         val busy by connecting.collectAsState()
         val failure by connectFailure.collectAsState()
-        SettingsGroup(stringResource(R.string.reading_services_title)) {
-            Column(Modifier.settingsAnchor(PlaySettingsEntries.Hardcover)) {
-                Text(
-                    text = stringResource(R.string.hardcover_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+        val uiState = resolveHardcoverUiConnectionState(account, busy)
+        val badgePair = hardcoverConnectionBadge(uiState)
+        val eInk = LocalEInk.current
+        val scheme = MaterialTheme.colorScheme
+        val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+        Scaffold(
+            modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+            topBar = {
+                LargeTopAppBar(
+                    title = { Text(stringResource(R.string.hardcover_title)) },
+                    navigationIcon = { PaneBackButton(onBack) },
+                    scrollBehavior = scrollBehavior,
                 )
-                Text(
-                    text = stringResource(R.string.hardcover_intro),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
-                )
-                Text(
-                    text = stringResource(R.string.hardcover_intro_evaluations),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-                )
-                val current = account
-                if (current != null) {
-                    RowDivider()
-                    ListItem(
-                        headlineContent = { Text(stringResource(R.string.hardcover_connected_as, current.username)) },
-                        supportingContent = if (current.tokenRefused) {
-                            { Text(stringResource(R.string.hardcover_token_refused), color = MaterialTheme.colorScheme.error) }
-                        } else {
-                            null
-                        },
-                        trailingContent = {
-                            TextButton(onClick = ::disconnect) { Text(stringResource(R.string.hardcover_disconnect)) }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    )
-                    RowDivider()
-                    SwitchRow(
-                        title = stringResource(R.string.hardcover_auto_sync),
-                        subtitle = stringResource(R.string.hardcover_auto_sync_detail),
-                        checked = current.autoSync,
-                        onCheckedChange = { on -> scope.launch { hardcover.setAutoSync(on) } },
-                    )
-                }
-                if (current == null || current.tokenRefused) {
-                    RowDivider()
-                    TokenField(busy = busy, failure = failure)
+            },
+        ) { padding ->
+            Box(
+                Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    Modifier
+                        .widthIn(max = contentWidthCap(windowWidth()))
+                        .fillMaxWidth()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 32.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (eInk) scheme.surface else scheme.surfaceContainerLow,
+                        ),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (eInk) scheme.outline else scheme.outlineVariant.copy(alpha = 0.65f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    ServerLogoTile {
+                                        Image(
+                                            painter = painterResource(R.drawable.ic_hardcover_logo),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(28.dp),
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            itemVerticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.hardcover_title),
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontSize = 20.sp,
+                                                    lineHeight = 25.sp,
+                                                ),
+                                                color = scheme.onSurface,
+                                            )
+                                            badgePair?.let { (labelRes, tone) ->
+                                                ConnectionStatusBadge(
+                                                    label = stringResource(labelRes),
+                                                    tone = tone,
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = stringResource(R.string.hardcover_subtitle),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = scheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+
+                                Text(
+                                    text = stringResource(R.string.hardcover_intro),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = stringResource(R.string.hardcover_intro_evaluations),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.onSurfaceVariant,
+                                )
+                            }
+
+                            val current = account
+                            if (current != null) {
+                                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
+                                ListItem(
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Outlined.PersonOutline,
+                                            contentDescription = null,
+                                            tint = scheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    headlineContent = {
+                                        Text(stringResource(R.string.hardcover_connected_as, "@${current.username}"))
+                                    },
+                                    supportingContent = if (current.tokenRefused) {
+                                        {
+                                            Text(
+                                                stringResource(R.string.hardcover_token_refused),
+                                                color = scheme.error,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    trailingContent = {
+                                        TextButton(onClick = ::disconnect) {
+                                            Text(stringResource(R.string.hardcover_disconnect))
+                                        }
+                                    },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                )
+                                HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.45f))
+                                SwitchRow(
+                                    title = stringResource(R.string.hardcover_auto_sync),
+                                    subtitle = stringResource(R.string.hardcover_auto_sync_detail),
+                                    checked = current.autoSync,
+                                    onCheckedChange = { on -> scope.launch { hardcover.setAutoSync(on) } },
+                                    modifier = Modifier.settingsAnchor(PlaySettingsEntries.HardcoverAutoSync),
+                                )
+                            }
+                        }
+                    }
+
+                    val current = account
+                    if (current == null || current.tokenRefused) {
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (eInk) scheme.surface else scheme.surfaceContainerLow,
+                            ),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (eInk) scheme.outline else scheme.outlineVariant.copy(alpha = 0.65f),
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            TokenField(busy = busy, failure = failure)
+                        }
+                    }
                 }
             }
         }
@@ -732,10 +901,7 @@ internal class ReadingTracker(context: Context, private val database: LiseurData
                 }
                 HardcoverAction.UPDATE_DETAILS -> openDetailsUpdate()
                 HardcoverAction.UNLINK -> confirmingUnlink = true
-                HardcoverAction.OPEN_SETTINGS -> {
-                    SettingsFocus.key = PlaySettingsEntries.Hardcover.key
-                    onOpenSettings()
-                }
+                HardcoverAction.OPEN_SETTINGS -> onOpenSettings()
             }
         }
 
@@ -1024,6 +1190,37 @@ internal class ReadingTracker(context: Context, private val database: LiseurData
             is EditionChoice.Failed -> HardcoverNotice(failureMessage(choice.reason), isError = true)
         }
     }
+}
+
+internal enum class HardcoverUiConnectionState {
+    DISCONNECTED,
+    CONNECTING,
+    ACTIVE,
+    PAUSED,
+    ERROR,
+}
+
+internal fun resolveHardcoverUiConnectionState(
+    account: HardcoverAccount?,
+    busy: Boolean,
+): HardcoverUiConnectionState = when {
+    account == null && busy -> HardcoverUiConnectionState.CONNECTING
+    account == null -> HardcoverUiConnectionState.DISCONNECTED
+    account.tokenRefused -> HardcoverUiConnectionState.ERROR
+    !account.autoSync -> HardcoverUiConnectionState.PAUSED
+    else -> HardcoverUiConnectionState.ACTIVE
+}
+
+internal fun hardcoverConnectionBadge(state: HardcoverUiConnectionState): Pair<Int, ConnectionStatusTone>? = when (state) {
+    HardcoverUiConnectionState.DISCONNECTED -> null
+    HardcoverUiConnectionState.CONNECTING ->
+        R.string.server_status_syncing to ConnectionStatusTone.SYNCING
+    HardcoverUiConnectionState.ERROR ->
+        R.string.server_status_error to ConnectionStatusTone.ERROR
+    HardcoverUiConnectionState.PAUSED ->
+        R.string.server_status_paused to ConnectionStatusTone.PAUSED
+    HardcoverUiConnectionState.ACTIVE ->
+        R.string.server_status_active to ConnectionStatusTone.ACTIVE
 }
 
 internal data class HardcoverNotice(

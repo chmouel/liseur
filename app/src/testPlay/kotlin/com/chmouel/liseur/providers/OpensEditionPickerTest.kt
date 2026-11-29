@@ -148,4 +148,41 @@ class OpensEditionPickerTest {
         assertEquals(listOf(HardcoverAction.CHANGE_EDITION, HardcoverAction.UNLINK), view.secondaryActions)
         assertTrue(view.showUpdateDetails)
     }
+
+    @Test
+    fun `hardcover and google drive entries live under settings servers`() {
+        assertEquals(com.chmouel.liseur.ui.navigation.Route.Settings, PlaySettingsEntries.Hardcover.page)
+        assertEquals(R.string.settings_servers, PlaySettingsEntries.Hardcover.section)
+        assertEquals(com.chmouel.liseur.ui.navigation.Route.Settings, PlaySettingsEntries.GoogleDrive.page)
+        assertEquals(R.string.settings_servers, PlaySettingsEntries.GoogleDrive.section)
+        assertEquals(com.chmouel.liseur.ui.navigation.Route.Hardcover, PlaySettingsEntries.HardcoverAutoSync.page)
+        assertEquals(R.string.hardcover_title, PlaySettingsEntries.HardcoverAutoSync.section)
+        assertFalse(
+            PlaySettingsEntries.HardcoverAutoSync.shown(
+                com.chmouel.liseur.ui.settings.search.SearchContext(hardcoverConnected = false),
+            ),
+        )
+        assertTrue(
+            PlaySettingsEntries.HardcoverAutoSync.shown(
+                com.chmouel.liseur.ui.settings.search.SearchContext(hardcoverConnected = true),
+            ),
+        )
+        val keys = com.chmouel.liseur.ui.settings.search.SettingsEntries.all(flavorSettingsEntries).map { it.key }
+        assertEquals(keys.size, keys.toSet().size)
+    }
+
+    @Test
+    fun `hardcover connection state resolves active paused connecting and error`() {
+        assertEquals(HardcoverUiConnectionState.DISCONNECTED, resolveHardcoverUiConnectionState(null, busy = false))
+        assertEquals(HardcoverUiConnectionState.CONNECTING, resolveHardcoverUiConnectionState(null, busy = true))
+        assertEquals(HardcoverUiConnectionState.ACTIVE, resolveHardcoverUiConnectionState(connectedAccount, busy = false))
+        assertEquals(
+            HardcoverUiConnectionState.PAUSED,
+            resolveHardcoverUiConnectionState(connectedAccount.copy(autoSync = false), busy = false),
+        )
+        assertEquals(
+            HardcoverUiConnectionState.ERROR,
+            resolveHardcoverUiConnectionState(connectedAccount.copy(tokenRefused = true), busy = false),
+        )
+    }
 }

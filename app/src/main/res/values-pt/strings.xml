@@ -950,6 +950,7 @@
     <string name="settings_dictionary_alt_language_auto">Automático</string>
     <string name="settings_dictionary_alt_language_auto_detail">O idioma do app, para livros escritos em outro idioma</string>
     <string name="settings_library">Biblioteca</string>
+    <string name="settings_servers">Servidores</string>
     <string name="books_export_title">Exportar livros offline</string>
     <string name="books_export_detail">Copiar todos os EPUBs offline para uma pasta. Arquivos com nomes já existentes são ignorados.</string>
     <string name="books_export_progress">Exportando livros: %1$d de %2$d</string>
@@ -1079,7 +1080,18 @@
     </plurals>
     <string name="settings_library_help_title">Servidores de livros</string>
     <string name="settings_library_help_body" formatted="true">Conecte um servidor de livros (calibre-web, Komga, liseur-sync ou um catálogo OPDS) para explorar, baixar e sincronizar sua posição. Uma conexão OPDS Personalizada pode usar um servidor KOReader sync para posições de leitura.\n\nliseur-sync também sincroniza livros que só existem neste celular. Hospede o seu a partir de %1$s.</string>
-    <string name="settings_account_detail">Explore, baixe e sincronize com calibre-web, Komga, BookOrbit, liseur-sync ou OPDS.</string>
+    <string name="settings_account_detail">Desconectado · Calibre, Komga, OPDS e mais</string>
+    <string name="settings_account_search_summary">Explore, baixe e sincronize com calibre-web, Komga, BookOrbit, liseur-sync ou OPDS</string>
+    <string name="server_row_connected" formatted="true">%1$s · %2$s</string>
+    <string name="server_row_custom_catalog" formatted="true">%1$s · %2$s · Apenas catálogo</string>
+    <string name="server_row_re_pair" formatted="true">%1$s · Entre novamente para sincronizar</string>
+    <string name="server_row_local_network" formatted="true">%1$s · Acesso à rede local necessário</string>
+    <string name="server_row_sync_failed" formatted="true">%1$s · Não foi possível sincronizar o progresso</string>
+    <plurals name="server_row_needs_review">
+        <item quantity="one">%1$s · %2$d livro precisa de revisão</item>
+        <item quantity="many">%1$s · %2$d de livros precisam de revisão</item>
+        <item quantity="other">%1$s · %2$d livros precisam de revisão</item>
+    </plurals>
     <string name="settings_search">Buscar nas configurações</string>
     <string name="settings_search_prompt">Digite uma palavra do nome ou da descrição de uma configuração.</string>
     <string name="settings_search_no_results">Nenhuma configuração corresponde a “%1$s”.</string>
@@ -1573,9 +1585,9 @@
         <item quantity="many">%d minutos</item>
     </plurals>
     <string name="services_title">Serviços externos e chaves de API</string>
-    <string name="services_entry_summary">Servidores e chaves de API</string>
+    <string name="services_entry_summary">Servidores de voz e chaves de API</string>
     <string name="services_manage">Gerenciar serviços</string>
-    <string name="services_servers">Servidores</string>
+    <string name="services_servers">Servidores de voz e tradução</string>
     <string name="services_server">Servidor</string>
     <string name="services_server_address">Endereço</string>
     <string name="services_server_name">Nome</string>

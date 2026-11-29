@@ -102,31 +102,22 @@ interface LibrarySyncBackend {
     /** Whether this backend appears first in the Book server type picker. */
     val supportsBookServerOption: Boolean get() = false
 
-    val settingsFocusKey: String? get() = null
-
-    /** Short connected-account summary shown on the Settings > Book server row when active. */
+    /** Optional notice shown on the Book server connect form when this backend is actively syncing. */
     @Composable
-    fun connectedSummary(): String? = null
+    fun ActiveSyncNotice(modifier: Modifier = Modifier) = Unit
 
-    /** Optional flavor-provided entry in Settings > Library. */
+    /** Optional flavor-provided entry in Settings > Servers. */
     @Composable
     fun SettingsEntry(onOpen: () -> Unit) = Unit
 
-    /** Optional flavor-provided section inside Book server settings. */
+    /** Dedicated settings screen for this backend when opened from Settings > Servers. */
     @Composable
-    fun SettingsSection() = Unit
-
-    /** Server-type selector card shown when this backend is selected in Book server settings. */
-    @Composable
-    fun BookServerSelectedRow(enabled: Boolean, onClick: () -> Unit) = Unit
-
-    /** First option row rendered in the Book server type picker sheet. */
-    @Composable
-    fun BookServerPickerRow(selected: Boolean, onPick: () -> Unit) = Unit
-
-    /** Action on a connected main server that opens this backend's controls to switch to it. */
-    @Composable
-    fun BookServerSwitchAction(onClick: () -> Unit) = Unit
+    fun SettingsScreen(
+        mainServer: com.chmouel.liseur.data.db.RemoteServer?,
+        uploadPolicy: com.chmouel.liseur.data.settings.UploadPolicy,
+        onSetUploadPolicy: (com.chmouel.liseur.data.settings.UploadPolicy) -> Unit,
+        onBack: () -> Unit,
+    ) = Unit
 
     /** Optional hint for the initial empty-library "Connect a library" card. */
     @Composable

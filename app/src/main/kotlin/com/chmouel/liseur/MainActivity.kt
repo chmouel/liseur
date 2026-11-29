@@ -500,17 +500,19 @@ private fun LiseurApp(
                 route == Route.Settings -> ListDetailSceneStrategy.listPane(
                     detailPlaceholder = { SettingsPagePlaceholder() },
                 ) + paneMotion
-                // The server and translation screens are also opened from
-                // the library, and there they are screens of their own.
+                // The server, Drive, Hardcover and translation screens are also opened from
+                // the library or book details, and there they are screens of their own.
                 route == Route.VocabularySettings && below == Route.Vocabulary -> emptyMap()
                 route.isSettingsPage &&
-                    ((route != Route.ServerAccount && route != Route.Translation) || below == Route.Settings) ->
+                    ((route != Route.ServerAccount && route != Route.GoogleDrive && route != Route.Hardcover && route != Route.Translation) || below == Route.Settings) ->
                     ListDetailSceneStrategy.detailPane() + paneMotion
                 else -> emptyMap()
             }
             NavEntry(route, contentKey = route.contentKey, metadata = pane) {
                 when (route) {
                     Route.Library -> androidx.compose.runtime.key(libraryLaunchId) {
+                        val bookServer by context.container.remoteAccount.server
+                            .collectAsStateWithLifecycle(initialValue = null)
                         LibraryRoute(
                             widgetRequest = launch?.request?.takeIf { !it.shortcut && it.bookUrl != null },
                             onWidgetHandled = { launch?.request?.let(onLaunchHandled) },
@@ -529,6 +531,21 @@ private fun LiseurApp(
                             },
                             onOpenBookDetails = { book -> backStack.push(Route.BookDetails(book.url)) },
                             onConnectServer = { backStack.push(Route.ServerAccount) },
+                            onConnectEmptyLibrary = {
+                                if (context.container.librarySync.supportsBookServerOption) {
+                                    SettingsFocus.key = SettingsEntries.ServerAccount.key
+                                    backStack.push(Route.Settings)
+                                } else {
+                                    backStack.push(Route.ServerAccount)
+                                }
+                            },
+                            onOpenSyncSettings = {
+                                if (bookServer != null || !context.container.librarySync.supportsBookServerOption) {
+                                    backStack.push(Route.ServerAccount)
+                                } else {
+                                    backStack.push(Route.GoogleDrive)
+                                }
+                            },
                             onBrowseLibraries = { backStack.push(Route.BrowseLibraries) },
                             onStartWithFreeBooks = {
                                 openFreeCatalogs = true
@@ -723,7 +740,7 @@ private fun LiseurApp(
                                 context.container.readingTracker.BookDetailsSection(
                                     bookUrl = target.bookUrl,
                                     modifier = section,
-                                    onOpenSettings = { openPage(Route.Services) },
+                                    onOpenSettings = { backStack.push(Route.Hardcover) },
                                 )
                             },
                         )
@@ -765,10 +782,13 @@ private fun LiseurApp(
                                     context.container.readAloud.SettingsEntry(onClick = { openPage(Route.ReadAloud) })
                                 }
                             },
-                            flavorLibraryRows = {
-                                context.container.readingTracker.SettingsEntry(onOpen = { openPage(Route.Services) })
+                            flavorServerRows = {
+                                context.container.librarySync.SettingsEntry(onOpen = { openPage(Route.GoogleDrive) })
+                                context.container.readingTracker.SettingsEntry(onOpen = { openPage(Route.Hardcover) })
                             },
-                            librarySyncSummary = context.container.librarySync.connectedSummary(),
+                            serverSyncStatus = context.container.syncReporting.status,
+                            serverSyncReport = context.container.syncReporting.report,
+                            kosyncPeer = context.container.kosyncAccount.peer,
                             intelligenceRows = {
                                 Column(Modifier.settingsAnchor(SettingsEntries.Translation)) {
                                     context.container.translate.SettingsEntry(onClick = { openPage(Route.Translation) })
@@ -789,6 +809,9 @@ private fun LiseurApp(
                     }
 
                     Route.SettingsSearch -> {
+                        val hardcoverConnected by remember(context) {
+                            context.container.readingTracker.connected
+                        }.collectAsStateWithLifecycle(initialValue = false)
                         val searchContext = SearchContext(
                             columnsAvailable = widthClass().isAtLeastMedium,
                             dynamicColorAvailable = dynamicColorAvailable,
@@ -797,6 +820,7 @@ private fun LiseurApp(
                             builtInDictionary = settings.definitionTarget == DefinitionTarget.BUILT_IN,
                             dictionaryLookup = settings.dictionaryLookupEnabled,
                             orientationLock = orientationLockHonoured(),
+                            hardcoverConnected = hardcoverConnected,
                         )
                         SettingsSearchScreen(
                             entries = remember { SettingsEntries.all(flavorSettingsEntries) },
@@ -852,9 +876,6 @@ private fun LiseurApp(
                                     context.container.serverConnections,
                                     context.container.serviceAccounts,
                                     leave,
-                                    trackers = {
-                                        context.container.readingTracker.Rows()
-                                    },
                                 )
                             },
                         )
@@ -865,9 +886,6 @@ private fun LiseurApp(
                             connections = context.container.serverConnections,
                             accounts = context.container.serviceAccounts,
                             onBack = back,
-                            trackers = {
-                                context.container.readingTracker.Rows()
-                            },
                         )
                     }
 
@@ -1001,6 +1019,22 @@ private fun LiseurApp(
 
                     Route.ServerAccount -> {
                         ServerAccountRoute(onBack = back)
+                    }
+
+                    Route.GoogleDrive -> {
+                        val mainServer by remember(context) {
+                            context.container.remoteAccount.server
+                        }.collectAsStateWithLifecycle(initialValue = null)
+                        context.container.librarySync.SettingsScreen(
+                            mainServer = mainServer,
+                            uploadPolicy = settings.uploadPolicy,
+                            onSetUploadPolicy = { policy -> scope.launch { repository.setUploadPolicy(policy) } },
+                            onBack = back,
+                        )
+                    }
+
+                    Route.Hardcover -> {
+                        context.container.readingTracker.SettingsScreen(onBack = back)
                     }
 
                     Route.About -> {
@@ -1184,6 +1218,8 @@ private fun LibraryRoute(
     onOpenBookStats: (com.chmouel.liseur.data.db.Book) -> Unit,
     onOpenBookDetails: (com.chmouel.liseur.data.db.Book) -> Unit,
     onConnectServer: () -> Unit,
+    onConnectEmptyLibrary: () -> Unit = onConnectServer,
+    onOpenSyncSettings: () -> Unit = onConnectServer,
     onBrowseLibraries: () -> Unit,
     onStartWithFreeBooks: () -> Unit,
     onRestoreBackup: () -> Unit = {},
@@ -1645,6 +1681,8 @@ private fun LibraryRoute(
         onOpenBookStats = onOpenBookStats,
         onOpenBookDetails = onOpenBookDetails,
         onConnectServer = onConnectServer,
+        onConnectEmptyLibrary = onConnectEmptyLibrary,
+        onOpenSyncSettings = onOpenSyncSettings,
         onBrowseLibraries = onBrowseLibraries,
         onStartWithFreeBooks = onStartWithFreeBooks,
         onTrySampleBook = viewModel::openSampleBook,

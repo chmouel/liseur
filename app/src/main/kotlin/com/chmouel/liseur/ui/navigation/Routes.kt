@@ -29,6 +29,8 @@ sealed interface Route {
     data object WatchedFolders : Route
     data object HiddenBooks : Route
     data object ServerAccount : Route
+    data object GoogleDrive : Route
+    data object Hardcover : Route
     data object BrowseLibraries : Route
     data object Licences : Route
     data object About : Route
@@ -65,6 +67,8 @@ internal val Route.tag: String
         Route.WatchedFolders -> "WatchedFolders"
         Route.HiddenBooks -> "HiddenBooks"
         Route.ServerAccount -> "ServerAccount"
+        Route.GoogleDrive -> "GoogleDrive"
+        Route.Hardcover -> "Hardcover"
         Route.BrowseLibraries -> "BrowseLibraries"
         Route.Licences -> "Licences"
         Route.About -> "About"
@@ -81,7 +85,7 @@ internal val Route.tag: String
 private val objectRoutes: Map<String, Route> = listOf(
     Route.Library, Route.Settings, Route.SettingsSearch, Route.SettingsBackup, Route.ReadingAppearance, Route.SelectionToolbar,
     Route.ReadingNavigation, Route.PageTaps, Route.ReadAloud, Route.Translation, Route.ReadingCompanion, Route.Services,
-    Route.WatchedFolders, Route.HiddenBooks, Route.ServerAccount, Route.BrowseLibraries, Route.Licences,
+    Route.WatchedFolders, Route.HiddenBooks, Route.ServerAccount, Route.GoogleDrive, Route.Hardcover, Route.BrowseLibraries, Route.Licences,
     Route.About, Route.Support, Route.Notes, Route.Stats, Route.Vocabulary, Route.VocabularyReview, Route.VocabularySettings,
 ).associateBy { it.tag }
 
@@ -149,7 +153,8 @@ val Route.isSettingsPage: Boolean
     get() = when (this) {
         Route.ReadingAppearance, Route.SelectionToolbar, Route.ReadingNavigation, Route.PageTaps, Route.ReadAloud,
         Route.Translation, Route.ReadingCompanion, Route.Services, Route.SettingsBackup,
-        Route.WatchedFolders, Route.HiddenBooks, Route.About, Route.Support, Route.ServerAccount, Route.VocabularySettings,
+        Route.WatchedFolders, Route.HiddenBooks, Route.About, Route.Support,
+        Route.ServerAccount, Route.GoogleDrive, Route.Hardcover, Route.VocabularySettings,
         -> true
         else -> false
     }

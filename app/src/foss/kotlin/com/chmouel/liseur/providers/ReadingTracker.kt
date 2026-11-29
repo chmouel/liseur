@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.chmouel.liseur.data.db.LiseurDatabase
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.json.JSONObject
 
 /** The F-Droid build reports reading to no tracker: everything here does nothing. */
 @Suppress("UNUSED_PARAMETER")
 internal class ReadingTracker(context: Context, database: LiseurDatabase) {
+    val connected: Flow<Boolean> = flowOf(false)
+
     fun resume() = Unit
 
     fun bookChanged(bookUrl: String) = Unit
@@ -27,7 +31,7 @@ internal class ReadingTracker(context: Context, database: LiseurDatabase) {
     fun SettingsEntry(onOpen: () -> Unit) = Unit
 
     @Composable
-    fun Rows() = Unit
+    fun SettingsScreen(onBack: () -> Unit) = Unit
 
     @Composable
     fun reviewPublicNote(bookUrl: String): String? = null

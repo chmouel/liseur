@@ -16,6 +16,7 @@ data class SearchContext(
     val builtInDictionary: Boolean = true,
     val dictionaryLookup: Boolean = false,
     val orientationLock: Boolean = true,
+    val hardcoverConnected: Boolean = false,
 )
 
 /**
@@ -84,8 +85,8 @@ object SettingsEntries {
         "library_style", Route.Settings, R.string.library_style, section = R.string.settings_library,
     )
     val ServerAccount = entry(
-        "server_account", Route.Settings, R.string.server_account, R.string.settings_account_detail,
-        R.string.settings_library,
+        "server_account", Route.Settings, R.string.server_account, R.string.settings_account_search_summary,
+        R.string.settings_servers,
     )
     val LibraryFolders = entry(
         "library_folders", Route.Settings, R.string.library_folders, section = R.string.settings_library,
@@ -316,5 +317,8 @@ val Route.settingsTitle: Int
         Route.ReadingCompanion -> R.string.companion_settings_title
         Route.Services -> R.string.services_title
         Route.SettingsBackup -> R.string.settings_backup_title
+        Route.ServerAccount -> R.string.server_title
+        Route.GoogleDrive -> R.string.drive_sync_title
+        Route.Hardcover -> R.string.hardcover_title
         else -> R.string.settings
     }

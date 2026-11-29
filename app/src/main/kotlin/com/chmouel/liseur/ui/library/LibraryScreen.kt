@@ -227,6 +227,8 @@ fun LibraryScreen(
     onOpenBookStats: (Book) -> Unit,
     onOpenBookDetails: (Book) -> Unit,
     onConnectServer: () -> Unit,
+    onConnectEmptyLibrary: () -> Unit = onConnectServer,
+    onOpenSyncSettings: () -> Unit = onConnectServer,
     onBrowseLibraries: () -> Unit,
     onDownload: (Book) -> Unit,
     onCancelDownload: (Book) -> Unit,
@@ -369,7 +371,7 @@ fun LibraryScreen(
                     actionLabel = if (offersSettings) resources.getString(R.string.settings) else null,
                     withDismissAction = needsAttention,
                 )
-                if (result == SnackbarResult.ActionPerformed) onConnectServer()
+                if (result == SnackbarResult.ActionPerformed) onOpenSyncSettings()
             }
         }
     }
@@ -1050,7 +1052,7 @@ fun LibraryScreen(
                         onStartWithFreeBooks = onStartWithFreeBooks,
                         onTrySampleBook = onTrySampleBook,
                         openingSample = openingSample,
-                        onConnectServer = onConnectServer,
+                        onConnectServer = onConnectEmptyLibrary,
                         onRestoreBackup = onRestoreBackup,
                         librarySync = (LocalContext.current.applicationContext as? LiseurApplication)
                             ?.container

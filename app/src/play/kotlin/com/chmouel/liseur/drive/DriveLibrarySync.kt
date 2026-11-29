@@ -23,7 +23,6 @@ import com.chmouel.liseur.domain.USELESS_IDENTIFIERS
 import com.chmouel.liseur.domain.WorkIdentifiers
 import com.chmouel.liseur.domain.identifierOf
 import com.chmouel.liseur.hardcover.Isbn
-import com.chmouel.liseur.providers.PlaySettingsEntries
 import com.chmouel.liseur.sync.LibrarySyncBackend
 import com.chmouel.liseur.sync.LibrarySyncSwitchCoordinator
 import com.chmouel.liseur.sync.LibraryUploadTarget
@@ -566,10 +565,11 @@ internal class DriveLibrarySync(
         get() = positionSync
 
     override val supportsBookServerOption: Boolean = true
-    override val settingsFocusKey: String = PlaySettingsEntries.GoogleDrive.key
 
     @Composable
-    override fun connectedSummary(): String? = driveConnectedSummary(controller = accountController)
+    override fun ActiveSyncNotice(modifier: Modifier) {
+        DriveActiveSyncNotice(controller = accountController, modifier = modifier)
+    }
 
     @Composable
     override fun SettingsEntry(onOpen: () -> Unit) {
@@ -577,23 +577,19 @@ internal class DriveLibrarySync(
     }
 
     @Composable
-    override fun SettingsSection() {
-        DriveSettingsSection(controller = accountController)
-    }
-
-    @Composable
-    override fun BookServerSelectedRow(enabled: Boolean, onClick: () -> Unit) {
-        DriveBookServerSelectedRow(enabled = enabled, onClick = onClick)
-    }
-
-    @Composable
-    override fun BookServerPickerRow(selected: Boolean, onPick: () -> Unit) {
-        DriveBookServerPickerRow(selected = selected, onPick = onPick)
-    }
-
-    @Composable
-    override fun BookServerSwitchAction(onClick: () -> Unit) {
-        DriveBookServerSwitchAction(onClick)
+    override fun SettingsScreen(
+        mainServer: RemoteServer?,
+        uploadPolicy: com.chmouel.liseur.data.settings.UploadPolicy,
+        onSetUploadPolicy: (com.chmouel.liseur.data.settings.UploadPolicy) -> Unit,
+        onBack: () -> Unit,
+    ) {
+        DriveSettingsScreen(
+            controller = accountController,
+            mainServer = mainServer,
+            uploadPolicy = uploadPolicy,
+            onSetUploadPolicy = onSetUploadPolicy,
+            onBack = onBack,
+        )
     }
 
     @Composable

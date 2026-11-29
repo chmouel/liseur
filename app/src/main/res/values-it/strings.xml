@@ -923,6 +923,7 @@
     <string name="settings_dictionary_alt_language_auto">Automatica</string>
     <string name="settings_dictionary_alt_language_auto_detail">La lingua dell\'app, per i libri scritti in un\'altra lingua</string>
     <string name="settings_library">Libreria</string>
+    <string name="settings_servers">Server</string>
     <string name="books_export_title">Esporta libri offline</string>
     <string name="books_export_detail">Copia tutti gli EPUB disponibili offline in una cartella. I nomi di file esistenti vengono saltati.</string>
     <string name="books_export_progress">Esportazione libri: %1$d di %2$d</string>
@@ -1035,7 +1036,18 @@
     </plurals>
     <string name="settings_library_help_title">Server dei libri</string>
     <string name="settings_library_help_body" formatted="true">Collega un server dei libri (calibre-web, Komga, liseur-sync o un catalogo OPDS) per sfogliare, scaricare e tenere allineato il tuo posto. Una connessione OPDS Personalizzata può abbinarsi a un server di sync KOReader per le posizioni di lettura.\n\nliseur-sync sincronizza anche i libri che esistono solo su questo telefono. Installane uno tuo da %1$s.</string>
-    <string name="settings_account_detail">Sfoglia, scarica e sincronizza con calibre-web, Komga, BookOrbit, liseur-sync o OPDS.</string>
+    <string name="settings_account_detail">Non connesso · Calibre, Komga, OPDS e altro</string>
+    <string name="settings_account_search_summary">Sfoglia, scarica e sincronizza con calibre-web, Komga, BookOrbit, liseur-sync o OPDS</string>
+    <string name="server_row_connected" formatted="true">%1$s · %2$s</string>
+    <string name="server_row_custom_catalog" formatted="true">%1$s · %2$s · Solo catalogo</string>
+    <string name="server_row_re_pair" formatted="true">%1$s · Accedi di nuovo per sincronizzare</string>
+    <string name="server_row_local_network" formatted="true">%1$s · Accesso alla rete locale necessario</string>
+    <string name="server_row_sync_failed" formatted="true">%1$s · Impossibile sincronizzare i progressi</string>
+    <plurals name="server_row_needs_review">
+        <item quantity="one">%1$s · %2$d libro da verificare</item>
+        <item quantity="many">%1$s · %2$d di libri da verificare</item>
+        <item quantity="other">%1$s · %2$d libri da verificare</item>
+    </plurals>
     <string name="settings_search">Cerca nelle impostazioni</string>
     <string name="settings_search_prompt">Scrivi una parola del nome o della descrizione di un\'impostazione.</string>
     <string name="settings_search_no_results">Nessuna impostazione corrisponde a «%1$s».</string>
@@ -1514,9 +1526,9 @@
         <item quantity="other">%d minuti</item>
     </plurals>
     <string name="services_title">Servizi esterni e chiavi API</string>
-    <string name="services_entry_summary">Server e chiavi API</string>
+    <string name="services_entry_summary">Server vocali e chiavi API</string>
     <string name="services_manage">Gestisci servizi</string>
-    <string name="services_servers">Server</string>
+    <string name="services_servers">Server di voce e traduzione</string>
     <string name="services_server">Server</string>
     <string name="services_server_address">Indirizzo</string>
     <string name="services_server_name">Nome</string>

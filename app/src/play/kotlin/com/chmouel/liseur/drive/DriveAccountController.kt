@@ -260,6 +260,44 @@ internal class DriveAccountController(
         }
         .distinctUntilChanged()
 
+    /** Lightweight status flow for the Settings > Servers overview row without observing the full library or building conflict cards. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val overviewState: Flow<DriveSettingsUiState> = driveSync.storeAvailable
+        .distinctUntilChanged()
+        .flatMapLatest { available ->
+            if (!available) {
+                flowOf(null to 0)
+            } else {
+                val db = driveSync.store
+                db.accounts().observePrimary().flatMapLatest { primary ->
+                    if (primary == null) {
+                        flowOf(null to 0)
+                    } else {
+                        db.conflicts().observeOpen(primary.permissionId).map { openConflicts ->
+                            val count = if (openConflicts.isEmpty()) {
+                                0
+                            } else {
+                                runCatching { buildConflictUiGroups(openConflicts).size }
+                                    .getOrDefault(openConflicts.size)
+                            }
+                            primary to count
+                        }
+                    }
+                }
+            }
+        }
+        .combine(ephemeral) { (account, conflictsCount), ui ->
+            DriveSettingsUiState(
+                account = account,
+                unresolvedConflictsCount = conflictsCount,
+                syncingNow = ui.syncingNow,
+                busy = ui.busy,
+                errorMessageRes = ui.errorMessageRes,
+                errorMessage = ui.errorMessage,
+            )
+        }
+        .distinctUntilChanged()
+
     /**
      * Starts an interactive Google Drive connect, reconnect, or account-switch flow.
      *

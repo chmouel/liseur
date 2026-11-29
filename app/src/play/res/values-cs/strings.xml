@@ -76,8 +76,13 @@
     <string name="companion_gemini_key_missing">Aby Průvodce mohl používat Gemini, přidej klíč API Gemini v nastavení Externí služby a klíče API.</string>
     <string name="companion_gemini_model_recommended">Doporučeno pro průvodce čtením</string>
     <string name="companion_gemini_privacy">Text knihy před vybraným odstavcem se odesílá Googlu pod tvým klíčem Gemini. Při zapnutí shrnování na pozadí se odesílají i celé kapitoly. Google může požadavky zpoplatnit.</string>
-    <string name="hardcover_settings_summary">Hlásit čtení na váš účet Hardcover</string>
-    <string name="reading_services_title">Čtenářské služby</string>
+    <string name="hardcover_settings_summary">Nepřipojeno · Sledovat postup a recenze</string>
+    <string name="hardcover_search_summary">Sledování čtení · Sledovat postup, hodnocení a recenze</string>
+    <string name="hardcover_subtitle">Sledování četby</string>
+    <string name="hardcover_row_connected">Sledování četby · @%1$s</string>
+    <string name="hardcover_row_connecting">Sledování četby · Připojování…</string>
+    <string name="hardcover_row_paused">@%1$s · Pouze ruční synchronizace</string>
+    <string name="hardcover_row_token_refused">Token odmítnut · Vložte nový token</string>
     <string name="hardcover_intro">Liseur může službě Hardcover sdělit, co čtete, jak jste daleko, kdy jste začali a dočetli, a synchronizovat vaše hodnocení a recenze. Stav a postup čtení se odesílají jednosměrně; výběr vydání zobrazuje jen veřejné údaje z katalogu.</string>
     <string name="hardcover_intro_evaluations">Hodnocení a recenze se synchronizují oběma směry. Vaše recenze je zveřejněna jako veřejná recenze na Hardcoveru.</string>
     <string name="hardcover_token_label">Token API</string>
@@ -160,8 +165,20 @@
     <string name="hardcover_conflict_review_too_long">Tato recenze z Hardcoveru je příliš dlouhá na to, aby ji šlo přenést do Liseuru.</string>
     <string name="hardcover_conflict_stale">Hodnota v Liseuru se mezitím změnila. Zkontrolujte ji a vyberte znovu.</string>
     <string name="hardcover_review_public_note">Veřejné. Zveřejňuje se také jako vaše recenze na Hardcoveru.</string>
-    <string name="drive_sync_settings_summary">Synchronizovat knihovnu a postup čtení s Google Drive</string>
+    <string name="drive_sync_settings_summary">Nepřipojeno · Synchronizovat knihy a postup čtení</string>
+    <string name="drive_sync_search_summary">Synchronizovat knihy, postup čtení a poznámky mezi zařízeními</string>
     <string name="drive_welcome_connect_library_hint">Disk Google, Calibre, BookOrbit, OPDS a mnoho dalších.</string>
+    <string name="drive_sync_server_active_notice">Připojeno k %1$s (%2$s). Připojení Google Drive nahradí připojení ke knižnímu serveru, přičemž stažené knihy a historie čtení zůstanou zachovány.</string>
+    <string name="server_drive_active_notice">Google Drive (%1$s) právě synchronizuje vaši knihovnu. Připojení knižního serveru pozastaví synchronizaci Google Drive na tomto zařízení; data na Disku i místní knihy zůstanou zachovány.</string>
+    <string name="drive_sync_row_reconnect">%1$s · Nutné znovu připojit</string>
+    <string name="drive_sync_row_failed">%1$s · Synchronizace selhala</string>
+    <string name="drive_sync_row_paused">%1$s · Synchronizace pozastavena</string>
+    <plurals name="drive_sync_row_conflicts">
+        <item quantity="one">%1$s · %2$d konflikt synchronizace</item>
+        <item quantity="few">%1$s · %2$d konflikty synchronizace</item>
+        <item quantity="many">%1$s · %2$d konfliktu synchronizace</item>
+        <item quantity="other">%1$s · %2$d konfliktů synchronizace</item>
+    </plurals>
     <string name="drive_sync_intro">Udržujte katalog a postup čtení synchronizované napříč zařízeními pomocí dat aplikací na Google Drive. Vybrané soubory EPUB se ukládají do složky Liseur na Disku.</string>
     <string name="drive_sync_status_active">Aktivní</string>
     <string name="drive_sync_status_paused">Pozastaveno</string>

@@ -74,8 +74,13 @@
     <string name="companion_gemini_key_missing">Добавьте ключ API Gemini на странице «Внешние сервисы и ключи API», чтобы помощник при чтении мог использовать Gemini.</string>
     <string name="companion_gemini_model_recommended">Рекомендуется для помощника при чтении</string>
     <string name="companion_gemini_privacy">Текст книги до выделенного абзаца отправляется в Google с вашим ключом Gemini, а при включённых фоновых пересказах — целые главы. Google может брать плату за эти запросы.</string>
-    <string name="hardcover_settings_summary">Сообщать о чтении в ваш аккаунт Hardcover</string>
-    <string name="reading_services_title">Сервисы для чтения</string>
+    <string name="hardcover_settings_summary">Не подключено · Отслеживать прогресс и отзывы</string>
+    <string name="hardcover_search_summary">Трекер чтения · Отслеживать прогресс, оценки и отзывы</string>
+    <string name="hardcover_subtitle">Трекер чтения</string>
+    <string name="hardcover_row_connected">Трекер чтения · @%1$s</string>
+    <string name="hardcover_row_connecting">Трекер чтения · Подключение…</string>
+    <string name="hardcover_row_paused">@%1$s · Только ручная синхронизация</string>
+    <string name="hardcover_row_token_refused">Токен отклонён · Вставьте новый токен</string>
     <string name="hardcover_intro">Liseur может сообщать Hardcover, что вы читаете, сколько прочитано, когда вы начали и закончили, а также синхронизировать ваши оценки и отзывы. Статус и прогресс чтения отправляются в одну сторону; выбор издания показывает только общедоступные данные каталога.</string>
     <string name="hardcover_intro_evaluations">Оценки и отзывы синхронизируются в обе стороны. Ваш отзыв публикуется как публичный отзыв в Hardcover.</string>
     <string name="hardcover_token_label">Токен API</string>
@@ -158,8 +163,20 @@
     <string name="hardcover_conflict_review_too_long">Этот отзыв в Hardcover слишком длинный для импорта в Liseur.</string>
     <string name="hardcover_conflict_stale">Значение в Liseur тем временем изменилось. Проверьте его и выберите снова.</string>
     <string name="hardcover_review_public_note">Публично. Также публикуется как ваш отзыв на Hardcover.</string>
-    <string name="drive_sync_settings_summary">Синхронизировать библиотеку и прогресс чтения с Google Drive</string>
+    <string name="drive_sync_settings_summary">Не подключено · Синхронизировать книги и прогресс чтения</string>
+    <string name="drive_sync_search_summary">Синхронизировать книги, прогресс чтения и заметки между устройствами</string>
     <string name="drive_welcome_connect_library_hint">Google Диск, Calibre, BookOrbit, OPDS и многие другие.</string>
+    <string name="drive_sync_server_active_notice">Подключено к %1$s (%2$s). Подключение Google Drive заменит подключение к книжному серверу, сохранив скачанные книги и историю чтения.</string>
+    <string name="server_drive_active_notice">Google Drive (%1$s) сейчас синхронизирует вашу библиотеку. Подключение книжного сервера приостановит синхронизацию Google Drive на этом устройстве; данные на Диске и локальные книги сохранятся.</string>
+    <string name="drive_sync_row_reconnect">%1$s · Требуется переподключение</string>
+    <string name="drive_sync_row_failed">%1$s · Ошибка синхронизации</string>
+    <string name="drive_sync_row_paused">%1$s · Синхронизация приостановлена</string>
+    <plurals name="drive_sync_row_conflicts">
+        <item quantity="one">%1$s · %2$d конфликт синхронизации</item>
+        <item quantity="few">%1$s · %2$d конфликта синхронизации</item>
+        <item quantity="many">%1$s · %2$d конфликтов синхронизации</item>
+        <item quantity="other">%1$s · %2$d конфликта синхронизации</item>
+    </plurals>
     <string name="drive_sync_intro">Синхронизируйте каталог и прогресс чтения между устройствами через данные приложения на Google Drive. Выбранные файлы EPUB хранятся в папке Liseur на Диске.</string>
     <string name="drive_sync_status_active">Активна</string>
     <string name="drive_sync_status_paused">Приостановлена</string>
