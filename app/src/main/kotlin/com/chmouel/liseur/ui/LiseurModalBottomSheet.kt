@@ -12,6 +12,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,6 +35,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -170,11 +173,23 @@ fun LiseurModalBottomSheet(
                 .fillMaxWidth(),
         ) {
             Column(Modifier.navigationBarsPadding()) {
-                BottomSheetDefaults.DragHandle(
-                    color = contentColor.copy(alpha = 0.4f),
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
-                content()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .eInkDragToDismiss(onDismissRequest),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    BottomSheetDefaults.DragHandle(
+                        color = contentColor.copy(alpha = 0.4f),
+                    )
+                }
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .eInkDragToDismiss(onDismissRequest),
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -212,6 +227,78 @@ private val KeepUpwardLeftover = object : NestedScrollConnection {
 private fun Modifier.dragsAsScroll(): Modifier =
     nestedScroll(KeepUpwardLeftover)
         .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+
+private val EInkDismissDistance = 72.dp
+private val EInkDismissVelocity = 400.dp
+
+/**
+ * Lets a reader pull an e-ink sheet down to close it without sliding it
+ * frame by frame across e-paper. Drags on the handle or any non-scrolling
+ * area go through the zero-consuming scrollable straight to
+ * [EInkSheetDismissConnection]; drags inside a scrolling child reach it
+ * once that child is already at its top.
+ */
+@Composable
+private fun Modifier.eInkDragToDismiss(onDismiss: () -> Unit): Modifier {
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val density = LocalDensity.current
+    val connection = remember(density) {
+        with(density) {
+            EInkSheetDismissConnection(
+                distancePx = EInkDismissDistance.toPx(),
+                velocityPxPerSecond = EInkDismissVelocity.toPx(),
+                onDismiss = { currentOnDismiss() },
+            )
+        }
+    }
+    return nestedScroll(connection)
+        .scrollable(rememberScrollableState { 0f }, Orientation.Vertical)
+}
+
+internal class EInkSheetDismissConnection(
+    private val distancePx: Float,
+    private val velocityPxPerSecond: Float,
+    private val onDismiss: () -> Unit,
+) : NestedScrollConnection {
+    private var accumulatedDown = 0f
+    private var childScrolled = false
+    private var dismissed = false
+
+    override fun onPostScroll(
+        consumed: Offset,
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (consumed.y != 0f) {
+            childScrolled = true
+            accumulatedDown = 0f
+            return Offset.Zero
+        }
+        if (childScrolled || dismissed) return Offset.Zero
+        accumulatedDown = (accumulatedDown + available.y).coerceAtLeast(0f)
+        if (accumulatedDown >= distancePx) {
+            dismissed = true
+            onDismiss()
+        }
+        return if (available.y > 0f) Offset(0f, available.y) else Offset.Zero
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        val shouldDismiss = !dismissed &&
+            !childScrolled &&
+            accumulatedDown > 0f &&
+            available.y >= velocityPxPerSecond
+        accumulatedDown = 0f
+        childScrolled = false
+        dismissed = false
+        if (shouldDismiss) {
+            onDismiss()
+            return Velocity(0f, available.y)
+        }
+        return Velocity.Zero
+    }
+}
 
 @Composable
 private fun DialogBack(onBack: () -> Unit) {
