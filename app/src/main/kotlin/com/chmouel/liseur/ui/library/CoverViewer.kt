@@ -59,6 +59,8 @@ import com.chmouel.liseur.ui.browseCover
 import com.chmouel.liseur.ui.rememberMotionRemoved
 import kotlinx.coroutines.CancellationException
 
+private const val MAX_DECODE_DIM = 2816
+
 /**
  * Somewhere to keep a gesture that is being counted and not drawn.
  *
@@ -209,7 +211,7 @@ fun CoverViewer(book: Book, onDismiss: () -> Unit) {
                 ImageRequest.Builder(context)
                     .data(artwork)
                     .browseCover(artwork, book.effectiveCoverUrl, book.browseServerId)
-                    .size(CoilSize.ORIGINAL)
+                    .size(CoilSize(MAX_DECODE_DIM, MAX_DECODE_DIM))
                     .crossfade(!still)
                     .build()
             }
