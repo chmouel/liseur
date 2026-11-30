@@ -17,7 +17,7 @@
   </picture>
 </p>
 
-An open-source ebook reader for Android, and a client for [calibre-web](https://github.com/janeczku/calibre-web), [Komga](https://komga.org), [BookOrbit](https://bookorbit.app), [liseur-sync](https://github.com/chmouel/liseur-sync) and any [OPDS](https://specs.opds.io/opds-1.2) catalog: EPUBs on your phone or in sync with book server.
+An open-source ebook reader for Android. It opens local EPUBs and connects to [calibre-web](https://github.com/janeczku/calibre-web), [Komga](https://komga.org), [BookOrbit](https://bookorbit.app), [liseur-sync](https://github.com/chmouel/liseur-sync) and any [OPDS](https://specs.opds.io/opds-1.2) catalog.
 
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=com.chmouel.liseur">
@@ -32,20 +32,20 @@ An open-source ebook reader for Android, and a client for [calibre-web](https://
   </a>
 </p>
 
-- EPUBs on your phone, or from calibre-web, Komga, BookOrbit, liseur-sync and any OPDS catalog, with positions synced to the sentence.
+- EPUBs from local folders, calibre-web, Komga, BookOrbit, liseur-sync or any OPDS catalog, with positions synced to the sentence.
 - Reading companion, vocabulary builder with spaced repetition, dictionary, translation and read aloud.
-- No ads, no account, no trackers in the F-Droid and GitHub builds.
+- The F-Droid and GitHub builds contain no ads, accounts or trackers.
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/screenshots/30-home-dark.png" alt="Home: the book you are reading, your shelves and a quote from your reading"></td>
+    <td width="33%"><img src="docs/screenshots/30-home-dark.png" alt="Home screen with the book in progress, shelves and a reading quote"></td>
     <td width="33%"><img src="docs/screenshots/01-library.png" alt="Library: books in the default cover grid"></td>
     <td width="33%"><img src="docs/screenshots/32-reading-light.png" alt="Reading, light theme"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Home: pick up where you left off.</sub></td>
-    <td align="center"><sub>Library: your books, in the default grid.</sub></td>
-    <td align="center"><sub>Distraction-free page, in light or dark.</sub></td>
+    <td align="center"><sub>Home, with the current book and a quote.</sub></td>
+    <td align="center"><sub>The library grid.</sub></td>
+    <td align="center"><sub>A page in the light theme.</sub></td>
   </tr>
   <tr>
     <td width="33%"><img src="docs/screenshots/24-read-aloud.png" alt="Read aloud"></td>
@@ -53,9 +53,9 @@ An open-source ebook reader for Android, and a client for [calibre-web](https://
     <td width="33%"><img src="docs/screenshots/26-codex-relationships.png" alt="Companion map of character relationships across chapters"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Read aloud with device voices or your own server.</sub></td>
-    <td align="center"><sub>Character profiles grounded in earlier passages.</sub></td>
-    <td align="center"><sub>Which characters appear together, chapter by chapter.</sub></td>
+    <td align="center"><sub>Read aloud.</sub></td>
+    <td align="center"><sub>A character profile, with the passages it came from.</sub></td>
+    <td align="center"><sub>Who appears together, chapter by chapter.</sub></td>
   </tr>
 </table>
 
@@ -63,8 +63,8 @@ An open-source ebook reader for Android, and a client for [calibre-web](https://
 
 ## About Liseur
 
-Liseur reads EPUBs in open typefaces or the publisher's own, with light and
-dark themes and warm low-light ones. Fonts, margins, spacing, brightness and
+Liseur renders EPUBs with open typefaces or the publisher's own, in light,
+dark or a warm low-light theme. Fonts, margins, spacing, brightness and
 scrolling are set per book or library-wide, and auto-scroll carries on across
 chapters.
 
@@ -78,27 +78,29 @@ Vocabulary Builder keeps words from the dictionary with the passage they came
 from and drills them offline with spaced repetition, and exports to Anki.
 
 The reading companion answers questions about characters and events from the
-passages before your selection. Without a server the index of people, places and
-groups still runs on your phone; the answers need a server you configure.
+passages before the selection. With no server configured, the index of people,
+places and groups still builds on the device; answers need a configured server.
 
-The library is one shelf: local folders, [calibre-web](https://github.com/janeczku/calibre-web),
+Books come from local folders, [calibre-web](https://github.com/janeczku/calibre-web),
 [Komga](https://komga.org), [BookOrbit](https://bookorbit.app), [liseur-sync](https://chmouel.github.io/liseur-sync/)
 or any [OPDS](https://specs.opds.io/opds-1.2) catalog. Series stack with
 reading order, progress and missing volumes, and positions sync through those
-servers, most of them to the exact sentence. A Custom connection can be a
-catalog, a sync server or both. An empty library offers free catalogs (Project
-Gutenberg, textos.info, ManyBooks, Gallica), no account needed. Two widgets show
-the current cover or a shelf of your covers.
+servers, most of them to the exact sentence. A custom connection can be a
+catalog, a sync server or both. An empty library offers four free catalogs
+(Project Gutenberg, textos.info, ManyBooks, Gallica), none of which need an
+account. Two home-screen widgets show the current cover or a grid of library
+covers.
 
-Liseur has no ads and no account. The F-Droid and GitHub builds carry no
+Liseur has no ads and no accounts. The F-Droid and GitHub builds carry no
 trackers or analytics; the Play build reports feature use under an anonymous
-install ID plus crash reports, off-able in Settings > Advanced. See the
-[privacy policy](https://chmouel.github.io/liseur/PRIVACY).
+install ID and crash reports, which can be turned off in Settings > Advanced.
+The [privacy policy](https://chmouel.github.io/liseur/PRIVACY) says which
+services the app contacts and what each one receives.
 
 ## Related Projects
 
-- [liseur-sync](https://chmouel.github.io/liseur-sync/): lightweight self-hosted library and sync server. Watched folders, browse, download, positions and reading stats. Closest to a Kindle that just works.
-- ~[liseur-desktop](https://github.com/chmouel/liseur-desktop): Desktop version of Liseur (abandoned).~
+- [liseur-sync](https://chmouel.github.io/liseur-sync/): self-hosted library and sync server. Watched folders, browse, download, positions and reading stats.
+- [liseur-desktop](https://github.com/chmouel/liseur-desktop): desktop port, abandoned.
 
 ## Development
 
@@ -118,10 +120,10 @@ See [DEVELOPER.md](DEVELOPER.md) for build instructions and architecture.
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=csXAmDJxxok">
-    <img src="docs/video-thumbnail.jpg" alt="Liseur: free and open source, no ads, no account. Watch the video on YouTube" width="640">
+    <img src="docs/video-thumbnail.jpg" alt="Liseur video thumbnail" width="640">
   </a>
   <br>
-  <sub><a href="https://www.youtube.com/watch?v=csXAmDJxxok">Watch the 30-second tour on YouTube</a></sub>
+  <sub><a href="https://www.youtube.com/watch?v=csXAmDJxxok">A 30-second tour on YouTube</a></sub>
 </p>
 
 ## Author
