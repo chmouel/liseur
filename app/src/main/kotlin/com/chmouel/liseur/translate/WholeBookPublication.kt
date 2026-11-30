@@ -5,9 +5,11 @@ import android.content.Context
 import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.data.library.permissionSafeAssetRetriever
 import com.chmouel.liseur.reader.PublicationContext
+import com.chmouel.liseur.reader.headingTableOfContents
 import androidx.core.net.toUri
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -25,6 +27,7 @@ import org.readium.r2.shared.util.http.HttpRequest
 import org.readium.r2.shared.util.http.HttpStreamResponse
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
+import kotlin.coroutines.coroutineContext
 
 /** No network-capable resource factory is reachable from translation's parser or content services. */
 internal class TranslationPublicationOpener(context: Context) {
@@ -42,7 +45,12 @@ internal class TranslationPublicationOpener(context: Context) {
             if (asset !is ContainerAsset || asset.format.mediaType.toString() != "application/epub+zip") {
                 throw TranslationError.Unsupported()
             }
-            val publication = opener.open(asset, allowUserInteraction = false).getOrElse { throw IOException("Cannot read the EPUB") }
+            val openJob = coroutineContext[Job]
+            val publication = opener.open(
+                asset,
+                allowUserInteraction = false,
+                onCreatePublication = { headingTableOfContents(openJob) },
+            ).getOrElse { throw IOException("Cannot read the EPUB") }
             try {
                 if (publication.metadata.layout == Layout.FIXED || publication.readingOrder.isEmpty()) {
                     throw TranslationError.Unsupported()
