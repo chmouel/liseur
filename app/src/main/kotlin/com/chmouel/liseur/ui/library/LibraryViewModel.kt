@@ -30,6 +30,7 @@ import com.chmouel.liseur.data.db.UploadRefusalDao
 import com.chmouel.liseur.data.library.FinishedState
 import com.chmouel.liseur.data.library.ImportResult
 import com.chmouel.liseur.data.library.LocalLibraryRepository
+import com.chmouel.liseur.data.library.shareLatest
 import com.chmouel.liseur.data.library.fileBookInSeries
 import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.data.remote.BookUploadRepository
@@ -668,6 +669,7 @@ class LibraryViewModel(
     savedState: SavedStateHandle = SavedStateHandle(),
     ratedBooks: Flow<List<String>> = flowOf(emptyList()),
 ) : ViewModel() {
+    private val libraryBooks: Flow<List<Book>> = library.books.shareLatest(viewModelScope)
     private val sessions = readingSessions.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Today's minutes and the day streak for the Home header; null when there is nothing to show. */
@@ -751,7 +753,7 @@ class LibraryViewModel(
             if (pending == null) {
                 emptyFlow()
             } else {
-                library.books
+                libraryBooks
                     .mapNotNull { books -> pendingOpenRequest(pending, books) }
                     .take(1)
             }
@@ -948,7 +950,7 @@ class LibraryViewModel(
     val state: StateFlow<LibraryUiState> =
         combine(
             combine(
-                library.books,
+                libraryBooks,
                 continueReading,
                 catalog.status,
                 downloads.progress,
@@ -1455,7 +1457,7 @@ class LibraryViewModel(
         // being put back in a room you were shown out of months ago is
         // only ever a surprise.
         viewModelScope.launch {
-            combine(library.books, appSettings.settings) { books, settings ->
+            combine(libraryBooks, appSettings.settings) { books, settings ->
                 settings.libraryFilters.archived && books.none { it.archived }
             }.distinctUntilChanged().collect { stranded ->
                 if (stranded) {
@@ -1479,7 +1481,7 @@ class LibraryViewModel(
         // the first attempt rather than starting a second.
         viewModelScope.launch {
             combine(
-                library.books,
+                libraryBooks,
                 appSettings.settings,
                 account.server,
                 refusedByServer,

@@ -28,12 +28,17 @@ import com.chmouel.liseur.domain.workIdOf
 import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -79,8 +84,10 @@ class LocalLibraryRepository(
     private val folderDao: LibraryFolderDao,
     private val bookRemoval: BookRemoval,
     private val fingerprints: BookFingerprintStore,
+    scope: CoroutineScope? = null,
 ) {
-    val books: Flow<List<Book>> = bookDao.observeAll()
+    val books: Flow<List<Book>> =
+        scope?.let { bookDao.observeAll().shareLatest(it) } ?: bookDao.observeAll()
     val mostRecent: Flow<Book?> = bookDao.observeMostRecent()
     val folders: Flow<List<LibraryFolder>> = folderDao.observeAll()
 
@@ -1820,3 +1827,17 @@ internal fun isNamedCover(filename: String?): Boolean {
     val stem = if (dot > 0) name.substring(0, dot) else name
     return stem.equals("cover", ignoreCase = true)
 }
+
+private val UNINITIALIZED = Any()
+
+/**
+ * Shares a latest-state stream across multiple collectors using a single-slot
+ * conflated state holder so slow collectors never retain obsolete snapshots.
+ */
+internal fun <T> Flow<T>.shareLatest(scope: CoroutineScope): Flow<T> =
+    stateIn(scope, SharingStarted.WhileSubscribed(5_000), UNINITIALIZED)
+        .filter { it !== UNINITIALIZED }
+        .map {
+            @Suppress("UNCHECKED_CAST")
+            it as T
+        }

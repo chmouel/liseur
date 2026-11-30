@@ -4,6 +4,7 @@ import android.util.Log
 import com.chmouel.liseur.data.opds.OpdsBook
 import com.chmouel.liseur.data.opds.OpdsPage
 import com.chmouel.liseur.data.opds.OpdsParser
+import com.chmouel.liseur.data.opds.feedText
 import com.chmouel.liseur.data.opds.toRemote
 import com.chmouel.liseur.data.remote.CatalogSource
 import com.chmouel.liseur.data.remote.CatalogWalk
@@ -85,7 +86,7 @@ class CalibreCatalogClient(private val http: RemoteHttp = RemoteHttp()) : Catalo
             if (!response.isSuccessful) {
                 throw RemoteHttpFailure(failureForCode(response.code))
             }
-            val body = response.body.string()
+            val body = response.feedText()
             try {
                 OpdsParser.parse(body)
             } catch (e: SAXException) {
