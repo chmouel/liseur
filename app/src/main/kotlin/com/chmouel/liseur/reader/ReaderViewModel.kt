@@ -120,6 +120,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -157,6 +158,7 @@ import org.readium.r2.shared.util.use
 import org.readium.r2.streamer.PublicationOpener
 import java.util.UUID
 import java.io.IOException
+import kotlin.coroutines.coroutineContext
 
 class ReaderViewModel(
     private val bookUrl: AbsoluteUrl,
@@ -1470,28 +1472,48 @@ class ReaderViewModel(
                     _state.value = UiState.Failure(it.message)
                     return@open null
                 }
-                val publication = publicationOpener.open(
-                    asset,
-                    allowUserInteraction = false,
-                    onCreatePublication = {
-                        // Imported fonts are served as publication resources:
-                        // Readium's asset host only ever reads the APK, so a
-                        // font in private storage has to arrive this way. Ours
-                        // goes first because it is registry-strict — it can
-                        // only answer for a digest it holds, so it cannot
-                        // shadow anything the book carries, whereas the book
-                        // could otherwise shadow a font.
-                        container = CompositeContainer(
-                            UserFontsContainer { userFonts.fonts.value },
-                            container,
+                // Off the main thread: a book whose own table of contents is
+                // too small has its chapter files read here, before it opens.
+                val openJob = coroutineContext[Job]
+                var openedPublication: Publication? = null
+                val openResult = try {
+                    withContext(Dispatchers.IO) {
+                        publicationOpener.open(
+                            asset,
+                            allowUserInteraction = false,
+                            onCreatePublication = {
+                                // Imported fonts are served as publication resources:
+                                // Readium's asset host only ever reads the APK, so a
+                                // font in private storage has to arrive this way. Ours
+                                // goes first because it is registry-strict — it can
+                                // only answer for a digest it holds, so it cannot
+                                // shadow anything the book carries, whereas the book
+                                // could otherwise shadow a font.
+                                container = CompositeContainer(
+                                    UserFontsContainer { userFonts.fonts.value },
+                                    container,
+                                )
+                                headingTableOfContents(openJob)
+                            },
                         )
-                    },
-                )
-                    .getOrElse {
-                        asset.close()
-                        _state.value = UiState.Failure(it.message)
-                        return@open null
+                            .also { openedPublication = it.getOrNull() }
                     }
+                } catch (e: CancellationException) {
+                    // A cancelled scope drops the publication instead of
+                    // returning it, and no handle holds it yet: nothing else
+                    // would close it, nor the asset it opened.
+                    val publication = openedPublication
+                    if (publication != null) publication.close() else asset.close()
+                    throw e
+                }
+                val publication = openResult.getOrElse {
+                    asset.close()
+                    // Readium reports a cancelled read as a read error; the
+                    // cancellation must win.
+                    coroutineContext.ensureActive()
+                    _state.value = UiState.Failure(it.message)
+                    return@open null
+                }
                 if (publication.readingOrder.isEmpty()) {
                     publication.close()
                     _state.value = UiState.Failure("")
