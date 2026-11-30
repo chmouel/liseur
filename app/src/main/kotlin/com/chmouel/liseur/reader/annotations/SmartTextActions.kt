@@ -1,5 +1,7 @@
 package com.chmouel.liseur.reader.annotations
 
+import android.app.ActivityOptions
+import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
 import android.os.LocaleList
@@ -26,7 +28,6 @@ enum class SmartEntityKind {
     PHONE,
     DATETIME,
     FLIGHT,
-    OTHER,
 }
 
 data class SmartSelectionAction(
@@ -57,7 +58,7 @@ fun isEligibleForSmartClassification(text: String?): Boolean {
     return true
 }
 
-fun mapEntityTypeToKind(entityType: String): SmartEntityKind =
+fun mapEntityTypeToKind(entityType: String): SmartEntityKind? =
     when (entityType.trim().lowercase(Locale.ROOT)) {
         "url" -> SmartEntityKind.URL
         "address" -> SmartEntityKind.ADDRESS
@@ -65,7 +66,7 @@ fun mapEntityTypeToKind(entityType: String): SmartEntityKind =
         "phone" -> SmartEntityKind.PHONE
         "date", "datetime" -> SmartEntityKind.DATETIME
         "flight" -> SmartEntityKind.FLIGHT
-        else -> SmartEntityKind.OTHER
+        else -> null
     }
 
 fun selectPrimaryEntity(
@@ -73,10 +74,35 @@ fun selectPrimaryEntity(
     minConfidence: Float = MIN_ENTITY_CONFIDENCE,
 ): SmartEntityKind? =
     scores.entries
-        .filter { (_, score) -> !score.isNaN() && score >= minConfidence }
-        .sortedWith(compareByDescending<Map.Entry<String, Float>> { it.value }.thenBy { it.key })
+        .mapNotNull { (entityType, score) ->
+            val kind = mapEntityTypeToKind(entityType) ?: return@mapNotNull null
+            if (score.isNaN() || score < minConfidence) return@mapNotNull null
+            Triple(entityType, score, kind)
+        }
+        .sortedWith(compareByDescending<Triple<String, Float, SmartEntityKind>> { it.second }.thenBy { it.first })
         .firstOrNull()
-        ?.let { mapEntityTypeToKind(it.key) }
+        ?.third
+
+private fun sendSmartActionPendingIntent(pendingIntent: PendingIntent) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+        val options = ActivityOptions.makeBasic()
+            .setPendingIntentBackgroundActivityStartMode(
+                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE,
+            )
+            .toBundle()
+        pendingIntent.send(options)
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        @Suppress("DEPRECATION")
+        val options = ActivityOptions.makeBasic()
+            .setPendingIntentBackgroundActivityStartMode(
+                ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+            )
+            .toBundle()
+        pendingIntent.send(options)
+    } else {
+        pendingIntent.send()
+    }
+}
 
 suspend fun classifySelectionText(
     context: Context,
@@ -102,11 +128,11 @@ suspend fun classifySelectionText(
                     put(entity, classification.getConfidenceScore(entity))
                 }
             }
-            val entityKind = selectPrimaryEntity(scores) ?: SmartEntityKind.OTHER
+            val entityKind = selectPrimaryEntity(scores) ?: return@runCatching emptyList()
             classification.actions
                 .asSequence()
                 .filter { action -> action.shouldShowIcon() || action.title.isNotBlank() }
-                .take(2)
+                .take(1)
                 .map { action ->
                     val title = action.title.toString().trim()
                     val description = action.contentDescription.toString().trim().ifEmpty { title }
@@ -116,7 +142,7 @@ suspend fun classifySelectionText(
                         title = title,
                         contentDescription = description,
                         entityKind = entityKind,
-                        onInvoke = { runCatching { pendingIntent.send() } },
+                        onInvoke = { runCatching { sendSmartActionPendingIntent(pendingIntent) } },
                     )
                 }
                 .toList()

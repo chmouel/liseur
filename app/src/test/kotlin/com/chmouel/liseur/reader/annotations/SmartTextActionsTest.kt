@@ -36,7 +36,7 @@ class SmartTextActionsTest {
     }
 
     @Test
-    fun `mapEntityTypeToKind maps known entity types and falls back to OTHER`() {
+    fun `mapEntityTypeToKind maps known entity types and returns null for unrecognized types`() {
         assertEquals(SmartEntityKind.URL, mapEntityTypeToKind("url"))
         assertEquals(SmartEntityKind.URL, mapEntityTypeToKind(" URL "))
         assertEquals(SmartEntityKind.ADDRESS, mapEntityTypeToKind("address"))
@@ -45,16 +45,26 @@ class SmartTextActionsTest {
         assertEquals(SmartEntityKind.DATETIME, mapEntityTypeToKind("date"))
         assertEquals(SmartEntityKind.DATETIME, mapEntityTypeToKind("datetime"))
         assertEquals(SmartEntityKind.FLIGHT, mapEntityTypeToKind("flight"))
-        assertEquals(SmartEntityKind.OTHER, mapEntityTypeToKind("other"))
-        assertEquals(SmartEntityKind.OTHER, mapEntityTypeToKind("dictionary"))
-        assertEquals(SmartEntityKind.OTHER, mapEntityTypeToKind(""))
+        assertNull(mapEntityTypeToKind("other"))
+        assertNull(mapEntityTypeToKind("dictionary"))
+        assertNull(mapEntityTypeToKind("translate"))
+        assertNull(mapEntityTypeToKind(""))
     }
 
     @Test
-    fun `selectPrimaryEntity returns null when empty or below confidence threshold`() {
+    fun `selectPrimaryEntity returns null when empty, below confidence threshold, or only unrecognized`() {
         assertNull(selectPrimaryEntity(emptyMap()))
         assertNull(selectPrimaryEntity(mapOf("url" to 0.69f, "phone" to 0.2f)))
         assertNull(selectPrimaryEntity(mapOf("url" to Float.NaN)))
+        assertNull(selectPrimaryEntity(mapOf("other" to 0.99f, "dictionary" to 0.95f)))
+    }
+
+    @Test
+    fun `selectPrimaryEntity ignores higher confidence unrecognized entities`() {
+        assertEquals(
+            SmartEntityKind.URL,
+            selectPrimaryEntity(mapOf("other" to 0.98f, "url" to 0.80f)),
+        )
     }
 
     @Test
