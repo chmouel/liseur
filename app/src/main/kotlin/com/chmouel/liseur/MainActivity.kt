@@ -26,6 +26,7 @@ import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -447,7 +448,8 @@ private fun LiseurApp(
     // pushing a route. Settings stays a route push (not in the pager).
     val hasSeries = libraryState.series.isNotEmpty()
     val pagerActive = libraryLayout.tabs
-    var currentSwipeTab by rememberSaveable { mutableStateOf(libraryTab) }
+    var swipeTabOverride by rememberSaveable { mutableStateOf<MainTab?>(null) }
+    val currentSwipeTab = swipeTabOverride ?: libraryTab
     val swipePageCount by rememberUpdatedState(swipeableTabs(hasSeries).size)
     val pagerState = rememberPagerState(
         initialPage = currentSwipeTab.swipeIndex(hasSeries).coerceAtLeast(0),
@@ -456,20 +458,21 @@ private fun LiseurApp(
     // When series disappear while the Series tab is shown, fall back.
     LaunchedEffect(hasSeries) {
         if (!hasSeries && currentSwipeTab == MainTab.SERIES) {
-            currentSwipeTab = MainTab.LIBRARY
+            swipeTabOverride = MainTab.LIBRARY
         }
     }
     // If a launch/shortcut pushes Route.Stats while the pager is active,
     // absorb it into the pager instead.
     LaunchedEffect(pagerActive, backStack.toList()) {
         if (pagerActive && backStack.toList() == listOf(Route.Library, Route.Stats)) {
-            currentSwipeTab = MainTab.STATS
+            swipeTabOverride = MainTab.STATS
             Snapshot.withMutableSnapshot { backStack.pop() }
         }
     }
 
     val onSwipeTabChanged: (MainTab) -> Unit = { tab ->
-        currentSwipeTab = tab
+        swipeTabOverride = tab
+        if (tab != MainTab.STATS) library.leaveArchive()
         when (tab) {
             MainTab.HOME -> tabs.pickedHome = true
             MainTab.LIBRARY -> {
@@ -478,6 +481,7 @@ private fun LiseurApp(
             }
             MainTab.SERIES -> {
                 tabs.pickedHome = false
+                library.setReadingFilter(com.chmouel.liseur.ui.library.ALL_READING_STATES)
                 library.showSeries(true)
             }
             else -> Unit
@@ -518,7 +522,7 @@ private fun LiseurApp(
             }
             if (Route.SettingsBackup in backStack) settingsZipBackup.close()
             if (pagerActive && tab != MainTab.SETTINGS) {
-                currentSwipeTab = tab
+                swipeTabOverride = tab
                 Snapshot.withMutableSnapshot { backStack.selectTab(MainTab.HOME) }
             } else {
                 Snapshot.withMutableSnapshot { backStack.selectTab(tab) }
@@ -581,7 +585,7 @@ private fun LiseurApp(
                     Route.Library -> androidx.compose.runtime.key(libraryLaunchId) {
                         val bookServer by context.container.remoteAccount.server
                             .collectAsStateWithLifecycle(initialValue = null)
-                        val libraryRouteContent: @Composable (MainTab?) -> Unit = { forcedView ->
+                        val libraryRouteContent: @Composable (MainTab?, Boolean) -> Unit = { forcedView, isPagerPage ->
                             LibraryRoute(
                                 widgetRequest = launch?.request?.takeIf { !it.shortcut && it.bookUrl != null },
                                 onWidgetHandled = { launch?.request?.let(onLaunchHandled) },
@@ -589,7 +593,7 @@ private fun LiseurApp(
                                 onOpenNotes = { backStack.push(Route.Notes) },
                                 onOpenStats = {
                                     if (pagerActive) {
-                                        currentSwipeTab = MainTab.STATS
+                                        swipeTabOverride = MainTab.STATS
                                     } else {
                                         backStack.push(Route.Stats)
                                     }
@@ -623,9 +627,63 @@ private fun LiseurApp(
                                 tabs = tabs,
                                 forcedView = forcedView,
                                 onNavigateToTab = if (forcedView != null) onSwipeTabChanged else null,
+                                pagerPage = isPagerPage,
                             )
                         }
                         if (pagerActive) {
+                            val sharedVm: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
+                            val pagerLifecycleOwner = LocalLifecycleOwner.current
+                            val pagerNavGen = remember { LaunchRequests.shared.latestId }
+                            var pagerReaderStarts by remember { mutableLongStateOf(LaunchRequests.shared.readerStarts) }
+                            DisposableEffect(pagerLifecycleOwner) {
+                                val observer = LifecycleEventObserver { _, event ->
+                                    when (event) {
+                                        Lifecycle.Event.ON_START -> pagerReaderStarts = LaunchRequests.shared.readerStarts
+                                        Lifecycle.Event.ON_RESUME -> sharedVm.refreshIfStale()
+                                        Lifecycle.Event.ON_STOP -> sharedVm.forgetPendingOpen()
+                                        else -> Unit
+                                    }
+                                }
+                                pagerLifecycleOwner.lifecycle.addObserver(observer)
+                                onDispose {
+                                    pagerLifecycleOwner.lifecycle.removeObserver(observer)
+                                    sharedVm.forgetPendingOpen()
+                                }
+                            }
+                            val openImported by sharedVm.openImported.collectAsStateWithLifecycle()
+                            LaunchedEffect(openImported) {
+                                val open = openImported ?: return@LaunchedEffect
+                                sharedVm.openImportedHandled()
+                                context.startActivity(
+                                    ReaderActivity.intent(context, open.url, open.bookUrl ?: open.url),
+                                )
+                            }
+                            LaunchedEffect(sharedVm, pagerLifecycleOwner) {
+                                pagerLifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                                    sharedVm.openRequests.collect { request ->
+                                        sharedVm.forgetPendingOpen()
+                                        if (LaunchRequests.shared.latestId != pagerNavGen) return@collect
+                                        if (LaunchRequests.shared.readerStarts != pagerReaderStarts) return@collect
+                                        val book = request.book
+                                        book.openableUri()?.let {
+                                            context.startActivity(
+                                                ReaderActivity.intent(
+                                                    context,
+                                                    it,
+                                                    book.url,
+                                                    resumeListening = request.resumeListening,
+                                                    resumeListeningToken = context.container.resumeListeningToken.takeIf {
+                                                        request.resumeListening
+                                                    },
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            BackHandler(currentSwipeTab != MainTab.HOME) {
+                                onSwipeTabChanged(MainTab.HOME)
+                            }
                             TabPager(
                                 pagerState = pagerState,
                                 currentTab = currentSwipeTab,
@@ -637,7 +695,7 @@ private fun LiseurApp(
                             ) { tab ->
                                 when (tab) {
                                     MainTab.HOME, MainTab.LIBRARY, MainTab.SERIES ->
-                                        libraryRouteContent(tab)
+                                        libraryRouteContent(tab, true)
                                     MainTab.STATS -> {
                                         val model: ReadingStatsViewModel = viewModel(
                                             factory = ReadingStatsViewModel.factory(),
@@ -664,7 +722,7 @@ private fun LiseurApp(
                                 }
                             }
                         } else {
-                            libraryRouteContent(null)
+                            libraryRouteContent(null, false)
                         }
                     }
 
@@ -1341,6 +1399,7 @@ private fun LibraryRoute(
     tabs: MainTabsState,
     forcedView: MainTab? = null,
     onNavigateToTab: ((MainTab) -> Unit)? = null,
+    pagerPage: Boolean = false,
     widgetRequest: LaunchRequest? = null,
     onWidgetHandled: () -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
@@ -1364,22 +1423,22 @@ private fun LibraryRoute(
         }
     }
 
-    // Coming back from the reader, or from a file manager where a book was
-    // just dropped into a watched folder, the library should already know.
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START -> readerStartsSeen = LaunchRequests.shared.readerStarts
-                Lifecycle.Event.ON_RESUME -> viewModel.refreshIfStale()
-                Lifecycle.Event.ON_STOP -> viewModel.forgetPendingOpen()
-                else -> Unit
+    if (!pagerPage) {
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_START -> readerStartsSeen = LaunchRequests.shared.readerStarts
+                    Lifecycle.Event.ON_RESUME -> viewModel.refreshIfStale()
+                    Lifecycle.Event.ON_STOP -> viewModel.forgetPendingOpen()
+                    else -> Unit
+                }
             }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.forgetPendingOpen()
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                viewModel.forgetPendingOpen()
+            }
         }
     }
 
@@ -1402,14 +1461,15 @@ private fun LibraryRoute(
         }
     }
 
-    // A book that really was new: opened where the library now keeps it.
-    val openImported by viewModel.openImported.collectAsStateWithLifecycle()
-    LaunchedEffect(openImported) {
-        val open = openImported ?: return@LaunchedEffect
-        viewModel.openImportedHandled()
-        context.startActivity(
-            ReaderActivity.intent(context, open.url, open.bookUrl ?: open.url),
-        )
+    if (!pagerPage) {
+        val openImported by viewModel.openImported.collectAsStateWithLifecycle()
+        LaunchedEffect(openImported) {
+            val open = openImported ?: return@LaunchedEffect
+            viewModel.openImportedHandled()
+            context.startActivity(
+                ReaderActivity.intent(context, open.url, open.bookUrl ?: open.url),
+            )
+        }
     }
 
     val browserDownloads by viewModel.browserDownloads.collectAsStateWithLifecycle()
@@ -1470,31 +1530,27 @@ private fun LibraryRoute(
         if (uri != null) viewModel.addFolder(uri)
     }
 
-    // A book tapped while it was still on the server opens by itself once
-    // the download lands; walking away from the library calls it off.
-    // Only while the library is the screen in front: under Navigation 3 it
-    // stays composed while it animates out or is previewed behind a Back
-    // gesture, and neither of those is a moment to open a book.
-    LaunchedEffect(viewModel, lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            viewModel.openRequests.collect { request ->
-                viewModel.forgetPendingOpen()
-                if (LaunchRequests.shared.latestId != navigationGeneration) return@collect
-                // A reader opened from a widget while the library waited covers it; don't open over it.
-                if (LaunchRequests.shared.readerStarts != readerStartsSeen) return@collect
-                val book = request.book
-                book.openableUri()?.let {
-                    context.startActivity(
-                        ReaderActivity.intent(
-                            context,
-                            it,
-                            book.url,
-                            resumeListening = request.resumeListening,
-                            resumeListeningToken = context.container.resumeListeningToken.takeIf {
-                                request.resumeListening
-                            },
-                        ),
-                    )
+    if (!pagerPage) {
+        LaunchedEffect(viewModel, lifecycleOwner) {
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                viewModel.openRequests.collect { request ->
+                    viewModel.forgetPendingOpen()
+                    if (LaunchRequests.shared.latestId != navigationGeneration) return@collect
+                    if (LaunchRequests.shared.readerStarts != readerStartsSeen) return@collect
+                    val book = request.book
+                    book.openableUri()?.let {
+                        context.startActivity(
+                            ReaderActivity.intent(
+                                context,
+                                it,
+                                book.url,
+                                resumeListening = request.resumeListening,
+                                resumeListeningToken = context.container.resumeListeningToken.takeIf {
+                                    request.resumeListening
+                                },
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -1550,6 +1606,7 @@ private fun LibraryRoute(
     val seriesExtras by viewModel.openSeriesExtras.collectAsStateWithLifecycle()
 
     if (openSeries != null) {
+        if (forcedView != null) SideEffect { tabs.libraryBar = false }
         // Yields to reorder mode's own handler, which cancels the draft
         // before anything leaves the screen.
         BackHandler(enabled = reorder == null) { openSeriesKey = null }

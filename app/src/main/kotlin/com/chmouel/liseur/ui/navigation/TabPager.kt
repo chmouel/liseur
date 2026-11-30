@@ -1,6 +1,9 @@
 package com.chmouel.liseur.ui.navigation
 
 import androidx.compose.animation.core.snap
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
@@ -9,11 +12,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 /** The tabs the pager swipes between, in order. Settings is never part of the swipe. */
 fun swipeableTabs(hasSeries: Boolean): List<MainTab> = buildList {
@@ -59,7 +67,7 @@ fun TabPager(
     LaunchedEffect(currentTab, hasSeries) {
         val targetTab = currentTab
         val target = targetTab.swipeIndex(hasSeries)
-        if (target >= 0 && target != pagerState.currentPage) {
+        if (target >= 0 && (target != pagerState.currentPage || pagerState.currentPageOffsetFraction != 0f)) {
             syncing = true
             try {
                 if (eInk) pagerState.scrollToPage(target) else pagerState.animateScrollToPage(target)
@@ -87,10 +95,46 @@ fun TabPager(
             }
     }
 
+    val scope = rememberCoroutineScope()
+    val eInkSwipe = if (eInk && userScrollEnabled) {
+        Modifier.pointerInput(pagerState, hasSeries) {
+            val threshold = 48.dp.toPx()
+            val pageCount = swipeableTabs(hasSeries).size
+            while (true) {
+                val totalDrag = awaitPointerEventScope {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var drag = 0f
+                    val slop = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                        change.consume()
+                        drag += over
+                    }
+                    if (slop != null) {
+                        horizontalDrag(slop.id) { change ->
+                            drag += change.positionChange().x
+                            change.consume()
+                        }
+                    }
+                    drag
+                }
+                val current = pagerState.currentPage
+                val target = when {
+                    totalDrag < -threshold -> (current + 1).coerceAtMost(pageCount - 1)
+                    totalDrag > threshold -> (current - 1).coerceAtLeast(0)
+                    else -> current
+                }
+                if (target != current) {
+                    scope.launch { pagerState.scrollToPage(target) }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
+
     HorizontalPager(
         state = pagerState,
-        modifier = modifier,
-        userScrollEnabled = userScrollEnabled,
+        modifier = modifier.then(eInkSwipe),
+        userScrollEnabled = !eInk && userScrollEnabled,
         flingBehavior = if (eInk) {
             PagerDefaults.flingBehavior(pagerState, snapAnimationSpec = snap())
         } else {
