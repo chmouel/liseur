@@ -17,10 +17,24 @@ data class GoToPagePrompt(
     val currentLabel: String,
 )
 
-/** A valid destination together with the chapter the dialog can preview. */
+/** A valid destination together with the page and chapter the sheet can preview. */
 data class GoToDestination(
     val locator: Locator,
     val chapterTitle: String?,
+    /** The footer's page the destination lands on. */
+    val position: Int? = null,
+)
+
+/** Everything the go-to sheet asks the book, from where the reader is now. */
+class GoToQuestions(
+    val prompt: GoToPagePrompt,
+    val currentPercent: Int,
+    val currentPosition: Int,
+    val totalPositions: Int,
+    val resolve: (String) -> GoToDestination?,
+    val chaptersFor: (String) -> List<BookChapter>,
+    val chapterDestination: (BookChapter) -> GoToDestination?,
+    val pageLabelAt: (Int) -> String,
 )
 
 /**
@@ -105,13 +119,48 @@ class GoToPageResolver(
      * and a title page are before page one is printed — so a reader ahead
      * of no mark at all is told the first page the book prints.
      */
-    private fun labelAt(position: Int): String = when (numbering) {
+    fun labelAt(position: Int): String = when (numbering) {
         PageNumbering.POSITION ->
             position.coerceIn(1, positions.totalPositions.coerceAtLeast(1)).toString()
 
         PageNumbering.PRINTED ->
             printedPagesByPosition.lastOrNull { it.first <= position }?.second ?: firstLabel
     }
+
+    /** The chapters the go-to sheet lists, in reading order. */
+    val chapters: List<BookChapter> get() = positions.namedChapters
+
+    /**
+     * Resolves whatever a reader typed into the go-to field, from
+     * [position]: a page, a percentage, a move of so many pages, or the
+     * start of a chapter, read as described by [parseGoTo].
+     */
+    fun resolveAnswer(answer: String, position: Int): GoToDestination? =
+        when (val parsed = parseGoTo(answer)) {
+            null -> null
+            is GoToAnswer.Page -> resolve(parsed.label)
+            is GoToAnswer.Percent -> goToPercent(parsed.answer, positions)
+            is GoToAnswer.Relative -> goToRelative(parsed.pages, position, positions)
+            is GoToAnswer.Text -> resolve(parsed.text)
+                ?: chaptersMatching(parsed.text).firstOrNull()?.let(::destinationOf)
+        }
+
+    /**
+     * The chapters to list under [answer]: all of them, unless the answer
+     * is words that name no page, which then filter the list by title.
+     */
+    fun chaptersFor(answer: String): List<BookChapter> {
+        val text = (parseGoTo(answer) as? GoToAnswer.Text)?.text ?: return chapters
+        if (resolve(text) != null) return chapters
+        return chaptersMatching(text)
+    }
+
+    /** The start of [chapter], as a destination. */
+    fun destinationOf(chapter: BookChapter): GoToDestination? =
+        positions.locatorAt(chapter.firstPosition)?.let(positions::destinationAt)
+
+    private fun chaptersMatching(text: String): List<BookChapter> =
+        chapters.filter { it.title.orEmpty().contains(text, ignoreCase = true) }
 
     /** Returns null when [answer] is not a page this book declares. */
     fun resolve(answer: String): GoToDestination? {
@@ -158,7 +207,59 @@ fun goToPercent(answer: String, positions: BookPositions): GoToDestination? {
     return positions.destinationAt(locator)
 }
 
-private fun BookPositions.destinationAt(locator: Locator): GoToDestination = GoToDestination(
-    locator = locator,
-    chapterTitle = resolve(locator)?.position?.let { chapterAt(it) }?.title,
-)
+/** What a go-to answer asks for, before it is looked up in a book. */
+sealed interface GoToAnswer {
+    /** A page number, or a printed label made only of digits. */
+    data class Page(val label: String) : GoToAnswer
+
+    /** A percentage, as typed before its percent sign. */
+    data class Percent(val answer: String) : GoToAnswer
+
+    /** So many pages forward, or back when negative. */
+    data class Relative(val pages: Int) : GoToAnswer
+
+    /** Anything else: a printed label such as "iv", or words from a chapter title. */
+    data class Text(val text: String) : GoToAnswer
+}
+
+private val RELATIVE = Regex("""^([+-])\s*(\d{1,6})$""")
+
+/**
+ * Reads a go-to answer. A bare number is a page, as everywhere else a
+ * reader types one; a percentage carries its sign, and a move carries
+ * its direction. Null for a blank answer.
+ */
+fun parseGoTo(answer: String): GoToAnswer? {
+    val text = answer.trim().takeIf(String::isNotEmpty) ?: return null
+    if (text.endsWith('%')) return GoToAnswer.Percent(text.dropLast(1).trim())
+    RELATIVE.matchEntire(text)?.let { match ->
+        val pages = match.groupValues[2].toInt()
+        return GoToAnswer.Relative(if (match.groupValues[1] == "-") -pages else pages)
+    }
+    if (text.all(Char::isDigit)) return GoToAnswer.Page(text)
+    return GoToAnswer.Text(text)
+}
+
+/**
+ * Moves [pages] of the footer's pages from [position], stopping at either
+ * end of the book rather than refusing: "+50" ten pages from the end
+ * means the end.
+ */
+fun goToRelative(pages: Int, position: Int, positions: BookPositions): GoToDestination? {
+    if (!positions.isUsable) return null
+    val target = (position.toLong() + pages).coerceIn(1L, positions.totalPositions.toLong()).toInt()
+    return positions.locatorAt(target)?.let(positions::destinationAt)
+}
+
+private fun BookPositions.destinationAt(locator: Locator): GoToDestination {
+    val position = resolve(locator)?.position
+    // A printed page-list link names an anchor and nothing else, so it
+    // resolves to its file's first page: right for the chapter, wrong
+    // as the page to show.
+    val pinned = locator.locations.position != null || locator.locations.progression != null
+    return GoToDestination(
+        locator = locator,
+        chapterTitle = position?.let { chapterAt(it) }?.title,
+        position = position.takeIf { pinned },
+    )
+}

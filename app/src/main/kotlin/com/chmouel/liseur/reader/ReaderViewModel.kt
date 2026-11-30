@@ -99,10 +99,10 @@ import com.chmouel.liseur.reader.annotations.locator
 import com.chmouel.liseur.ui.messageRes
 import com.chmouel.liseur.reader.progress.BookPositions
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
-import com.chmouel.liseur.reader.progress.GoToDestination
-import com.chmouel.liseur.reader.progress.GoToPagePrompt
+import com.chmouel.liseur.reader.progress.BookChapter
 import com.chmouel.liseur.reader.progress.GoToPageResolver
-import com.chmouel.liseur.reader.progress.goToPercent
+import com.chmouel.liseur.reader.progress.GoToQuestions
+import com.chmouel.liseur.reader.progress.namedChapters
 import com.chmouel.liseur.reader.progress.pagesLeftInChapter
 import com.chmouel.liseur.reader.footnotes.FootnoteResolver
 import com.chmouel.liseur.reader.progress.ReaderProgress
@@ -2622,17 +2622,26 @@ class ReaderViewModel(
     /** The locator for a position on the scrubber, numbered from 1. */
     fun locatorAtPosition(position: Int): Locator? = bookPositions?.locatorAt(position)
 
-    /** The go-to-page question to ask, starting from where the reader is. */
-    fun goToPagePrompt(): GoToPagePrompt? =
-        goToPageResolver?.promptAt(_progress.value?.position ?: 1)
+    /** The go-to sheet's questions, answered from where the reader is now. */
+    fun goToQuestions(): GoToQuestions? {
+        val resolver = goToPageResolver ?: return null
+        val positions = bookPositions?.takeIf { it.isUsable } ?: return null
+        val progress = _progress.value
+        val position = progress?.position ?: 1
+        return GoToQuestions(
+            prompt = resolver.promptAt(position),
+            currentPercent = progress?.percent ?: 0,
+            currentPosition = position,
+            totalPositions = positions.totalPositions,
+            resolve = { resolver.resolveAnswer(it, position) },
+            chaptersFor = resolver::chaptersFor,
+            chapterDestination = resolver::destinationOf,
+            pageLabelAt = resolver::labelAt,
+        )
+    }
 
-    fun resolvePage(answer: String): GoToDestination? = goToPageResolver?.resolve(answer)
-
-    /** How far through the book the reader is, as the footer prints it. */
-    fun currentPercent(): Int = _progress.value?.percent ?: 0
-
-    fun resolvePercent(answer: String): GoToDestination? =
-        bookPositions?.takeIf { it.isUsable }?.let { goToPercent(answer, it) }
+    /** The chapters the book names, for the scrubber's chapter buttons. */
+    fun namedChapters(): List<BookChapter> = bookPositions?.namedChapters.orEmpty()
 
     fun locatorAtOrBeforeProgression(progression: Double): Locator? =
         bookPositions?.locatorAtOrBeforeProgression(progression)

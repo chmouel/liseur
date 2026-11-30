@@ -717,10 +717,9 @@ class ReaderActivity : FragmentActivity() {
                                             chapterTitleAtPosition = viewModel::chapterTitleAtPosition,
                                             positionAtProgression = viewModel::positionAtProgression,
                                             locatorAtPosition = viewModel::locatorAtPosition,
-                                            goToPagePrompt = viewModel::goToPagePrompt,
-                                            resolvePage = viewModel::resolvePage,
-                                            currentPercent = viewModel::currentPercent,
-                                            resolvePercent = viewModel::resolvePercent,
+                                            namedChapters = viewModel::namedChapters,
+                                            positionNow = { viewModel.progress.value?.position },
+                                            goToQuestions = viewModel::goToQuestions,
                                             locatorAtOrBeforeProgression =
                                                 viewModel::locatorAtOrBeforeProgression,
                                             resourceTargetFor = viewModel::resourceTargetFor,

@@ -228,20 +228,21 @@
         <item quantity="other">Battery %d percent, charging</item>
     </plurals>
     <string name="footer_clock_a11y">The time is %s</string>
-    <string name="go_to_page_title">Go to page</string>
-    <string name="go_to_printed_page_title">Go to printed page</string>
-    <string name="go_to_page_position_label">Page shown in the footer</string>
-    <string name="go_to_printed_page_label">Printed page</string>
     <string name="go_to_page_position_range">Enter a page from %1$s to %2$s.</string>
     <string name="go_to_printed_page_range">This book lists printed pages from %1$s to %2$s.</string>
-    <string name="go_to_page_position_invalid">Enter a page in this range.</string>
-    <string name="go_to_printed_page_invalid">This book does not list that printed page.</string>
-    <string name="go_to_page_chapter">Chapter: %s</string>
     <string name="go_to_page_confirm">Go</string>
-    <string name="go_to_percent_title">Go to percentage</string>
-    <string name="go_to_percent_label">Percentage read</string>
-    <string name="go_to_percent_range">Enter a percentage from 0 to 100.</string>
-    <string name="go_to_percent_invalid">Enter a whole percentage from 0 to 100.</string>
+    <string name="go_to_title">Go to</string>
+    <string name="go_to_field_label" formatted="false">Page, 45%, +10 or chapter</string>
+    <string name="go_to_invalid">Nothing in this book matches that.</string>
+    <string name="go_to_chapters">Chapters</string>
+    <string name="scrubber_chapter_of">Chapter %1$d of %2$d</string>
+    <string name="scrubber_release_to_jump">Release to jump</string>
+    <string name="go_to_position">Position</string>
+    <string name="go_to_search_chapters">Search chapters…</string>
+    <string name="go_to_relative_hint">Use +10 or -5 to move from the page you are on.</string>
+    <string name="reader_previous_chapter">Previous chapter</string>
+    <string name="reader_next_chapter">Next chapter</string>
+    <string name="go_to_landing" translatable="false">%1$s · %2$s</string>
     <string name="duration_under_minute">Less than a minute</string>
     <string name="duration_hours_and_minutes">%1$s %2$s</string>
     <plurals name="duration_minutes">

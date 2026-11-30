@@ -1,6 +1,7 @@
 # 19. Go to a percentage, and open on where you are
 
-Status: accepted
+Status: accepted, amended by
+[79. Chapter buttons and one Go to](0079-chapter-buttons-and-one-go-to.md)
 GitHub issue: [#126](https://github.com/chmouel/liseur/issues/126)
 
 ## Context
