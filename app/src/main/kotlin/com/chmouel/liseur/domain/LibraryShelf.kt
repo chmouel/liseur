@@ -48,8 +48,46 @@ fun mixedShelf(
 ): List<ShelfEntry> {
     val shown = shelves.mapTo(mutableSetOf()) { it.key }
     val entries = shelves.map<SeriesShelf, ShelfEntry> { ShelfEntry.Pile(it) } +
-        books.filter { seriesKey(it.seriesName) !in shown }.map { ShelfEntry.Single(it) }
-    return entries.sortedWith(entryComparator(sort, reversed, readAt))
+        books.filter { it.seriesName.isNullOrBlank() || seriesKey(it.seriesName) !in shown }
+            .map { ShelfEntry.Single(it) }
+    return entries.filedFor(sort, readAt).sortedWith(entryComparator(sort, reversed)).map { it.entry }
+}
+
+/**
+ * An entry with the strings and moments it is ordered by, worked out once.
+ *
+ * A series entry answers its rank and recency by walking its volumes, so a
+ * comparator that asked on every comparison did that walk n log n times.
+ */
+private class FiledEntry(
+    val entry: ShelfEntry,
+    val name: String,
+    val author: String = "",
+    val series: String = "",
+    val rank: Int = 0,
+    val at: Long = 0L,
+    val added: Long = 0L,
+)
+
+private fun List<ShelfEntry>.filedFor(
+    sort: LibrarySort,
+    readAt: Map<String, Long>,
+): List<FiledEntry> = when (sort) {
+    LibrarySort.TITLE -> map { FiledEntry(it, name = it.nameKey()) }
+
+    LibrarySort.ADDED -> map { FiledEntry(it, name = it.nameKey(), added = it.addedAt()) }
+
+    LibrarySort.AUTHOR ->
+        map { FiledEntry(it, name = it.nameKey(), author = sortKey(it.authorName())) }
+
+    LibrarySort.RECENT ->
+        map {
+            val rank = it.recentRank(readAt)
+            FiledEntry(it, name = it.nameKey(), rank = rank, at = it.recentAt(readAt, rank))
+        }
+
+    LibrarySort.SERIES ->
+        map { FiledEntry(it, name = it.nameKey(), series = it.seriesSortKey()) }
 }
 
 /** The string an entry files under: a book by its title, a pile by its name. */
@@ -73,10 +111,11 @@ private fun ShelfEntry.recentRank(readAt: Map<String, Long>): Int = when (this) 
     is ShelfEntry.Pile -> shelf.recentRank(readAt)
 }
 
-private fun ShelfEntry.recentAt(readAt: Map<String, Long>): Long = when (this) {
-    is ShelfEntry.Single -> book.recentAt(readAt[book.url])
-    is ShelfEntry.Pile -> shelf.recentAt(readAt)
-}
+private fun ShelfEntry.recentAt(readAt: Map<String, Long>, rank: Int = recentRank(readAt)): Long =
+    when (this) {
+        is ShelfEntry.Single -> book.recentAt(readAt[book.url])
+        is ShelfEntry.Pile -> shelf.recentAt(readAt, rank)
+    }
 
 /** A pile joined the library when its newest volume did. */
 private fun ShelfEntry.addedAt(): Long = when (this) {
@@ -100,14 +139,13 @@ private fun ShelfEntry.seriesSortKey(): String = when (this) {
 private fun entryComparator(
     sort: LibrarySort,
     reversed: Boolean,
-    readAt: Map<String, Long>,
-): Comparator<ShelfEntry> {
-    val byName = compareBy<ShelfEntry>({ it.nameKey() }, { it.gridKey })
+): Comparator<FiledEntry> {
+    val byName = compareBy<FiledEntry>({ it.name }, { it.entry.gridKey })
 
     return when (sort) {
         LibrarySort.RECENT -> {
-            val recent = compareBy<ShelfEntry> { it.recentRank(readAt) }
-                .thenByDescending { it.recentAt(readAt) }
+            val recent = compareBy<FiledEntry> { it.rank }
+                .thenByDescending { it.at }
             (if (reversed) recent.reversed() else recent).then(byName)
         }
 
@@ -115,15 +153,15 @@ private fun entryComparator(
             if (reversed) byName.reversed() else byName
 
         LibrarySort.AUTHOR -> {
-            val named = compareBy<ShelfEntry> { sortKey(it.authorName()) }
+            val named = compareBy<FiledEntry> { it.author }
             val ordered = if (reversed) named.reversed() else named
-            compareBy<ShelfEntry> { if (it.authorName().isNullOrBlank()) 1 else 0 }
+            compareBy<FiledEntry> { if (it.entry.authorName().isNullOrBlank()) 1 else 0 }
                 .then(ordered)
                 .then(byName)
         }
 
         LibrarySort.ADDED -> {
-            val added = compareByDescending<ShelfEntry> { it.addedAt() }
+            val added = compareByDescending<FiledEntry> { it.added }
             (if (reversed) added.reversed() else added).then(byName)
         }
 
@@ -132,12 +170,12 @@ private fun entryComparator(
             // under it too, and a book with none files last, as the
             // plain shelf has always had it. Reversing reads the series
             // back to front but never a series' own volumes backwards.
-            val bySeries = compareBy<ShelfEntry> { it.seriesSortKey() }
+            val bySeries = compareBy<FiledEntry> { it.series }
             val ordered = if (reversed) bySeries.reversed() else bySeries
-            compareBy<ShelfEntry> { if (it.seriesSortKey().isEmpty()) 1 else 0 }
+            compareBy<FiledEntry> { if (it.series.isEmpty()) 1 else 0 }
                 .then(ordered)
-                .thenBy { (it as? ShelfEntry.Single)?.book?.seriesIndex == null }
-                .thenBy { (it as? ShelfEntry.Single)?.book?.seriesIndex ?: 0.0 }
+                .thenBy { (it.entry as? ShelfEntry.Single)?.book?.seriesIndex == null }
+                .thenBy { (it.entry as? ShelfEntry.Single)?.book?.seriesIndex ?: 0.0 }
                 .then(byName)
         }
     }

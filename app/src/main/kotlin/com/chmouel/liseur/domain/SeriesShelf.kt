@@ -295,34 +295,70 @@ fun seriesIdForExtras(
  * ranking stays the same as the ordinary shelf — reading first, then
  * books on the device, then books still on the server.
  */
+/**
+ * A shelf with the strings and moments it is ordered by, worked out once.
+ *
+ * The rank of a series is the best of its volumes and its recency the best
+ * of that rank, so both walk every volume: cheap once per shelf, and
+ * quadratic in the shelf's size when a comparator asks on every comparison.
+ */
+private class FiledShelf(
+    val shelf: SeriesShelf,
+    val name: String,
+    val author: String = "",
+    val rank: Int = 0,
+    val at: Long = 0L,
+    val added: Long = 0L,
+)
+
 fun List<SeriesShelf>.arrangedBy(
     sort: LibrarySort,
     reversed: Boolean = false,
     readAt: Map<String, Long> = emptyMap(),
 ): List<SeriesShelf> {
-    val byName = compareBy<SeriesShelf>({ sortKey(it.name) }, { it.key })
+    val filed = when (sort) {
+        LibrarySort.TITLE, LibrarySort.SERIES ->
+            map { FiledShelf(it, name = sortKey(it.name)) }
+
+        LibrarySort.AUTHOR ->
+            map { FiledShelf(it, name = sortKey(it.name), author = sortKey(it.author)) }
+
+        LibrarySort.RECENT ->
+            map {
+                val rank = it.recentRank(readAt)
+                FiledShelf(it, name = sortKey(it.name), rank = rank, at = it.recentAt(readAt, rank))
+            }
+
+        LibrarySort.ADDED ->
+            map {
+                FiledShelf(
+                    it,
+                    name = sortKey(it.name),
+                    added = it.volumes.maxOfOrNull { volume -> volume.book.addedAt } ?: 0L,
+                )
+            }
+    }
+
+    val byName = compareBy<FiledShelf>({ it.name }, { it.shelf.key })
 
     val comparator =
         when (sort) {
             LibrarySort.RECENT -> {
                 val recent =
-                    compareBy<SeriesShelf> { shelf -> shelf.recentRank(readAt) }
-                        .thenByDescending { shelf -> shelf.recentAt(readAt) }
+                    compareBy<FiledShelf> { it.rank }
+                        .thenByDescending { it.at }
                 (if (reversed) recent.reversed() else recent).then(byName)
             }
 
             LibrarySort.ADDED -> {
-                val added =
-                    compareByDescending<SeriesShelf> { shelf ->
-                        shelf.volumes.maxOfOrNull { it.book.addedAt } ?: 0L
-                    }
+                val added = compareByDescending<FiledShelf> { it.added }
                 (if (reversed) added.reversed() else added).then(byName)
             }
 
             LibrarySort.AUTHOR -> {
-                val named = compareBy<SeriesShelf> { sortKey(it.author) }
+                val named = compareBy<FiledShelf> { it.author }
                 val ordered = if (reversed) named.reversed() else named
-                compareBy<SeriesShelf> { if (it.author.isNullOrBlank()) 1 else 0 }
+                compareBy<FiledShelf> { if (it.shelf.author.isNullOrBlank()) 1 else 0 }
                     .then(ordered)
                     .then(byName)
             }
@@ -332,7 +368,7 @@ fun List<SeriesShelf>.arrangedBy(
             }
         }
 
-    return sortedWith(comparator)
+    return filed.sortedWith(comparator).map { it.shelf }
 }
 
 /** Best availability/reading rank held by any volume on the shelf. */
@@ -340,8 +376,7 @@ internal fun SeriesShelf.recentRank(readAt: Map<String, Long>): Int =
     volumes.minOfOrNull { volume -> volume.book.recentRank(readAt[volume.book.url]) } ?: 2
 
 /** Most recent timestamp among the volumes in the shelf's best rank. */
-internal fun SeriesShelf.recentAt(readAt: Map<String, Long>): Long {
-    val rank = recentRank(readAt)
+internal fun SeriesShelf.recentAt(readAt: Map<String, Long>, rank: Int = recentRank(readAt)): Long {
     return volumes
         .asSequence()
         .filter { volume -> volume.book.recentRank(readAt[volume.book.url]) == rank }
