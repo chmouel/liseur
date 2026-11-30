@@ -34,7 +34,7 @@ An open-source ebook reader for Android. It opens local EPUBs and connects to [c
 
 - EPUBs from local folders, calibre-web, Komga, BookOrbit, liseur-sync or any OPDS catalog, with positions synced to the sentence.
 - Reading companion, vocabulary builder with spaced repetition, dictionary, translation and read aloud.
-- The F-Droid and GitHub builds contain no ads, accounts or trackers.
+- No accounts no ads or trackers. (only analytics on Google play builds since Google already do this anyway on play store apps).
 
 <table>
   <tr>
