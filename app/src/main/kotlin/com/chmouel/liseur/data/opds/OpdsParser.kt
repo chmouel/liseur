@@ -10,6 +10,8 @@ import com.chmouel.liseur.domain.identifierOf
 import java.io.StringReader
 import java.nio.charset.Charset
 import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.DOMException
+import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import org.xml.sax.InputSource
@@ -377,16 +379,28 @@ object OpdsParser {
 
     private val XML_ENCODING = Regex("""^\s*<\?xml\s[^>]*?encoding\s*=\s*["']([A-Za-z0-9._:-]+)["']""")
 
-    fun parse(xml: String): OpdsPage {
+    fun parse(xml: String): OpdsPage = parse(xml) { source ->
+        safeDocumentBuilderFactory()
+            .newDocumentBuilder()
+            .parse(source)
+    }
+
+    internal fun parse(xml: String, parseDocument: (InputSource) -> Document): OpdsPage {
         rejectsDoctype(xml)
         // A character stream, not bytes: the text is already decoded, and
         // bytes would send the parser back to the XML declaration to
         // decode it a second time with whatever encoding it names.
-        val document = safeDocumentBuilderFactory()
-            .newDocumentBuilder()
-            .parse(InputSource(StringReader(xml)))
+        val document = try {
+            parseDocument(InputSource(StringReader(xml)))
+        } catch (e: DOMException) {
+            // Android's Harmony DocumentBuilderImpl throws DOMException
+            // (a RuntimeException) instead of SAXException for malformed
+            // inputs such as multiple roots or text outside the root.
+            throw SAXException("the feed is not well-formed XML", e)
+        }
 
         val root = document.documentElement
+            ?: throw SAXException("the feed has no root element")
         // Well-formed is not the same as a feed. An HTML sign-in page is
         // usually valid XML, so parsing alone would let a Custom
         // connection be made against a login form and then report the
