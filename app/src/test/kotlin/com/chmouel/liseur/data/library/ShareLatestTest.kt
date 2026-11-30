@@ -6,6 +6,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -71,5 +72,30 @@ class ShareLatestTest {
         assertEquals(listOf(1, 100), seen)
 
         job.cancel()
+    }
+
+    @Test
+    fun `drops cached value once all collectors leave and timeout expires`() = runTest(UnconfinedTestDispatcher()) {
+        val feed = Channel<Int>(Channel.UNLIMITED)
+        val shared = flow {
+            for (item in feed) emit(item)
+        }.shareLatest(backgroundScope)
+
+        val firstSeen = mutableListOf<Int>()
+        val firstJob = backgroundScope.launch { shared.collect { firstSeen += it } }
+        feed.send(42)
+        assertEquals(listOf(42), firstSeen)
+
+        firstJob.cancel()
+        advanceTimeBy(5_001)
+
+        val secondSeen = mutableListOf<Int>()
+        val secondJob = backgroundScope.launch { shared.collect { secondSeen += it } }
+        assertEquals(emptyList<Int>(), secondSeen)
+
+        feed.send(99)
+        assertEquals(listOf(99), secondSeen)
+
+        secondJob.cancel()
     }
 }
