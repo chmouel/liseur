@@ -34,6 +34,7 @@ An open-source ebook reader for Android. It opens local EPUBs and connects to [c
 
 - EPUBs from local folders, calibre-web, Komga, BookOrbit, liseur-sync or any OPDS catalog, with positions synced to the sentence.
 - Reading companion, vocabulary builder with spaced repetition, dictionary, translation and read aloud.
+- The Play build also syncs through Google Drive and can report reading to Hardcover.
 - No accounts no ads or trackers. (only analytics on Google play builds since Google already do this anyway on play store apps).
 
 <table>
@@ -78,8 +79,7 @@ Vocabulary Builder keeps words from the dictionary with the passage they came
 from and drills them offline with spaced repetition, and exports to Anki.
 
 The reading companion answers questions about characters and events from the
-passages before the selection. With no server configured, the index of people,
-places and groups still builds on the device; answers need a configured server.
+passages before the selection.
 
 Books come from local folders, [calibre-web](https://github.com/janeczku/calibre-web),
 [Komga](https://komga.org), [BookOrbit](https://bookorbit.app), [liseur-sync](https://chmouel.github.io/liseur-sync/)
@@ -90,6 +90,12 @@ catalog, a sync server or both. An empty library offers four free catalogs
 (Project Gutenberg, textos.info, ManyBooks, Gallica), none of which need an
 account. Two home-screen widgets show the current cover or a grid of library
 covers.
+
+On the Play build, Google Drive can stand in for a book server. Catalog, reading
+progress, notes, book details, series order and ratings sync through Drive app
+data, and EPUBs can be uploaded to a Liseur folder there. The same build reports
+reading status, pages read, start and finish dates to Hardcover, and syncs
+ratings and reviews both ways once a book is matched to a Hardcover edition.
 
 Liseur has no ads and no accounts. The F-Droid and GitHub builds carry no
 trackers or analytics; the Play build reports feature use under an anonymous
