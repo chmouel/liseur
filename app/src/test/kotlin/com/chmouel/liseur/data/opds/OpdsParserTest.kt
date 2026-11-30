@@ -1,11 +1,14 @@
 package com.chmouel.liseur.data.opds
 
 import com.chmouel.liseur.data.library.descriptionText
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.fail
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.DOMException
 import org.xml.sax.SAXException
 
 class OpdsParserTest {
@@ -744,5 +747,29 @@ class OpdsParserTest {
 
         assertTrue(text.startsWith("<?xml"))
         assertTrue(text.contains("García"))
+    }
+
+    @Test
+    fun `turns DOMException from the XML parser into SAXException`() {
+        val cause = DOMException(DOMException.HIERARCHY_REQUEST_ERR, "Only one root element allowed")
+
+        try {
+            OpdsParser.parse("<a/><b/>") { throw cause }
+            fail("expected SAXException")
+        } catch (e: SAXException) {
+            assertSame(cause, e.exception)
+        }
+    }
+
+    @Test
+    fun `rejects a parsed document with no root element`() {
+        val emptyDoc = DocumentBuilderFactory.newInstance().newDocumentBuilder().newDocument()
+
+        try {
+            OpdsParser.parse("") { emptyDoc }
+            fail("expected SAXException")
+        } catch (_: SAXException) {
+            // expected
+        }
     }
 }
