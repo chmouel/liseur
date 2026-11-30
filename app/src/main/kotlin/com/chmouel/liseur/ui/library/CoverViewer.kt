@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Size as CoilSize
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.domain.displayTitle
@@ -208,6 +209,7 @@ fun CoverViewer(book: Book, onDismiss: () -> Unit) {
                 ImageRequest.Builder(context)
                     .data(artwork)
                     .browseCover(artwork, book.effectiveCoverUrl, book.browseServerId)
+                    .size(CoilSize.ORIGINAL)
                     .crossfade(!still)
                     .build()
             }

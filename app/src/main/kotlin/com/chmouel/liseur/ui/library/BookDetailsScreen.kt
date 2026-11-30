@@ -83,6 +83,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
@@ -186,7 +187,7 @@ fun BookDetailsScreen(
     val behindViewer =
         if (viewingCover) Modifier.semantics { hideFromAccessibility() } else Modifier
     Box(Modifier.fillMaxSize()) {
-    Scaffold(modifier = behindViewer,
+        Scaffold(modifier = behindViewer,
         topBar = {
             TopAppBar(
                 title = {
@@ -331,10 +332,10 @@ fun BookDetailsScreen(
                 )
             }
         }
-    }
-    if (viewingCover && details != null && details.book.effectiveCover != null) {
-        CoverViewer(book = details.book, onDismiss = { viewingCover = false })
-    }
+        }
+        if (viewingCover && details != null && details.book.effectiveCover != null) {
+            CoverViewer(book = details.book, onDismiss = { viewingCover = false })
+        }
     }
 }
 
@@ -357,11 +358,13 @@ private fun Header(
                 .aspectRatio(2f / 3f)
                 .then(
                     if (book.effectiveCover != null) {
-                        Modifier.clickable(
-                            role = Role.Image,
-                            onClickLabel = stringResource(R.string.view_cover),
-                            onClick = onCoverTap,
-                        )
+                        Modifier
+                            .semantics { contentDescription = book.displayTitle }
+                            .clickable(
+                                role = Role.Image,
+                                onClickLabel = stringResource(R.string.view_cover),
+                                onClick = onCoverTap,
+                            )
                     } else {
                         Modifier
                     },
