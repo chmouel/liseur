@@ -76,7 +76,8 @@
     <string name="companion_gemini_key_missing">Aby Průvodce mohl používat Gemini, přidej klíč API Gemini v nastavení Externí služby a klíče API.</string>
     <string name="companion_gemini_model_recommended">Doporučeno pro průvodce čtením</string>
     <string name="companion_gemini_privacy">Text knihy před vybraným odstavcem se odesílá Googlu pod tvým klíčem Gemini. Při zapnutí shrnování na pozadí se odesílají i celé kapitoly. Google může požadavky zpoplatnit.</string>
-    <string name="hardcover_settings_summary">Nepřipojeno · Sledovat postup a recenze</string>
+    <string name="server_tagline_hardcover">Sledování čtení pro knihy, hodnocení a recenze</string>
+    <string name="server_sync_hardcover">Synchronizuje postup čtení, stav, hodnocení a recenze</string>
     <string name="hardcover_search_summary">Sledování čtení · Sledovat postup, hodnocení a recenze</string>
     <string name="hardcover_subtitle">Sledování četby</string>
     <string name="hardcover_row_connected">Sledování četby · @%1$s</string>
@@ -165,7 +166,8 @@
     <string name="hardcover_conflict_review_too_long">Tato recenze z Hardcoveru je příliš dlouhá na to, aby ji šlo přenést do Liseuru.</string>
     <string name="hardcover_conflict_stale">Hodnota v Liseuru se mezitím změnila. Zkontrolujte ji a vyberte znovu.</string>
     <string name="hardcover_review_public_note">Veřejné. Zveřejňuje se také jako vaše recenze na Hardcoveru.</string>
-    <string name="drive_sync_settings_summary">Nepřipojeno · Synchronizovat knihy a postup čtení</string>
+    <string name="server_tagline_google_drive">Vaše knihovna na vašem Disku Google</string>
+    <string name="server_sync_google_drive">Synchronizuje knihy, přesnou pozici čtení a poznámky</string>
     <string name="drive_sync_search_summary">Synchronizovat knihy, postup čtení a poznámky mezi zařízeními</string>
     <string name="drive_welcome_connect_library_hint">Disk Google, Calibre, BookOrbit, OPDS a mnoho dalších.</string>
     <string name="drive_sync_server_active_notice">Připojeno k %1$s (%2$s). Připojení Google Drive nahradí připojení ke knižnímu serveru, přičemž stažené knihy a historie čtení zůstanou zachovány.</string>

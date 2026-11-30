@@ -416,6 +416,7 @@
     <string name="server_password_optional">密码（可选）</string>
     <string name="server_connect">连接</string>
     <string name="server_selected_badge">已选择</string>
+    <string name="server_kind_disconnect_first">请先断开当前服务器</string>
     <string name="server_status_active">活跃</string>
     <string name="server_status_paused">已暂停</string>
     <string name="server_status_syncing">正在同步</string>
@@ -996,7 +997,6 @@
     <string name="settings_dictionary_alt_language_auto">自动</string>
     <string name="settings_dictionary_alt_language_auto_detail">应用的语言，用于以其他语言写成的书</string>
     <string name="settings_library">书库</string>
-    <string name="settings_servers">服务器</string>
 
 
     <string name="books_export_title">导出离线图书</string>

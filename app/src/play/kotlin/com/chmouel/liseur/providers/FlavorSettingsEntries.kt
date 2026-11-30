@@ -22,10 +22,10 @@ internal object PlaySettingsEntries {
     )
     val Hardcover = SettingsEntry(
         key = "hardcover",
-        page = Route.Settings,
+        page = Route.Hardcover,
         title = R.string.hardcover_title,
         summary = R.string.hardcover_search_summary,
-        section = R.string.settings_servers,
+        section = R.string.settings_library,
     )
     val HardcoverAutoSync = SettingsEntry(
         key = "hardcover_auto_sync",
@@ -37,10 +37,10 @@ internal object PlaySettingsEntries {
     )
     val GoogleDrive = SettingsEntry(
         key = "google_drive",
-        page = Route.Settings,
+        page = Route.GoogleDrive,
         title = R.string.drive_sync_title,
         summary = R.string.drive_sync_search_summary,
-        section = R.string.settings_servers,
+        section = R.string.settings_library,
     )
 }
 

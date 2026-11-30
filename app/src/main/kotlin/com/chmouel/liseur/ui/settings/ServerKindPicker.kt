@@ -1,5 +1,7 @@
 package com.chmouel.liseur.ui.settings
 
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -7,6 +9,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,8 +43,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -63,6 +69,181 @@ internal enum class ConnectionStatusTone {
     SYNCING,
     PAUSED,
     ERROR,
+}
+
+/** Priority order when combining multiple connected provider statuses: ERROR > SYNCING > ACTIVE > PAUSED. */
+internal fun ConnectionStatusTone.priorityRank(): Int = when (this) {
+    ConnectionStatusTone.ERROR -> 0
+    ConnectionStatusTone.SYNCING -> 1
+    ConnectionStatusTone.ACTIVE -> 2
+    ConnectionStatusTone.PAUSED -> 3
+}
+
+/**
+ * A flavor-supplied provider shown ahead of [ServerKind] entries in the Book
+ * server picker (Google Drive and Hardcover on Play; empty on F-Droid).
+ */
+internal data class FlavorServerProvider(
+    val id: String,
+    @param:DrawableRes val logoRes: Int,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val taglineRes: Int,
+    @param:StringRes val syncLineRes: Int,
+    val syncIcon: ImageVector = Icons.Outlined.Sync,
+)
+
+/** One option in the unified Book server type picker. */
+sealed interface ServerProviderChoice {
+    data class Flavor(val providerId: String) : ServerProviderChoice
+    data class Remote(val kind: ServerKind) : ServerProviderChoice
+}
+
+internal val ServerProviderChoiceSaver: Saver<ServerProviderChoice, String> = Saver(
+    save = { choice ->
+        when (choice) {
+            is ServerProviderChoice.Flavor -> "flavor:${choice.providerId}"
+            is ServerProviderChoice.Remote -> "remote:${choice.kind.name}"
+        }
+    },
+    restore = { raw ->
+        when {
+            raw.startsWith("flavor:") -> ServerProviderChoice.Flavor(raw.removePrefix("flavor:"))
+            raw.startsWith("remote:") -> ServerProviderChoice.Remote(
+                ServerKind.fromStored(raw.removePrefix("remote:")),
+            )
+            else -> null
+        }
+    },
+)
+
+/** Compact status pill model for a connected provider. */
+internal data class ProviderStatusBadge(
+    val label: String,
+    val tone: ConnectionStatusTone,
+)
+
+/** Connected state of one provider contributing to the Settings > Library Book server row and sheet badges. */
+internal data class ConnectedProviderSummary(
+    val choice: ServerProviderChoice,
+    val title: String,
+    val detailSubtitle: String,
+    val badge: ProviderStatusBadge,
+    val subtitleError: Boolean = false,
+    val activeConnection: Boolean = true,
+)
+
+/** Resolved presentation for the unified Book server row in Settings > Library. */
+internal data class ResolvedBookServerRow(
+    val primaryChoice: ServerProviderChoice?,
+    val subtitle: String,
+    val badge: ProviderStatusBadge?,
+    val subtitleError: Boolean = false,
+)
+
+/** All providers in picker order: flavor providers first, then [ServerKind.entries]. */
+internal fun allServerProviderChoices(
+    flavorProviders: List<FlavorServerProvider> = flavorServerProviders,
+): List<ServerProviderChoice> =
+    flavorProviders.map { ServerProviderChoice.Flavor(it.id) } +
+        ServerKind.entries.map { ServerProviderChoice.Remote(it) }
+
+/**
+ * Resolves which provider is selected when opening Book server:
+ * explicit request -> connected [RemoteServer] -> connected flavor providers in picker order -> first item.
+ */
+internal fun resolveInitialServerProviderChoice(
+    requested: ServerProviderChoice? = null,
+    connectedServerKind: ServerKind? = null,
+    connectedFlavorProviderIds: Set<String> = emptySet(),
+    flavorProviders: List<FlavorServerProvider> = flavorServerProviders,
+    defaultRemoteKind: ServerKind = ServerKind.BOOKORBIT,
+): ServerProviderChoice {
+    if (requested != null) {
+        when (requested) {
+            is ServerProviderChoice.Remote -> return requested
+            is ServerProviderChoice.Flavor -> {
+                if (flavorProviders.any { it.id == requested.providerId }) {
+                    return requested
+                }
+            }
+        }
+    }
+    if (connectedServerKind != null) {
+        return ServerProviderChoice.Remote(connectedServerKind)
+    }
+    val connectedFlavor = flavorProviders.firstOrNull { it.id in connectedFlavorProviderIds }
+    if (connectedFlavor != null) {
+        return ServerProviderChoice.Flavor(connectedFlavor.id)
+    }
+    val firstFlavor = flavorProviders.firstOrNull()
+    return if (firstFlavor != null) {
+        ServerProviderChoice.Flavor(firstFlavor.id)
+    } else {
+        ServerProviderChoice.Remote(defaultRemoteKind)
+    }
+}
+
+/**
+ * Whether [choice] may be picked in the sheet when [lockedRemoteKind] is connected.
+ *
+ * When a [RemoteServer] is connected, other [ServerKind] entries are disabled until the
+ * current server is disconnected, while the connected [ServerKind] and flavor providers
+ * (Google Drive, Hardcover) stay selectable.
+ */
+internal fun isServerProviderChoiceEnabled(
+    choice: ServerProviderChoice,
+    lockedRemoteKind: ServerKind?,
+): Boolean = when (choice) {
+    is ServerProviderChoice.Flavor -> true
+    is ServerProviderChoice.Remote -> lockedRemoteKind == null || choice.kind == lockedRemoteKind
+}
+
+/**
+ * Whether the top provider selector card should be visible.
+ *
+ * On Play (where flavor providers exist), the selector stays visible even when a remote server
+ * is connected so readers can switch to Google Drive or Hardcover without disconnecting.
+ * On FOSS, the selector hides once a remote server is connected (including while editing its address).
+ */
+internal fun shouldShowProviderPicker(
+    hasFlavorProviders: Boolean,
+    hasConnectedRemoteServer: Boolean,
+): Boolean = hasFlavorProviders || !hasConnectedRemoteServer
+
+/**
+ * Combines connected provider summaries into the single Settings > Library Book server row.
+ */
+internal fun resolveUnifiedBookServerRow(
+    providers: List<ConnectedProviderSummary>,
+    disconnectedSubtitle: String,
+): ResolvedBookServerRow {
+    val active = providers.filter { it.activeConnection }
+    val candidates = active.ifEmpty { providers }
+    if (candidates.isEmpty()) {
+        return ResolvedBookServerRow(
+            primaryChoice = null,
+            subtitle = disconnectedSubtitle,
+            badge = null,
+            subtitleError = false,
+        )
+    }
+    if (candidates.size == 1) {
+        val single = candidates.single()
+        return ResolvedBookServerRow(
+            primaryChoice = single.choice,
+            subtitle = single.detailSubtitle,
+            badge = single.badge,
+            subtitleError = single.subtitleError,
+        )
+    }
+    val primary = candidates.first()
+    val highestBadge = candidates.minBy { it.badge.tone.priorityRank() }.badge
+    return ResolvedBookServerRow(
+        primaryChoice = primary.choice,
+        subtitle = candidates.joinToString(" · ") { it.title },
+        badge = highestBadge,
+        subtitleError = false,
+    )
 }
 
 /**
@@ -180,6 +361,59 @@ internal fun ServerKindRow(
         enabled = enabled,
         onClick = onClick,
         modifier = modifier,
+    )
+}
+
+/**
+ * Top selector card for any [ServerProviderChoice] (either a [ServerKind] or
+ * a flavor-supplied provider such as Google Drive or Hardcover).
+ */
+@Composable
+internal fun ServerProviderChoiceRow(
+    choice: ServerProviderChoice,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    flavorProviders: List<FlavorServerProvider> = flavorServerProviders,
+    showSync: Boolean = true,
+) {
+    when (choice) {
+        is ServerProviderChoice.Remote -> {
+            ServerKindRow(
+                kind = choice.kind,
+                enabled = enabled,
+                onClick = onClick,
+                modifier = modifier,
+                showSync = showSync,
+            )
+        }
+        is ServerProviderChoice.Flavor -> {
+            val provider = flavorProviders.firstOrNull { it.id == choice.providerId } ?: return
+            ServerProviderSelectorCard(
+                title = stringResource(provider.titleRes),
+                description = stringResource(provider.taglineRes),
+                syncLine = if (showSync) stringResource(provider.syncLineRes) else null,
+                syncIcon = if (showSync) provider.syncIcon else null,
+                leadingIcon = { FlavorProviderLogo(provider.id, Modifier.size(28.dp), flavorProviders) },
+                enabled = enabled,
+                onClick = onClick,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun FlavorProviderLogo(
+    providerId: String,
+    modifier: Modifier = Modifier,
+    flavorProviders: List<FlavorServerProvider> = flavorServerProviders,
+) {
+    val provider = flavorProviders.firstOrNull { it.id == providerId } ?: return
+    Image(
+        painter = painterResource(provider.logoRes),
+        contentDescription = null,
+        modifier = modifier.size(32.dp),
     )
 }
 
@@ -333,8 +567,9 @@ internal fun ProviderSyncLine(
 
 /**
  * Shared option row inside [ServerKindSheet] for both [ServerKind] entries
- * and Play's Google Drive option.
+ * and flavor-supplied providers.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ServerProviderPickerOptionRow(
     title: String,
@@ -345,6 +580,9 @@ internal fun ServerProviderPickerOptionRow(
     modifier: Modifier = Modifier,
     syncLine: String? = null,
     syncIcon: ImageVector? = null,
+    enabled: Boolean = true,
+    disabledHint: String? = null,
+    statusBadge: ProviderStatusBadge? = null,
 ) {
     val eInk = LocalEInk.current
     val scheme = MaterialTheme.colorScheme
@@ -377,35 +615,54 @@ internal fun ServerProviderPickerOptionRow(
             }
             .selectable(
                 selected = selected,
+                enabled = enabled,
                 role = Role.RadioButton,
                 onClick = onPick,
             )
             .padding(horizontal = 14.dp, vertical = 14.dp),
     ) {
-        ServerLogoTile(leadingIcon)
+        Box(Modifier.alpha(if (enabled) 1f else 0.45f)) {
+            ServerLogoTile(leadingIcon)
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(3.dp),
             modifier = Modifier.weight(1f),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 18.sp,
-                    lineHeight = 23.sp,
-                ),
-                color = scheme.onSurface,
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 23.sp,
+                    ),
+                    color = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.45f),
+                )
+                if (statusBadge != null) {
+                    ConnectionStatusBadge(label = statusBadge.label, tone = statusBadge.tone)
+                }
+            }
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = scheme.onSurfaceVariant,
+                color = if (enabled) scheme.onSurfaceVariant else scheme.onSurfaceVariant.copy(alpha = 0.45f),
             )
-            if (syncLine != null) {
+            if (!enabled && disabledHint != null) {
+                Text(
+                    text = disabledHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            } else if (syncLine != null) {
                 ProviderSyncLine(text = syncLine, icon = syncIcon ?: Icons.Outlined.Sync)
             }
         }
         // Null handler so TalkBack sees a single selectable row target.
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
     }
 }
 
@@ -422,6 +679,34 @@ internal fun ServerKindSheet(
     selected: ServerKind,
     onPick: (ServerKind) -> Unit,
     onDismiss: () -> Unit,
+    showSync: Boolean = true,
+) {
+    ServerKindSheet(
+        selected = ServerProviderChoice.Remote(selected),
+        onPick = { choice ->
+            if (choice is ServerProviderChoice.Remote) {
+                onPick(choice.kind)
+            }
+        },
+        onDismiss = onDismiss,
+        flavorProviders = emptyList(),
+        showSync = showSync,
+    )
+}
+
+/**
+ * Unified provider picker sheet including flavor-supplied providers ahead of
+ * [ServerKind.entries].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ServerKindSheet(
+    selected: ServerProviderChoice,
+    onPick: (ServerProviderChoice) -> Unit,
+    onDismiss: () -> Unit,
+    flavorProviders: List<FlavorServerProvider> = flavorServerProviders,
+    statusBadges: Map<ServerProviderChoice, ProviderStatusBadge> = emptyMap(),
+    lockedRemoteKind: ServerKind? = null,
     showSync: Boolean = true,
 ) {
     LiseurModalBottomSheet(
@@ -443,21 +728,48 @@ internal fun ServerKindSheet(
                 ),
                 modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp),
             )
-            val entries = ServerKind.entries
-            entries.forEachIndexed { index, kind ->
-                val isSelected = kind == selected
-                ServerProviderPickerOptionRow(
-                    title = stringResource(kind.labelRes()),
-                    description = stringResource(kind.taglineRes()),
-                    selected = isSelected,
-                    onPick = { onPick(kind) },
-                    leadingIcon = { ServerKindLogo(kind, Modifier.size(28.dp)) },
-                    syncLine = if (showSync) stringResource(kind.syncLineRes()) else null,
-                    syncIcon = if (showSync) kind.syncIcon() else null,
-                )
-                val nextKind = entries.getOrNull(index + 1)
-                val nextSelected = nextKind != null && nextKind == selected
-                if (nextKind != null && !isSelected && !nextSelected) {
+            val entries = allServerProviderChoices(flavorProviders)
+            val disconnectFirstHint = stringResource(R.string.server_kind_disconnect_first)
+            entries.forEachIndexed { index, choice ->
+                val isSelected = choice == selected
+                val isEnabled = isServerProviderChoiceEnabled(choice, lockedRemoteKind)
+                val badge = statusBadges[choice]
+                when (choice) {
+                    is ServerProviderChoice.Flavor -> {
+                        val provider = flavorProviders.firstOrNull { it.id == choice.providerId }
+                        if (provider != null) {
+                            ServerProviderPickerOptionRow(
+                                title = stringResource(provider.titleRes),
+                                description = stringResource(provider.taglineRes),
+                                selected = isSelected,
+                                onPick = { onPick(choice) },
+                                leadingIcon = { FlavorProviderLogo(provider.id, Modifier.size(28.dp), flavorProviders) },
+                                syncLine = if (showSync) stringResource(provider.syncLineRes) else null,
+                                syncIcon = if (showSync) provider.syncIcon else null,
+                                enabled = isEnabled,
+                                statusBadge = badge,
+                            )
+                        }
+                    }
+                    is ServerProviderChoice.Remote -> {
+                        val kind = choice.kind
+                        ServerProviderPickerOptionRow(
+                            title = stringResource(kind.labelRes()),
+                            description = stringResource(kind.taglineRes()),
+                            selected = isSelected,
+                            onPick = { onPick(choice) },
+                            leadingIcon = { ServerKindLogo(kind, Modifier.size(28.dp)) },
+                            syncLine = if (showSync) stringResource(kind.syncLineRes()) else null,
+                            syncIcon = if (showSync) kind.syncIcon() else null,
+                            enabled = isEnabled,
+                            disabledHint = disconnectFirstHint.takeUnless { isEnabled },
+                            statusBadge = badge,
+                        )
+                    }
+                }
+                val nextChoice = entries.getOrNull(index + 1)
+                val nextSelected = nextChoice != null && nextChoice == selected
+                if (nextChoice != null && !isSelected && !nextSelected) {
                     SheetOptionDivider()
                 }
             }

@@ -132,8 +132,6 @@ fun SettingsScreen(
     flavorReadingRows: @Composable () -> Unit = {},
     /** Rows for the AI features and the services they use: translation, the reading companion, servers and keys. */
     intelligenceRows: @Composable () -> Unit = {},
-    /** Rows a build flavor adds to Servers, after the book server. */
-    flavorServerRows: @Composable () -> Unit = {},
     serverSyncStatus: Flow<PositionSyncStatus> = flowOf(PositionSyncStatus.Idle),
     serverSyncReport: Flow<SyncReport> = flowOf(SyncReport()),
     kosyncPeer: Flow<KosyncPeer?> = flowOf(null),
@@ -306,7 +304,11 @@ fun SettingsScreen(
                         },
                     )
                 }
-                SettingsGroup(title = stringResource(R.string.settings_library)) {
+                SettingsGroup(
+                    title = stringResource(R.string.settings_library),
+                    onHelp = { showLibraryHelp.value = true },
+                    helpDescription = stringResource(R.string.settings_library_help_title),
+                ) {
                     ConnectionRow(
                         icon = { Icon(Icons.Outlined.Dashboard, contentDescription = null) },
                         title = stringResource(R.string.library_style),
@@ -343,13 +345,7 @@ fun SettingsScreen(
                         onClick = onOpenWatchedFolders,
                         modifier = Modifier.settingsAnchor(SettingsEntries.LibraryFolders),
                     )
-                }
-
-                SettingsGroup(
-                    title = stringResource(R.string.settings_servers),
-                    onHelp = { showLibraryHelp.value = true },
-                    helpDescription = stringResource(R.string.settings_library_help_title),
-                ) {
+                    RowDivider()
                     val catalog by server.collectAsStateWithLifecycle(null)
                     val syncStatus by serverSyncStatus.collectAsStateWithLifecycle(PositionSyncStatus.Idle)
                     val syncReport by serverSyncReport.collectAsStateWithLifecycle(SyncReport())
@@ -361,27 +357,43 @@ fun SettingsScreen(
                         syncReport = syncReport,
                         paired = paired,
                     )
-                    val badgePair = rowState
-                        .takeIf { it != ServerUiConnectionState.DISCONNECTED }
-                        ?.let(::serverConnectionBadge)
+                    val serverSummary = catalog?.let { current ->
+                        val (labelRes, tone) = serverConnectionBadge(rowState)
+                        ConnectedProviderSummary(
+                            choice = ServerProviderChoice.Remote(current.kind),
+                            title = stringResource(current.kind.labelRes()),
+                            detailSubtitle = bookServerRowSubtitle(current, rowState, syncStatus, syncReport, paired),
+                            badge = ProviderStatusBadge(
+                                label = stringResource(labelRes),
+                                tone = tone,
+                            ),
+                        )
+                    }
+                    val flavorSummaries = rememberFlavorConnectedProviders()
+                    val resolvedRow = resolveUnifiedBookServerRow(
+                        providers = listOfNotNull(serverSummary) + flavorSummaries,
+                        disconnectedSubtitle = stringResource(R.string.settings_account_detail),
+                    )
                     ConnectionRow(
                         icon = {
-                            val current = catalog
-                            if (current != null) {
-                                ServerKindLogo(current.kind, Modifier.size(28.dp))
-                            } else {
-                                Icon(Icons.Outlined.CloudDownload, contentDescription = null)
+                            when (val choice = resolvedRow.primaryChoice) {
+                                is ServerProviderChoice.Remote ->
+                                    ServerKindLogo(choice.kind, Modifier.size(28.dp))
+                                is ServerProviderChoice.Flavor ->
+                                    FlavorProviderLogo(choice.providerId, Modifier.size(28.dp))
+                                null ->
+                                    Icon(Icons.Outlined.CloudDownload, contentDescription = null)
                             }
                         },
                         title = stringResource(R.string.server_account),
-                        subtitle = bookServerRowSubtitle(catalog, rowState, syncStatus, syncReport, paired),
+                        subtitle = resolvedRow.subtitle,
+                        subtitleError = resolvedRow.subtitleError,
                         onClick = onOpenAccount,
-                        badge = badgePair?.let { (labelRes, tone) ->
-                            { ConnectionStatusBadge(label = stringResource(labelRes), tone = tone) }
+                        badge = resolvedRow.badge?.let { badge ->
+                            { ConnectionStatusBadge(label = badge.label, tone = badge.tone) }
                         },
                         modifier = Modifier.settingsAnchor(SettingsEntries.ServerAccount),
                     )
-                    flavorServerRows()
                 }
 
                 SettingsGroup(stringResource(R.string.settings_intelligence)) {

@@ -74,7 +74,8 @@
     <string name="companion_gemini_key_missing">Добавьте ключ API Gemini на странице «Внешние сервисы и ключи API», чтобы помощник при чтении мог использовать Gemini.</string>
     <string name="companion_gemini_model_recommended">Рекомендуется для помощника при чтении</string>
     <string name="companion_gemini_privacy">Текст книги до выделенного абзаца отправляется в Google с вашим ключом Gemini, а при включённых фоновых пересказах — целые главы. Google может брать плату за эти запросы.</string>
-    <string name="hardcover_settings_summary">Не подключено · Отслеживать прогресс и отзывы</string>
+    <string name="server_tagline_hardcover">Трекер чтения для книг, оценок и отзывов</string>
+    <string name="server_sync_hardcover">Синхронизирует прогресс, статус, оценки и отзывы</string>
     <string name="hardcover_search_summary">Трекер чтения · Отслеживать прогресс, оценки и отзывы</string>
     <string name="hardcover_subtitle">Трекер чтения</string>
     <string name="hardcover_row_connected">Трекер чтения · @%1$s</string>
@@ -163,7 +164,8 @@
     <string name="hardcover_conflict_review_too_long">Этот отзыв в Hardcover слишком длинный для импорта в Liseur.</string>
     <string name="hardcover_conflict_stale">Значение в Liseur тем временем изменилось. Проверьте его и выберите снова.</string>
     <string name="hardcover_review_public_note">Публично. Также публикуется как ваш отзыв на Hardcover.</string>
-    <string name="drive_sync_settings_summary">Не подключено · Синхронизировать книги и прогресс чтения</string>
+    <string name="server_tagline_google_drive">Ваша библиотека на вашем Google Диске</string>
+    <string name="server_sync_google_drive">Синхронизирует книги, точную позицию чтения и заметки</string>
     <string name="drive_sync_search_summary">Синхронизировать книги, прогресс чтения и заметки между устройствами</string>
     <string name="drive_welcome_connect_library_hint">Google Диск, Calibre, BookOrbit, OPDS и многие другие.</string>
     <string name="drive_sync_server_active_notice">Подключено к %1$s (%2$s). Подключение Google Drive заменит подключение к книжному серверу, сохранив скачанные книги и историю чтения.</string>

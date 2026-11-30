@@ -106,19 +106,6 @@ interface LibrarySyncBackend {
     @Composable
     fun ActiveSyncNotice(modifier: Modifier = Modifier) = Unit
 
-    /** Optional flavor-provided entry in Settings > Servers. */
-    @Composable
-    fun SettingsEntry(onOpen: () -> Unit) = Unit
-
-    /** Dedicated settings screen for this backend when opened from Settings > Servers. */
-    @Composable
-    fun SettingsScreen(
-        mainServer: com.chmouel.liseur.data.db.RemoteServer?,
-        uploadPolicy: com.chmouel.liseur.data.settings.UploadPolicy,
-        onSetUploadPolicy: (com.chmouel.liseur.data.settings.UploadPolicy) -> Unit,
-        onBack: () -> Unit,
-    ) = Unit
-
     /** Optional hint for the initial empty-library "Connect a library" card. */
     @Composable
     fun welcomeConnectHint(): String? = null

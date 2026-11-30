@@ -306,6 +306,7 @@
     <string name="server_password_optional">Mot de passe (facultatif)</string>
     <string name="server_connect">Connecter</string>
     <string name="server_selected_badge">Sélectionné</string>
+    <string name="server_kind_disconnect_first">Déconnectez d\'abord le serveur actuel</string>
     <string name="server_status_active">Actif</string>
     <string name="server_status_paused">En pause</string>
     <string name="server_status_syncing">Synchronisation</string>
@@ -923,7 +924,6 @@
     <string name="settings_dictionary_alt_language_auto">Automatique</string>
     <string name="settings_dictionary_alt_language_auto_detail">La langue de l\'application, pour les livres écrits dans une autre langue</string>
     <string name="settings_library">Bibliothèque</string>
-    <string name="settings_servers">Serveurs</string>
     <string name="books_export_title">Exporter les livres hors ligne</string>
     <string name="books_export_detail">Copiez tous les EPUB disponibles hors ligne dans un dossier. Les noms de fichiers existants sont ignorés.</string>
     <string name="books_export_progress">Export des livres : %1$d sur %2$d</string>

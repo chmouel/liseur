@@ -84,12 +84,12 @@ object SettingsEntries {
     val LibraryStyle = entry(
         "library_style", Route.Settings, R.string.library_style, section = R.string.settings_library,
     )
-    val ServerAccount = entry(
-        "server_account", Route.Settings, R.string.server_account, R.string.settings_account_search_summary,
-        R.string.settings_servers,
-    )
     val LibraryFolders = entry(
         "library_folders", Route.Settings, R.string.library_folders, section = R.string.settings_library,
+    )
+    val ServerAccount = entry(
+        "server_account", Route.Settings, R.string.server_account, R.string.settings_account_search_summary,
+        R.string.settings_library,
     )
     val Translation = entry(
         "translation", Route.Settings, R.string.translation_settings_title, section = R.string.settings_intelligence,

@@ -351,6 +351,7 @@
     <string name="server_password_optional">Heslo (nepovinné)</string>
     <string name="server_connect">Připojit</string>
     <string name="server_selected_badge">Vybráno</string>
+    <string name="server_kind_disconnect_first">Nejprve odpojte aktuální server</string>
     <string name="server_status_active">Aktivní</string>
     <string name="server_status_paused">Pozastaveno</string>
     <string name="server_status_syncing">Synchronizuje se</string>
@@ -1001,7 +1002,6 @@
     <string name="settings_dictionary_alt_language_auto">Automaticky</string>
     <string name="settings_dictionary_alt_language_auto_detail">Jazyk aplikace pro knihy v jiném jazyce</string>
     <string name="settings_library">Knihovna</string>
-    <string name="settings_servers">Servery</string>
     <string name="books_export_title">Exportovat knihy dostupné offline</string>
     <string name="books_export_detail">Zkopíruje všechny offline soubory EPUB do složky. Soubory s již existujícími názvy přeskočí.</string>
     <string name="books_export_progress">Export knih: %1$d z %2$d</string>

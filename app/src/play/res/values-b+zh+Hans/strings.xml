@@ -74,7 +74,8 @@
     <string name="companion_gemini_key_missing">请在“外部服务和 API 密钥”页面添加你的 Gemini API 密钥，阅读伴侣才能使用 Gemini。</string>
     <string name="companion_gemini_model_recommended">推荐用于阅读伴侣</string>
     <string name="companion_gemini_privacy">所选段落之前的书籍文本会使用你的 Gemini 密钥发送给 Google；开启后台摘要后会发送整章内容。Google 可能对这些请求收费。</string>
-    <string name="hardcover_settings_summary">未连接 · 跟踪阅读进度与书评</string>
+    <string name="server_tagline_hardcover">用于书籍、评分和书评的阅读追踪</string>
+    <string name="server_sync_hardcover">同步阅读进度、状态、评分和书评</string>
     <string name="hardcover_search_summary">阅读追踪 · 跟踪阅读进度、评分与书评</string>
     <string name="hardcover_subtitle">阅读追踪</string>
     <string name="hardcover_row_connected">阅读追踪 · @%1$s</string>
@@ -157,7 +158,8 @@
     <string name="hardcover_conflict_review_too_long">这条 Hardcover 书评太长，无法导入 Liseur。</string>
     <string name="hardcover_conflict_stale">Liseur 中的值在此期间已更改。请检查后重新选择。</string>
     <string name="hardcover_review_public_note">公开。也会作为你在 Hardcover 上的书评发布。</string>
-    <string name="drive_sync_settings_summary">未连接 · 同步图书与阅读进度</string>
+    <string name="server_tagline_google_drive">保存在 Google 云端硬盘中的书库</string>
+    <string name="server_sync_google_drive">同步书籍、精确阅读位置和笔记</string>
     <string name="drive_sync_search_summary">在设备间同步图书、阅读进度和笔记</string>
     <string name="drive_welcome_connect_library_hint">Google Drive、Calibre、BookOrbit、OPDS 等多种书库。</string>
     <string name="drive_sync_server_active_notice">已连接到 %1$s（%2$s）。连接 Google Drive 将替换当前的图书服务器连接，同时保留已下载的图书和阅读记录。</string>

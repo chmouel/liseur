@@ -25,7 +25,7 @@ class ServerKindTest {
         assertEquals("bookorbit", ServerKind.BOOKORBIT.urlPrefix)
         assertEquals("custom", ServerKind.CUSTOM.urlPrefix)
         assertEquals(
-            listOf("CALIBRE", "KOMGA", "LISEUR_SYNC", "BOOKORBIT", "CUSTOM"),
+            listOf("BOOKORBIT", "LISEUR_SYNC", "CALIBRE", "KOMGA", "CUSTOM"),
             ServerKind.entries.map { it.name },
         )
     }

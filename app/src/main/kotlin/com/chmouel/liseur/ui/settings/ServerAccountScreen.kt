@@ -125,7 +125,6 @@ import com.chmouel.liseur.data.remote.ServerKind
 import com.chmouel.liseur.data.remote.SyncIdentity
 import com.chmouel.liseur.data.remote.SyncReport
 import com.chmouel.liseur.data.settings.UploadPolicy
-import com.chmouel.liseur.ui.settings.search.SettingsFocus
 import com.chmouel.liseur.ui.BusyIndicator
 import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.Segment
@@ -177,6 +176,7 @@ fun ServerAccountScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     librarySync: LibrarySyncBackend = LibrarySyncBackend.None,
+    initialProvider: ServerProviderChoice? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val localNetwork = rememberLocalNetworkPrompt(
@@ -186,6 +186,71 @@ fun ServerAccountScreen(
         onResult = onLocalNetworkResult,
     )
     var confirmDisconnectVisible by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    val server = state.server
+    val paired = state.kosync != null && server?.kind?.hostsKosyncPeer == true
+    val serverRowState = resolveBookServerRowState(
+        server = server,
+        syncStatus = state.syncStatus,
+        syncReport = state.syncReport,
+        paired = paired,
+    )
+    val serverSummary = server?.let { current ->
+        val (labelRes, tone) = serverConnectionBadge(serverRowState)
+        ConnectedProviderSummary(
+            choice = ServerProviderChoice.Remote(current.kind),
+            title = stringResource(current.kind.labelRes()),
+            detailSubtitle = "",
+            badge = ProviderStatusBadge(
+                label = stringResource(labelRes),
+                tone = tone,
+            ),
+        )
+    }
+    val flavorSummaries = rememberFlavorConnectedProviders()
+    val allSummaries = listOfNotNull(serverSummary) + flavorSummaries
+    val statusBadges = remember(allSummaries) {
+        allSummaries.associate { it.choice to it.badge }
+    }
+    val connectedFlavorIds = remember(flavorSummaries) {
+        flavorSummaries
+            .filter { it.activeConnection }
+            .mapNotNull { (it.choice as? ServerProviderChoice.Flavor)?.providerId }
+            .toSet()
+    }
+    var userPickedChoice by rememberSaveable(initialProvider) { mutableStateOf(false) }
+    var selectedChoice by rememberSaveable(initialProvider, stateSaver = ServerProviderChoiceSaver) {
+        mutableStateOf(
+            resolveInitialServerProviderChoice(
+                requested = initialProvider,
+                connectedServerKind = server?.kind,
+                connectedFlavorProviderIds = connectedFlavorIds,
+            ),
+        )
+    }
+    val autoChoice = resolveInitialServerProviderChoice(
+        requested = initialProvider,
+        connectedServerKind = server?.kind,
+        connectedFlavorProviderIds = connectedFlavorIds,
+    )
+    val effectiveChoice = if (userPickedChoice) {
+        if (selectedChoice is ServerProviderChoice.Remote && server != null) {
+            ServerProviderChoice.Remote(server.kind)
+        } else {
+            selectedChoice
+        }
+    } else {
+        autoChoice
+    }
+    LaunchedEffect(effectiveChoice, server == null) {
+        if (effectiveChoice is ServerProviderChoice.Remote &&
+            server == null &&
+            state.kind != effectiveChoice.kind
+        ) {
+            onKindChange(effectiveChoice.kind)
+        }
+    }
     LifecycleResumeEffect(Unit) {
         onRefreshLocalNetworkAccess()
         onPauseOrDispose { }
@@ -216,228 +281,285 @@ fun ServerAccountScreen(
                     .verticalScroll(rememberScrollState())
                     // An address and a password are short things to type, and a
                     // field the width of a tablet makes them look like neither.
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                val server = state.server
-                if (server == null || state.editingAddress) {
-                    if (server == null) {
-                        librarySync.ActiveSyncNotice()
-                    }
-                    if (server == null && state.lostToRestore) {
-                        Notice(
-                            text = stringResource(R.string.server_lost_to_restore),
-                            tone = NoticeTone.PROBLEM,
-                        )
-                    }
-                    if (state.editingAddress) {
-                        Notice(
-                            text = stringResource(R.string.server_change_address_note),
-                            tone = NoticeTone.NEUTRAL,
-                        )
-                    }
-                    ConnectForm(
-                        state = state,
-                        onKindChange = onKindChange,
-                        onUrlChange = onUrlChange,
-                        onUsernameChange = onUsernameChange,
-                        onPasswordChange = onPasswordChange,
-                        onApiKeyChange = onApiKeyChange,
-                        onLiseurSyncSignInChange = onLiseurSyncSignInChange,
-                        onDeviceTokenChange = onDeviceTokenChange,
-                        onKosyncUrlChange = onKosyncUrlChange,
-                        onKosyncUsernameChange = onKosyncUsernameChange,
-                        onKosyncPasswordChange = onKosyncPasswordChange,
-                        onKosyncRegisterChange = onKosyncRegisterChange,
-                        onConnect = onConnect,
-                        prompt = localNetwork,
-                        addressOnly = state.editingAddress,
-                    )
-                    if (state.editingAddress) {
-                        TextButton(
-                            onClick = onCancelEditAddress,
-                            // An attempt already on its way cannot be
-                            // called back, and closing the form over it
-                            // hid both its failure and the account it
-                            // could still go on to replace.
+                val showProviderPicker = shouldShowProviderPicker(
+                    hasFlavorProviders = flavorServerProviders.isNotEmpty(),
+                    hasConnectedRemoteServer = server != null,
+                )
+                if (showProviderPicker) {
+                    // The row and its link are one thing, so they share a gap rather
+                    // than each spending one of the column's: the whole point of the
+                    // redesign is the height at the top of this form.
+                    Column {
+                        ServerProviderChoiceRow(
+                            choice = effectiveChoice,
                             enabled = !state.connecting,
-                            modifier = Modifier.align(Alignment.End),
-                        ) {
-                            Text(stringResource(R.string.cancel))
-                        }
-                    }
-                } else if (server.needsLiseurSyncPairing) {
-                    val eInk = LocalEInk.current
-                    val scheme = MaterialTheme.colorScheme
-                    Card(
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (eInk) scheme.surface else scheme.surfaceContainerLow,
-                        ),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = if (eInk) scheme.outline else scheme.outlineVariant.copy(alpha = 0.65f),
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.padding(20.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth(),
+                            onClick = { picking = true },
+                        )
+                        if (effectiveChoice is ServerProviderChoice.Remote && server == null) {
+                            TextButton(
+                                onClick = { runCatching { uriHandler.openUri(effectiveChoice.kind.homeUrl()) } },
+                                contentPadding = PaddingValues(0.dp),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    ServerKindLogo(server.kind, Modifier.size(28.dp))
-                                    Text(
-                                        text = server.baseUrl.substringAfter("://"),
-                                        style = MaterialTheme.typography.titleLarge.copy(
-                                            fontSize = 18.sp,
-                                            lineHeight = 23.sp,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                ConnectionStatusBadge(
-                                    label = stringResource(R.string.server_status_paused),
-                                    tone = ConnectionStatusTone.PAUSED,
+                                Text(stringResource(effectiveChoice.kind.linkRes()))
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
-                            Notice(
-                                text = stringResource(
-                                    R.string.settings_backup_liseur_sync_restored_notice,
-                                    stringResource(R.string.server_kind_liseur_sync),
-                                ),
-                                tone = NoticeTone.NEUTRAL,
+                        }
+                    }
+                }
+                if (picking) {
+                    ServerKindSheet(
+                        selected = effectiveChoice,
+                        onPick = { picked ->
+                            userPickedChoice = true
+                            selectedChoice = picked
+                            if (picked is ServerProviderChoice.Remote && server == null) {
+                                onKindChange(picked.kind)
+                            }
+                            picking = false
+                        },
+                        onDismiss = { picking = false },
+                        statusBadges = statusBadges,
+                        lockedRemoteKind = server?.kind,
+                    )
+                }
+
+                when (effectiveChoice) {
+                    is ServerProviderChoice.Flavor -> {
+                        RenderFlavorServerProviderContent(
+                            providerId = effectiveChoice.providerId,
+                            mainServer = server,
+                            uploadPolicy = state.uploadPolicy,
+                            onSetUploadPolicy = onSetUploadPolicy,
+                        )
+                    }
+                    is ServerProviderChoice.Remote -> {
+                        if (server == null || state.editingAddress) {
+                            if (server == null) {
+                                librarySync.ActiveSyncNotice()
+                            }
+                            if (server == null && state.lostToRestore) {
+                                Notice(
+                                    text = stringResource(R.string.server_lost_to_restore),
+                                    tone = NoticeTone.PROBLEM,
+                                )
+                            }
+                            if (state.editingAddress) {
+                                Notice(
+                                    text = stringResource(R.string.server_change_address_note),
+                                    tone = NoticeTone.NEUTRAL,
+                                )
+                            }
+                            ConnectForm(
+                                state = state,
+                                onUrlChange = onUrlChange,
+                                onUsernameChange = onUsernameChange,
+                                onPasswordChange = onPasswordChange,
+                                onApiKeyChange = onApiKeyChange,
+                                onLiseurSyncSignInChange = onLiseurSyncSignInChange,
+                                onDeviceTokenChange = onDeviceTokenChange,
+                                onKosyncUrlChange = onKosyncUrlChange,
+                                onKosyncUsernameChange = onKosyncUsernameChange,
+                                onKosyncPasswordChange = onKosyncPasswordChange,
+                                onKosyncRegisterChange = onKosyncRegisterChange,
+                                onConnect = onConnect,
+                                prompt = localNetwork,
+                                addressOnly = state.editingAddress,
                             )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                            ) {
-                                Button(
-                                    onClick = onEditAddress,
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = scheme.secondaryContainer,
-                                        contentColor = scheme.onSecondaryContainer,
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .fillMaxHeight(),
+                            if (state.editingAddress) {
+                                TextButton(
+                                    onClick = onCancelEditAddress,
+                                    // An attempt already on its way cannot be
+                                    // called back, and closing the form over it
+                                    // hid both its failure and the account it
+                                    // could still go on to replace.
+                                    enabled = !state.connecting,
+                                    modifier = Modifier.align(Alignment.End),
                                 ) {
-                                    Text(stringResource(R.string.server_pair_again))
+                                    Text(stringResource(R.string.cancel))
                                 }
-                                OutlinedButton(
-                                    onClick = { confirmDisconnectVisible = true },
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(
-                                        contentColor = scheme.error,
-                                    ),
-                                    border = BorderStroke(1.dp, scheme.error.copy(alpha = 0.45f)),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .fillMaxHeight(),
+                            }
+                        } else if (server.needsLiseurSyncPairing) {
+                            val eInk = LocalEInk.current
+                            val scheme = MaterialTheme.colorScheme
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (eInk) scheme.surface else scheme.surfaceContainerLow,
+                                ),
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = if (eInk) scheme.outline else scheme.outlineVariant.copy(alpha = 0.65f),
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                                    modifier = Modifier.padding(20.dp),
                                 ) {
-                                    Text(stringResource(R.string.server_disconnect))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.weight(1f),
+                                        ) {
+                                            ServerKindLogo(server.kind, Modifier.size(28.dp))
+                                            Text(
+                                                text = server.baseUrl.substringAfter("://"),
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontSize = 18.sp,
+                                                    lineHeight = 23.sp,
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        ConnectionStatusBadge(
+                                            label = stringResource(R.string.server_status_paused),
+                                            tone = ConnectionStatusTone.PAUSED,
+                                        )
+                                    }
+                                    Notice(
+                                        text = stringResource(
+                                            R.string.settings_backup_liseur_sync_restored_notice,
+                                            stringResource(R.string.server_kind_liseur_sync),
+                                        ),
+                                        tone = NoticeTone.NEUTRAL,
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                                    ) {
+                                        Button(
+                                            onClick = onEditAddress,
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = scheme.secondaryContainer,
+                                                contentColor = scheme.onSecondaryContainer,
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .fillMaxHeight(),
+                                        ) {
+                                            Text(stringResource(R.string.server_pair_again))
+                                        }
+                                        OutlinedButton(
+                                            onClick = { confirmDisconnectVisible = true },
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                contentColor = scheme.error,
+                                            ),
+                                            border = BorderStroke(1.dp, scheme.error.copy(alpha = 0.45f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(min = 48.dp)
+                                                .fillMaxHeight(),
+                                        ) {
+                                            Text(stringResource(R.string.server_disconnect))
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            ConnectedCard(
+                                server = server,
+                                storage = state.storage,
+                                syncStatus = state.syncStatus,
+                                syncReport = state.syncReport,
+                                identity = state.identity,
+                                paired = state.kosync != null,
+                                onSyncNow = onSyncNow,
+                                busy = state.connecting,
+                                onRetryCapabilities = onRetryCapabilities,
+                                onKoboToken = onKoboToken,
+                                onRequestDisconnect = { confirmDisconnectVisible = true },
+                                onEditAddress = onEditAddress,
+                                uploadPolicy = state.uploadPolicy,
+                                onSetUploadPolicy = onSetUploadPolicy,
+                                clearTranslationsOnFinish = state.clearTranslationsOnFinish,
+                                onSetClearTranslationsOnFinish = onSetClearTranslationsOnFinish,
+                                batch = state.bulkBatch,
+                                estimating = state.estimating,
+                                onAskDownloadAll = onAskDownloadAll,
+                                onCancelDownloadAll = onCancelDownloadAll,
+                                onDismissBatch = onDismissBatch,
+                            )
+                            if (state.localNetworkBlocked) {
+                                LocalNetworkNotice(
+                                    text = stringResource(R.string.server_local_network_blocked),
+                                    prompt = localNetwork,
+                                    onAskAgain = onAskLocalNetworkAgain,
+                                )
+                            }
+                            if (server.kind == ServerKind.LISEUR_SYNC) {
+                                if (state.confirmations.isNotEmpty()) {
+                                    SameBookCard(state.confirmations, onAnswerConfirmation)
+                                }
+                                if (state.ambiguities > 0) {
+                                    Text(
+                                        pluralStringResource(
+                                            R.plurals.sync_server_ambiguous,
+                                            state.ambiguities,
+                                            state.ambiguities,
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
-                    }
-                } else {
-                    ConnectedCard(
-                        server = server,
-                        storage = state.storage,
-                        syncStatus = state.syncStatus,
-                        syncReport = state.syncReport,
-                        identity = state.identity,
-                        paired = state.kosync != null,
-                        onSyncNow = onSyncNow,
-                        busy = state.connecting,
-                        onRetryCapabilities = onRetryCapabilities,
-                        onKoboToken = onKoboToken,
-                        onRequestDisconnect = { confirmDisconnectVisible = true },
-                        onEditAddress = onEditAddress,
-                        uploadPolicy = state.uploadPolicy,
-                        onSetUploadPolicy = onSetUploadPolicy,
-                        clearTranslationsOnFinish = state.clearTranslationsOnFinish,
-                        onSetClearTranslationsOnFinish = onSetClearTranslationsOnFinish,
-                        batch = state.bulkBatch,
-                        estimating = state.estimating,
-                        onAskDownloadAll = onAskDownloadAll,
-                        onCancelDownloadAll = onCancelDownloadAll,
-                        onDismissBatch = onDismissBatch,
-                    )
-                    if (state.localNetworkBlocked) {
-                        LocalNetworkNotice(
-                            text = stringResource(R.string.server_local_network_blocked),
-                            prompt = localNetwork,
-                            onAskAgain = onAskLocalNetworkAgain,
-                        )
-                    }
-                    if (server.kind == ServerKind.LISEUR_SYNC) {
-                        if (state.confirmations.isNotEmpty()) {
-                            SameBookCard(state.confirmations, onAnswerConfirmation)
-                        }
-                        if (state.ambiguities > 0) {
-                            Text(
-                                pluralStringResource(
-                                    R.plurals.sync_server_ambiguous,
-                                    state.ambiguities,
-                                    state.ambiguities,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        // The KOReader sync partner belongs to servers that
+                        // catalog books without carrying a reading position.
+                        // Where the server syncs natively, offering it too would
+                        // leave one book with two sources of truth. A pairing
+                        // that outlived its server still shows, so it can be
+                        // disconnected rather than stranded out of sight.
+                        if (server?.kind?.hostsKosyncPeer == true || state.kosync != null) {
+                            KosyncSection(
+                                state = state,
+                                onUrlChange = onKosyncUrlChange,
+                                onUsernameChange = onKosyncUsernameChange,
+                                onPasswordChange = onKosyncPasswordChange,
+                                onRegisterChange = onKosyncRegisterChange,
+                                onConnect = onKosyncConnect,
+                                onDisconnect = onKosyncDisconnect,
+                                prompt = localNetwork,
                             )
                         }
+                        val secretNote = when (server?.kind ?: state.kind) {
+                            ServerKind.CALIBRE -> R.string.server_password_storage_note
+                            ServerKind.KOMGA -> R.string.server_api_key_storage_note
+                            ServerKind.LISEUR_SYNC -> R.string.server_token_storage_note
+                            ServerKind.BOOKORBIT -> R.string.server_bookorbit_storage_note
+                            // With no catalog connected there is no catalog
+                            // password to account for, and the form is not on
+                            // screen to offer one either.
+                            ServerKind.CUSTOM -> if (server != null && server.catalogUrl == null) {
+                                R.string.server_custom_kosync_storage_note
+                            } else {
+                                R.string.server_custom_storage_note
+                            }
+                        }
+                        Text(
+                            stringResource(secretNote),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                // The KOReader sync partner belongs to servers that
-                // catalog books without carrying a reading position.
-                // Where the server syncs natively, offering it too would
-                // leave one book with two sources of truth. A pairing
-                // that outlived its server still shows, so it can be
-                // disconnected rather than stranded out of sight.
-                if (server?.kind?.hostsKosyncPeer == true || state.kosync != null) {
-                    KosyncSection(
-                        state = state,
-                        onUrlChange = onKosyncUrlChange,
-                        onUsernameChange = onKosyncUsernameChange,
-                        onPasswordChange = onKosyncPasswordChange,
-                        onRegisterChange = onKosyncRegisterChange,
-                        onConnect = onKosyncConnect,
-                        onDisconnect = onKosyncDisconnect,
-                        prompt = localNetwork,
-                    )
-                }
-                val secretNote = when (server?.kind ?: state.kind) {
-                    ServerKind.CALIBRE -> R.string.server_password_storage_note
-                    ServerKind.KOMGA -> R.string.server_api_key_storage_note
-                    ServerKind.LISEUR_SYNC -> R.string.server_token_storage_note
-                    ServerKind.BOOKORBIT -> R.string.server_bookorbit_storage_note
-                    // With no catalog connected there is no catalog
-                    // password to account for, and the form is not on
-                    // screen to offer one either.
-                    ServerKind.CUSTOM -> if (server != null && server.catalogUrl == null) {
-                        R.string.server_custom_kosync_storage_note
-                    } else {
-                        R.string.server_custom_storage_note
-                    }
-                }
-                Text(
-                    stringResource(secretNote),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 24.dp),
-                )
             }
         }
     }
@@ -758,7 +880,6 @@ private fun DetailLine(text: String) {
 @Composable
 private fun ConnectForm(
     state: ServerAccountUiState,
-    onKindChange: (ServerKind) -> Unit,
     onUrlChange: (String) -> Unit,
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
@@ -785,40 +906,6 @@ private fun ConnectForm(
      */
     addressOnly: Boolean = false,
 ) {
-    var picking by rememberSaveable { mutableStateOf(false) }
-    val uriHandler = LocalUriHandler.current
-    // The row and its link are one thing, so they share a gap rather
-    // than each spending one of the column's: the whole point of the
-    // redesign is the height at the top of this form.
-    Column {
-        ServerKindRow(
-            kind = state.kind,
-            enabled = !state.connecting,
-            onClick = { picking = true },
-        )
-        TextButton(
-            onClick = { runCatching { uriHandler.openUri(state.kind.homeUrl()) } },
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            Text(stringResource(state.kind.linkRes()))
-            Spacer(Modifier.width(6.dp))
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-    }
-    if (picking) {
-        ServerKindSheet(
-            selected = state.kind,
-            onPick = {
-                onKindChange(it)
-                picking = false
-            },
-            onDismiss = { picking = false },
-        )
-    }
     val custom = state.kind == ServerKind.CUSTOM
     if (custom) {
         SectionLabel(stringResource(R.string.server_custom_catalog_section))

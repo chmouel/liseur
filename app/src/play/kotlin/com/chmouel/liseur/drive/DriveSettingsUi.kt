@@ -17,27 +17,20 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -53,18 +46,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -79,7 +68,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -99,19 +87,19 @@ import com.chmouel.liseur.providers.PlaySettingsEntries
 import com.chmouel.liseur.reader.chrome.findActivity
 import com.chmouel.liseur.ui.BusyIndicator
 import com.chmouel.liseur.ui.LocalEInk
-import com.chmouel.liseur.ui.contentWidthCap
-import com.chmouel.liseur.ui.settings.ConnectionRow
+import com.chmouel.liseur.ui.settings.ConnectedProviderSummary
 import com.chmouel.liseur.ui.settings.ConnectionStatusBadge
 import com.chmouel.liseur.ui.settings.ConnectionStatusTone
 import com.chmouel.liseur.ui.settings.Notice
 import com.chmouel.liseur.ui.settings.NoticeTone
-import com.chmouel.liseur.ui.settings.PaneBackButton
+import com.chmouel.liseur.ui.settings.PROVIDER_GOOGLE_DRIVE
+import com.chmouel.liseur.ui.settings.ProviderStatusBadge
 import com.chmouel.liseur.ui.settings.RowDivider
+import com.chmouel.liseur.ui.settings.ServerProviderChoice
 import com.chmouel.liseur.ui.settings.ServerSection
 import com.chmouel.liseur.ui.settings.UploadPolicyChoice
 import com.chmouel.liseur.ui.settings.labelRes
 import com.chmouel.liseur.ui.settings.search.settingsAnchor
-import com.chmouel.liseur.ui.windowWidth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -182,17 +170,18 @@ internal fun DriveActiveSyncNotice(
     )
 }
 
-/** Settings > Servers entry linking straight to the Google Drive page. */
+/** Summary of Google Drive's connection state for the unified Book server row and sheet. */
 @Composable
-internal fun DriveSettingsEntry(
+internal fun rememberDriveConnectedProviderSummary(
     controller: DriveAccountController,
-    onOpen: () -> Unit,
-) {
+): ConnectedProviderSummary? {
     val state by controller.overviewState.collectAsState(initial = DriveSettingsUiState())
     val uiState = resolveDriveUiConnectionState(state)
     val account = state.account
-    val subtitle = when {
-        account == null -> stringResource(R.string.drive_sync_settings_summary)
+    val badgePair = driveConnectionBadge(uiState) ?: return null
+    val title = stringResource(R.string.drive_sync_title)
+    val detail = when {
+        account == null -> stringResource(R.string.drive_sync_connecting)
         account.state == DriveAccount.STATE_NEEDS_RECONNECT ->
             stringResource(R.string.drive_sync_row_reconnect, account.displayName)
         state.unresolvedConflictsCount > 0 ->
@@ -208,82 +197,57 @@ internal fun DriveSettingsEntry(
             stringResource(R.string.drive_sync_row_paused, account.displayName)
         else -> account.displayName
     }
-    val badgePair = driveConnectionBadge(uiState)
-    RowDivider()
-    ConnectionRow(
-        icon = { GoogleDriveLogo(Modifier.size(28.dp)) },
-        title = stringResource(R.string.drive_sync_title),
-        subtitle = subtitle,
-        onClick = onOpen,
-        badge = badgePair?.let { (labelRes, tone) ->
-            { ConnectionStatusBadge(label = stringResource(labelRes), tone = tone) }
-        },
-        modifier = Modifier.settingsAnchor(PlaySettingsEntries.GoogleDrive),
+    return ConnectedProviderSummary(
+        choice = ServerProviderChoice.Flavor(PROVIDER_GOOGLE_DRIVE),
+        title = title,
+        detailSubtitle = stringResource(R.string.server_row_connected, title, detail),
+        badge = ProviderStatusBadge(
+            label = stringResource(badgePair.first),
+            tone = badgePair.second,
+        ),
+        activeConnection = true,
     )
 }
 
-/** Dedicated Google Drive settings page opened from Settings > Servers. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Inline Google Drive content rendered inside [com.chmouel.liseur.ui.settings.ServerAccountScreen]. */
 @Composable
-internal fun DriveSettingsScreen(
+internal fun DriveServerAccountContent(
     controller: DriveAccountController,
     mainServer: RemoteServer?,
     uploadPolicy: UploadPolicy,
     onSetUploadPolicy: (UploadPolicy) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val state by controller.uiState.collectAsState(initial = DriveSettingsUiState())
     val driveActive = state.account?.state == DriveAccount.STATE_ACTIVE
 
-    Scaffold(
-        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeTopAppBar(
-                title = { Text(stringResource(R.string.drive_sync_title)) },
-                navigationIcon = { PaneBackButton(onBack) },
-                scrollBehavior = scrollBehavior,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .settingsAnchor(PlaySettingsEntries.GoogleDrive),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (mainServer != null && !driveActive) {
+            Notice(
+                text = stringResource(
+                    R.string.drive_sync_server_active_notice,
+                    stringResource(mainServer.kind.labelRes()),
+                    mainServer.baseUrl.substringAfter("://").trimEnd('/'),
+                ),
+                tone = NoticeTone.NEUTRAL,
             )
-        },
-    ) { padding ->
-        Box(
-            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                Modifier
-                    .widthIn(max = contentWidthCap(windowWidth()))
-                    .fillMaxWidth()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+        }
+        DriveSettingsSection(controller = controller, state = state)
+        if (driveActive) {
+            ServerSection(
+                title = stringResource(R.string.upload_policy),
             ) {
-                if (mainServer != null && !driveActive) {
-                    Notice(
-                        text = stringResource(
-                            R.string.drive_sync_server_active_notice,
-                            stringResource(mainServer.kind.labelRes()),
-                            mainServer.baseUrl.substringAfter("://").trimEnd('/'),
-                        ),
-                        tone = NoticeTone.NEUTRAL,
-                    )
-                }
-                DriveSettingsSection(controller = controller, state = state)
-                if (driveActive) {
-                    ServerSection(
-                        title = stringResource(R.string.upload_policy),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.upload_policy_summary),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        UploadPolicyChoice(selected = uploadPolicy, onSelected = onSetUploadPolicy)
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.upload_policy_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                UploadPolicyChoice(selected = uploadPolicy, onSelected = onSetUploadPolicy)
             }
         }
     }
