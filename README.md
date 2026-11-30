@@ -10,7 +10,6 @@
   </a>
 </p>
 
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.png">
@@ -33,12 +32,9 @@ An open-source ebook reader for Android, and a client for [calibre-web](https://
   </a>
 </p>
 
-- Local shelves and a library that follows you: calibre-web, Komga, BookOrbit, liseur-sync or any OPDS catalog, with reading position synced to the sentence.
-- A reading companion that indexes characters, places and groups on your phone, with no server needed.
-- Highlights, notes, bookmarks, dictionary, translation and read aloud with device voices or your own speech server.
-- A vocabulary builder: keep words from the dictionary with the passage they came from, review them with spaced repetition, and export them to Anki.
-- Light, Sepia, Dark, OLED Black and low-light themes, open typefaces and per-book layout.
-- Free software: no ads, no account, no trackers in the F-Droid and GitHub builds.
+- EPUBs on your phone, or from calibre-web, Komga, BookOrbit, liseur-sync and any OPDS catalog, with positions synced to the sentence.
+- Reading companion, vocabulary builder with spaced repetition, dictionary, translation and read aloud.
+- No ads, no account, no trackers in the F-Droid and GitHub builds.
 
 <table>
   <tr>
@@ -63,106 +59,54 @@ An open-source ebook reader for Android, and a client for [calibre-web](https://
   </tr>
 </table>
 
-<sub><a href="docs/SCREENSHOTS.md">More screenshots</a> here</sub>
+<sub><a href="docs/SCREENSHOTS.md">More screenshots</a></sub>
 
 ## About Liseur
 
-Liseur renders EPUBs with the Readium engine, in open typefaces (Literata,
-Vollkorn, Atkinson Hyperlegible, Inter) or whatever the publisher shipped.
-Reading themes: Light, Sepia, Dark, OLED Black, and warm "Low light"
-pages in Amber, Night red and Charcoal. Margins, line spacing,
-brightness, and page-turn vs. continuous-scroll are adjustable per book or
-library-wide. Auto-scroll runs at a set pace and continues across chapter
-boundaries, with on-page controls to pause it, change the speed or stop.
+Liseur reads EPUBs in open typefaces or the publisher's own, with light and
+dark themes and warm low-light ones. Fonts, margins, spacing, brightness and
+scrolling are set per book or library-wide, and auto-scroll carries on across
+chapters.
 
-A footer shows the page you are on, how much of the chapter is left, and
-time remaining. Highlights, margin notes,
-bookmarks, and dictionary lookups are inline; book-level notes live in the
-notebook. Marking a passage offers one colour, and you tick which of
-the six you want along with the colour new marks use. Footnotes open as a
-card over the page rather than sending you to the back of the book. A
-selected passage can be translated by Android's own translator on the
-phone, or by a server you add, and from there the page itself can be
-translated sentence by sentence as you read.
+A footer shows the page and time left in the chapter. Highlights, margin notes,
+bookmarks and dictionary lookups are inline, book notes live in the notebook,
+and footnotes open over the page instead of at the back of the book. Translate a
+passage with Android's translator or a server you add, or the whole page
+sentence by sentence.
 
-Tap **Save to vocabulary** in the dictionary to keep the word, its definition,
-and the passage where you found it. Open **Vocabulary Builder** from the
-library menu to review words offline, or from a book’s **Notes** to see its
-words and return to their passages. Switch between **Review**, **Words** and
-**Stats** to study, manage saved words and track reviews, recall rate and
-your day streak. Review cards include notes and the original passage, with
-**See in book** to return to it and a speaker for device pronunciation when
-available. Reveal the answer, then choose Again, Hard, Good or Easy from the
-bottom tiles, or swipe left for Again and right for Good. The progress ring
-tracks this session; Undo restores the last rating. Home's **Words to review**
-card also supports swiping. Hold a review or Home vocabulary card to copy,
-share, edit or remove the word, or return to its book. **Edit card** opens a
-full-screen editor for the meaning and an optional personal note, with a
-confirmation before discarding changes. Hold revealed text to select and copy it.
-The vocabulary menu on **Words** can export a JSON
-backup or an Anki-compatible CSV. Lookups are saved automatically by default;
-turn this off in Vocabulary settings, which also offer daily limits and
-reminders. Home shows the next word due, so you can check its meaning and
-start a review from there.
+Vocabulary Builder keeps words from the dictionary with the passage they came
+from and drills them offline with spaced repetition, and exports to Anki.
 
-The reading companion answers questions about characters and events using
-the passages before the selected text. Character profiles show their source
-passages, and optional background recaps summarize finished chapters. Even
-without a server, the companion builds a searchable index of people, places
-and groups on your device, and shows which names appear together in earlier
-chapters. With a server chosen, its Story tab shows the earlier chapters'
-recaps, recaps the ones missing, and writes a summary of the story so far, and
-character pages show what those recaps already say. Answers come from a
-server you configure; the index runs on your phone.
+The reading companion answers questions about characters and events from the
+passages before your selection. Without a server the index of people, places and
+groups still runs on your phone; the answers need a server you configure.
 
-The library is one shelf whatever the source: local folders, calibre-web,
-Komga, BookOrbit, liseur-sync, or any OPDS catalog. Series are grouped into stacks tracking
-reading order, progress, and missing volumes. "Download all books" fills the
-shelf from a connected server in one go. An empty library also offers
-free books from public catalogs: [Project Gutenberg](https://www.gutenberg.org),
-[textos.info](https://www.textos.info), [ManyBooks](https://manybooks.net) and
-[Gallica](https://gallica.bnf.fr/opds). Pick one,
-browse it by language, shelf or section, and download the books you want
-before there is anything to connect to. No account is needed for any of them.
+The library is one shelf: local folders, [calibre-web](https://github.com/janeczku/calibre-web),
+[Komga](https://komga.org), [BookOrbit](https://bookorbit.app), [liseur-sync](https://chmouel.github.io/liseur-sync/)
+or any [OPDS](https://specs.opds.io/opds-1.2) catalog. Series stack with
+reading order, progress and missing volumes, and positions sync through those
+servers, most of them to the exact sentence. A Custom connection can be a
+catalog, a sync server or both. An empty library offers free catalogs (Project
+Gutenberg, textos.info, ManyBooks, Gallica), no account needed. Two widgets show
+the current cover or a shelf of your covers.
 
-Reading position syncs across devices through [calibre-web](https://github.com/janeczku/calibre-web), [Komga](https://komga.org/),
-[BookOrbit](https://bookorbit.app) or [liseur-sync](https://chmouel.github.io/liseur-sync/),
-down to the exact sentence on the last three. BookOrbit positions travel as EPUB CFIs.
-A Custom connection can be an [OPDS](https://en.wikipedia.org/wiki/Open_Publication_Distribution_System) address, a kosync address, or both, so a plain catalog and a sync server that know nothing about each other still add up to a library that follows you. What each server can and cannot do is in [`docs/SERVER_CAPABILITIES.md`](docs/SERVER_CAPABILITIES.md).
-
-With liseur-sync you get extras, like a per-device settings backup, and better insights of your reading progress across devices.
-
-Two home-screen widgets show the current book cover or a paged shelf of your
-library covers. Tap a cover to read. Neither needs configuration.
-
-Liseur has no ads or account. The F-Droid and GitHub builds have no trackers
-or analytics. The Google Play build reports which features are used and why
-the app crashed, under a random installation identifier and with no book
-content or account details. You can turn this off in Settings > Advanced.
-Liseur connects to services you choose for book sync, speech, translation and
-the reading companion. Browsing the free catalogs (Project Gutenberg,
-textos.info, ManyBooks, Gallica) and using an online dictionary
-also makes network requests. See the
-[privacy policy](https://chmouel.github.io/liseur/PRIVACY) for details.
+Liseur has no ads and no account. The F-Droid and GitHub builds carry no
+trackers or analytics; the Play build reports feature use under an anonymous
+install ID plus crash reports, off-able in Settings > Advanced. See the
+[privacy policy](https://chmouel.github.io/liseur/PRIVACY).
 
 ## Related Projects
 
-- [liseur-sync](https://chmouel.github.io/liseur-sync/): Lightweight self-hosted library and sync server. Watched folders, browse, download, positions and reading stats. This will give you the best "kindle/just work" experience compared to the other sync servers.
+- [liseur-sync](https://chmouel.github.io/liseur-sync/): lightweight self-hosted library and sync server. Watched folders, browse, download, positions and reading stats. Closest to a Kindle that just works.
 - ~[liseur-desktop](https://github.com/chmouel/liseur-desktop): Desktop version of Liseur (abandoned).~
-
-
 
 ## Development
 
-See [DEVELOPER.md](DEVELOPER.md) for build instructions and architecture notes,
-and [`docs/SERVER_CAPABILITIES.md`](docs/SERVER_CAPABILITIES.md) for what each
-server exposes, what Liseur implements against it, and why the gaps remain.
+See [DEVELOPER.md](DEVELOPER.md) for build instructions and architecture.
 
 ## What's in a name?
 
-**Liseur** ([li.zœʁ], *lee-ZUR*) is the French word for an avid reader or book lover. It sounds dignified, like the English word *leisure*.
-
-Another inspiration was a painting by [Pierre-Auguste Renoir](https://en.wikipedia.org/wiki/Pierre-Auguste_Renoir) portraying [Claude Monet](https://en.wikipedia.org/wiki/Claude_Monet) as "Le Liseur":
+**Liseur** ([li.zœʁ], *lee-ZUR*) is French for an avid reader or book lover. It sounds dignified, like the English *leisure*. It also nods to Renoir's painting of [Claude Monet](https://en.wikipedia.org/wiki/Claude_Monet) as "Le Liseur":
 
 <p align="center">
   <picture>
@@ -192,7 +136,5 @@ Another inspiration was a painting by [Pierre-Auguste Renoir](https://en.wikiped
 
 ## Licence
 
-[MIT](LICENSE). Bundled fonts are under the SIL Open Font License. The
-Shelves wallpapers are William Morris designs from public-domain scans
-in The Metropolitan Museum of Art's
-[Open Access](https://www.metmuseum.org/hubs/open-access) collection.
+[MIT](LICENSE). Bundled fonts are under the SIL Open Font License. The Shelves
+wallpapers are William Morris designs in the public domain.
