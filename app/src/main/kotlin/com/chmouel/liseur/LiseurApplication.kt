@@ -115,8 +115,13 @@ class LiseurApplication : Application(), SingletonImageLoader.Factory {
      * Reports the app being opened, and what kind of server the library is
      * on — or that it is on none. Reading the account suspends, so the
      * event leaves just after the foreground rather than during it.
+     *
+     * Consent is read here, on the foreground itself, before the read
+     * suspends: turning reporting on afterwards must not send an event
+     * that dates from a period the user had it off for.
      */
     private fun reportForeground() {
+        if (!container.usageReporting.enabled.value) return
         appScope.launch {
             container.usageReporting.capture(
                 UsageEvent.APP_FOREGROUNDED,
