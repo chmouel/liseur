@@ -2583,4 +2583,5 @@
     <string name="book_metadata_edit_series">Upravit sérii</string>
     <string name="book_metadata_no_series">Žádná</string>
     <string name="evaluation_review_public">Recenze</string>
+    <string name="view_cover">Zobrazit obálku</string>
 </resources>

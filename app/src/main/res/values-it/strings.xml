@@ -2380,4 +2380,5 @@
     <string name="book_metadata_edit_series">Modifica serie</string>
     <string name="book_metadata_no_series">Nessuna</string>
     <string name="evaluation_review_public">Recensione</string>
+    <string name="view_cover">Vedi copertina</string>
 </resources>

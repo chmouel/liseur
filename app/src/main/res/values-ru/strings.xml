@@ -2551,4 +2551,5 @@
     <string name="book_metadata_edit_series">Изменить серию</string>
     <string name="book_metadata_no_series">Нет</string>
     <string name="evaluation_review_public">Отзыв</string>
+    <string name="view_cover">Показать обложку</string>
 </resources>
