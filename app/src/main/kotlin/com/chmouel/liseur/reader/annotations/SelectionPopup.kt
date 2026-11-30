@@ -325,8 +325,7 @@ private fun ActionButtons(
             SmartEntityKind.EMAIL,
             SmartEntityKind.PHONE,
             SmartEntityKind.DATETIME,
-            SmartEntityKind.FLIGHT,
-            SmartEntityKind.OTHER -> Icons.AutoMirrored.Outlined.OpenInNew
+            SmartEntityKind.FLIGHT -> Icons.AutoMirrored.Outlined.OpenInNew
         }
         val description = smartAction.contentDescription.ifBlank { smartAction.title }
         Row(
