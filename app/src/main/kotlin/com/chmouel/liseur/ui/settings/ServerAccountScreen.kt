@@ -226,13 +226,24 @@ fun ServerAccountScreen(
                 requested = initialProvider,
                 connectedServerKind = server?.kind,
                 connectedFlavorProviderIds = connectedFlavorIds,
+                defaultRemoteKind = state.kind,
             ),
         )
+    }
+    // A provider-targeted entry (a search result or a provider row) owns the
+    // first frame: a draft restored from a previous visit must not leave the
+    // other provider on screen.
+    LaunchedEffect(initialProvider) {
+        if (initialProvider != null) {
+            selectedChoice = initialProvider
+            userPickedChoice = false
+        }
     }
     val autoChoice = resolveInitialServerProviderChoice(
         requested = initialProvider,
         connectedServerKind = server?.kind,
         connectedFlavorProviderIds = connectedFlavorIds,
+        defaultRemoteKind = state.kind,
     )
     val effectiveChoice = if (userPickedChoice) {
         if (selectedChoice is ServerProviderChoice.Remote && server != null) {

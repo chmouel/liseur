@@ -88,6 +88,17 @@ class ServerKindPickerTest {
     }
 
     @Test
+    fun `default remote kind follows the retained draft instead of bookorbit`() {
+        assertEquals(
+            ServerProviderChoice.Remote(ServerKind.KOMGA),
+            resolveInitialServerProviderChoice(
+                flavorProviders = emptyList(),
+                defaultRemoteKind = ServerKind.KOMGA,
+            ),
+        )
+    }
+
+    @Test
     fun `auto-select priority prefers connected remote server over google drive over hardcover over default`() {
         assertEquals(
             ServerProviderChoice.Remote(ServerKind.KOMGA),
