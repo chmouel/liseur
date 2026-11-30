@@ -57,6 +57,7 @@ import com.chmouel.liseur.data.db.ReadingProgress
 import com.chmouel.liseur.data.db.ReadingProgressDao
 import com.chmouel.liseur.data.library.primaryEpubAuthors
 import com.chmouel.liseur.data.library.LocalLibraryRepository
+import com.chmouel.liseur.data.library.shareLatest
 import com.chmouel.liseur.data.library.ReadingSessionManager
 import com.chmouel.liseur.data.settings.AppSettingsRepository
 import com.chmouel.liseur.data.settings.DefinitionTarget
@@ -414,11 +415,14 @@ class ReaderViewModel(
     val currentBook: StateFlow<com.chmouel.liseur.data.db.Book?> = bookDao.observeByUrl(bookId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val allBooks: Flow<List<com.chmouel.liseur.data.db.Book>> =
+        library.books.shareLatest(viewModelScope)
+
     val continuation: StateFlow<EndpaperContinuation?> = combine(
         combine(
             // A book taken off the shelf is not offered as what to read
             // next: the reader put it away.
-            bookDao.observeAll().map { books -> books.filterNot { it.hidden } },
+            allBooks.map { books -> books.filterNot { it.hidden } },
             progressDao.observeProgressions(),
             endpaperReached,
             downloads.progress,
@@ -1417,7 +1421,7 @@ class ReaderViewModel(
             }
         }
         viewModelScope.launch {
-            bookDao.observeAll()
+            allBooks
                 .map { books ->
                     val current = books.firstOrNull { it.url == bookId } ?: return@map null
                     // The book being read is what it is even if it has

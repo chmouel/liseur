@@ -465,6 +465,7 @@ class AppContainer(
             folderDao = database.libraryFolderDao(),
             bookRemoval = bookRemoval,
             fingerprints = bookFingerprints,
+            scope = applicationScope,
         )
 
     /** Highlights and notes written to a file, and read back on another device. */

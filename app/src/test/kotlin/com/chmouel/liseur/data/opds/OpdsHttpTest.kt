@@ -8,6 +8,13 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -155,5 +162,36 @@ class OpdsHttpTest {
         ).response.close()
 
         assertNull(catalog.takeRequest().headers["Authorization"])
+    }
+
+    @Test
+    fun `feedText accepts a body at the size limit and rejects one over it`() {
+        fun responseWith(body: String, knownLength: Boolean): Response {
+            val mediaType = "application/atom+xml; charset=utf-8".toMediaType()
+            val responseBody = if (knownLength) {
+                body.toResponseBody(mediaType)
+            } else {
+                Buffer().writeUtf8(body).asResponseBody(mediaType, contentLength = -1L)
+            }
+            return Response.Builder()
+                .request(Request.Builder().url("http://127.0.0.1/opds").build())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(responseBody)
+                .build()
+        }
+
+        assertEquals("<feed/>", responseWith("<feed/>", knownLength = true).use { it.feedText(maxBytes = 7) })
+
+        val knownTooBig = runCatching {
+            responseWith("<feed/>!", knownLength = true).use { it.feedText(maxBytes = 7) }
+        }.exceptionOrNull()
+        assertEquals(SyncFailure.Malformed, (knownTooBig as RemoteHttpFailure).reason)
+
+        val unknownTooBig = runCatching {
+            responseWith("<feed/>!", knownLength = false).use { it.feedText(maxBytes = 7) }
+        }.exceptionOrNull()
+        assertEquals(SyncFailure.Malformed, (unknownTooBig as RemoteHttpFailure).reason)
     }
 }

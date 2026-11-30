@@ -3,6 +3,7 @@ package com.chmouel.liseur.data.opds
 import com.chmouel.liseur.data.remote.RemoteCredentials
 import com.chmouel.liseur.data.remote.RemoteHttpFailure
 import com.chmouel.liseur.data.remote.SyncFailure
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -101,6 +102,33 @@ class OpdsHttp(private val client: OkHttpClient = default()) {
     }
 }
 
-/** The body of a feed response, decoded the way [OpdsParser.decode] reads a feed. */
-internal fun Response.feedText(): String =
-    OpdsParser.decode(body.bytes(), body.contentType()?.charset())
+internal const val MAX_FEED_BYTES: Long = 16L * 1024 * 1024
+
+/**
+ * The body of a feed response, decoded the way [OpdsParser.decode] reads a feed.
+ *
+ * Bounded so an oversized non-feed body fails as malformed rather than
+ * exhausting the heap.
+ */
+internal fun Response.feedText(maxBytes: Long = MAX_FEED_BYTES): String {
+    val contentLength = body.contentLength()
+    if (contentLength > maxBytes) {
+        throw RemoteHttpFailure(SyncFailure.Malformed)
+    }
+    val bytes = body.source().use { source ->
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val read = source.read(buf, 0, buf.size)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                throw RemoteHttpFailure(SyncFailure.Malformed)
+            }
+            out.write(buf, 0, read)
+        }
+        out.toByteArray()
+    }
+    return OpdsParser.decode(bytes, body.contentType()?.charset())
+}
