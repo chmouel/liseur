@@ -11,7 +11,8 @@ so no Android automatic capture integrations are installed. The license is
 shipped in Play assets and listed in About. Re-audit SDK queue and transport
 behavior when upgrading: SDK opt-out does not erase the queue, and close flushes.
 
-Only the fixed `UsageEvent` values and sanitized JVM exceptions (with the
+Only the fixed `UsageEvent` values, one fixed property (`server_type`, on
+`app_foregrounded` only) and sanitized JVM exceptions (with the
 active screen tag and JVM heap used/max in megabytes) may enter the queue.
 Events omit `$geoip_disable` so ingestion can add a location. The before-send
 allowlist removes SDK context enrichment. A transport gate rejects all paths
@@ -75,8 +76,8 @@ not ephemeral, optional, for Analytics; Precise location is not. Data is
 encrypted in transit. PostHog is a service provider under the PostHog DPA
 signed for the production organization (listed under Settings > Legal
 documents), so nothing is declared as shared.
-Keep the ML Kit answers when editing these. No book content or account
-identity is collected by this feature.
+Keep the ML Kit answers when editing these. No book content, server
+address or account identity is collected by this feature.
 
 Companion reports record profile, Connections and Story openings; manual recap
 and summary requests; automatic recap completions; and profile lookup starts
@@ -100,6 +101,23 @@ Read aloud, Translation and Companion, `$exception` counts by `app_version`,
 and installations by `app_version`. Use `app_version` for release comparisons.
 Turning reporting off and on resets identity, so counts are installations,
 not people.
+
+## Server kind probe
+
+`app_foregrounded` carries `server_type`, read from the connected account on
+every foreground: `calibre_web`, `komga`, `bookorbit`, `liseur_sync`, `custom`
+(an OPDS catalog, a KOReader sync address or both) or `none` (no primary server
+connected; saved catalogs and local books do not count). `none` is a value
+rather than a missing property, so it can be counted; a report without one
+means the account could not be read, and the foreground event is still sent.
+Nothing else about the server travels: no address, port, library name, account,
+credential or book. The spellings live in `ReportedServerType`, and the payload
+allowlist accepts only those, whatever a caller passes.
+
+Break the `app_foregrounded` event down by `server_type` for the share of
+installations per kind; a `BOOK_OPENED` per `server_type` cohort shows whether
+a kind gets used after being connected. Adding a `ServerKind` without adding a
+`ReportedServerType` fails `everyServerKindHasItsOwnReportedNameAndNoneIsOneToo`.
 
 ## Verification
 

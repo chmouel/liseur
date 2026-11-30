@@ -55,11 +55,11 @@ internal class PlayUsageReporting(
     // Lock-free: opt-out holds the monitor while it drains queues, and
     // captures come from the main thread. The SDK's beforeSend and the
     // transport recheck the gate, so a capture racing opt-out is dropped.
-    override fun capture(event: UsageEvent) {
+    override fun capture(event: UsageEvent, properties: Map<String, String>) {
         val sending = gate
         val target = client
         val installation = choice.installation
-        if (sending.get()) target?.capture(event.wireName, distinctId = installation)
+        if (sending.get()) target?.capture(event.wireName, distinctId = installation, properties = properties)
     }
 
     override suspend fun setEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
@@ -131,7 +131,13 @@ internal class PlayUsageReporting(
                     @Suppress("UNCHECKED_CAST")
                     val exception = event.properties?.get("\$exception_list") as? List<Map<String, Any>>
                     val crashContext = ReportingPayload.crashContext(event.properties)
-                    ReportingPayload.properties(event.event, BuildConfig.VERSION_NAME, exception, crashContext)?.let {
+                    ReportingPayload.properties(
+                        event.event,
+                        BuildConfig.VERSION_NAME,
+                        exception,
+                        crashContext,
+                        event.properties ?: emptyMap(),
+                    )?.let {
                         PostHogEvent(event.event, choice.installation, it.toMutableMap(), event.timestamp, event.uuid)
                     }
                 }

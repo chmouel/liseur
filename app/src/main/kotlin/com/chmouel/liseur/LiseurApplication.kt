@@ -15,6 +15,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.chmouel.liseur.data.remote.RemoteAuthInterceptor
 import com.chmouel.liseur.data.remote.matches
 import com.chmouel.liseur.domain.shouldSyncOnForeground
+import com.chmouel.liseur.insights.UsageEvent
+import com.chmouel.liseur.insights.foregroundProperties
 import com.chmouel.liseur.sync.PositionSyncWorker
 import com.chmouel.liseur.sync.SyncScope
 import com.chmouel.liseur.ui.settings.AppLocales
@@ -81,7 +83,7 @@ class LiseurApplication : Application(), SingletonImageLoader.Factory {
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
-                    container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.APP_FOREGROUNDED)
+                    reportForeground()
                     container.liveSync.foreground()
                     val now = System.currentTimeMillis()
                     if (now - lastForegroundSyncAt < FOREGROUND_SYNC_DEBOUNCE_MS) return
@@ -107,6 +109,20 @@ class LiseurApplication : Application(), SingletonImageLoader.Factory {
                 }
             },
         )
+    }
+
+    /**
+     * Reports the app being opened, and what kind of server the library is
+     * on — or that it is on none. Reading the account suspends, so the
+     * event leaves just after the foreground rather than during it.
+     */
+    private fun reportForeground() {
+        appScope.launch {
+            container.usageReporting.capture(
+                UsageEvent.APP_FOREGROUNDED,
+                foregroundProperties { container.remoteAccount.current()?.kind },
+            )
+        }
     }
 
     /**

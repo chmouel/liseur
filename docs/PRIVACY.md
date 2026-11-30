@@ -24,7 +24,11 @@ from while disabled.
 Previously transmitted reports are not deleted by this switch.
 
 Liseur sends explicit events for app foregrounding, opening books, read aloud,
-translation requests, Vocabulary Builder and Companion use. Companion events
+translation requests, Vocabulary Builder and Companion use. Each foreground
+also records which kind of server your main library is connected to —
+calibre-web, Komga, BookOrbit, liseur-sync or a custom catalog you describe
+(OPDS, KOReader sync or both) — or that none is connected. It never includes
+the server address, library name, account or credentials. Companion events
 include opening a profile, Connections or Story, requesting a recap or story
 summary, completed automatic recaps, and whether a profile lookup started,
 succeeded, was cancelled or failed in a broad category (network, service or

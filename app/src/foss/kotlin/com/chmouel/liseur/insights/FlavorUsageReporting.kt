@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 fun createUsageReporting(context: Context): UsageReporting = object : UsageReporting {
     override val enabled = MutableStateFlow(false)
     override suspend fun setEnabled(enabled: Boolean) = Unit
-    override fun capture(event: UsageEvent) = Unit
+    override fun capture(event: UsageEvent, properties: Map<String, String>) = Unit
 }
 
 @Composable
