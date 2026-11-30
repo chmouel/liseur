@@ -102,4 +102,15 @@ class ScrollMovementTest {
         movement.endAutomaticMove(current, 9_000)
         assertTrue(movement.sample(9_100, automatic = false))
     }
+
+    @Test
+    fun `a sampled scroll still counts until its capture is held`() {
+        val movement = ScrollMovement()
+        movement.sample(0, automatic = false)
+        assertTrue(movement.sample(500, automatic = false))
+        // The poll is still capturing the place it sampled.
+        assertTrue(movement.readerScrolledTo(500))
+        movement.held()
+        assertFalse(movement.readerScrolledTo(500))
+    }
 }

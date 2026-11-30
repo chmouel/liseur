@@ -75,7 +75,10 @@ class GoToPageResolverTest {
         val page = link("second.xhtml#page-12", "12")
         val resolver = GoToPageResolver(listOf(page), positions, spine::locatorFromLink)
 
-        assertEquals("Second", resolver.resolve("12")?.chapterTitle)
+        val destination = resolver.resolve("12")
+        assertEquals("Second", destination?.chapterTitle)
+        // An anchor alone does not say which page of the file it is on.
+        assertNull(destination?.position)
     }
 
     @Test
@@ -219,6 +222,77 @@ class GoToPageResolverTest {
         val positions = spine("only.xhtml" to 1).positions()
 
         assertEquals(1, goToPercent("50", positions)?.locator?.locations?.position)
+    }
+
+    @Test
+    fun `a go-to answer is read as page, percentage, move or words`() {
+        assertNull(parseGoTo("  "))
+        assertEquals(GoToAnswer.Page("142"), parseGoTo(" 142 "))
+        assertEquals(GoToAnswer.Percent("45"), parseGoTo("45%"))
+        assertEquals(GoToAnswer.Percent("45"), parseGoTo("45 %"))
+        assertEquals(GoToAnswer.Relative(10), parseGoTo("+10"))
+        assertEquals(GoToAnswer.Relative(-5), parseGoTo("- 5"))
+        assertEquals(GoToAnswer.Text("iv"), parseGoTo("iv"))
+        assertEquals(GoToAnswer.Text("+"), parseGoTo("+"))
+    }
+
+    @Test
+    fun `one field answers pages, percentages, moves and chapters`() {
+        val spine = spine("first.xhtml" to 4, "second.xhtml" to 4, "third.xhtml" to 2)
+        val positions = spine.positions(
+            chapters = listOf(
+                BookChapter("The Ferryman", 1, 4),
+                BookChapter("Low Water", 5, 8),
+                BookChapter("Crossing", 9, 10),
+            ),
+        )
+        val resolver = GoToPageResolver(emptyList(), positions) { null }
+
+        assertEquals(7, resolver.resolveAnswer("7", 2)?.position)
+        assertEquals(10, resolver.resolveAnswer("100%", 2)?.position)
+        assertEquals(5, resolver.resolveAnswer("+3", 2)?.position)
+        // A move past either end stops there rather than refusing.
+        assertEquals(1, resolver.resolveAnswer("-50", 2)?.position)
+        assertEquals(10, resolver.resolveAnswer("+50", 2)?.position)
+        val chapter = resolver.resolveAnswer("water", 2)
+        assertEquals(5, chapter?.position)
+        assertEquals("Low Water", chapter?.chapterTitle)
+        assertNull(resolver.resolveAnswer("nowhere", 2))
+        assertNull(resolver.resolveAnswer("11", 2))
+    }
+
+    @Test
+    fun `words filter the chapter list, numbers leave it whole`() {
+        val positions = spine("first.xhtml" to 2, "second.xhtml" to 2).positions(
+            chapters = listOf(BookChapter("Alpha", 1, 2), BookChapter("Beta", 3, 4)),
+        )
+        val resolver = GoToPageResolver(emptyList(), positions) { null }
+
+        assertEquals(2, resolver.chaptersFor("3").size)
+        assertEquals(2, resolver.chaptersFor("").size)
+        assertEquals(listOf("Beta"), resolver.chaptersFor("bet").map { it.title })
+        assertEquals(3, resolver.destinationOf(resolver.chapters[1])?.position)
+    }
+
+    @Test
+    fun `a printed label is a page before it is a chapter search`() {
+        val spine = spine("front.xhtml" to 1, "chapter.xhtml" to 3)
+        val positions = spine.positions(chapters = listOf(BookChapter("Ivory", 2, 4)))
+        val pages = listOf(link("front.xhtml", "iv"))
+        val resolver = GoToPageResolver(pages, positions, spine::locatorFromLink)
+
+        assertEquals("front.xhtml", resolver.resolveAnswer("iv", 3)?.locator?.href?.toString())
+        assertEquals(1, resolver.chaptersFor("iv").size)
+    }
+
+    @Test
+    fun `a scrubber dropped on a chapter tick lands on that chapter's first page`() {
+        val positions = spine("long.xhtml" to 517).positions()
+        val steps = (positions.totalPositions - 1).toFloat()
+
+        (2..517).forEach { first ->
+            assertEquals(first, positions.positionAtProgression((first - 1) / steps))
+        }
     }
 
     private fun spine(vararg resources: Pair<String, Int>) = Spine(resources.toList())

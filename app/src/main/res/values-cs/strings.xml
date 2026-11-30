@@ -253,20 +253,20 @@
         <item quantity="other">Baterie: %d procent, nabíjí se</item>
     </plurals>
     <string name="footer_clock_a11y">Čas: %s</string>
-    <string name="go_to_page_title">Přejít na stránku</string>
-    <string name="go_to_printed_page_title">Přejít na tištěnou stránku</string>
-    <string name="go_to_page_position_label">Stránka uvedená v zápatí</string>
-    <string name="go_to_printed_page_label">Tištěná stránka</string>
     <string name="go_to_page_position_range">Zadej číslo stránky od %1$s do %2$s.</string>
     <string name="go_to_printed_page_range">Tištěné stránky této knihy jsou číslované od %1$s do %2$s.</string>
-    <string name="go_to_page_position_invalid">Zadej stránku v tomto rozsahu.</string>
-    <string name="go_to_printed_page_invalid">Kniha neobsahuje tuto tištěnou stránku.</string>
-    <string name="go_to_page_chapter">Kapitola: %s</string>
     <string name="go_to_page_confirm">Přejít</string>
-    <string name="go_to_percent_title">Přejít na procento</string>
-    <string name="go_to_percent_label">Procento přečtení</string>
-    <string name="go_to_percent_range">Zadej procento od 0 do 100.</string>
-    <string name="go_to_percent_invalid">Zadej celé procento od 0 do 100.</string>
+    <string name="go_to_title">Přejít na</string>
+    <string name="go_to_field_label" formatted="false">Stránka, 45 %, +10 nebo kapitola</string>
+    <string name="go_to_invalid">V této knize tomu nic neodpovídá.</string>
+    <string name="go_to_chapters">Kapitoly</string>
+    <string name="scrubber_chapter_of">Kapitola %1$d z %2$d</string>
+    <string name="scrubber_release_to_jump">Pusťte pro přechod</string>
+    <string name="go_to_position">Pozice</string>
+    <string name="go_to_search_chapters">Hledat kapitolu…</string>
+    <string name="go_to_relative_hint">Zadejte +10 nebo -5 pro posun od aktuální stránky.</string>
+    <string name="reader_previous_chapter">Předchozí kapitola</string>
+    <string name="reader_next_chapter">Další kapitola</string>
     <string name="duration_under_minute">Méně než minuta</string>
     <string name="duration_hours_and_minutes">%1$s %2$s</string>
     <plurals name="duration_minutes">

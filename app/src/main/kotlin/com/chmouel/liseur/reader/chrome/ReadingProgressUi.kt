@@ -1,10 +1,19 @@
 package com.chmouel.liseur.reader.chrome
 
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +43,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -45,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +71,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -88,6 +100,7 @@ import com.chmouel.liseur.data.settings.footerHasAnythingToSay
 import com.chmouel.liseur.reader.progress.BookScreenEstimate
 import com.chmouel.liseur.reader.progress.FooterFigure
 import com.chmouel.liseur.reader.progress.FooterMiddle
+import com.chmouel.liseur.reader.progress.PendingChapterStep
 import com.chmouel.liseur.reader.progress.SectionScreens
 import com.chmouel.liseur.reader.progress.footerFigure
 import com.chmouel.liseur.reader.progress.ReaderProgress
@@ -95,6 +108,27 @@ import com.chmouel.liseur.reader.progress.footerMiddle
 import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.reading.label
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import com.chmouel.liseur.reader.progress.BookChapter
+import com.chmouel.liseur.reader.progress.chapterNumberAt
+import com.chmouel.liseur.reader.progress.chapterStep
+import kotlin.math.abs
+
+/** How far the scrubber track is inset from its ends, the thumb's radius. */
+private val SCRUBBER_THUMB_INSET = 10.dp
+
+/** How close to a chapter tick the scrubber thumb snaps onto it. */
+private val SCRUBBER_SNAP_REACH = 8.dp
 
 /** How tall the ramp at a chrome edge is. */
 private val CHROME_FADE_HEIGHT = 20.dp
@@ -746,6 +780,8 @@ internal class ScrubberDrag {
     var held by mutableStateOf<ScrubberHold?>(null)
         private set
 
+    val dragging: Boolean get() = dragged != null
+
     fun value(progression: Float): Float =
         dragged ?: held?.takeIf { it.from == progression }?.to ?: progression
 
@@ -778,26 +814,82 @@ internal class ScrubberDrag {
 }
 
 /**
- * The scrubber shown with the reader chrome: drag to move through the
- * book, with a tick for every chapter and a preview of where you are
- * heading.
+ * Where the scrubber thumb settles under a finger at [value]: on a chapter
+ * tick when the finger is within [reach] of one, so the start of a
+ * chapter is something a thumb can land on rather than hunt for.
+ *
+ * The ticks at the very ends are not drawn, and are not snapped to
+ * either: the ends of the track are already the ends of the book, and a
+ * finger pushed all the way to one of them stays there.
  */
+internal fun snapToTick(value: Float, ticks: List<Float>, reach: Float): Float {
+    if (reach <= 0f || value <= 0f || value >= 1f) return value
+    val nearest = ticks
+        .filter { it in 0.01f..0.99f }
+        .minByOrNull { abs(it - value) }
+        ?: return value
+    return if (abs(nearest - value) <= reach) nearest else value
+}
+
+/**
+ * The scrubber shown with the reader chrome: drag to move through the
+ * book, with a tick for every chapter that the thumb snaps to, buttons
+ * to step a chapter either way, and a preview of where you are heading.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReadingScrubber(
     progress: ReaderProgress?,
     theme: ReaderTheme,
     chapterTicks: List<Float>,
+    /** The chapters the book names, which the chapter buttons step through. */
+    namedChapters: () -> List<BookChapter>,
     titleAtPosition: (Int) -> String?,
     positionAtProgression: (Float) -> Int,
     /** Jumps to a position; false when there was nowhere to jump to. */
     onSeek: (Int) -> Boolean,
-    onGoToPage: () -> Unit,
-    onGoToPercent: () -> Unit,
+    /**
+     * Brings the reader's place up to date: a page scrolled under the
+     * chrome is ahead of the debounced locator [progress] comes from.
+     */
+    settlePlace: suspend () -> Unit,
+    positionNow: () -> Int?,
+    onGoTo: (GoToOpening) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (progress == null) return
+    val chapters = remember(progress.totalPositions) { namedChapters() }
+    val scope = rememberCoroutineScope()
+    // The chapter steps and the go-to sheet both count from where the
+    // reader is, so each asks for the settled place before acting. One
+    // at a time, so a second tap sees what the first one sent.
+    val settling = remember { Mutex() }
+    val pending = remember { PendingChapterStep() }
+    LaunchedEffect(progress.position) { pending.reported(progress.position) }
+    val settled: (suspend () -> Unit) -> Unit = { action ->
+        scope.launch {
+            settling.withLock {
+                settlePlace()
+                action()
+            }
+        }
+    }
+    val goTo: (GoToOpening) -> Unit = { opening -> settled { onGoTo(opening) } }
+    val step: (Boolean) -> Unit = { forward ->
+        settled {
+            val reported = positionNow() ?: progress.position
+            val now = SystemClock.elapsedRealtime()
+            val target = chapterStep(chapters, pending.baseline(reported, now), forward)
+            if (target != null && onSeek(target)) pending.sent(reported, target, now)
+        }
+    }
     val drag = remember { ScrubberDrag() }
+    // Only a finger snaps to a tick. Arrow keys move the slider by small
+    // steps, and snapping those would pull every step back onto the tick.
+    val touching = remember { booleanArrayOf(false) }
     val view = LocalView.current
+    val density = LocalDensity.current
+    var trackWidth by remember { mutableIntStateOf(0) }
     // Once the reader reports any new place the hold is spent, so a later
     // return to the old place (the way-back chip) is shown as it is.
     LaunchedEffect(progress.totalProgression) { drag.progressed(progress.totalProgression) }
@@ -812,94 +904,282 @@ fun ReadingScrubber(
     val value = drag.value(progress.totalProgression)
     val previewPosition = positionAtProgression(value)
     val accent = theme.foreground
+    // A single named chapter is still somewhere to step to: its start,
+    // from an untitled cover before it or from further in.
+    val stepping = chapters.isNotEmpty()
+    val back = chapterStep(chapters, progress.position, forward = false)
+    val next = chapterStep(chapters, progress.position, forward = true)
+    val previewTitle = titleAtPosition(previewPosition)
+    val previewNumber = chapterNumberAt(chapters, previewPosition)
 
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(theme.background)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 20.dp)
-            .padding(top = 8.dp, bottom = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+    val eInk = LocalEInk.current
+    val panel = if (eInk) theme.background else lerp(theme.background, theme.foreground, 0.05f)
+    val dragging = drag.dragging
+    val sliderColors = SliderDefaults.colors(
+        thumbColor = accent,
+        activeTrackColor = accent,
+        inactiveTrackColor = accent.copy(alpha = 0.18f),
+    )
+    Surface(
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        color = panel,
+        contentColor = accent,
+        // Electronic paper turns a shadow into grey specks; a rule
+        // separates the panel from the page there instead.
+        border = if (eInk) BorderStroke(1.dp, accent) else null,
+        shadowElevation = if (eInk) 0.dp else 6.dp,
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = titleAtPosition(previewPosition)
-                ?: stringResource(R.string.footer_page, previewPosition, progress.totalPositions),
-            style = MaterialTheme.typography.labelLarge,
-            color = accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.Center,
-        )
-        Slider(
-            value = value,
-            onValueChange = { next ->
-                val previous = drag.value(progress.totalProgression)
-                drag.drag(next)
-                scrubberMoveHaptic(previous, next, chapterTicks)?.let(view::performReaderHaptic)
-            },
-            onValueChangeFinished = {
-                drag.release()?.let { to ->
-                    val target = positionAtProgression(to)
-                    // Dropped on the page already shown: there is nowhere
-                    // to go, and a jump would only leave a way-back chip.
-                    if (target != progress.position && onSeek(target)) {
-                        drag.hold(from = progress.totalProgression, to = to)
+        Column(
+            Modifier
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = if (stepping) 8.dp else 20.dp)
+                .padding(top = 16.dp, bottom = 4.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = if (stepping) 12.dp else 0.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    if (previewTitle != null) {
+                        Text(
+                            text = previewTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontFamily = FontFamily.Serif,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (previewNumber != null) {
+                        Text(
+                            text = stringResource(R.string.scrubber_chapter_of, previewNumber, chapters.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = accent.copy(alpha = 0.65f),
+                            maxLines = 1,
+                        )
                     }
                 }
-            },
-            colors = SliderDefaults.colors(
-                thumbColor = accent,
-                activeTrackColor = accent,
-                inactiveTrackColor = accent.copy(alpha = 0.2f),
-            ),
-            modifier = Modifier.chapterTicks(chapterTicks, accent.copy(alpha = 0.5f)),
-        )
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FooterHint(
-                stringResource(R.string.footer_percent, progress.percent),
-                accent,
-                Modifier
-                    .clickableWithoutRipple(
-                        onClick = onGoToPercent,
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.go_to_percent_title),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.go_to_title),
+                            onClick = { goTo(GoToOpening.PERCENT) },
+                        )
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.MenuBook,
+                        contentDescription = null,
+                        tint = accent.copy(alpha = 0.65f),
+                        modifier = Modifier.size(20.dp),
                     )
-                    .heightIn(min = 48.dp)
-                    .wrapContentHeight(Alignment.CenterVertically),
-            )
-            FooterHint(
-                stringResource(R.string.footer_page, previewPosition, progress.totalPositions),
-                accent,
-                Modifier
-                    .clickableWithoutRipple(
-                        onClick = onGoToPage,
-                        role = Role.Button,
-                        onClickLabel = stringResource(R.string.go_to_page_title),
+                    Text(
+                        text = stringResource(
+                            R.string.footer_percent,
+                            if (dragging) (value * 100).toInt().coerceIn(0, 100) else progress.percent,
+                        ),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = accent.copy(alpha = 0.8f),
                     )
-                    // The readouts are lines of small print, so the tap
-                    // targets are grown to a comfortable size around them
-                    // rather than left the height of the text.
-                    .heightIn(min = 48.dp)
-                    .wrapContentHeight(Alignment.CenterVertically),
-            )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (stepping) {
+                    ChapterStepButton(
+                        forward = false,
+                        enabled = back != null,
+                        color = accent,
+                        onClick = { step(false) },
+                        onLongClick = { goTo(GoToOpening.CHAPTERS) },
+                    )
+                }
+                Slider(
+                    value = value,
+                    onValueChange = { raw ->
+                        val inset = with(density) { SCRUBBER_THUMB_INSET.toPx() }
+                        val usable = trackWidth - inset * 2
+                        val reach = if (usable > 0f) with(density) { SCRUBBER_SNAP_REACH.toPx() } / usable else 0f
+                        val next = if (touching[0]) snapToTick(raw, chapterTicks, reach) else raw
+                        val previous = drag.value(progress.totalProgression)
+                        drag.drag(next)
+                        scrubberMoveHaptic(previous, next, chapterTicks)?.let(view::performReaderHaptic)
+                    },
+                    onValueChangeFinished = {
+                        drag.release()?.let { to ->
+                            val target = positionAtProgression(to)
+                            // Dropped on the page already shown: there is nowhere
+                            // to go, and a jump would only leave a way-back chip.
+                            if (target != progress.position && onSeek(target)) {
+                                drag.hold(from = progress.totalProgression, to = to)
+                            }
+                        }
+                    },
+                    colors = sliderColors,
+                    // A ring as wide as twice SCRUBBER_THUMB_INSET: the track
+                    // is inset by half the thumb, and the ticks are drawn
+                    // against that inset.
+                    thumb = {
+                        Box(
+                            Modifier
+                                .size(SCRUBBER_THUMB_INSET * 2)
+                                .background(panel, CircleShape)
+                                .border(2.5.dp, accent, CircleShape),
+                        )
+                    },
+                    track = { state ->
+                        SliderDefaults.Track(
+                            sliderState = state,
+                            colors = sliderColors,
+                            drawStopIndicator = null,
+                            thumbTrackGapSize = 0.dp,
+                            modifier = Modifier.height(4.dp),
+                        )
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .onSizeChanged { trackWidth = it.width }
+                        // The initial pass sees the finger before the
+                        // slider does, so the first value it reports
+                        // already snaps.
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                touching[0] = true
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    touching[0] = false
+                                }
+                            }
+                        }
+                        .chapterTicks(chapterTicks, accent.copy(alpha = 0.45f)),
+                )
+                if (stepping) {
+                    ChapterStepButton(
+                        forward = true,
+                        enabled = next != null,
+                        color = accent,
+                        onClick = { step(true) },
+                        onLongClick = { goTo(GoToOpening.CHAPTERS) },
+                    )
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = if (stepping) 12.dp else 0.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (dragging) {
+                    Text(
+                        text = stringResource(R.string.scrubber_release_to_jump),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = accent.copy(alpha = 0.6f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.footer_page, previewPosition, progress.totalPositions),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = accent.copy(alpha = 0.65f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickableWithoutRipple(
+                                onClick = { goTo(GoToOpening.PAGE) },
+                                role = Role.Button,
+                                onClickLabel = stringResource(R.string.go_to_title),
+                            )
+                            // Small print, so the tap target is grown to a
+                            // comfortable size around it.
+                            .heightIn(min = 48.dp)
+                            .wrapContentHeight(Alignment.CenterVertically),
+                    )
+                    FilledTonalButton(
+                        onClick = { goTo(GoToOpening.PAGE) },
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = if (eInk) theme.background else lerp(panel, accent, 0.12f),
+                            contentColor = accent,
+                        ),
+                        border = if (eInk) BorderStroke(1.dp, accent) else null,
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.List,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.go_to_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
+/**
+ * Previous or next chapter, beside the scrubber. A long press opens the
+ * chapter list, for a reader who wants more than one chapter's step.
+ */
 @Composable
-private fun FooterHint(text: String, color: Color, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = color.copy(alpha = 0.6f),
-        modifier = modifier,
-    )
+private fun ChapterStepButton(
+    forward: Boolean,
+    enabled: Boolean,
+    color: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val haptics = LocalHapticFeedback.current
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            // Always enabled: the long press opens the chapter list even
+            // where there is no chapter to step to, and a tap still goes
+            // through, because the place shown may be stale and the step
+            // is decided again once it has settled.
+            .combinedClickable(
+                role = Role.Button,
+                onClickLabel = stringResource(
+                    if (forward) R.string.reader_next_chapter else R.string.reader_previous_chapter,
+                ),
+                onLongClickLabel = stringResource(R.string.go_to_chapters),
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+                onClick = onClick,
+            ),
+    ) {
+        Icon(
+            imageVector = if (forward) Icons.Filled.SkipNext else Icons.Filled.SkipPrevious,
+            contentDescription = stringResource(
+                if (forward) R.string.reader_next_chapter else R.string.reader_previous_chapter,
+            ),
+            tint = color.copy(alpha = if (enabled) 1f else 0.3f),
+            // The slider runs the way the layout does, so in a
+            // right-to-left layout the arrows have to point the other way.
+            modifier = Modifier.graphicsLayer { if (rtl) scaleX = -1f },
+        )
+    }
 }
 
 /**
@@ -1049,9 +1329,9 @@ private fun Modifier.chapterTicks(ticks: List<Float>, color: Color): Modifier =
         drawContent()
         if (ticks.isEmpty()) return@drawWithContent
         // The track is inset by the thumb radius on both sides.
-        val inset = 10.dp.toPx()
+        val inset = SCRUBBER_THUMB_INSET.toPx()
         val usable = size.width - inset * 2
-        val height = 6.dp.toPx()
+        val height = 10.dp.toPx()
         ticks.forEach { tick ->
             if (tick <= 0.01f || tick >= 0.99f) return@forEach
             val x = inset + usable * tick

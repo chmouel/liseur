@@ -220,20 +220,20 @@
     </plurals>
     <string name="footer_clock_a11y">Es ist %s</string>
     <string name="footer_pick_action">Auswählen, was dieser Teil der Fußzeile zeigt</string>
-    <string name="go_to_page_title">Zur Seite</string>
-    <string name="go_to_printed_page_title">Zur gedruckten Seite</string>
-    <string name="go_to_page_position_label">Seite in der Fußzeile</string>
-    <string name="go_to_printed_page_label">Gedruckte Seite</string>
     <string name="go_to_page_position_range">Gib eine Seite von %1$s bis %2$s ein.</string>
     <string name="go_to_printed_page_range">Dieses Buch listet gedruckte Seiten von %1$s bis %2$s.</string>
-    <string name="go_to_page_position_invalid">Gib eine Seite in diesem Bereich ein.</string>
-    <string name="go_to_printed_page_invalid">Dieses Buch listet diese gedruckte Seite nicht.</string>
-    <string name="go_to_page_chapter">Kapitel: %s</string>
     <string name="go_to_page_confirm">Los</string>
-    <string name="go_to_percent_title">Zum Prozentsatz</string>
-    <string name="go_to_percent_label">Gelesener Anteil</string>
-    <string name="go_to_percent_range">Gib einen Prozentsatz von 0 bis 100 ein.</string>
-    <string name="go_to_percent_invalid">Gib einen ganzen Prozentsatz von 0 bis 100 ein.</string>
+    <string name="go_to_title">Gehe zu</string>
+    <string name="go_to_field_label" formatted="false">Seite, 45 %, +10 oder Kapitel</string>
+    <string name="go_to_invalid">Nichts in diesem Buch passt dazu.</string>
+    <string name="go_to_chapters">Kapitel</string>
+    <string name="scrubber_chapter_of">Kapitel %1$d von %2$d</string>
+    <string name="scrubber_release_to_jump">Loslassen zum Springen</string>
+    <string name="go_to_position">Position</string>
+    <string name="go_to_search_chapters">Kapitel suchen…</string>
+    <string name="go_to_relative_hint">Mit +10 oder -5 von der aktuellen Seite aus springen.</string>
+    <string name="reader_previous_chapter">Vorheriges Kapitel</string>
+    <string name="reader_next_chapter">Nächstes Kapitel</string>
     <string name="duration_under_minute">Weniger als eine Minute</string>
     <string name="duration_hours_and_minutes">%1$s %2$s</string>
     <plurals name="duration_minutes">

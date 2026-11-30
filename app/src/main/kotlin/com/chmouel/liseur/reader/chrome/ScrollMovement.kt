@@ -23,10 +23,21 @@ internal class ScrollMovement {
     private var movedForReader = false
     private var automaticMoveInProgress = false
     private var automaticMove = 0
+    private var scrollUnheld = false
 
     /** The page was moved for the reader; the next difference is not theirs. */
     fun movedForReader() {
         movedForReader = true
+        scrollUnheld = false
+    }
+
+    /**
+     * The scroll [sample] last reported has been captured, or passed
+     * over. Until then [readerScrolledTo] still counts it, because the
+     * capture that will hold it is in flight.
+     */
+    fun held() {
+        scrollUnheld = false
     }
 
     /**
@@ -54,6 +65,7 @@ internal class ScrollMovement {
         last = offset
         lastAutomatic = false
         movedForReader = false
+        scrollUnheld = false
     }
 
     /** Forgets the baseline, as when the reader comes back to the book. */
@@ -63,15 +75,19 @@ internal class ScrollMovement {
         lastAutomatic = false
         movedForReader = false
         automaticMoveInProgress = false
+        scrollUnheld = false
     }
 
     /**
      * Whether the page sits at [offset] because the reader scrolled it
      * since the last sample, without taking a sample. A page only moved
      * for the reader, or not yet sampled at all, has not been read on.
+     * A scroll already sampled but not yet [held] still counts.
      */
     fun readerScrolledTo(offset: Int?): Boolean {
-        if (offset == null || automaticMoveInProgress || movedForReader || lastAutomatic) return false
+        if (offset == null || automaticMoveInProgress || movedForReader) return false
+        if (scrollUnheld) return true
+        if (lastAutomatic) return false
         val previous = last ?: return false
         return previous != offset
     }
@@ -89,6 +105,8 @@ internal class ScrollMovement {
         last = offset
         lastAutomatic = automatic
         movedForReader = false
-        return !notTheReader && previous != null && previous != offset
+        val scrolled = !notTheReader && previous != null && previous != offset
+        if (scrolled) scrollUnheld = true
+        return scrolled
     }
 }

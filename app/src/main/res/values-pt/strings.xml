@@ -232,20 +232,20 @@
         <item quantity="many">Bateria em %d por cento, carregando</item>
     </plurals>
     <string name="footer_clock_a11y">São %s</string>
-    <string name="go_to_page_title">Ir para a página</string>
-    <string name="go_to_printed_page_title">Ir para a página impressa</string>
-    <string name="go_to_page_position_label">Página mostrada no rodapé</string>
-    <string name="go_to_printed_page_label">Página impressa</string>
     <string name="go_to_page_position_range">Digite uma página de %1$s a %2$s.</string>
     <string name="go_to_printed_page_range">Este livro indica páginas impressas de %1$s a %2$s.</string>
-    <string name="go_to_page_position_invalid">Digite uma página dentro deste intervalo.</string>
-    <string name="go_to_printed_page_invalid">Este livro não indica essa página impressa.</string>
-    <string name="go_to_page_chapter">Capítulo: %s</string>
     <string name="go_to_page_confirm">Ir</string>
-    <string name="go_to_percent_title">Ir para a porcentagem</string>
-    <string name="go_to_percent_label">Porcentagem lida</string>
-    <string name="go_to_percent_range">Digite uma porcentagem de 0 a 100.</string>
-    <string name="go_to_percent_invalid">Digite uma porcentagem inteira de 0 a 100.</string>
+    <string name="go_to_title">Ir para</string>
+    <string name="go_to_field_label" formatted="false">Página, 45%, +10 ou capítulo</string>
+    <string name="go_to_invalid">Nada neste livro corresponde a isso.</string>
+    <string name="go_to_chapters">Capítulos</string>
+    <string name="scrubber_chapter_of">Capítulo %1$d de %2$d</string>
+    <string name="scrubber_release_to_jump">Solte para ir</string>
+    <string name="go_to_position">Posição</string>
+    <string name="go_to_search_chapters">Buscar capítulos…</string>
+    <string name="go_to_relative_hint">Digite +10 ou -5 para se mover a partir da página atual.</string>
+    <string name="reader_previous_chapter">Capítulo anterior</string>
+    <string name="reader_next_chapter">Próximo capítulo</string>
     <string name="duration_under_minute">Menos de um minuto</string>
     <string name="duration_hours_and_minutes">%1$s %2$s</string>
     <plurals name="duration_minutes">

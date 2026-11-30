@@ -245,20 +245,20 @@
     </plurals>
     <string name="footer_clock_a11y">Сейчас %s</string>
     <string name="footer_pick_action">Выбрать, что показывает эта часть нижней строки</string>
-    <string name="go_to_page_title">Перейти на страницу</string>
-    <string name="go_to_printed_page_title">Перейти на печатную страницу</string>
-    <string name="go_to_page_position_label">Страница в подвале</string>
-    <string name="go_to_printed_page_label">Печатная страница</string>
     <string name="go_to_page_position_range">Введите страницу от %1$s до %2$s.</string>
     <string name="go_to_printed_page_range">В этой книге печатные страницы от %1$s до %2$s.</string>
-    <string name="go_to_page_position_invalid">Введите страницу из этого диапазона.</string>
-    <string name="go_to_printed_page_invalid">В этой книге нет такой печатной страницы.</string>
-    <string name="go_to_page_chapter">Глава: %s</string>
     <string name="go_to_page_confirm">Перейти</string>
-    <string name="go_to_percent_title">Перейти к проценту</string>
-    <string name="go_to_percent_label">Прочитано в процентах</string>
-    <string name="go_to_percent_range">Введите процент от 0 до 100.</string>
-    <string name="go_to_percent_invalid">Введите целое число процентов от 0 до 100.</string>
+    <string name="go_to_title">Перейти</string>
+    <string name="go_to_field_label" formatted="false">Страница, 45%, +10 или глава</string>
+    <string name="go_to_invalid">В этой книге ничего такого нет.</string>
+    <string name="go_to_chapters">Главы</string>
+    <string name="scrubber_chapter_of">Глава %1$d из %2$d</string>
+    <string name="scrubber_release_to_jump">Отпустите, чтобы перейти</string>
+    <string name="go_to_position">Позиция</string>
+    <string name="go_to_search_chapters">Поиск глав…</string>
+    <string name="go_to_relative_hint">Введите +10 или -5, чтобы сдвинуться от текущей страницы.</string>
+    <string name="reader_previous_chapter">Предыдущая глава</string>
+    <string name="reader_next_chapter">Следующая глава</string>
     <string name="duration_under_minute">Меньше минуты</string>
     <string name="duration_hours_and_minutes">%1$s %2$s</string>
     <plurals name="duration_minutes">

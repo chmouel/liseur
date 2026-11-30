@@ -275,13 +275,13 @@ import com.chmouel.liseur.reader.chrome.PinchStart
 import com.chmouel.liseur.reader.chrome.ReaderHaptic
 import com.chmouel.liseur.reader.chrome.performReaderHaptic
 import com.chmouel.liseur.reader.chrome.pinchResizeStepHaptic
-import com.chmouel.liseur.reader.chrome.GoToPageDialog
-import com.chmouel.liseur.reader.chrome.GoToPercentDialog
+import com.chmouel.liseur.reader.chrome.GoToOpening
+import com.chmouel.liseur.reader.chrome.GoToSheet
 import com.chmouel.liseur.reader.chrome.ReaderBookInfoSheet
 import com.chmouel.liseur.reader.chrome.ReaderMoreSheet
 import com.chmouel.liseur.reader.chrome.TypographySheet
-import com.chmouel.liseur.reader.progress.GoToDestination
-import com.chmouel.liseur.reader.progress.GoToPagePrompt
+import com.chmouel.liseur.reader.progress.BookChapter
+import com.chmouel.liseur.reader.progress.GoToQuestions
 import com.chmouel.liseur.reader.progress.BookScreenEstimate
 import com.chmouel.liseur.reader.progress.ReaderProgress
 import com.chmouel.liseur.reader.progress.SectionScreenProgress
@@ -595,8 +595,7 @@ internal fun ReaderScreen(
     val chromeDrawn = { chromeTransition.currentState || chromeTransition.targetState || !chromeTransition.isIdle }
     var showToc by rememberSaveable { mutableStateOf(false) }
     var searchFor by remember { mutableStateOf<String?>(null) }
-    var goToPage by remember { mutableStateOf(false) }
-    var goToPercent by remember { mutableStateOf(false) }
+    var goToOpening by remember { mutableStateOf<GoToOpening?>(null) }
     var clearingTranslations by remember { mutableStateOf(false) }
     var translationSettingsOpen by remember { mutableStateOf(false) }
     // The voice sheet, opened from the menu when nothing is set up to read
@@ -3102,8 +3101,7 @@ internal fun ReaderScreen(
         sheet == ReaderSheet.NONE &&
         !showToc &&
         searchFor == null &&
-        !goToPage &&
-        !goToPercent &&
+        goToOpening == null &&
         !clearingTranslations &&
         footnote == null &&
         selection == null &&
@@ -3422,6 +3420,7 @@ internal fun ReaderScreen(
                         }
                     }
                 }
+                scrollMovement.held()
                 delay(SCROLL_PLACE_POLL_MS)
             }
         }
@@ -3598,6 +3597,42 @@ internal fun ReaderScreen(
     // decides everything else, and this adds nothing once the page stops.
     KeepScreenOn(enabled = keepScreenOn || autoScrollArmed)
 
+    /*
+     * The place a scrolled page has reached, published only when the
+     * reader is known to have scrolled there. The chrome asks as it
+     * arrives, and the chapter steps and Go to ask before counting.
+     */
+    suspend fun holdReaderScrolledPlace() {
+        if (!effectiveScrollingNow) return
+        val nav = navigatorNow ?: return
+        // A page nobody has scrolled since it was last placed is
+        // already where the view model thinks: answering it as
+        // movement would read on past a place the reader was
+        // only sent to, and accept a BookOrbit opening unread.
+        val offset = scrollOffset(nav, nav.publicationViewOrNull?.let(::visibleWebView))
+        // Nor while the page is still being moved for them.
+        fun movingForReader() = gate.isGated || pageMovingForReader()
+        if (movingForReader()) return
+        if (!scrollHeldUnreported && !scrollMovement.readerScrolledTo(offset)) return
+        // Held and published through the one path the scroll
+        // loop uses, or a measurement the loop is still carrying
+        // would come back at pause and walk the reader
+        // backwards over the place this just published.
+        val since = heldPlace.mark()
+        val captured = scrolledPlace(nav)
+        if (movingForReader()) return
+        // The loop may have held its own capture while this one was
+        // being answered, refusing this one without reporting its own.
+        // That place is just as fresh, so it is the one to publish.
+        val place = when {
+            captured != null && heldPlace.hold(captured, since) -> captured
+            scrollHeldUnreported -> heldPlace.current()
+            else -> null
+        } ?: return
+        scrollHeldUnreported = false
+        publishCaptured(nav, place, NavigatorPositionEvent.READER_MOVEMENT)
+    }
+
     // The bar's bookmark button advertises the mark of the page it will
     // toggle, and a scrolled page can be a screen ahead of the debounced
     // locator the view model last heard about. Ask where it is as the
@@ -3608,30 +3643,7 @@ internal fun ReaderScreen(
     // and with it the pace sample and the reading-time checkpoint the
     // scroll earned.
     LaunchedEffect(chromeVisible) {
-        if (chromeVisible && effectiveScrollingNow) {
-            navigatorNow?.let { nav ->
-                // A page nobody has scrolled since it was last placed is
-                // already where the view model thinks: answering it as
-                // movement would read on past a place the reader was
-                // only sent to, and accept a BookOrbit opening unread.
-                val offset = scrollOffset(nav, nav.publicationViewOrNull?.let(::visibleWebView))
-                // Nor while the page is still being moved for them.
-                fun movingForReader() = gate.isGated || pageMovingForReader()
-                if (movingForReader()) return@let
-                if (!scrollHeldUnreported && !scrollMovement.readerScrolledTo(offset)) return@let
-                // Held and published through the one path the scroll
-                // loop uses, or a measurement the loop is still carrying
-                // would come back at pause and walk the reader
-                // backwards over the place this just published.
-                val since = heldPlace.mark()
-                scrolledPlace(nav)?.let {
-                    if (!movingForReader() && heldPlace.hold(it, since)) {
-                        scrollHeldUnreported = false
-                        publishCaptured(nav, it, NavigatorPositionEvent.READER_MOVEMENT)
-                    }
-                }
-            }
-        }
+        if (chromeVisible) holdReaderScrolledPlace()
     }
 
     /*
@@ -4542,6 +4554,7 @@ internal fun ReaderScreen(
                         chapterTicks = remember(progress?.totalPositions) {
                             onProgressAction.chapterTicks()
                         },
+                        namedChapters = onProgressAction.namedChapters,
                         titleAtPosition = onProgressAction.chapterTitleAtPosition,
                         positionAtProgression = onProgressAction.positionAtProgression,
                         onSeek = seek@{ position ->
@@ -4550,10 +4563,9 @@ internal fun ReaderScreen(
                             navigateLater(target, NavigatorPositionEvent.LOCAL_JUMP)
                             true
                         },
-                        onGoToPage = {
-                            if (onProgressAction.goToPagePrompt() != null) goToPage = true
-                        },
-                        onGoToPercent = { goToPercent = true },
+                        settlePlace = { holdReaderScrolledPlace() },
+                        positionNow = onProgressAction.positionNow,
+                        onGoTo = { goToOpening = it },
                     )
                 }
             }
@@ -5852,10 +5864,8 @@ internal fun ReaderScreen(
             footerPick = footerPick,
             onFooterPickChanged = { footerPick = it },
             lockFooterOn = lockFooterOn,
-            goToPage = goToPage,
-            onGoToPageChanged = { goToPage = it },
-            goToPercent = goToPercent,
-            onGoToPercentChanged = { goToPercent = it },
+            goTo = goToOpening,
+            onGoToChanged = { goToOpening = it },
             clearingTranslations = clearingTranslations,
             onClearingTranslationsChanged = { clearingTranslations = it },
             onConfirmClearTranslations = onClearTranslations,
@@ -6099,10 +6109,8 @@ private fun ReaderSheetHost(
     footerPick: FooterPickTarget?,
     onFooterPickChanged: (FooterPickTarget?) -> Unit,
     lockFooterOn: Boolean,
-    goToPage: Boolean,
-    onGoToPageChanged: (Boolean) -> Unit,
-    goToPercent: Boolean,
-    onGoToPercentChanged: (Boolean) -> Unit,
+    goTo: GoToOpening?,
+    onGoToChanged: (GoToOpening?) -> Unit,
     clearingTranslations: Boolean,
     onClearingTranslationsChanged: (Boolean) -> Unit,
     onConfirmClearTranslations: (() -> Unit)?,
@@ -6273,17 +6281,19 @@ private fun ReaderSheetHost(
         )
     }
 
-    if (goToPage) {
-        onProgressAction.goToPagePrompt()?.let { prompt ->
-            GoToPageDialog(
-                prompt = prompt,
-                resolve = onProgressAction.resolvePage,
+    goTo?.let { opening ->
+        // Asked once per opening: the answers are read from where the
+        // reader was when the sheet came up.
+        remember(opening) { onProgressAction.goToQuestions() }?.let { questions ->
+            GoToSheet(
+                opening = opening,
+                questions = questions,
                 onConfirm = { destination ->
-                    onGoToPageChanged(false)
+                    onGoToChanged(null)
                     onProgressAction.onJump()
                     onNavigateTo(destination.locator)
                 },
-                onDismiss = { onGoToPageChanged(false) },
+                onDismiss = { onGoToChanged(null) },
             )
         }
     }
@@ -6298,19 +6308,6 @@ private fun ReaderSheetHost(
                 onDismiss = { onClearingTranslationsChanged(false) },
             )
         }
-    }
-
-    if (goToPercent) {
-        GoToPercentDialog(
-            currentPercent = onProgressAction.currentPercent(),
-            resolve = onProgressAction.resolvePercent,
-            onConfirm = { destination ->
-                onGoToPercentChanged(false)
-                onProgressAction.onJump()
-                onNavigateTo(destination.locator)
-            },
-            onDismiss = { onGoToPercentChanged(false) },
-        )
     }
 }
 
@@ -6529,10 +6526,10 @@ class ReaderProgressActions(
     val chapterTitleAtPosition: (Int) -> String?,
     val positionAtProgression: (Float) -> Int,
     val locatorAtPosition: (Int) -> Locator?,
-    val goToPagePrompt: () -> GoToPagePrompt?,
-    val resolvePage: (String) -> GoToDestination?,
-    val currentPercent: () -> Int,
-    val resolvePercent: (String) -> GoToDestination?,
+    val namedChapters: () -> List<BookChapter>,
+    /** The position the view model holds now, ahead of any recomposition. */
+    val positionNow: () -> Int?,
+    val goToQuestions: () -> GoToQuestions?,
     val locatorAtOrBeforeProgression: (Double) -> Locator?,
     val resourceTargetFor: (Locator) -> Locator?,
     val prepareLocator: (Locator) -> Locator,

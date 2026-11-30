@@ -1,6 +1,7 @@
 # 17. Go to page
 
-Status: accepted
+Status: accepted, amended by
+[79. Chapter buttons and one Go to](0079-chapter-buttons-and-one-go-to.md)
 GitHub issue: [#115](https://github.com/chmouel/liseur/issues/115)
 
 ## Context

@@ -217,20 +217,20 @@
     </plurals>
     <string name="footer_clock_a11y">Sono le %s</string>
     <string name="footer_pick_action">Scegli cosa mostra questa parte del piè di pagina</string>
-    <string name="go_to_page_title">Vai alla pagina</string>
-    <string name="go_to_printed_page_title">Vai alla pagina stampata</string>
-    <string name="go_to_page_position_label">Pagina mostrata nel piè di pagina</string>
-    <string name="go_to_printed_page_label">Pagina stampata</string>
     <string name="go_to_page_position_range">Inserisci una pagina da %1$s a %2$s.</string>
     <string name="go_to_printed_page_range">Questo libro elenca pagine stampate da %1$s a %2$s.</string>
-    <string name="go_to_page_position_invalid">Inserisci una pagina in questo intervallo.</string>
-    <string name="go_to_printed_page_invalid">Questo libro non elenca quella pagina stampata.</string>
-    <string name="go_to_page_chapter">Capitolo: %s</string>
     <string name="go_to_page_confirm">Vai</string>
-    <string name="go_to_percent_title">Vai alla percentuale</string>
-    <string name="go_to_percent_label">Percentuale letta</string>
-    <string name="go_to_percent_range">Inserisci una percentuale da 0 a 100.</string>
-    <string name="go_to_percent_invalid">Inserisci una percentuale intera da 0 a 100.</string>
+    <string name="go_to_title">Vai a</string>
+    <string name="go_to_field_label" formatted="false">Pagina, 45%, +10 o capitolo</string>
+    <string name="go_to_invalid">Niente in questo libro corrisponde.</string>
+    <string name="go_to_chapters">Capitoli</string>
+    <string name="scrubber_chapter_of">Capitolo %1$d di %2$d</string>
+    <string name="scrubber_release_to_jump">Rilascia per andare</string>
+    <string name="go_to_position">Posizione</string>
+    <string name="go_to_search_chapters">Cerca capitoli…</string>
+    <string name="go_to_relative_hint">Scrivi +10 o -5 per spostarti dalla pagina attuale.</string>
+    <string name="reader_previous_chapter">Capitolo precedente</string>
+    <string name="reader_next_chapter">Capitolo successivo</string>
     <string name="duration_under_minute">Meno di un minuto</string>
     <string name="duration_hours_and_minutes">%1$s %2$s</string>
     <plurals name="duration_minutes">

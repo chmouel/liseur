@@ -91,4 +91,26 @@ class ScrubberDragTest {
         drag.expire(first)
         assertEquals(0.8f, drag.value(0.2f))
     }
+
+    @Test
+    fun `the thumb snaps onto a chapter tick within reach`() {
+        val ticks = listOf(0f, 0.3f, 0.5f)
+        assertEquals(0.3f, snapToTick(0.32f, ticks, reach = 0.03f))
+        assertEquals(0.5f, snapToTick(0.48f, ticks, reach = 0.03f))
+        assertEquals(0.4f, snapToTick(0.4f, ticks, reach = 0.03f))
+    }
+
+    @Test
+    fun `the ends of the track are not chapter ticks to snap to`() {
+        assertEquals(0.005f, snapToTick(0.005f, listOf(0f), reach = 0.05f))
+        assertEquals(0.31f, snapToTick(0.31f, listOf(0.3f), reach = 0f))
+    }
+
+    @Test
+    fun `a finger at either end of the track stays on the first or last page`() {
+        val ticks = listOf(0.02f, 0.98f)
+        assertEquals(0f, snapToTick(0f, ticks, reach = 0.04f))
+        assertEquals(1f, snapToTick(1f, ticks, reach = 0.04f))
+        assertEquals(0.02f, snapToTick(0.01f, ticks, reach = 0.04f))
+    }
 }
