@@ -171,6 +171,7 @@ import com.chmouel.liseur.data.remote.CatalogStatus
 import com.chmouel.liseur.data.remote.SyncFailure
 import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.ui.BusyBar
+import com.chmouel.liseur.ui.navigation.MainTab
 import com.chmouel.liseur.ui.navigation.MainTabsState
 import com.chmouel.liseur.ui.navigation.mainTabBarSpace
 import com.chmouel.liseur.ui.navigation.rememberMainTabsState
@@ -298,6 +299,12 @@ fun LibraryScreen(
     onWidgetBookHandled: () -> Boolean = { true },
     /** The bottom bar's state; the bar itself is drawn above the screens. */
     tabs: MainTabsState = rememberMainTabsState(),
+    /**
+     * When non-null the pager forces this library view, overriding the
+     * [MainTabsState] and series-view flags. Null preserves existing behavior.
+     */
+    forcedView: MainTab? = null,
+    onNavigateToTab: ((MainTab) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -580,11 +587,27 @@ fun LibraryScreen(
     // style saved as Home draws the catalogue as Classic instead. The tab
     // the reader picked wins over the saved one the app opens on.
     SideEffect { tabs.libraryBar = showBottomBar }
-    DisposableEffect(tabs) { onDispose { tabs.libraryBar = false } }
+    // Outside the pager, clear the flag when the library leaves composition.
+    // Inside the pager (forcedView set), skip the cleanup so the flag
+    // retains its value when the pager settles on the Stats page, which
+    // has no LibraryScreen to set it.
+    if (forcedView == null) {
+        DisposableEffect(tabs) { onDispose { tabs.libraryBar = false } }
+    }
     val homeTab = tabs.pickedHome ?: layout.startOnHome
     val catalogueStyle = if (layout.style == LibraryStyle.HOME) LibraryStyle.CLASSIC else layout.style
-    val showHome = !archived && layout.tabs && homeTab
-    val showSeries = !showHome && !archived && state.seriesView && state.series.isNotEmpty()
+    val showHome = when {
+        archived -> false
+        forcedView == MainTab.HOME -> true
+        forcedView == MainTab.LIBRARY || forcedView == MainTab.SERIES -> false
+        else -> !archived && layout.tabs && homeTab
+    }
+    val showSeries = when {
+        archived -> false
+        forcedView == MainTab.SERIES -> state.series.isNotEmpty()
+        forcedView == MainTab.HOME || forcedView == MainTab.LIBRARY -> false
+        else -> !showHome && !archived && state.seriesView && state.series.isNotEmpty()
+    }
     val activeStyle = if (showHome) LibraryStyle.HOME else catalogueStyle
     val scrollStyleToTop: (LibraryStyle) -> Unit = { target ->
         scope.launch {
@@ -634,9 +657,14 @@ fun LibraryScreen(
     // From Home to the catalogue: the Series tab for the series tile,
     // Library for the others.
     val showCatalogue: (Boolean) -> Unit = { series ->
-        tabs.pickedHome = false
-        onShowSeries(series)
-        scrollStyleToTop(catalogueStyle)
+        val tabCallback = onNavigateToTab
+        if (tabCallback != null) {
+            tabCallback(if (series) MainTab.SERIES else MainTab.LIBRARY)
+        } else {
+            tabs.pickedHome = false
+            onShowSeries(series)
+            scrollStyleToTop(catalogueStyle)
+        }
     }
 
     Scaffold(

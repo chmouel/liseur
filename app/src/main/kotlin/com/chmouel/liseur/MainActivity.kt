@@ -129,9 +129,14 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.Snapshot
+import com.chmouel.liseur.ui.navigation.TabPager
+import com.chmouel.liseur.ui.navigation.swipeIndex
+import com.chmouel.liseur.ui.navigation.swipeTabAt
+import com.chmouel.liseur.ui.navigation.swipeableTabs
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -436,8 +441,59 @@ private fun LiseurApp(
             library.showSeries(false)
         }
     }
-    val shownTab = backStack.mainTab(libraryTab)?.takeIf {
-        libraryLayout.tabs && (it != libraryTab || tabs.libraryBar)
+
+    // Swipe pager state. The pager replaces Route.Stats with a page
+    // inside Route.Library, so Stats is reached by swiping rather than
+    // pushing a route. Settings stays a route push (not in the pager).
+    val hasSeries = libraryState.series.isNotEmpty()
+    val pagerActive = libraryLayout.tabs
+    var currentSwipeTab by rememberSaveable { mutableStateOf(libraryTab) }
+    val swipePageCount by rememberUpdatedState(swipeableTabs(hasSeries).size)
+    val pagerState = rememberPagerState(
+        initialPage = currentSwipeTab.swipeIndex(hasSeries).coerceAtLeast(0),
+    ) { swipePageCount }
+
+    // When series disappear while the Series tab is shown, fall back.
+    LaunchedEffect(hasSeries) {
+        if (!hasSeries && currentSwipeTab == MainTab.SERIES) {
+            currentSwipeTab = MainTab.LIBRARY
+        }
+    }
+    // If a launch/shortcut pushes Route.Stats while the pager is active,
+    // absorb it into the pager instead.
+    LaunchedEffect(pagerActive, backStack.toList()) {
+        if (pagerActive && backStack.toList() == listOf(Route.Library, Route.Stats)) {
+            currentSwipeTab = MainTab.STATS
+            Snapshot.withMutableSnapshot { backStack.pop() }
+        }
+    }
+
+    val onSwipeTabChanged: (MainTab) -> Unit = { tab ->
+        currentSwipeTab = tab
+        when (tab) {
+            MainTab.HOME -> tabs.pickedHome = true
+            MainTab.LIBRARY -> {
+                tabs.pickedHome = false
+                library.showSeries(false)
+            }
+            MainTab.SERIES -> {
+                tabs.pickedHome = false
+                library.showSeries(true)
+            }
+            else -> Unit
+        }
+    }
+
+    val atLibraryRoot = backStack.toList() == listOf(Route.Library)
+    val shownTab = when {
+        pagerActive && atLibraryRoot -> {
+            // Stats has no LibraryScreen to set libraryBar, so always
+            // show the bar on that page (also survives process death).
+            if (currentSwipeTab == MainTab.STATS || tabs.libraryBar) currentSwipeTab else null
+        }
+        else -> backStack.mainTab(libraryTab)?.takeIf {
+            libraryLayout.tabs && (it != libraryTab || tabs.libraryBar)
+        }
     }
     val selectTab: (MainTab) -> Unit = { tab ->
         if (tab == shownTab) {
@@ -461,12 +517,23 @@ private fun LiseurApp(
                 MainTab.STATS, MainTab.SETTINGS -> Unit
             }
             if (Route.SettingsBackup in backStack) settingsZipBackup.close()
-            Snapshot.withMutableSnapshot { backStack.selectTab(tab) }
+            if (pagerActive && tab != MainTab.SETTINGS) {
+                currentSwipeTab = tab
+                Snapshot.withMutableSnapshot { backStack.selectTab(MainTab.HOME) }
+            } else {
+                Snapshot.withMutableSnapshot { backStack.selectTab(tab) }
+            }
         }
     }
-    // Back from the Stats or Settings tab goes Home, however it was opened.
+    // Back from the Stats pager page or the Settings tab goes Home.
     val backOrHome: () -> Unit = {
-        if (shownTab == MainTab.STATS || shownTab == MainTab.SETTINGS) selectTab(MainTab.HOME) else back()
+        if (pagerActive && atLibraryRoot && currentSwipeTab == MainTab.STATS) {
+            onSwipeTabChanged(MainTab.HOME)
+        } else if (shownTab == MainTab.STATS || shownTab == MainTab.SETTINGS) {
+            selectTab(MainTab.HOME)
+        } else {
+            back()
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -514,40 +581,91 @@ private fun LiseurApp(
                     Route.Library -> androidx.compose.runtime.key(libraryLaunchId) {
                         val bookServer by context.container.remoteAccount.server
                             .collectAsStateWithLifecycle(initialValue = null)
-                        LibraryRoute(
-                            widgetRequest = launch?.request?.takeIf { !it.shortcut && it.bookUrl != null },
-                            onWidgetHandled = { launch?.request?.let(onLaunchHandled) },
-                            onOpenSettings = { backStack.push(Route.Settings) },
-                            onOpenNotes = { backStack.push(Route.Notes) },
-                            onOpenStats = { backStack.push(Route.Stats) },
-                            onOpenVocabulary = { backStack.push(Route.Vocabulary) },
-                            onReviewVocabulary = { backStack.push(Route.VocabularyReview) },
-                            onOpenVocabularyPassage = openVocabularyPassage,
-                            onOpenTranslation = { backStack.push(Route.Translation) },
-                            onSyncNow = {
-                                context.container.positionSync.request(com.chmouel.liseur.sync.SyncScope.Full)
-                            },
-                            onOpenBookStats = { book ->
-                                backStack.push(Route.BookStats(book.url, book.displayTitle))
-                            },
-                            onOpenBookDetails = { book -> backStack.push(Route.BookDetails(book.url)) },
-                            onConnectServer = { backStack.push(Route.ServerAccount) },
-                            onConnectEmptyLibrary = { backStack.push(Route.ServerAccount) },
-                            onOpenSyncSettings = {
-                                if (bookServer != null || !context.container.librarySync.supportsBookServerOption) {
-                                    backStack.push(Route.ServerAccount)
-                                } else {
-                                    backStack.push(Route.GoogleDrive)
+                        val libraryRouteContent: @Composable (MainTab?) -> Unit = { forcedView ->
+                            LibraryRoute(
+                                widgetRequest = launch?.request?.takeIf { !it.shortcut && it.bookUrl != null },
+                                onWidgetHandled = { launch?.request?.let(onLaunchHandled) },
+                                onOpenSettings = { backStack.push(Route.Settings) },
+                                onOpenNotes = { backStack.push(Route.Notes) },
+                                onOpenStats = {
+                                    if (pagerActive) {
+                                        currentSwipeTab = MainTab.STATS
+                                    } else {
+                                        backStack.push(Route.Stats)
+                                    }
+                                },
+                                onOpenVocabulary = { backStack.push(Route.Vocabulary) },
+                                onReviewVocabulary = { backStack.push(Route.VocabularyReview) },
+                                onOpenVocabularyPassage = openVocabularyPassage,
+                                onOpenTranslation = { backStack.push(Route.Translation) },
+                                onSyncNow = {
+                                    context.container.positionSync.request(com.chmouel.liseur.sync.SyncScope.Full)
+                                },
+                                onOpenBookStats = { book ->
+                                    backStack.push(Route.BookStats(book.url, book.displayTitle))
+                                },
+                                onOpenBookDetails = { book -> backStack.push(Route.BookDetails(book.url)) },
+                                onConnectServer = { backStack.push(Route.ServerAccount) },
+                                onConnectEmptyLibrary = { backStack.push(Route.ServerAccount) },
+                                onOpenSyncSettings = {
+                                    if (bookServer != null || !context.container.librarySync.supportsBookServerOption) {
+                                        backStack.push(Route.ServerAccount)
+                                    } else {
+                                        backStack.push(Route.GoogleDrive)
+                                    }
+                                },
+                                onBrowseLibraries = { backStack.push(Route.BrowseLibraries) },
+                                onStartWithFreeBooks = {
+                                    openFreeCatalogs = true
+                                    backStack.push(Route.BrowseLibraries)
+                                },
+                                onRestoreBackup = { backStack.push(Route.SettingsBackup) },
+                                tabs = tabs,
+                                forcedView = forcedView,
+                                onNavigateToTab = if (forcedView != null) onSwipeTabChanged else null,
+                            )
+                        }
+                        if (pagerActive) {
+                            TabPager(
+                                pagerState = pagerState,
+                                currentTab = currentSwipeTab,
+                                hasSeries = hasSeries,
+                                eInk = eInk,
+                                onTabChanged = onSwipeTabChanged,
+                                userScrollEnabled = currentSwipeTab == MainTab.STATS || tabs.libraryBar,
+                                modifier = Modifier.fillMaxSize(),
+                            ) { tab ->
+                                when (tab) {
+                                    MainTab.HOME, MainTab.LIBRARY, MainTab.SERIES ->
+                                        libraryRouteContent(tab)
+                                    MainTab.STATS -> {
+                                        val model: ReadingStatsViewModel = viewModel(
+                                            factory = ReadingStatsViewModel.factory(),
+                                        )
+                                        val weekStart = localeWeekStart(LocalLocale.current.platformLocale)
+                                        LaunchedEffect(model, weekStart) { model.setWeekStart(weekStart) }
+                                        LiveStatsEffect(model)
+                                        val statsState by model.state.collectAsStateWithLifecycle()
+                                        ReadingStatsScreen(
+                                            state = statsState,
+                                            onOpenBook = { book ->
+                                                book.bookUrl?.let { url ->
+                                                    backStack.push(Route.BookStats(url, book.title))
+                                                }
+                                            },
+                                            onBack = null,
+                                            onSelectRange = model::selectRange,
+                                            onSetWeeklyGoalMinutes = model::setWeeklyGoalMinutes,
+                                            onRetry = model::refreshServerInsights,
+                                            bottomBarSpace = mainTabBarSpace(),
+                                        )
+                                    }
+                                    MainTab.SETTINGS -> Unit
                                 }
-                            },
-                            onBrowseLibraries = { backStack.push(Route.BrowseLibraries) },
-                            onStartWithFreeBooks = {
-                                openFreeCatalogs = true
-                                backStack.push(Route.BrowseLibraries)
-                            },
-                            onRestoreBackup = { backStack.push(Route.SettingsBackup) },
-                            tabs = tabs,
-                        )
+                            }
+                        } else {
+                            libraryRouteContent(null)
+                        }
                     }
 
                     Route.BrowseLibraries -> BrowseLibrariesRoute(
@@ -1079,10 +1197,17 @@ private fun LiseurApp(
         },
     )
     shownTab?.let { tab ->
+        // During a pager swipe, highlight the tab nearest the center
+        // rather than waiting for the swipe to settle.
+        val selected = if (pagerActive && atLibraryRoot) {
+            swipeTabAt(pagerState.currentPage, hasSeries)
+        } else {
+            tab
+        }
         MainTabBar(
-            selected = tab,
+            selected = selected,
             onSelect = selectTab,
-            hasSeries = libraryState.series.isNotEmpty(),
+            hasSeries = hasSeries,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
@@ -1214,6 +1339,8 @@ private fun LibraryRoute(
     onStartWithFreeBooks: () -> Unit,
     onRestoreBackup: () -> Unit = {},
     tabs: MainTabsState,
+    forcedView: MainTab? = null,
+    onNavigateToTab: ((MainTab) -> Unit)? = null,
     widgetRequest: LaunchRequest? = null,
     onWidgetHandled: () -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
@@ -1404,10 +1531,8 @@ private fun LibraryRoute(
     val openSeries = liveSeries
         ?: pinnedSeries.value?.takeIf { reorder != null || renamingSeries }
 
-    LaunchedEffect(liveSeries == null, reorder != null) {
-        if (liveSeries == null && reorder != null) {
-            // Closing with the same message the failed commit uses,
-            // rather than vanishing.
+    LaunchedEffect(liveSeries == null, reorder != null, openSeriesKey) {
+        if (openSeriesKey != null && liveSeries == null && reorder != null) {
             viewModel.seriesWentAway()
             openSeriesKey = null
         }
@@ -1716,6 +1841,8 @@ private fun LibraryRoute(
         onSetReadingFilter = viewModel::setReadingFilter,
         onSetLayout = viewModel::setLayout,
         tabs = tabs,
+        forcedView = forcedView,
+        onNavigateToTab = onNavigateToTab,
         onClearFilters = viewModel::clearFilters,
         onSetSearchActive = viewModel::setSearchActive,
         onSeriesSelected = { shelf ->
