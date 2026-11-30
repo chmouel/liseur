@@ -2294,4 +2294,5 @@
     <string name="book_metadata_edit_series">编辑丛书</string>
     <string name="book_metadata_no_series">无</string>
     <string name="evaluation_review_public">书评</string>
+    <string name="view_cover">查看封面</string>
 </resources>

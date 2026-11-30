@@ -83,7 +83,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
@@ -166,6 +168,7 @@ fun BookDetailsScreen(
         LaunchedEffect(Unit) { onBack() }
     }
     val details = (state as? BookDetailsUiState.Ready)?.details
+    var viewingCover by rememberSaveable { mutableStateOf(false) }
     var editingMetadata by rememberSaveable(details?.book?.url) { mutableStateOf(false) }
     var editingSeries by rememberSaveable(details?.book?.url) { mutableStateOf(false) }
     var returnToMetadataAfterSeries by rememberSaveable(details?.book?.url) { mutableStateOf(false) }
@@ -181,7 +184,11 @@ fun BookDetailsScreen(
     LaunchedEffect(metadataEditRound) {
         if (metadataEditRound > 0) metadataEditStates.removeState("metadata-edit-${metadataEditRound - 1}")
     }
-    Scaffold(
+    val viewerVisible = viewingCover && details != null && details.book.effectiveCover != null
+    val behindViewer =
+        if (viewerVisible) Modifier.semantics { hideFromAccessibility() } else Modifier
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(modifier = behindViewer,
         topBar = {
             TopAppBar(
                 title = {
@@ -244,7 +251,7 @@ fun BookDetailsScreen(
                     ),
             ) {
                 item(key = "header") {
-                    Header(details, wide, section) {
+                    Header(details, wide, section, onCoverTap = { viewingCover = true }) {
                         if (wide) {
                             Column(Modifier.padding(top = 20.dp).widthIn(max = WIDE_ACTIONS_WIDTH)) {
                                 actions()
@@ -326,6 +333,10 @@ fun BookDetailsScreen(
                 )
             }
         }
+        }
+        if (viewerVisible) {
+            CoverViewer(book = details!!.book, onDismiss = { viewingCover = false })
+        }
     }
 }
 
@@ -334,13 +345,32 @@ private fun Header(
     details: BookDetails,
     wide: Boolean,
     modifier: Modifier,
+    onCoverTap: () -> Unit,
     trailing: @Composable () -> Unit,
 ) {
     val book = details.book
     val meta = details.metadata
     val locale = currentLocale()
     Row(modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 18.dp)) {
-        BookCover(book, Modifier.width(if (wide) 140.dp else 116.dp).aspectRatio(2f / 3f))
+        BookCover(
+            book,
+            Modifier
+                .width(if (wide) 140.dp else 116.dp)
+                .aspectRatio(2f / 3f)
+                .then(
+                    if (book.effectiveCover != null) {
+                        Modifier
+                            .semantics { contentDescription = book.displayTitle }
+                            .clickable(
+                                role = Role.Image,
+                                onClickLabel = stringResource(R.string.view_cover),
+                                onClick = onCoverTap,
+                            )
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
         Column(Modifier.weight(1f)) {
             book.seriesName?.takeIf { it.isNotBlank() }?.let { series ->
                 val index = seriesIndexLabel(validSeriesPosition(book.seriesIndex))
