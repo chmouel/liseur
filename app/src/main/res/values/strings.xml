@@ -324,6 +324,7 @@
     <string name="server_password_optional">Password (optional)</string>
     <string name="server_connect">Connect</string>
     <string name="server_selected_badge">Selected</string>
+    <string name="server_kind_disconnect_first">Disconnect current server first</string>
     <string name="server_status_active">Active</string>
     <string name="server_status_paused">Paused</string>
     <string name="server_status_syncing">Syncing</string>
@@ -960,7 +961,6 @@
     <string name="settings_dictionary_alt_language_auto">Automatic</string>
     <string name="settings_dictionary_alt_language_auto_detail">The app\'s language, for books written in another language</string>
     <string name="settings_library">Library</string>
-    <string name="settings_servers">Servers</string>
     <string name="drive_sync_title" translatable="false">Google Drive</string>
     <string name="hardcover_title" translatable="false">Hardcover</string>
     <string name="books_export_title">Export offline books</string>

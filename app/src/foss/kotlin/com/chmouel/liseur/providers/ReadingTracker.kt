@@ -28,12 +28,6 @@ internal class ReadingTracker(context: Context, database: LiseurDatabase) {
     fun prepareRestore(payload: JSONObject): suspend () -> Unit = {}
 
     @Composable
-    fun SettingsEntry(onOpen: () -> Unit) = Unit
-
-    @Composable
-    fun SettingsScreen(onBack: () -> Unit) = Unit
-
-    @Composable
     fun reviewPublicNote(bookUrl: String): String? = null
 
     @Composable

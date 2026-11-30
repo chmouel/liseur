@@ -150,11 +150,11 @@ class OpensEditionPickerTest {
     }
 
     @Test
-    fun `hardcover and google drive entries live under settings servers`() {
-        assertEquals(com.chmouel.liseur.ui.navigation.Route.Settings, PlaySettingsEntries.Hardcover.page)
-        assertEquals(R.string.settings_servers, PlaySettingsEntries.Hardcover.section)
-        assertEquals(com.chmouel.liseur.ui.navigation.Route.Settings, PlaySettingsEntries.GoogleDrive.page)
-        assertEquals(R.string.settings_servers, PlaySettingsEntries.GoogleDrive.section)
+    fun `hardcover and google drive entries live under settings library and open their routes`() {
+        assertEquals(com.chmouel.liseur.ui.navigation.Route.Hardcover, PlaySettingsEntries.Hardcover.page)
+        assertEquals(R.string.settings_library, PlaySettingsEntries.Hardcover.section)
+        assertEquals(com.chmouel.liseur.ui.navigation.Route.GoogleDrive, PlaySettingsEntries.GoogleDrive.page)
+        assertEquals(R.string.settings_library, PlaySettingsEntries.GoogleDrive.section)
         assertEquals(com.chmouel.liseur.ui.navigation.Route.Hardcover, PlaySettingsEntries.HardcoverAutoSync.page)
         assertEquals(R.string.hardcover_title, PlaySettingsEntries.HardcoverAutoSync.section)
         assertFalse(
@@ -169,6 +169,29 @@ class OpensEditionPickerTest {
         )
         val keys = com.chmouel.liseur.ui.settings.search.SettingsEntries.all(flavorSettingsEntries).map { it.key }
         assertEquals(keys.size, keys.toSet().size)
+    }
+
+    @Test
+    fun `play server provider picker lists google drive and hardcover ahead of server kinds`() {
+        val providers = com.chmouel.liseur.ui.settings.flavorServerProviders
+        assertEquals(2, providers.size)
+        assertEquals(R.drawable.ic_server_google_drive, providers[0].logoRes)
+        assertEquals(R.string.drive_sync_title, providers[0].titleRes)
+        assertEquals(R.drawable.ic_hardcover_logo, providers[1].logoRes)
+        assertEquals(R.string.hardcover_title, providers[1].titleRes)
+        val choices = com.chmouel.liseur.ui.settings.allServerProviderChoices(providers)
+        assertEquals(
+            listOf(
+                com.chmouel.liseur.ui.settings.ServerProviderChoice.Flavor("google_drive"),
+                com.chmouel.liseur.ui.settings.ServerProviderChoice.Flavor("hardcover"),
+                com.chmouel.liseur.ui.settings.ServerProviderChoice.Remote(com.chmouel.liseur.data.remote.ServerKind.BOOKORBIT),
+                com.chmouel.liseur.ui.settings.ServerProviderChoice.Remote(com.chmouel.liseur.data.remote.ServerKind.LISEUR_SYNC),
+                com.chmouel.liseur.ui.settings.ServerProviderChoice.Remote(com.chmouel.liseur.data.remote.ServerKind.CALIBRE),
+                com.chmouel.liseur.ui.settings.ServerProviderChoice.Remote(com.chmouel.liseur.data.remote.ServerKind.KOMGA),
+                com.chmouel.liseur.ui.settings.ServerProviderChoice.Remote(com.chmouel.liseur.data.remote.ServerKind.CUSTOM),
+            ),
+            choices,
+        )
     }
 
     @Test

@@ -572,27 +572,6 @@ internal class DriveLibrarySync(
     }
 
     @Composable
-    override fun SettingsEntry(onOpen: () -> Unit) {
-        DriveSettingsEntry(controller = accountController, onOpen = onOpen)
-    }
-
-    @Composable
-    override fun SettingsScreen(
-        mainServer: RemoteServer?,
-        uploadPolicy: com.chmouel.liseur.data.settings.UploadPolicy,
-        onSetUploadPolicy: (com.chmouel.liseur.data.settings.UploadPolicy) -> Unit,
-        onBack: () -> Unit,
-    ) {
-        DriveSettingsScreen(
-            controller = accountController,
-            mainServer = mainServer,
-            uploadPolicy = uploadPolicy,
-            onSetUploadPolicy = onSetUploadPolicy,
-            onBack = onBack,
-        )
-    }
-
-    @Composable
     override fun welcomeConnectHint(): String =
         stringResource(R.string.drive_welcome_connect_library_hint)
 

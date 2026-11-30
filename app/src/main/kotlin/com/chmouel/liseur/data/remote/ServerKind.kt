@@ -47,18 +47,6 @@ enum class ServerKind(
      */
     val urlPrefix: String,
 ) {
-    /** calibre-web: OPDS to browse, the Kobo protocol to sync. */
-    CALIBRE("calibre"),
-
-    /** Komga: its own REST API throughout. */
-    KOMGA("komga"),
-
-    /**
-     * liseur-sync: its own REST API to browse and download, the
-     * append-only op log to sync.
-     */
-    LISEUR_SYNC("liseur-sync"),
-
     /**
      * BookOrbit: its own REST API throughout, signed with a renewable
      * session rather than a long-lived secret.
@@ -70,6 +58,18 @@ enum class ServerKind(
      * another server. See `BookOrbitScope`.
      */
     BOOKORBIT("bookorbit"),
+
+    /**
+     * liseur-sync: its own REST API to browse and download, the
+     * append-only op log to sync.
+     */
+    LISEUR_SYNC("liseur-sync"),
+
+    /** calibre-web: OPDS to browse, the Kobo protocol to sync. */
+    CALIBRE("calibre"),
+
+    /** Komga: its own REST API throughout. */
+    KOMGA("komga"),
 
     /**
      * A server the reader describes themselves: an OPDS catalog

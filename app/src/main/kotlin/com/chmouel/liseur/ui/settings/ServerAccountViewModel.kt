@@ -148,7 +148,7 @@ data class ServerAccountUiState(
     val server: RemoteServer? = null,
     /** False until the stored server has been read; [server] is null before that too. */
     val serverLoaded: Boolean = false,
-    val kind: ServerKind = ServerKind.CALIBRE,
+    val kind: ServerKind = ServerKind.BOOKORBIT,
     val url: String = "",
     val username: String = "",
     val password: String = "",

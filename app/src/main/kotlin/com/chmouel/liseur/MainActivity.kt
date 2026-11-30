@@ -86,6 +86,7 @@ import com.chmouel.liseur.ui.library.SeriesScreen
 import com.chmouel.liseur.ui.library.LibraryViewModel
 import com.chmouel.liseur.ui.settings.ServerAccountScreen
 import com.chmouel.liseur.ui.settings.ServerAccountViewModel
+import com.chmouel.liseur.ui.settings.ServerProviderChoice
 import com.chmouel.liseur.ui.settings.AboutScreen
 import com.chmouel.liseur.ui.settings.SupportScreen
 import com.chmouel.liseur.ui.settings.AppLocales
@@ -531,14 +532,7 @@ private fun LiseurApp(
                             },
                             onOpenBookDetails = { book -> backStack.push(Route.BookDetails(book.url)) },
                             onConnectServer = { backStack.push(Route.ServerAccount) },
-                            onConnectEmptyLibrary = {
-                                if (context.container.librarySync.supportsBookServerOption) {
-                                    SettingsFocus.key = SettingsEntries.ServerAccount.key
-                                    backStack.push(Route.Settings)
-                                } else {
-                                    backStack.push(Route.ServerAccount)
-                                }
-                            },
+                            onConnectEmptyLibrary = { backStack.push(Route.ServerAccount) },
                             onOpenSyncSettings = {
                                 if (bookServer != null || !context.container.librarySync.supportsBookServerOption) {
                                     backStack.push(Route.ServerAccount)
@@ -782,10 +776,6 @@ private fun LiseurApp(
                                     context.container.readAloud.SettingsEntry(onClick = { openPage(Route.ReadAloud) })
                                 }
                             },
-                            flavorServerRows = {
-                                context.container.librarySync.SettingsEntry(onOpen = { openPage(Route.GoogleDrive) })
-                                context.container.readingTracker.SettingsEntry(onOpen = { openPage(Route.Hardcover) })
-                            },
                             serverSyncStatus = context.container.syncReporting.status,
                             serverSyncReport = context.container.syncReporting.report,
                             kosyncPeer = context.container.kosyncAccount.peer,
@@ -1022,19 +1012,17 @@ private fun LiseurApp(
                     }
 
                     Route.GoogleDrive -> {
-                        val mainServer by remember(context) {
-                            context.container.remoteAccount.server
-                        }.collectAsStateWithLifecycle(initialValue = null)
-                        context.container.librarySync.SettingsScreen(
-                            mainServer = mainServer,
-                            uploadPolicy = settings.uploadPolicy,
-                            onSetUploadPolicy = { policy -> scope.launch { repository.setUploadPolicy(policy) } },
+                        ServerAccountRoute(
                             onBack = back,
+                            initialProvider = ServerProviderChoice.Flavor("google_drive"),
                         )
                     }
 
                     Route.Hardcover -> {
-                        context.container.readingTracker.SettingsScreen(onBack = back)
+                        ServerAccountRoute(
+                            onBack = back,
+                            initialProvider = ServerProviderChoice.Flavor("hardcover"),
+                        )
                     }
 
                     Route.About -> {
@@ -1160,6 +1148,7 @@ private fun LiveStatsEffect(model: ReadingStatsViewModel) {
 @Composable
 private fun ServerAccountRoute(
     onBack: () -> Unit,
+    initialProvider: ServerProviderChoice? = null,
     viewModel: ServerAccountViewModel = viewModel(factory = ServerAccountViewModel.Factory),
 ) {
     val context = LocalContext.current
@@ -1168,6 +1157,7 @@ private fun ServerAccountRoute(
     ServerAccountScreen(
         state = state,
         librarySync = context.container.librarySync,
+        initialProvider = initialProvider,
         onKindChange = viewModel::setKind,
         onUrlChange = viewModel::setUrl,
         onUsernameChange = viewModel::setUsername,

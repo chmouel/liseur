@@ -74,7 +74,8 @@
     <string name="companion_gemini_key_missing">Adicione sua chave de API do Gemini na página Serviços externos e chaves de API para o assistente de leitura usar o Gemini.</string>
     <string name="companion_gemini_model_recommended">Recomendado para o assistente de leitura</string>
     <string name="companion_gemini_privacy">O texto anterior ao parágrafo selecionado é enviado ao Google com sua chave do Gemini; com resumos em segundo plano ativados, capítulos inteiros também são enviados. O Google pode cobrar por essas solicitações.</string>
-    <string name="hardcover_settings_summary">Desconectado · Acompanhar progresso e resenhas</string>
+    <string name="server_tagline_hardcover">Acompanhamento de leitura para livros, notas e resenhas</string>
+    <string name="server_sync_hardcover">Sincroniza progresso, status, notas e resenhas</string>
     <string name="hardcover_search_summary">Rastreador de leitura · Acompanhar progresso, avaliações e resenhas</string>
     <string name="hardcover_subtitle">Rastreador de leitura</string>
     <string name="hardcover_row_connected">Rastreador de leitura · @%1$s</string>
@@ -159,7 +160,8 @@
     <string name="hardcover_conflict_review_too_long">Esta resenha do Hardcover é longa demais para ser trazida ao Liseur.</string>
     <string name="hardcover_conflict_stale">O valor do Liseur mudou nesse meio-tempo. Confira e escolha de novo.</string>
     <string name="hardcover_review_public_note">Pública. Também é publicada como sua resenha no Hardcover.</string>
-    <string name="drive_sync_settings_summary">Desconectado · Sincronizar livros e progresso de leitura</string>
+    <string name="server_tagline_google_drive">Sua biblioteca no seu Google Drive</string>
+    <string name="server_sync_google_drive">Sincroniza livros, posição exata de leitura e notas</string>
     <string name="drive_sync_search_summary">Sincronizar livros, progresso de leitura e notas entre dispositivos</string>
     <string name="drive_welcome_connect_library_hint">Google Drive, Calibre, BookOrbit, OPDS e muitos outros.</string>
     <string name="drive_sync_server_active_notice">Conectado a %1$s (%2$s). Conectar o Google Drive substituirá a conexão com o servidor de livros, mantendo os livros baixados e o histórico de leitura.</string>

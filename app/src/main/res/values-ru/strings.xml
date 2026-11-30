@@ -340,6 +340,7 @@
     <string name="server_password_optional">Пароль (необязательно)</string>
     <string name="server_connect">Подключить</string>
     <string name="server_selected_badge">Выбрано</string>
+    <string name="server_kind_disconnect_first">Сначала отключите текущий сервер</string>
     <string name="server_status_active">Активно</string>
     <string name="server_status_paused">Приостановлено</string>
     <string name="server_status_syncing">Синхронизация</string>
@@ -977,7 +978,6 @@
     <string name="settings_dictionary_alt_language_auto">Автоматически</string>
     <string name="settings_dictionary_alt_language_auto_detail">Язык приложения, для книг на другом языке</string>
     <string name="settings_library">Библиотека</string>
-    <string name="settings_servers">Серверы</string>
     <string name="books_export_title">Экспортировать книги офлайн</string>
     <string name="books_export_detail">Скопируйте все EPUB, доступные офлайн, в папку. Имена существующих файлов будут пропущены.</string>
     <string name="books_export_progress">Экспорт книг: %1$d из %2$d</string>

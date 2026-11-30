@@ -306,6 +306,7 @@
     <string name="server_password_optional">Password (facoltativa)</string>
     <string name="server_connect">Connetti</string>
     <string name="server_selected_badge">Selezionato</string>
+    <string name="server_kind_disconnect_first">Disconnetti prima il server attuale</string>
     <string name="server_status_active">Attivo</string>
     <string name="server_status_paused">In pausa</string>
     <string name="server_status_syncing">Sincronizzazione</string>
@@ -923,7 +924,6 @@
     <string name="settings_dictionary_alt_language_auto">Automatica</string>
     <string name="settings_dictionary_alt_language_auto_detail">La lingua dell\'app, per i libri scritti in un\'altra lingua</string>
     <string name="settings_library">Libreria</string>
-    <string name="settings_servers">Server</string>
     <string name="books_export_title">Esporta libri offline</string>
     <string name="books_export_detail">Copia tutti gli EPUB disponibili offline in una cartella. I nomi di file esistenti vengono saltati.</string>
     <string name="books_export_progress">Esportazione libri: %1$d di %2$d</string>

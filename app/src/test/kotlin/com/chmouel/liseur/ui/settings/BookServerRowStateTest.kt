@@ -147,4 +147,114 @@ class BookServerRowStateTest {
             ),
         )
     }
+
+    @Test
+    fun `unified book server row shows disconnected subtitle when no provider is connected`() {
+        val row = resolveUnifiedBookServerRow(
+            providers = emptyList(),
+            disconnectedSubtitle = "Not connected · Calibre, Komga, OPDS & more",
+        )
+        assertEquals(null, row.primaryChoice)
+        assertEquals("Not connected · Calibre, Komga, OPDS & more", row.subtitle)
+        assertEquals(null, row.badge)
+        assertEquals(false, row.subtitleError)
+    }
+
+    @Test
+    fun `unified book server row shows single connected provider detail and badge`() {
+        val drive = ConnectedProviderSummary(
+            choice = ServerProviderChoice.Flavor("google_drive"),
+            title = "Google Drive",
+            detailSubtitle = "Google Drive · reader@example.com",
+            badge = ProviderStatusBadge("Active", ConnectionStatusTone.ACTIVE),
+        )
+        val row = resolveUnifiedBookServerRow(
+            providers = listOf(drive),
+            disconnectedSubtitle = "Not connected",
+        )
+        assertEquals(ServerProviderChoice.Flavor("google_drive"), row.primaryChoice)
+        assertEquals("Google Drive · reader@example.com", row.subtitle)
+        assertEquals(ProviderStatusBadge("Active", ConnectionStatusTone.ACTIVE), row.badge)
+    }
+
+    @Test
+    fun `unified book server row combines multiple active providers and picks highest priority badge`() {
+        val bookOrbit = ConnectedProviderSummary(
+            choice = ServerProviderChoice.Remote(ServerKind.BOOKORBIT),
+            title = "BookOrbit",
+            detailSubtitle = "BookOrbit · orbit.example.com",
+            badge = ProviderStatusBadge("Active", ConnectionStatusTone.ACTIVE),
+        )
+        val hardcoverPaused = ConnectedProviderSummary(
+            choice = ServerProviderChoice.Flavor("hardcover"),
+            title = "Hardcover",
+            detailSubtitle = "Hardcover · @reader · Manual sync only",
+            badge = ProviderStatusBadge("Paused", ConnectionStatusTone.PAUSED),
+        )
+        val combinedActive = resolveUnifiedBookServerRow(
+            providers = listOf(bookOrbit, hardcoverPaused),
+            disconnectedSubtitle = "Not connected",
+        )
+        assertEquals(ServerProviderChoice.Remote(ServerKind.BOOKORBIT), combinedActive.primaryChoice)
+        assertEquals("BookOrbit · Hardcover", combinedActive.subtitle)
+        assertEquals(ProviderStatusBadge("Active", ConnectionStatusTone.ACTIVE), combinedActive.badge)
+
+        val driveSyncing = ConnectedProviderSummary(
+            choice = ServerProviderChoice.Flavor("google_drive"),
+            title = "Google Drive",
+            detailSubtitle = "Google Drive · reader@example.com",
+            badge = ProviderStatusBadge("Syncing", ConnectionStatusTone.SYNCING),
+        )
+        val hardcoverError = ConnectedProviderSummary(
+            choice = ServerProviderChoice.Flavor("hardcover"),
+            title = "Hardcover",
+            detailSubtitle = "Hardcover · Token refused",
+            badge = ProviderStatusBadge("Error", ConnectionStatusTone.ERROR),
+            subtitleError = true,
+        )
+        val combinedError = resolveUnifiedBookServerRow(
+            providers = listOf(driveSyncing, hardcoverError),
+            disconnectedSubtitle = "Not connected",
+        )
+        assertEquals(ServerProviderChoice.Flavor("google_drive"), combinedError.primaryChoice)
+        assertEquals("Google Drive · Hardcover", combinedError.subtitle)
+        assertEquals(ProviderStatusBadge("Error", ConnectionStatusTone.ERROR), combinedError.badge)
+
+        val combinedSyncing = resolveUnifiedBookServerRow(
+            providers = listOf(bookOrbit, driveSyncing.copy(choice = ServerProviderChoice.Flavor("hardcover"), title = "Hardcover")),
+            disconnectedSubtitle = "Not connected",
+        )
+        assertEquals(ProviderStatusBadge("Syncing", ConnectionStatusTone.SYNCING), combinedSyncing.badge)
+    }
+
+    @Test
+    fun `paused drive account stays connected alone and combines with other connected providers`() {
+        val pausedDrive = ConnectedProviderSummary(
+            choice = ServerProviderChoice.Flavor("google_drive"),
+            title = "Google Drive",
+            detailSubtitle = "Google Drive · reader@example.com · Syncing paused",
+            badge = ProviderStatusBadge("Paused", ConnectionStatusTone.PAUSED),
+        )
+        val aloneRow = resolveUnifiedBookServerRow(
+            providers = listOf(pausedDrive),
+            disconnectedSubtitle = "Not connected",
+        )
+        assertEquals(ServerProviderChoice.Flavor("google_drive"), aloneRow.primaryChoice)
+        assertEquals("Google Drive · reader@example.com · Syncing paused", aloneRow.subtitle)
+        assertEquals(ProviderStatusBadge("Paused", ConnectionStatusTone.PAUSED), aloneRow.badge)
+
+        val bookOrbit = ConnectedProviderSummary(
+            choice = ServerProviderChoice.Remote(ServerKind.BOOKORBIT),
+            title = "BookOrbit",
+            detailSubtitle = "BookOrbit · orbit.example.com",
+            badge = ProviderStatusBadge("Active", ConnectionStatusTone.ACTIVE),
+        )
+        val withServerRow = resolveUnifiedBookServerRow(
+            providers = listOf(bookOrbit, pausedDrive),
+            disconnectedSubtitle = "Not connected",
+        )
+        assertEquals(ServerProviderChoice.Remote(ServerKind.BOOKORBIT), withServerRow.primaryChoice)
+        assertEquals("BookOrbit · Google Drive", withServerRow.subtitle)
+        assertEquals(ProviderStatusBadge("Active", ConnectionStatusTone.ACTIVE), withServerRow.badge)
+    }
 }
