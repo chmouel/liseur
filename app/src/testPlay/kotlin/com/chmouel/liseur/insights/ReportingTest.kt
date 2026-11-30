@@ -2,10 +2,12 @@ package com.chmouel.liseur.insights
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.chmouel.liseur.data.remote.ServerKind
 import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -209,6 +211,109 @@ class ReportingTest {
             events.forEach(reports::capture)
             reports.flush()
             assertNull(server.takeRequest(1, TimeUnit.SECONDS))
+        } finally {
+            reports.stop()
+            server.close()
+        }
+    }
+
+    @Test fun serverTypeIsReportedFromAFixedVocabulary() {
+        val foreground = ReportingPayload.properties(
+            UsageEvent.APP_FOREGROUNDED.wireName,
+            "1",
+            extra = mapOf(SERVER_TYPE_PROPERTY to ReportedServerType.KOMGA.wireName),
+        )!!
+        assertEquals("komga", foreground[SERVER_TYPE_PROPERTY])
+
+        // A value the allowlist does not know, and any key it does not
+        // name, stay queued but never reach the wire.
+        val refused = ReportingPayload.properties(
+            UsageEvent.APP_FOREGROUNDED.wireName,
+            "1",
+            extra = mapOf(
+                SERVER_TYPE_PROPERTY to "https://books.example.com",
+                "server_url" to "https://books.example.com",
+            ),
+        )!!
+        assertFalse(refused.containsKey(SERVER_TYPE_PROPERTY))
+        assertFalse(refused.containsKey("server_url"))
+
+        // Only the foreground probe carries it.
+        val book = ReportingPayload.properties(
+            UsageEvent.BOOK_OPENED.wireName,
+            "1",
+            extra = mapOf(SERVER_TYPE_PROPERTY to ReportedServerType.NONE.wireName),
+        )!!
+        assertFalse(book.containsKey(SERVER_TYPE_PROPERTY))
+    }
+
+    @Test fun everyServerKindHasItsOwnReportedNameAndNoneIsOneToo() {
+        assertEquals("none", ReportedServerType.of(null).wireName)
+        assertEquals(
+            setOf("calibre_web", "komga", "bookorbit", "liseur_sync", "custom", "none"),
+            ReportedServerType.wireNames,
+        )
+        // One more than the kinds, because [NONE] is the extra answer.
+        assertEquals(ServerKind.entries.size + 1, ReportedServerType.entries.size)
+        assertEquals(
+            ServerKind.entries.size,
+            ServerKind.entries.map { ReportedServerType.of(it) }.toSet().size,
+        )
+    }
+
+    @Test fun aFailedAccountReadCostsOnlyTheServerKind() = runBlocking {
+        assertEquals(
+            mapOf(SERVER_TYPE_PROPERTY to "komga"),
+            foregroundProperties { ServerKind.KOMGA },
+        )
+        assertEquals(
+            mapOf(SERVER_TYPE_PROPERTY to "none"),
+            foregroundProperties { null },
+        )
+        // The event still goes out when the account cannot be read; what
+        // it loses is the property, which is the documented meaning of a
+        // foreground report without one.
+        assertEquals(
+            emptyMap<String, String>(),
+            foregroundProperties { error("database unavailable") },
+        )
+    }
+
+    @Test fun aCancelledAccountReadStillCancels() = runBlocking {
+        var cancelled: CancellationException? = null
+        try {
+            foregroundProperties { throw CancellationException("process gone") }
+        } catch (cancel: CancellationException) {
+            cancelled = cancel
+        }
+        assertNotNull(cancelled)
+    }
+
+    @Test fun probeSendsTheServerKindAndNothingElseItWasHanded() = runBlocking {
+        val server = MockWebServer()
+        server.start(InetAddress.getByName("127.0.0.1"), 0)
+        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString())
+        try {
+            server.enqueue(MockResponse(code = 200, body = "{}"))
+            reports.capture(
+                UsageEvent.APP_FOREGROUNDED,
+                mapOf(
+                    SERVER_TYPE_PROPERTY to ReportedServerType.LISEUR_SYNC.wireName,
+                    "server_url" to "https://private.example",
+                ),
+            )
+            reports.flush()
+            val event = JSONObject(server.takeRequest(10, TimeUnit.SECONDS)!!.body!!.utf8())
+                .getJSONArray("batch")
+                .getJSONObject(0)
+            val properties = event.getJSONObject("properties")
+            assertEquals("app_foregrounded", event.getString("event"))
+            assertEquals("liseur_sync", properties.getString(SERVER_TYPE_PROPERTY))
+            assertEquals(
+                setOf("app_version", "feature", "\$process_person_profile", SERVER_TYPE_PROPERTY),
+                properties.keys().asSequence().toSet(),
+            )
+            assertFalse(properties.toString().contains("private.example"))
         } finally {
             reports.stop()
             server.close()

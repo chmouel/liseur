@@ -26,9 +26,18 @@ enum class UsageEvent(val wireName: String, val feature: String) {
     COMPANION_LOOKUP_CANCELLED("companion_lookup_cancelled", "companion"),
 }
 
+/** The one extra event property the reporter offers: which server kind. */
+const val SERVER_TYPE_PROPERTY = "server_type"
+
 interface UsageReporting {
     val enabled: StateFlow<Boolean>
     suspend fun setEnabled(enabled: Boolean)
-    fun capture(event: UsageEvent)
+
+    /**
+     * Records [event], with [properties] limited to the fixed vocabulary
+     * the payload allowlist accepts. Anything else is dropped before the
+     * event reaches the queue.
+     */
+    fun capture(event: UsageEvent, properties: Map<String, String> = emptyMap())
     fun setScreen(screen: String) = Unit
 }
