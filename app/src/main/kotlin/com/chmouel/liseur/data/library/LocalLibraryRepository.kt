@@ -1835,7 +1835,11 @@ private val UNINITIALIZED = Any()
  * conflated state holder so slow collectors never retain obsolete snapshots.
  */
 internal fun <T> Flow<T>.shareLatest(scope: CoroutineScope): Flow<T> =
-    stateIn(scope, SharingStarted.WhileSubscribed(5_000), UNINITIALIZED)
+    stateIn(
+        scope,
+        SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000, replayExpirationMillis = 0),
+        UNINITIALIZED,
+    )
         .filter { it !== UNINITIALIZED }
         .map {
             @Suppress("UNCHECKED_CAST")
