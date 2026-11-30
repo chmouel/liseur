@@ -44,37 +44,32 @@ private val ELIDED = listOf("l'", "l\u2019", "d'", "d\u2019")
 /**
  * The string a title or an author actually files under: case and accents
  * folded, trimmed, and without a leading article.
- *
- * Only a *leading* article goes, and only when something follows it, so
- * a book called *The* still files under T rather than vanishing to the
- * top of the list.
  */
-fun sortKey(text: String?): String {
+fun sortKey(text: String?): String = elided(text).foldForSort()
+
+/**
+ * [text] trimmed and lowercased, without the leading article that does not
+ * decide where it files.
+ *
+ * Only a *leading* article goes, and only when something follows it, so a
+ * book called *The* still files under T rather than vanishing to the top of
+ * the list.
+ */
+internal fun elided(text: String?): String {
     val trimmed = text?.trim()?.lowercase().orEmpty()
     if (trimmed.isEmpty()) return ""
 
     ELIDED.firstOrNull { trimmed.startsWith(it) }?.let { elision ->
         val rest = trimmed.removePrefix(elision).trimStart()
-        return rest.ifEmpty { trimmed }.foldForSort()
+        return rest.ifEmpty { trimmed }
     }
 
     val space = trimmed.indexOf(' ')
-    if (space <= 0) return trimmed.foldForSort()
+    if (space <= 0) return trimmed
     val first = trimmed.substring(0, space)
-    if (first !in ARTICLES) return trimmed.foldForSort()
+    if (first !in ARTICLES) return trimmed
     val rest = trimmed.substring(space + 1).trimStart()
-    return rest.ifEmpty { trimmed }.foldForSort()
-}
-
-// Older Android ICU builds reject the Java-only `\p{IsLatin}` alias with PatternSyntaxException.
-internal val LATIN_COMBINING_MARKS = Regex("(\\p{Script=Latin})\\p{Mn}+")
-
-internal fun String.foldForSort(): String {
-    val nfd = java.text.Normalizer.normalize(this, java.text.Normalizer.Form.NFD)
-        .replace(LATIN_COMBINING_MARKS, "$1")
-    return java.text.Normalizer.normalize(nfd, java.text.Normalizer.Form.NFC)
-        .lowercase()
-        .replace('ς', 'σ')
+    return rest.ifEmpty { trimmed }
 }
 
 /**
@@ -120,16 +115,53 @@ internal fun Book.recentAt(readAt: Long?): Long {
  * unknown author is not a name, and pretending it sorts before A only
  * buries the books that do have one.
  */
+/**
+ * A book with the strings it files under, folded once.
+ *
+ * The fold is a normalise pass and a scan of the string: cheap once, and
+ * expensive n log n times. A comparator that folded on every comparison
+ * spent most of a large library's sort folding the same titles again.
+ */
+private class FiledBook(
+    val book: Book,
+    val title: String,
+    val author: String = "",
+    val series: String = "",
+    val rank: Int = 0,
+    val at: Long = 0L,
+)
+
 fun List<Book>.arrangedBy(
     sort: LibrarySort,
     reversed: Boolean = false,
     readAt: Map<String, Long> = emptyMap(),
 ): List<Book> {
-    val byTitle = compareBy<Book>({ sortKey(it.title) }, { it.url })
+    val filed = when (sort) {
+        LibrarySort.TITLE, LibrarySort.ADDED ->
+            map { FiledBook(it, title = sortKey(it.title)) }
+
+        LibrarySort.AUTHOR ->
+            map { FiledBook(it, title = sortKey(it.title), author = sortKey(it.author)) }
+
+        LibrarySort.SERIES ->
+            map { FiledBook(it, title = sortKey(it.title), series = seriesKey(it.seriesName)) }
+
+        LibrarySort.RECENT ->
+            map {
+                FiledBook(
+                    it,
+                    title = sortKey(it.title),
+                    rank = it.recentRank(readAt[it.url]),
+                    at = it.recentAt(readAt[it.url]),
+                )
+            }
+    }
+
+    val byTitle = compareBy<FiledBook>({ it.title }, { it.book.url })
 
     val comparator = when (sort) {
-        LibrarySort.RECENT -> compareBy<Book> { it.recentRank(readAt[it.url]) }
-            .thenByDescending { it.recentAt(readAt[it.url]) }
+        LibrarySort.RECENT -> compareBy<FiledBook> { it.rank }
+            .thenByDescending { it.at }
             .let { if (reversed) it.reversed() else it }
             .then(byTitle)
 
@@ -137,30 +169,30 @@ fun List<Book>.arrangedBy(
             (if (reversed) byTitle.reversed() else byTitle)
 
         LibrarySort.AUTHOR -> {
-            val named = compareBy<Book> { sortKey(it.author) }
+            val named = compareBy<FiledBook> { it.author }
             val ordered = if (reversed) named.reversed() else named
-            compareBy<Book> { if (it.author.isNullOrBlank()) 1 else 0 }
+            compareBy<FiledBook> { if (it.book.author.isNullOrBlank()) 1 else 0 }
                 .then(ordered)
                 .then(byTitle)
         }
 
-        LibrarySort.ADDED -> compareByDescending<Book> { it.addedAt }
+        LibrarySort.ADDED -> compareByDescending<FiledBook> { it.book.addedAt }
             .let { if (reversed) it.reversed() else it }
             .then(byTitle)
 
         LibrarySort.SERIES -> {
-            val bySeriesName = compareBy<Book> { seriesKey(it.seriesName) }
+            val bySeriesName = compareBy<FiledBook> { it.series }
             val ordered = (if (reversed) bySeriesName.reversed() else bySeriesName)
                 // Within a series the numbers are the order, and
                 // reversing the shelf must not read a series backwards:
                 // book 3 before book 2 is not a useful view of anything.
-                .thenBy { it.seriesIndex == null }
-                .thenBy { it.seriesIndex ?: 0.0 }
-            compareBy<Book> { if (it.seriesName.isNullOrBlank()) 1 else 0 }
+                .thenBy { it.book.seriesIndex == null }
+                .thenBy { it.book.seriesIndex ?: 0.0 }
+            compareBy<FiledBook> { if (it.book.seriesName.isNullOrBlank()) 1 else 0 }
                 .then(ordered)
                 .then(byTitle)
         }
     }
 
-    return sortedWith(comparator)
+    return filed.sortedWith(comparator).map { it.book }
 }
