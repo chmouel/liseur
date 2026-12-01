@@ -1242,10 +1242,9 @@ private fun LiseurApp(
         },
     )
     shownTab?.let { tab ->
-        // During a pager swipe, highlight the tab nearest the center
-        // rather than waiting for the swipe to settle.
+        // targetPage stays on the edge tab during overscroll
         val selected = if (pagerActive && atLibraryRoot) {
-            swipeTabAt(pagerState.currentPage, hasSeries)
+            swipeTabAt(pagerState.targetPage, hasSeries)
         } else {
             tab
         }
