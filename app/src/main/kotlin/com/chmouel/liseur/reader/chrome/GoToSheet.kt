@@ -94,7 +94,7 @@ fun GoToSheet(
     onConfirm: (GoToDestination) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var onChapters by rememberSaveable { mutableStateOf(opening == GoToOpening.CHAPTERS) }
+    var chaptersTab by rememberSaveable { mutableStateOf(opening == GoToOpening.CHAPTERS) }
     // Held here rather than in each tab, which leaves composition while
     // the other is shown and would take what was typed with it.
     var query by rememberSaveable { mutableStateOf("") }
@@ -131,14 +131,14 @@ fun GoToSheet(
                 }
             }
             SegmentedChoiceRow(Modifier.fillMaxWidth()) {
-                Segment(index = 0, count = 2, selected = onChapters, onClick = { onChapters = true }) {
+                Segment(index = 0, count = 2, selected = chaptersTab, onClick = { chaptersTab = true }) {
                     Text(stringResource(R.string.go_to_chapters))
                 }
-                Segment(index = 1, count = 2, selected = !onChapters, onClick = { onChapters = false }) {
+                Segment(index = 1, count = 2, selected = !chaptersTab, onClick = { chaptersTab = false }) {
                     Text(stringResource(R.string.go_to_position))
                 }
             }
-            if (onChapters) {
+            if (chaptersTab) {
                 ChaptersTab(questions, query, { query = it }, onConfirm)
             } else {
                 // Scrolls so a short window with the keyboard up can still
@@ -167,8 +167,8 @@ private fun ColumnScope.ChaptersTab(
     onQuery: (String) -> Unit,
     onConfirm: (GoToDestination) -> Unit,
 ) {
-    val all = remember(questions) { questions.chaptersFor("") }
-    val chapters = all.filter { it.title.orEmpty().contains(query.trim(), ignoreCase = true) }
+    val allChapters = remember(questions) { questions.chaptersFor("") }
+    val chapters = allChapters.filter { it.title.orEmpty().contains(query.trim(), ignoreCase = true) }
     val list = rememberLazyListState()
     LaunchedEffect(Unit) {
         val current = chapters.indexOfLast { it.firstPosition <= questions.currentPosition }
@@ -196,13 +196,6 @@ private fun ColumnScope.ChaptersTab(
     }
 }
 
-/**
- * A page, a percentage, a move of so many pages, or a chapter's name.
- *
- * The field opens on where the reader is, selected, so the first key
- * typed replaces it and confirming it untouched goes nowhere; the number
- * being moved from is still in front of a reader moving relative to it.
- */
 @Composable
 private fun PositionTab(
     questions: GoToQuestions,
