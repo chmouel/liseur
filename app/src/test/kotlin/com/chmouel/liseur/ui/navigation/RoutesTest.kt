@@ -188,4 +188,34 @@ class RoutesTest {
         nested.openSettingsResult(Route.PageTaps)
         assertEquals(listOf(Route.Library, Route.ReadingNavigation, Route.PageTaps), nested)
     }
+
+    @Test
+    fun aPagerSettingsPageGetsSettingsBeneathIt() {
+        val page = mutableListOf<Route>(Route.Library, Route.ReadingAppearance)
+        page.restoreSettingsParent()
+        assertEquals(listOf(Route.Library, Route.Settings, Route.ReadingAppearance), page)
+
+        val nested = mutableListOf<Route>(Route.Library, Route.ReadingNavigation, Route.PageTaps)
+        nested.restoreSettingsParent()
+        assertEquals(listOf(Route.Library, Route.Settings, Route.ReadingNavigation, Route.PageTaps), nested)
+
+        val licences = mutableListOf<Route>(Route.Library, Route.About, Route.Licences)
+        licences.restoreSettingsParent()
+        assertEquals(listOf(Route.Library, Route.Settings, Route.About, Route.Licences), licences)
+    }
+
+    @Test
+    fun aPageOpenedOutsideSettingsKeepsItsParent() {
+        val vocabulary = mutableListOf<Route>(Route.Library, Route.Vocabulary, Route.VocabularySettings)
+        vocabulary.restoreSettingsParent()
+        assertEquals(listOf(Route.Library, Route.Vocabulary, Route.VocabularySettings), vocabulary)
+
+        val details = mutableListOf<Route>(Route.Library, Route.BookDetails("content://books/1"))
+        details.restoreSettingsParent()
+        assertEquals(listOf<Route>(Route.Library, Route.BookDetails("content://books/1")), details)
+
+        val open = mutableListOf<Route>(Route.Library, Route.Settings, Route.About)
+        open.restoreSettingsParent()
+        assertEquals(listOf(Route.Library, Route.Settings, Route.About), open)
+    }
 }
