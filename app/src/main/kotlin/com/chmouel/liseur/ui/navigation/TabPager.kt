@@ -1,11 +1,9 @@
 package com.chmouel.liseur.ui.navigation
 
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,10 +41,8 @@ fun swipeableTabs(hasSeries: Boolean): List<MainTab> = buildList {
     add(MainTab.STATS)
 }
 
-/** Pager page index for this tab, or -1 when it is not in the pager. */
 fun MainTab.swipeIndex(hasSeries: Boolean): Int = swipeableTabs(hasSeries).indexOf(this)
 
-/** The tab at a pager page index. */
 fun swipeTabAt(index: Int, hasSeries: Boolean): MainTab = swipeableTabs(hasSeries).getOrElse(index) { MainTab.HOME }
 
 /**
@@ -55,8 +51,6 @@ fun swipeTabAt(index: Int, hasSeries: Boolean): MainTab = swipeableTabs(hasSerie
  * Bidirectional sync: when [currentTab] changes from outside (bar tap,
  * back), the pager scrolls to match; when the user swipes and the pager
  * settles, [onTabChanged] fires.
- *
- * On e-ink the pager jumps without animation and uses a snap fling spec.
  */
 @Composable
 fun TabPager(
@@ -75,7 +69,6 @@ fun TabPager(
     // collector does not echo the change back to the host.
     var syncing by remember { mutableStateOf(false) }
 
-    // Outside change (bar tap) -> pager follows.
     LaunchedEffect(currentTab, hasSeries) {
         val targetTab = currentTab
         val target = targetTab.swipeIndex(hasSeries)
@@ -85,9 +78,7 @@ fun TabPager(
                 if (eInk) pagerState.scrollToPage(target) else pagerState.animateScrollToPage(target)
             } finally {
                 syncing = false
-                // Only reconcile when a user gesture interrupted THIS
-                // request. If a newer tab selection superseded it
-                // (updatedTab moved on), let the new effect handle it.
+                // A newer tab selection starts its own synchronization.
                 if (updatedTab == targetTab) {
                     val actual = swipeTabAt(pagerState.settledPage, hasSeries)
                     if (actual != targetTab) updatedCallback(actual)
@@ -96,7 +87,6 @@ fun TabPager(
         }
     }
 
-    // Swipe settled -> tell the host.
     LaunchedEffect(pagerState, hasSeries) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
@@ -111,7 +101,7 @@ fun TabPager(
     val eInkSwipe = if (eInk && userScrollEnabled) {
         Modifier.pointerInput(pagerState, hasSeries) {
             val threshold = 48.dp.toPx()
-            val pageCount = swipeableTabs(hasSeries).size
+            val pageCount = pagerState.pageCount
             while (true) {
                 val totalDrag = awaitPointerEventScope {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -148,11 +138,6 @@ fun TabPager(
         modifier = modifier.then(eInkSwipe),
         userScrollEnabled = !eInk && userScrollEnabled,
         pageNestedScrollConnection = TabPageNestedScroll,
-        flingBehavior = if (eInk) {
-            PagerDefaults.flingBehavior(pagerState, snapAnimationSpec = snap())
-        } else {
-            PagerDefaults.flingBehavior(pagerState)
-        },
         key = { page -> swipeTabAt(page, hasSeries) },
     ) { page ->
         pageContent(swipeTabAt(page, hasSeries))

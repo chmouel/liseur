@@ -299,10 +299,6 @@ fun LibraryScreen(
     onWidgetBookHandled: () -> Boolean = { true },
     /** The bottom bar's state; the bar itself is drawn above the screens. */
     tabs: MainTabsState = rememberMainTabsState(),
-    /**
-     * When non-null the pager forces this library view, overriding the
-     * [MainTabsState] and series-view flags. Null preserves existing behavior.
-     */
     forcedView: MainTab? = null,
     onNavigateToTab: ((MainTab) -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -600,13 +596,13 @@ fun LibraryScreen(
         archived -> false
         forcedView == MainTab.HOME -> true
         forcedView == MainTab.LIBRARY || forcedView == MainTab.SERIES -> false
-        else -> !archived && layout.tabs && homeTab
+        else -> layout.tabs && homeTab
     }
     val showSeries = when {
         archived -> false
         forcedView == MainTab.SERIES -> state.series.isNotEmpty()
         forcedView == MainTab.HOME || forcedView == MainTab.LIBRARY -> false
-        else -> !showHome && !archived && state.seriesView && state.series.isNotEmpty()
+        else -> !showHome && state.seriesView && state.series.isNotEmpty()
     }
     val activeStyle = if (showHome) LibraryStyle.HOME else catalogueStyle
     val scrollStyleToTop: (LibraryStyle) -> Unit = { target ->
