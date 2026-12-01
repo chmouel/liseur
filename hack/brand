@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Derive every raster brand asset from the masters in docs/brand.
+
+The masters are the two app icons, a cream one (navy reader on a cream
+field) and its navy alternative, each drawn as a rounded square on a plain
+surround, plus the two README banners. Everything else is cut from them:
+
+- the adaptive launcher foreground, from the cream icon with its field
+  keyed out, so the background layer (the logo_field colour, blue in the
+  dev flavour) shows through instead, and the Android 12 splash icon, the
+  same cut with the field kept;
+- the themed-icon monochrome layer, from the same cut;
+- the transparent emblems the library bar, About, and welcome screens
+  use, one per icon;
+- the 512x512 store icon, the GitHub social preview, and docs/brand/icon.png,
+  the cream icon cut to its rounded square for the promo pages.
+
+Needs Pillow and numpy.
+
+Usage: hack/brand
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+BRAND = ROOT / "docs/brand"
+RES = ROOT / "app/src/main/res"
+
+ICON_LIGHT = BRAND / "icon-light.png"
+ICON_DARK = BRAND / "icon-dark.png"
+BANNER_LIGHT = BRAND / "banner-light.png"
+
+# The flat fields the two icons are painted on. LIGHT_FIELD is also
+# @color/logo_field, so the keyed foreground sits on the colour it was cut from.
+LIGHT_FIELD = (252, 240, 224)
+DARK_FIELD = (17, 22, 31)
+
+DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
+
+# An adaptive icon layer is 108dp and a launcher shows the central 72dp of
+# it, so the rounded square is scaled to exactly the visible part. The
+# Android 12 splash icon has the same two-thirds ratio (160dp of 240dp).
+VISIBLE = 72 / 108
+LAUNCHER_DP = 108
+SPLASH_DP = 240
+EMBLEM_DP = 180  # the welcome hero at its tallest
+
+# A pixel this close to the field is field; this far, all ink. In between
+# it is a blend, which keeps anti-aliased edges soft.
+KEY_NEAR = 20.0
+KEY_FAR = 70.0
+
+def load(path: Path) -> np.ndarray:
+    return np.asarray(Image.open(path).convert("RGB")).astype(np.float64)
+
+def square_mask(image: np.ndarray) -> np.ndarray:
+    """The rounded square, told from the surround and its soft drop shadow.
+
+    The surround of the cream icon is white shading to a light neutral grey,
+    that of the navy one black shading to dark grey: neither is a colour the
+    artwork uses, so a pixel is outside when it is near grey on the
+    surround's side of the scale.
+    """
+    spread = image.max(axis=2) - image.min(axis=2)
+    if image[2, 2].mean() > 128:
+        outside = (image.min(axis=2) >= 226) & (spread < 12)
+    else:
+        outside = (image.max(axis=2) < 24) & (spread < 10)
+    inside = ~outside
+    # The square is convex, so each row is solid between its outermost hits;
+    # that closes any interior pixel that happens to match the surround.
+    mask = np.zeros_like(inside)
+    for y in np.flatnonzero(inside.any(axis=1)):
+        xs = np.flatnonzero(inside[y])
+        mask[y, xs[0]:xs[-1] + 1] = True
+    return mask
+
+def bounds(mask: np.ndarray) -> tuple[int, int, int, int]:
+    ys, xs = np.nonzero(mask)
+    return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+
+def full_bleed(image: np.ndarray, field: tuple[int, int, int]) -> np.ndarray:
+    """The square's contents with its rounded corners filled in with the field."""
+    mask = square_mask(image)
+    left, top, right, bottom = bounds(mask)
+    image = image[top:bottom, left:right].copy()
+    mask = mask[top:bottom, left:right]
+    # Shrink mask slightly to drop the dark surround anti-aliasing rim.
+    inset = 4
+    eroded = mask.copy()
+    eroded[:inset, :] = False
+    eroded[-inset:, :] = False
+    eroded[:, :inset] = False
+    eroded[:, -inset:] = False
+    for dy, dx in ((-inset, 0), (inset, 0), (0, -inset), (0, inset)):
+        eroded &= np.roll(mask, (dy, dx), axis=(0, 1))
+    field_rgb = np.array(field, dtype=np.float64)
+    return np.where(eroded[..., None], image, field_rgb)
+
+def key(image: np.ndarray, field: tuple[int, int, int]) -> np.ndarray:
+    """Make the field transparent, un-mixing it from the edges it blends into."""
+    field_rgb = np.array(field, dtype=np.float64)
+    distance = np.sqrt(((image - field_rgb) ** 2).sum(axis=2))
+    alpha = np.clip((distance - KEY_NEAR) / (KEY_FAR - KEY_NEAR), 0.0, 1.0)
+    safe = np.maximum(alpha, 1e-6)[..., None]
+    colour = np.clip((image - (1 - alpha[..., None]) * field_rgb) / safe, 0, 255)
+    return np.dstack([colour, alpha * 255])
+
+def to_image(array: np.ndarray) -> Image.Image:
+    mode = "RGBA" if array.shape[2] == 4 else "RGB"
+    return Image.fromarray(np.round(array).astype(np.uint8), mode)
+
+def save_densities(image: Image.Image, name: str, dp: int) -> None:
+    for density, scale in DENSITIES.items():
+        size = round(dp * scale)
+        target = RES / f"drawable-{density}/{name}.webp"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        image.resize((size, size), Image.LANCZOS).save(target, "WEBP", lossless=True, exact=True)
+        print(f"wrote {target.relative_to(ROOT)}")
+
+def launcher_layer(art: np.ndarray, field: tuple[int, int, int]) -> np.ndarray:
+    """Pad the full-bleed square out to the 108dp layer with its flat field."""
+    h, w = art.shape[:2]
+    side = max(h, w)
+    pad = round(side * (1 / VISIBLE - 1) / 2)
+    total = side + 2 * pad
+    out = np.empty((total, total, 3), dtype=np.float64)
+    out[:] = np.array(field, dtype=np.float64)
+    y = (total - h) // 2
+    x = (total - w) // 2
+    out[y:y + h, x:x + w] = art
+    return out
+
+def monochrome(foreground: np.ndarray) -> np.ndarray:
+    """One flat ink for themed icons."""
+    white = np.full(foreground.shape[:2] + (3,), 255.0)
+    return np.dstack([white, foreground[..., 3]])
+
+def emblem(image: np.ndarray, field: tuple[int, int, int]) -> Image.Image:
+    """The mark alone on transparency, cut to its rounded square."""
+    mask = square_mask(image)
+    keyed = key(image, field)
+    keyed[..., 3] *= mask
+    left, top, right, bottom = bounds(mask)
+    keyed = keyed[top:bottom, left:right]
+    side = max(keyed.shape[:2])
+    square = np.zeros((side, side, 4))
+    y = (side - keyed.shape[0]) // 2
+    x = (side - keyed.shape[1]) // 2
+    square[y:y + keyed.shape[0], x:x + keyed.shape[1]] = keyed
+    return to_image(square)
+
+def rounded_icon(image: np.ndarray, target: Path, size: int = 512) -> None:
+    """The icon on transparency, its own rounded corners kept."""
+    mask = square_mask(image)
+    left, top, right, bottom = bounds(mask)
+    rgba = np.dstack([image, mask * 255.0])[top:bottom, left:right]
+    # Downscaling the hard mask is what anti-aliases the corners.
+    to_image(rgba).resize((size, size), Image.LANCZOS).save(target, optimize=True)
+    print(f"wrote {target.relative_to(ROOT)}")
+
+def social_preview(target: Path) -> None:
+    """GitHub's 1280x640 card: the light banner on its own field, resting on the bottom edge."""
+    banner = Image.open(BANNER_LIGHT).convert("RGB")
+    width, height = 1280, 640
+    banner = banner.resize((width, round(banner.height * width / banner.width)), Image.LANCZOS)
+    card = Image.new("RGB", (width, height), banner.getpixel((width // 2, 4)))
+    card.paste(banner, (0, height - banner.height))
+    card.save(target, optimize=True)
+    print(f"wrote {target.relative_to(ROOT)}")
+
+def main() -> int:
+    light = load(ICON_LIGHT)
+    dark = load(ICON_DARK)
+
+    layer = launcher_layer(full_bleed(dark, DARK_FIELD), DARK_FIELD)
+    foreground = key(layer, DARK_FIELD)
+    big = to_image(foreground).resize((SPLASH_DP * 4,) * 2, Image.LANCZOS)
+    save_densities(big, "ic_launcher_foreground", LAUNCHER_DP)
+    # The splash keeps its field: not every launch path paints
+    # windowSplashScreenIconBackgroundColor behind the icon.
+    save_densities(to_image(layer).resize(big.size, Image.LANCZOS), "ic_splash_logo", SPLASH_DP)
+    save_densities(to_image(monochrome(foreground)).resize(big.size, Image.LANCZOS),
+                   "ic_launcher_monochrome", LAUNCHER_DP)
+
+    save_densities(emblem(light, LIGHT_FIELD), "ic_brand_emblem_transparent", EMBLEM_DP)
+    save_densities(emblem(dark, DARK_FIELD), "ic_brand_emblem_night_transparent", EMBLEM_DP)
+
+    store = ROOT / "fastlane/metadata/android/en-US/images/icon.png"
+    to_image(full_bleed(dark, DARK_FIELD)).resize((512, 512), Image.LANCZOS).save(store, optimize=True)
+    print(f"wrote {store.relative_to(ROOT)}")
+
+    rounded_icon(dark, BRAND / "icon.png")
+    social_preview(ROOT / "docs/social-preview.png")
+    return 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

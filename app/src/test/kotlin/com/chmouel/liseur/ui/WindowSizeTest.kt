@@ -40,6 +40,11 @@ class WindowSizeTest {
     }
 
     @Test
+    fun `the reading tile is square`() {
+        assertEquals(1f, BRAND_TILE_ASPECT)
+    }
+
+    @Test
     fun `a phone shows the reading tile small`() {
         assertEquals(48.dp, brandTileHeight(360.dp))
     }

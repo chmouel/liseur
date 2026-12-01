@@ -101,8 +101,12 @@ target wrapping them. Run `make help` for the short list. See
   `verify-selection-layout`, `make-font-size-book`, `make-notes-book`).
   Run by hand when touching the corresponding reader scripts or fixtures;
   not part of `make check` or linted.
-- `icon`: Renders the adaptive launcher icon (two vector drawables)
-  to a flat PNG for the F-Droid listing and the README.
+- `brand`: Cuts every raster brand asset from the masters in
+  `docs/brand` (the cream icon, its navy alternative and the two
+  banners): the adaptive launcher foreground and monochrome layer, the
+  splash icon, the transparent About and welcome emblems, the 512x512
+  store icon and `docs/social-preview.png`. Run it after replacing a
+  master. Needs Pillow and numpy.
 - `shelf-textures`: Draws the Shelves library style images into
   `res/drawable-nodpi` with Pillow and a fixed seed: the grayscale wall
   tiles (bricks, wood panelling, plaster), ledge, bracket and frames,

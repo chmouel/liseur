@@ -11,7 +11,7 @@ export default makeScene2D('outro', function* (view) {
   const stores = createRef<Txt>();
   const black = createRef<Rect>();
   view.add(<>
-    <Img ref={emblem} src="/emblem.webp" width={360} y={-160} scale={0.8} opacity={0} />
+    <Img ref={emblem} src="/emblem.png" width={360} y={-160} scale={0.8} opacity={0} />
     <Txt ref={title} fontFamily={fonts.title} fontSize={144} fill={palette.ink} y={85} opacity={0} text="Liseur" />
     <Txt ref={promise} fontFamily={fonts.body} fontSize={36} fill={palette.soft} y={230} opacity={0} text="Free & open source · No ads · No account" />
     <Txt ref={stores} fontFamily={fonts.body} fontSize={42} fill={palette.ink} y={375} opacity={0} text="On Google Play and F-Droid" />

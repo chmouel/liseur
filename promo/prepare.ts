@@ -13,7 +13,7 @@ export async function prepare() {
   }
   await cp(resolve(directory, 'assets/fonts'), resolve(directory, 'public/fonts'),
     {recursive: true, filter: file => !file.endsWith('.txt')});
-  await cp(resolve(root, 'app/src/main/res/drawable-xxxhdpi/ic_brand_emblem.webp'), resolve(directory, 'public/emblem.webp'));
+  await cp(resolve(root, 'docs/brand/icon.png'), resolve(directory, 'public/emblem.png'));
   const music = (await readdir(resolve(directory, 'assets'))).filter(name => /^music\.(mp3|wav|m4a|ogg|flac)$/.test(name));
   if (music.length > 1) throw new Error('Keep only one music track in promo/assets.');
   return music.length ? resolve(directory, 'assets', music[0]) : undefined;

@@ -1,6 +1,6 @@
 export const palette = {
-  plate: '#F0DFCA',
-  ink: '#183453',
+  plate: '#FCF0E0',
+  ink: '#102336',
   paper: '#FAF8F4',
   sepia: '#E7D2AF',
   night: '#19232D',

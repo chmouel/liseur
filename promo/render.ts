@@ -70,7 +70,7 @@ await rename(temporary, output);
 const contact = resolve(outDir, 'liseur-promo-contact-sheet.jpg');
 const frames = BEATS.slice(0, -1).map((time, index) => Math.round(Math.min(time + (BEATS[index + 1] - time) * 0.7, FADE - 0.3) * 30));
 execFileSync(ffmpeg, ['-y', '-v', 'error', '-i', output, '-vf',
-  `select='${frames.map(frame => `eq(n,${frame})`).join('+')}',scale=480:270,tile=4x2:padding=8:margin=8:color=0xF0DFCA`,
+  `select='${frames.map(frame => `eq(n,${frame})`).join('+')}',scale=480:270,tile=4x2:padding=8:margin=8:color=0xFCF0E0`,
   '-frames:v', '1', contact], {stdio: 'inherit'});
 const thumbnail = resolve(outDir, 'liseur-promo-thumbnail.jpg');
 const browser = await puppeteer.launch({

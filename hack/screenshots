@@ -802,7 +802,7 @@ percent_chip() {
 import re, sys, xml.etree.ElementTree as ET
 
 root = ET.parse(sys.argv[1]).getroot()
-floor = int(sys.argv[2]) * 85 // 100
+floor = int(sys.argv[2]) * 75 // 100
 for node in root.iter("node"):
     label = (node.get("text") or node.get("content-desc") or "").strip()
     box = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds") or "")
@@ -830,25 +830,26 @@ jump_to_percent() {
     # shellcheck disable=SC2086
     adb shell input tap $at
     wait_for "Go to" 10 contains >/dev/null || die "the Go to dialog never opened"
-    if on_screen "Go to page" exact; then
-        total=$(python3 -c '
+    total=$(python3 -c '
 import re, sys, xml.etree.ElementTree as ET
 
 root = ET.parse(sys.argv[1]).getroot()
 for node in root.iter("node"):
-    found = re.search(r"page from 1 to (\d+)", node.get("text") or "")
+    found = re.search(r"from 1 to (\d+)", node.get("text") or "")
     if found:
         print(found.group(1))
         sys.exit(0)
 sys.exit(1)
-' "$work/ui.xml") ||
-            die "the Go to dialog did not say how many pages the book has"
+' "$work/ui.xml" 2>/dev/null) || total=""
+    if [[ -n $total ]]; then
         wanted=$((total * percent / 100))
     else
         wanted=$percent
     fi
     # The field keeps what it was showing, so the digits it holds go first.
-    if on_screen "Percentage read" exact; then
+    if on_screen "Page, 45%" contains; then
+        tap_on "Page, 45%" contains
+    elif on_screen "Percentage read" exact; then
         tap_on "Percentage read" exact
     else
         tap_on "Page shown in the footer" exact
@@ -996,13 +997,13 @@ if ((empty_only)); then
     set_switch "Colours from your wallpaper" off
     back
     sleep 2
-    wait_for "Your library is empty" 20 >/dev/null ||
+    wait_for "Start your library" 20 >/dev/null ||
         die "the empty library never appeared"
     shot 16-empty-library
 
     adb shell cmd uimode night yes >/dev/null
     sleep 3
-    wait_for "Your library is empty" 20 >/dev/null ||
+    wait_for "Start your library" 20 >/dev/null ||
         die "the empty library never came back in the dark"
     shot 17-empty-library-dark
 

@@ -726,41 +726,51 @@ fun LibraryScreen(
                                 style = MaterialTheme.typography.titleLarge,
                             )
                         } else {
+                            val eInk = LocalEInk.current
+                            val tileShape = RoundedCornerShape(percent = 25)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { scrollCurrentToTop() },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                // A woman reading stretched out on her couch,
-                                // cut from the banner art — the reading mark,
-                                // in place of a plain wordmark or the launcher
-                                // icon.  Painted art with its own wall and
-                                // floor, so it is framed as a small tile
-                                // rather than knocked out to line work.
-                                //
-                                // Which cut to draw is asked of the theme in
-                                // force here, not of a -night qualifier: those
-                                // follow the system, and the app's own
-                                // light/dark setting is allowed to disagree.
-                                Image(
-                                    painter = painterResource(
-                                        if (darkMark) R.drawable.ic_reading_scene_night
-                                        else R.drawable.ic_reading_scene,
+                                Surface(
+                                    shape = tileShape,
+                                    color = if (eInk) {
+                                        MaterialTheme.colorScheme.surface
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (eInk) {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant.copy(
+                                                alpha = if (darkMark) 0.5f else 0.6f,
+                                            )
+                                        },
                                     ),
-                                    contentDescription = null,
-                                    // Fit, not Crop, and the frame pinned to
-                                    // the picture's own aspect: whatever
-                                    // height the bar ends up granting, the
-                                    // box can never come out wider than the
-                                    // art and take a slice off her head.
-                                    contentScale = ContentScale.Fit,
                                     modifier = Modifier
                                         .height(tileHeight)
-                                        .aspectRatio(BRAND_TILE_ASPECT)
-                                        .clip(RoundedCornerShape(if (wide) 14.dp else 10.dp)),
-                                )
-                                Spacer(Modifier.width(if (wide) 16.dp else 10.dp))
+                                        .aspectRatio(BRAND_TILE_ASPECT),
+                                ) {
+                                    Image(
+                                        painter = painterResource(
+                                            if (darkMark) {
+                                                R.drawable.ic_brand_emblem_night_transparent
+                                            } else {
+                                                R.drawable.ic_brand_emblem_transparent
+                                            },
+                                        ),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(if (darkMark) (if (wide) 4.dp else 2.dp) else 0.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(if (wide) 16.dp else 12.dp))
                                 Column(Modifier.weight(1f)) {
                                     // With the tabs, the bar names the tab, so
                                     // Home and Library never look like one screen.
@@ -771,6 +781,8 @@ fun LibraryScreen(
                                             showSeries -> stringResource(R.string.home_tile_series)
                                             else -> stringResource(R.string.library_tab_library)
                                         },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         style = if (wide) {
                                             MaterialTheme.typography.headlineMedium
                                         } else {
