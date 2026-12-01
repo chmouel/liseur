@@ -28,8 +28,9 @@ DEBUG_APK := app/build/outputs/apk/$(FLAVOR)/debug/app-$(FLAVOR)-debug.apk
 DEV_PACKAGE := $(PACKAGE).dev
 DEV_ACTIVITY := $(DEV_PACKAGE)/$(PACKAGE).MainActivity
 DEV_APK := app/build/outputs/apk/$(FLAVOR)/dev/app-$(FLAVOR)-dev.apk
+DEV_OPTIMIZED_APK := app/build/outputs/apk/$(FLAVOR)/devOptimized/app-$(FLAVOR)-devOptimized.apk
 
-.PHONY: help build build-all debug release bundle test test-fast lint check verify-release-tools verify-fdroid-tags e2e ai-stub clean emulator stop shutdown install run run-bg reset locale screenshots screenshots-stale promo-video promo-clips icon feature-graphic store-status dev dev-phone dev-install dev-run dev-reset dev-clear dev-uninstall dev-logcat dev-locale
+.PHONY: help build build-all debug release bundle test test-fast lint check verify-release-tools verify-fdroid-tags e2e ai-stub clean emulator stop shutdown install run run-bg reset locale screenshots screenshots-stale promo-video promo-clips icon feature-graphic store-status dev dev-phone dev-install dev-run dev-optimized dev-optimized-install dev-optimized-run dev-reset dev-clear dev-uninstall dev-logcat dev-locale
 
 help:
 	@printf '%s\n' \
@@ -56,6 +57,9 @@ help:
 		'make dev               Build the side-by-side APK ($(DEV_PACKAGE))' \
 		'make dev-install       Build and install it beside the real app' \
 		'make dev-run           Install it and launch it' \
+		'make dev-optimized     Build the small R8-shrunk side-by-side APK ($(DEV_PACKAGE))' \
+		'make dev-optimized-install Build and install the optimized dev APK' \
+		'make dev-optimized-run Install and launch the optimized dev APK' \
 		'make dev-reset         Reinstall it from scratch, wiping its storage' \
 		'make dev-clear         Wipe its data and backup, keeping it installed' \
 		'make dev-uninstall     Remove it' \
@@ -200,6 +204,19 @@ dev-install: dev-phone dev
 	$(ADB) $(ADB_PHONE_TARGET) install -r '$(DEV_APK)'
 
 dev-run: dev-install
+	@if [ -n "$(LOCALE)" ]; then \
+		$(ADB) $(ADB_PHONE_TARGET) shell cmd locale set-app-locales '$(DEV_PACKAGE)' --locales '$(LOCALE)'; \
+	fi
+	$(ADB) $(ADB_PHONE_TARGET) shell am start -n '$(DEV_ACTIVITY)'
+
+dev-optimized:
+	$(GRADLE) assemble$(FLAVOR_TASK)DevOptimized
+	@printf '%s\n' '$(DEV_OPTIMIZED_APK)'
+
+dev-optimized-install: dev-phone dev-optimized
+	$(ADB) $(ADB_PHONE_TARGET) install -r '$(DEV_OPTIMIZED_APK)'
+
+dev-optimized-run: dev-optimized-install
 	@if [ -n "$(LOCALE)" ]; then \
 		$(ADB) $(ADB_PHONE_TARGET) shell cmd locale set-app-locales '$(DEV_PACKAGE)' --locales '$(LOCALE)'; \
 	fi

@@ -113,7 +113,29 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             isMinifyEnabled = false
+            // Physical 64-bit ARM phones only; dropping the other ABIs trims ~45 MB from the Play APK.
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
         }
+        // Same side-by-side package and debug signing as `dev`, but with R8
+        // shrinking (without obfuscation) and compressed native libs so the
+        // APK is ~25 MB for fast transfer over slow links.
+        create("devOptimized") {
+            initWith(getByName("dev"))
+            isMinifyEnabled = true
+            isShrinkResources = true
+            matchingFallbacks += listOf("release", "debug")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+                "proguard-rules-dev-optimized.pro",
+            )
+        }
+    }
+
+    sourceSets.named("devOptimized") {
+        res.srcDir("src/dev/res")
     }
 
     // Two builds of the same app. `foss` is what F-Droid rebuilds and what
@@ -192,6 +214,12 @@ android {
                     (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
             }
         }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("devOptimized")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
     }
 }
 
