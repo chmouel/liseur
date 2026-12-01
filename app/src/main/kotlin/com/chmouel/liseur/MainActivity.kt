@@ -472,9 +472,8 @@ private fun LiseurApp(
         }
     }
 
-    val onSwipeTabChanged: (MainTab) -> Unit = { tab ->
-        swipeTabOverride = tab
-        if (tab != MainTab.STATS) library.leaveArchive()
+    val showLibraryTab: (MainTab) -> Unit = { tab ->
+        library.leaveArchive()
         when (tab) {
             MainTab.HOME -> tabs.pickedHome = true
             MainTab.LIBRARY -> {
@@ -488,6 +487,10 @@ private fun LiseurApp(
             }
             else -> Unit
         }
+    }
+    val onSwipeTabChanged: (MainTab) -> Unit = { tab ->
+        swipeTabOverride = tab
+        if (tab != MainTab.STATS) showLibraryTab(tab)
     }
 
     val atLibraryRoot = backStack.toList() == listOf(Route.Library)
@@ -506,22 +509,7 @@ private fun LiseurApp(
             // Only the library screen scrolls back up; Stats and Settings stay put.
             if (tab != MainTab.STATS && tab != MainTab.SETTINGS) tabs.topRequest++
         } else {
-            // The archive hides the bar, so a library tab picked from
-            // Stats or Settings means its own view, not the archive.
-            if (tab != MainTab.STATS && tab != MainTab.SETTINGS) library.leaveArchive()
-            when (tab) {
-                MainTab.HOME -> tabs.pickedHome = true
-                MainTab.LIBRARY -> {
-                    tabs.pickedHome = false
-                    library.showSeries(false)
-                }
-                MainTab.SERIES -> {
-                    tabs.pickedHome = false
-                    library.setReadingFilter(com.chmouel.liseur.ui.library.ALL_READING_STATES)
-                    library.showSeries(true)
-                }
-                MainTab.STATS, MainTab.SETTINGS -> Unit
-            }
+            if (tab != MainTab.STATS && tab != MainTab.SETTINGS) showLibraryTab(tab)
             if (Route.SettingsBackup in backStack) settingsZipBackup.close()
             if (pagerActive && tab != MainTab.SETTINGS) {
                 swipeTabOverride = tab
