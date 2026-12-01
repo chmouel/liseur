@@ -508,7 +508,11 @@ private fun LiseurApp(
                     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
                     backStack.push(Route.Settings)
                 }
-                top != null && top.isSettingsTree -> backStack.restoreSettingsParent()
+                // Only pages reached from the pager's Settings tab get Settings
+                // underneath. The same page opened from the library keeps the
+                // library as its way back.
+                top != null && top.isSettingsTree && currentSwipeTabState.value == MainTab.SETTINGS ->
+                    backStack.restoreSettingsParent()
             }
         }
     }
