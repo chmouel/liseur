@@ -8,10 +8,9 @@ import org.jsoup.nodes.Element
 internal data class HeadingEntry(
     val title: String,
     val href: String,
-    val level: Int,
     val children: List<HeadingEntry> = emptyList(),
 ) {
-    fun flatten(): List<HeadingEntry> = listOf(this) + children.flatMap { it.flatten() }
+    fun count(): Int = 1 + children.sumOf(HeadingEntry::count)
 }
 
 /**
@@ -36,7 +35,7 @@ internal object HeadingTableOfContents {
     ): List<HeadingEntry>? {
         if (!isClearlyTooSmall(readingOrderHrefs, tocHrefs)) return null
         val headings = build(readingOrderHrefs, cancelled, html)
-        return headings.takeIf { headings.sumOf { it.flatten().size } > tocHrefs.size }
+        return headings.takeIf { headings.sumOf(HeadingEntry::count) > tocHrefs.size }
     }
 
     fun isClearlyTooSmall(readingOrderHrefs: List<String>, tocHrefs: List<String>): Boolean {
@@ -117,6 +116,6 @@ internal object HeadingTableOfContents {
     private class Node(val title: String, val href: String, val level: Int) {
         val children = mutableListOf<Node>()
 
-        fun freeze(): HeadingEntry = HeadingEntry(title, href, level, children.map(Node::freeze))
+        fun freeze(): HeadingEntry = HeadingEntry(title, href, children.map(Node::freeze))
     }
 }
