@@ -201,6 +201,26 @@ fun MutableList<Route>.openSettingsResult(page: Route) {
     }
 }
 
+/** Pages reachable from Settings: its own pages, a search and the licences behind About. */
+val Route.isSettingsTree: Boolean
+    get() = isSettingsPage || this == Route.SettingsSearch || this == Route.Licences
+
+/**
+ * Puts Settings under a page the swipe pager opened from Settings.
+ *
+ * The pager shows Settings as one of its pages, so a page opened from it sits
+ * straight on the library. Widening the window turns the pager off, and the
+ * wide layout needs Settings on the stack to show the list beside the page.
+ * Pages opened from elsewhere, like the vocabulary settings from the
+ * vocabulary builder, keep the parent they came from.
+ */
+fun MutableList<Route>.restoreSettingsParent() {
+    val top = lastOrNull() ?: return
+    if (firstOrNull() != Route.Library || !top.isSettingsTree || Route.Settings in this) return
+    if (drop(1).any { !it.isSettingsTree }) return
+    add(1, Route.Settings)
+}
+
 /** Closes Settings and any page open beside it. */
 fun MutableList<Route>.closeSettings() {
     val settings = lastIndexOf(Route.Settings)
