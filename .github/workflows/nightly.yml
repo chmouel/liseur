@@ -67,7 +67,7 @@ jobs:
             git merge-base --is-ancestor "$candidate_sha" HEAD || continue
             git diff --quiet "$candidate_sha"..HEAD -- \
               app gradle gradlew gradlew.bat '*.gradle.kts' gradle.properties || continue
-            gh run watch "$candidate_id" --exit-status
+            gh run watch "$candidate_id" --exit-status || continue
 
             jobs=$(gh api --paginate \
               "repos/$GITHUB_REPOSITORY/actions/runs/$candidate_id/jobs?per_page=100" \
