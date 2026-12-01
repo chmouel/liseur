@@ -91,11 +91,9 @@ catalog, a sync server or both. An empty library offers four free catalogs
 account. Two home-screen widgets show the current cover or a grid of library
 covers.
 
-On the Play build, Google Drive can stand in for a book server. Catalog, reading
-progress, notes, book details, series order and ratings sync through Drive app
-data, and EPUBs can be uploaded to a Liseur folder there. The same build reports
-reading status, pages read, start and finish dates to Hardcover, and syncs
-ratings and reviews both ways once a book is matched to a Hardcover edition.
+On the [Google Play](https://play.google.com/store/apps/details?id=com.chmouel.liseur) build, 
+Google Drive or [Hardcover](https://hardcover.app/) can be used for your book server. allows you to sync your book positions your epubs catalogs 
+your reading progress, notes etc. 
 
 Liseur has no ads and no accounts. The F-Droid and GitHub builds carry no
 trackers or analytics; the Play build reports feature use under an anonymous
