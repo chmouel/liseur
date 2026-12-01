@@ -575,7 +575,7 @@ private fun LiseurApp(
                     Route.Library -> androidx.compose.runtime.key(libraryLaunchId) {
                         val bookServer by context.container.remoteAccount.server
                             .collectAsStateWithLifecycle(initialValue = null)
-                        val libraryRouteContent: @Composable (MainTab?, Boolean) -> Unit = { forcedView, isPagerPage ->
+                        val libraryRouteContent: @Composable (MainTab?) -> Unit = { forcedView ->
                             LibraryRoute(
                                 widgetRequest = launch?.request?.takeIf { !it.shortcut && it.bookUrl != null },
                                 onWidgetHandled = { launch?.request?.let(onLaunchHandled) },
@@ -617,7 +617,6 @@ private fun LiseurApp(
                                 tabs = tabs,
                                 forcedView = forcedView,
                                 onNavigateToTab = if (forcedView != null) onSwipeTabChanged else null,
-                                pagerPage = isPagerPage,
                             )
                         }
                         if (pagerActive) {
@@ -685,7 +684,7 @@ private fun LiseurApp(
                             ) { tab ->
                                 when (tab) {
                                     MainTab.HOME, MainTab.LIBRARY, MainTab.SERIES ->
-                                        libraryRouteContent(tab, true)
+                                        libraryRouteContent(tab)
                                     MainTab.STATS -> {
                                         val model: ReadingStatsViewModel = viewModel(
                                             factory = ReadingStatsViewModel.factory(),
@@ -712,7 +711,7 @@ private fun LiseurApp(
                                 }
                             }
                         } else {
-                            libraryRouteContent(null, false)
+                            libraryRouteContent(null)
                         }
                     }
 
@@ -1389,7 +1388,6 @@ private fun LibraryRoute(
     tabs: MainTabsState,
     forcedView: MainTab? = null,
     onNavigateToTab: ((MainTab) -> Unit)? = null,
-    pagerPage: Boolean = false,
     widgetRequest: LaunchRequest? = null,
     onWidgetHandled: () -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
@@ -1414,7 +1412,7 @@ private fun LibraryRoute(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    if (!pagerPage) {
+    if (forcedView == null) {
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
@@ -1451,7 +1449,7 @@ private fun LibraryRoute(
         }
     }
 
-    if (!pagerPage) {
+    if (forcedView == null) {
         val openImported by viewModel.openImported.collectAsStateWithLifecycle()
         LaunchedEffect(openImported) {
             val open = openImported ?: return@LaunchedEffect
@@ -1520,7 +1518,7 @@ private fun LibraryRoute(
         if (uri != null) viewModel.addFolder(uri)
     }
 
-    if (!pagerPage) {
+    if (forcedView == null) {
         LaunchedEffect(viewModel, lifecycleOwner) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 viewModel.openRequests.collect { request ->
