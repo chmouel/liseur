@@ -79,8 +79,7 @@ fun selectPrimaryEntity(
             if (score.isNaN() || score < minConfidence) return@mapNotNull null
             Triple(entityType, score, kind)
         }
-        .sortedWith(compareByDescending<Triple<String, Float, SmartEntityKind>> { it.second }.thenBy { it.first })
-        .firstOrNull()
+        .minWithOrNull(compareByDescending<Triple<String, Float, SmartEntityKind>> { it.second }.thenBy { it.first })
         ?.third
 
 private fun sendSmartActionPendingIntent(pendingIntent: PendingIntent) {
