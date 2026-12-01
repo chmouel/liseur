@@ -457,7 +457,6 @@ private fun LiseurApp(
         ) { swipePageCount }
     }
 
-    // When series disappear while the Series tab is shown, fall back.
     LaunchedEffect(hasSeries) {
         if (!hasSeries && currentSwipeTab == MainTab.SERIES) {
             swipeTabOverride = MainTab.LIBRARY
@@ -519,7 +518,6 @@ private fun LiseurApp(
             }
         }
     }
-    // Back from the Stats pager page or the Settings tab goes Home.
     val backOrHome: () -> Unit = {
         if (pagerActive && atLibraryRoot && currentSwipeTab == MainTab.STATS) {
             onSwipeTabChanged(MainTab.HOME)
