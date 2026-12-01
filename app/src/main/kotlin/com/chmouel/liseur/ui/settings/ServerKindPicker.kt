@@ -175,12 +175,9 @@ internal fun resolveInitialServerProviderChoice(
     if (connectedFlavor != null) {
         return ServerProviderChoice.Flavor(connectedFlavor.id)
     }
-    val firstFlavor = flavorProviders.firstOrNull()
-    return if (firstFlavor != null) {
-        ServerProviderChoice.Flavor(firstFlavor.id)
-    } else {
-        ServerProviderChoice.Remote(defaultRemoteKind)
-    }
+    return flavorProviders.firstOrNull()
+        ?.let { ServerProviderChoice.Flavor(it.id) }
+        ?: ServerProviderChoice.Remote(defaultRemoteKind)
 }
 
 /**
@@ -413,7 +410,7 @@ internal fun FlavorProviderLogo(
     Image(
         painter = painterResource(provider.logoRes),
         contentDescription = null,
-        modifier = modifier.size(32.dp),
+        modifier = modifier,
     )
 }
 
@@ -792,7 +789,7 @@ internal fun ServerKindLogo(kind: ServerKind, modifier: Modifier = Modifier) {
     Image(
         painter = painterResource(kind.logoRes()),
         contentDescription = null,
-        modifier = modifier.size(32.dp),
+        modifier = modifier,
     )
 }
 
@@ -804,14 +801,8 @@ private fun ServerKind.logoRes(): Int = when (this) {
     ServerKind.CUSTOM -> R.drawable.ic_server_custom
 }
 
-private fun ServerKind.syncIcon(): ImageVector = when (this) {
-    ServerKind.CUSTOM -> Icons.Outlined.Sync
-    else -> when (syncAbility) {
-        SyncAbility.EXACT -> Icons.Outlined.Sync
-        SyncAbility.PROGRESSION -> Icons.Outlined.Timeline
-        SyncAbility.NONE -> Icons.Outlined.Sync
-    }
-}
+private fun ServerKind.syncIcon(): ImageVector =
+    if (syncAbility == SyncAbility.PROGRESSION) Icons.Outlined.Timeline else Icons.Outlined.Sync
 
 /**
  * What the picker says about keeping your place.
