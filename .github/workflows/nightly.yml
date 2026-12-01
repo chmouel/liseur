@@ -59,6 +59,42 @@ jobs:
           fi
           gh run watch "$run_id" --exit-status
 
+          validated_sha=''
+          declare -A seen=()
+          while IFS=$'\t' read -r candidate_id candidate_sha; do
+            [[ -z "${seen[$candidate_id]:-}" ]] || continue
+            seen[$candidate_id]=1
+            git merge-base --is-ancestor "$candidate_sha" HEAD || continue
+            git diff --quiet "$candidate_sha"..HEAD -- \
+              app gradle gradlew gradlew.bat '*.gradle.kts' gradle.properties || continue
+            gh run watch "$candidate_id" --exit-status
+
+            jobs=$(gh api --paginate \
+              "repos/$GITHUB_REPOSITORY/actions/runs/$candidate_id/jobs?per_page=100" \
+              --jq '.jobs[] | [.name, .conclusion] | @tsv')
+            full=true
+            for name in unit-tests lint assemble; do
+              if ! grep -qxF "$name"$'\t'success <<< "$jobs"; then
+                full=false
+                break
+              fi
+            done
+            [[ "$full" == true ]] || continue
+            validated_sha=$candidate_sha
+            break
+          done < <(
+            printf '%s\t%s\n' "$run_id" "$sha"
+            gh run list --workflow build.yml --branch main --event push \
+              --limit 100 --json databaseId,headSha \
+              --jq '.[] | [.databaseId, .headSha] | @tsv'
+          )
+
+          if [[ -z "$validated_sha" ]]; then
+            printf 'No successful full main build found.\n' >&2
+            exit 1
+          fi
+          printf 'Reusing full build validation from %s.\n' "$validated_sha"
+
       - name: Tag it
         id: cut
         env:
