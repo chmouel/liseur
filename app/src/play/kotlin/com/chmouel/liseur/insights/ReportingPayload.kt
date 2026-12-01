@@ -7,18 +7,6 @@ internal data class CrashContext(
 )
 
 internal object ReportingPayload {
-    /**
-     * The extra properties an event may carry, and the fixed values each
-     * may have. Anything else a capture hands over is dropped: the queue
-     * takes whatever callers pass it, and an allowlist of this shape is
-     * the only thing standing between a server address and the wire.
-     */
-    private val extraProperties: Map<String, Map<String, Set<String>>> = mapOf(
-        UsageEvent.APP_FOREGROUNDED.wireName to mapOf(
-            SERVER_TYPE_PROPERTY to ReportedServerType.wireNames,
-        ),
-    )
-
     fun properties(
         event: String,
         version: String,
@@ -32,8 +20,10 @@ internal object ReportingPayload {
             put("app_version", version)
             put("\$process_person_profile", false)
             if (feature != null) put("feature", feature)
-            extraProperties[event]?.forEach { (key, allowed) ->
-                (extra[key] as? String)?.takeIf { it in allowed }?.let { put(key, it) }
+            if (event == UsageEvent.APP_FOREGROUNDED.wireName) {
+                (extra[SERVER_TYPE_PROPERTY] as? String)
+                    ?.takeIf { it in ReportedServerType.wireNames }
+                    ?.let { put(SERVER_TYPE_PROPERTY, it) }
             }
             if (exception != null && event == "\$exception") {
                 put("\$exception_list", sanitizeExceptions(exception))
