@@ -830,7 +830,15 @@ jump_to_percent() {
     # shellcheck disable=SC2086
     adb shell input tap $at
     wait_for "Go to" 10 contains >/dev/null || die "the Go to dialog never opened"
-    total=$(python3 -c '
+    # The field keeps what it was showing, so the digits it holds go first.
+    if on_screen "Page, 45%" contains; then
+        wanted="${percent}%"
+        tap_on "Page, 45%" contains
+    elif on_screen "Percentage read" exact; then
+        wanted=$percent
+        tap_on "Percentage read" exact
+    else
+        total=$(python3 -c '
 import re, sys, xml.etree.ElementTree as ET
 
 root = ET.parse(sys.argv[1]).getroot()
@@ -840,18 +848,9 @@ for node in root.iter("node"):
         print(found.group(1))
         sys.exit(0)
 sys.exit(1)
-' "$work/ui.xml" 2>/dev/null) || total=""
-    if [[ -n $total ]]; then
+' "$work/ui.xml" 2>/dev/null) ||
+            die "the Go to dialog did not say how many pages the book has"
         wanted=$((total * percent / 100))
-    else
-        wanted=$percent
-    fi
-    # The field keeps what it was showing, so the digits it holds go first.
-    if on_screen "Page, 45%" contains; then
-        tap_on "Page, 45%" contains
-    elif on_screen "Percentage read" exact; then
-        tap_on "Percentage read" exact
-    else
         tap_on "Page shown in the footer" exact
     fi
     adb shell input keyevent KEYCODE_MOVE_END
