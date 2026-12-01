@@ -33,12 +33,13 @@ private object TabPageNestedScroll : NestedScrollConnection {
         Velocity(available.x, 0f)
 }
 
-/** The tabs the pager swipes between, in order. Settings is never part of the swipe. */
+/** The tabs the pager swipes between, in order. */
 fun swipeableTabs(hasSeries: Boolean): List<MainTab> = buildList {
     add(MainTab.HOME)
     add(MainTab.LIBRARY)
     if (hasSeries) add(MainTab.SERIES)
     add(MainTab.STATS)
+    add(MainTab.SETTINGS)
 }
 
 fun MainTab.swipeIndex(hasSeries: Boolean): Int = swipeableTabs(hasSeries).indexOf(this)

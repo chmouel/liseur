@@ -21,6 +21,8 @@ import com.chmouel.liseur.ui.library.BrowserDownloadDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import androidx.compose.material3.adaptive.navigation3.rememberListDetailSceneStrategy
@@ -411,8 +413,10 @@ private fun LiseurApp(
     // Settings beside its pages on a wide window. Back pops one route at a
     // time: the default would skip Settings, whose list-and-placeholder
     // layout looks the same to the scaffold as list-and-page.
+    val scaffoldDirective = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
     val listDetail = rememberListDetailSceneStrategy<Route>(
         backNavigationBehavior = BackNavigationBehavior.PopLatest,
+        directive = scaffoldDirective,
     )
     // NavDisplay's transitions do not reach the panes, which animate on
     // their own; on e-paper they are told not to.
@@ -443,11 +447,12 @@ private fun LiseurApp(
         }
     }
 
-    // Swipe pager state. The pager replaces Route.Stats with a page
-    // inside Route.Library, so Stats is reached by swiping rather than
-    // pushing a route. Settings stays a route push (not in the pager).
+    // Swipe pager state. On single-pane screens, the pager includes Stats
+    // and Settings inside Route.Library so every bottom-bar tab is swipeable.
+    // On multi-pane (tablet) layouts, swiping is disabled so Route.Settings
+    // keeps its two-pane list-detail layout.
     val hasSeries = libraryState.series.isNotEmpty()
-    val pagerActive = libraryLayout.tabs
+    val pagerActive = libraryLayout.tabs && scaffoldDirective.maxHorizontalPartitions == 1
     var swipeTabOverride by rememberSaveable(libraryLaunchId) { mutableStateOf<MainTab?>(null) }
     val currentSwipeTab = swipeTabOverride ?: libraryTab
     val currentSwipeTabState = rememberUpdatedState(currentSwipeTab)
@@ -465,13 +470,33 @@ private fun LiseurApp(
             swipeTabOverride = MainTab.LIBRARY
         }
     }
-    // If a launch/shortcut pushes Route.Stats while the pager is active,
-    // absorb it into the pager instead.
+    // If a launch/shortcut or layout change leaves Route.Stats or Route.Settings
+    // on top while the pager is active, absorb it into the pager instead.
     LaunchedEffect(pagerActive, backStack.toList()) {
-        if (pagerActive && backStack.toList() == listOf(Route.Library, Route.Stats)) {
-            swipeTabOverride = MainTab.STATS
-            Snapshot.withMutableSnapshot { backStack.pop() }
+        if (!pagerActive) return@LaunchedEffect
+        when (backStack.toList()) {
+            listOf(Route.Library, Route.Stats) -> {
+                swipeTabOverride = MainTab.STATS
+                Snapshot.withMutableSnapshot { backStack.pop() }
+            }
+            listOf(Route.Library, Route.Settings) -> {
+                swipeTabOverride = MainTab.SETTINGS
+                Snapshot.withMutableSnapshot { backStack.pop() }
+            }
         }
+    }
+    // Keep the user on Stats or Settings if the pager turns off (e.g. unfolding
+    // into two-pane or disabling bottom tabs from inside Settings).
+    var wasPagerActive by remember { mutableStateOf(pagerActive) }
+    LaunchedEffect(pagerActive) {
+        if (wasPagerActive && !pagerActive && backStack.toList() == listOf(Route.Library)) {
+            when (currentSwipeTabState.value) {
+                MainTab.STATS -> Snapshot.withMutableSnapshot { backStack.push(Route.Stats) }
+                MainTab.SETTINGS -> Snapshot.withMutableSnapshot { backStack.push(Route.Settings) }
+                else -> Unit
+            }
+        }
+        wasPagerActive = pagerActive
     }
 
     val showLibraryTab: (MainTab) -> Unit = { tab ->
@@ -492,15 +517,19 @@ private fun LiseurApp(
     }
     val onSwipeTabChanged: (MainTab) -> Unit = { tab ->
         swipeTabOverride = tab
-        if (tab != MainTab.STATS) showLibraryTab(tab)
+        if (tab != MainTab.STATS && tab != MainTab.SETTINGS) showLibraryTab(tab)
     }
 
     val atLibraryRoot = backStack.toList() == listOf(Route.Library)
     val shownTab = when {
         pagerActive && atLibraryRoot -> {
-            // Stats has no LibraryScreen to set libraryBar, so always
-            // show the bar on that page (also survives process death).
-            if (currentSwipeTab == MainTab.STATS || tabs.libraryBar) currentSwipeTab else null
+            // Stats and Settings have no LibraryScreen to set libraryBar, so always
+            // show the bar on those pages (also survives process death).
+            if (currentSwipeTab == MainTab.STATS || currentSwipeTab == MainTab.SETTINGS || tabs.libraryBar) {
+                currentSwipeTab
+            } else {
+                null
+            }
         }
         else -> backStack.mainTab(libraryTab)?.takeIf {
             libraryLayout.tabs && (it != libraryTab || tabs.libraryBar)
@@ -513,7 +542,7 @@ private fun LiseurApp(
         } else {
             if (tab != MainTab.STATS && tab != MainTab.SETTINGS) showLibraryTab(tab)
             if (Route.SettingsBackup in backStack) settingsZipBackup.close()
-            if (pagerActive && tab != MainTab.SETTINGS) {
+            if (pagerActive) {
                 swipeTabOverride = tab
                 Snapshot.withMutableSnapshot { backStack.selectTab(MainTab.HOME) }
             } else {
@@ -522,13 +551,69 @@ private fun LiseurApp(
         }
     }
     val backOrHome: () -> Unit = {
-        if (pagerActive && atLibraryRoot && currentSwipeTab == MainTab.STATS) {
+        if (pagerActive && atLibraryRoot && (currentSwipeTab == MainTab.STATS || currentSwipeTab == MainTab.SETTINGS)) {
             onSwipeTabChanged(MainTab.HOME)
         } else if (shownTab == MainTab.STATS || shownTab == MainTab.SETTINGS) {
             selectTab(MainTab.HOME)
         } else {
             back()
         }
+    }
+    val settingsRouteContent: @Composable (Boolean) -> Unit = { inPager ->
+        val activity = LocalActivity.current
+        SettingsScreen(
+            settings = settings,
+            readingThemeChoice = readerPrefs.themeChoice,
+            dynamicColorAvailable = dynamicColorAvailable,
+            onThemeMode = { scope.launch { repository.setThemeMode(it) } },
+            onDynamicColor = { scope.launch { repository.setDynamicColor(it) } },
+            onLibraryLayout = library::setLayout,
+            books = libraryState.books,
+            onLibraryScope = { chosen ->
+                library.setLayout(settings.libraryLayout.copy(scope = chosen))
+            },
+            appLanguage = remember { AppLocales.current(context) },
+            onAppLanguage = { language -> activity?.let { AppLocales.apply(it, language) } },
+            onOpenAccount = { openPage(Route.ServerAccount) },
+            onOpenReadingAppearance = { openPage(Route.ReadingAppearance) },
+            onOpenReadingNavigation = { openPage(Route.ReadingNavigation) },
+            onOpenWatchedFolders = { openPage(Route.WatchedFolders) },
+            onOpenSettingsBackup = { openPage(Route.SettingsBackup) },
+            onOpenHiddenBooks = { openPage(Route.HiddenBooks) },
+            libraryFolders = library.libraryFolders,
+            hiddenBooks = library.hidden,
+            server = context.container.remoteAccount.server,
+            onOpenAbout = { openPage(Route.About) },
+            onOpenSupport = { openPage(Route.Support) },
+            onBack = if (inPager) null else closeSettings.takeIf { shownTab == null },
+            bottomBarSpace = if (inPager || shownTab != null) mainTabBarSpace() else 0.dp,
+            onOpenSearch = { backStack.push(Route.SettingsSearch) },
+            flavorReadingRows = {
+                RowDivider()
+                Column(Modifier.settingsAnchor(SettingsEntries.ReadAloud)) {
+                    context.container.readAloud.SettingsEntry(onClick = { openPage(Route.ReadAloud) })
+                }
+            },
+            serverSyncStatus = context.container.syncReporting.status,
+            serverSyncReport = context.container.syncReporting.report,
+            kosyncPeer = context.container.kosyncAccount.peer,
+            intelligenceRows = {
+                Column(Modifier.settingsAnchor(SettingsEntries.Translation)) {
+                    context.container.translate.SettingsEntry(onClick = { openPage(Route.Translation) })
+                }
+                RowDivider()
+                Column(Modifier.settingsAnchor(SettingsEntries.Companion)) {
+                    CompanionSettingsEntry(
+                        context.container.companionServer,
+                        onClick = { openPage(Route.ReadingCompanion) },
+                    )
+                }
+                RowDivider()
+                Column(Modifier.settingsAnchor(SettingsEntries.Services)) {
+                    ServicesEntry(onClick = { openPage(Route.Services) })
+                }
+            },
+        )
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -583,7 +668,13 @@ private fun LiseurApp(
                             LibraryRoute(
                                 widgetRequest = launch?.request?.takeIf { !it.shortcut && it.bookUrl != null },
                                 onWidgetHandled = { launch?.request?.let(onLaunchHandled) },
-                                onOpenSettings = { backStack.push(Route.Settings) },
+                                onOpenSettings = {
+                                    if (pagerActiveNow) {
+                                        swipeTabOverride = MainTab.SETTINGS
+                                    } else {
+                                        backStack.push(Route.Settings)
+                                    }
+                                },
                                 onOpenNotes = { backStack.push(Route.Notes) },
                                 onOpenStats = {
                                     if (pagerActiveNow) {
@@ -683,7 +774,9 @@ private fun LiseurApp(
                                 hasSeries = hasSeriesNow,
                                 eInk = eInk,
                                 onTabChanged = onSwipeTabChanged,
-                                userScrollEnabled = currentSwipeTabNow == MainTab.STATS || tabs.libraryBar,
+                                userScrollEnabled = currentSwipeTabNow == MainTab.STATS ||
+                                    currentSwipeTabNow == MainTab.SETTINGS ||
+                                    tabs.libraryBar,
                                 modifier = Modifier.fillMaxSize(),
                             ) { tab ->
                                 when (tab) {
@@ -711,7 +804,7 @@ private fun LiseurApp(
                                             bottomBarSpace = mainTabBarSpace(),
                                         )
                                     }
-                                    MainTab.SETTINGS -> Unit
+                                    MainTab.SETTINGS -> settingsRouteContent(true)
                                 }
                             }
                         } else {
@@ -909,63 +1002,7 @@ private fun LiseurApp(
                         )
                     }
 
-                    Route.Settings -> {
-                        val activity = LocalActivity.current
-                        val library: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
-                        SettingsScreen(
-                            settings = settings,
-                            readingThemeChoice = readerPrefs.themeChoice,
-                            dynamicColorAvailable = dynamicColorAvailable,
-                            onThemeMode = { scope.launch { repository.setThemeMode(it) } },
-                            onDynamicColor = { scope.launch { repository.setDynamicColor(it) } },
-                            onLibraryLayout = library::setLayout,
-                            books = libraryState.books,
-                            onLibraryScope = { chosen ->
-                                library.setLayout(settings.libraryLayout.copy(scope = chosen))
-                            },
-                            appLanguage = remember { AppLocales.current(context) },
-                            onAppLanguage = { language -> activity?.let { AppLocales.apply(it, language) } },
-                            onOpenAccount = { openPage(Route.ServerAccount) },
-                            onOpenReadingAppearance = { openPage(Route.ReadingAppearance) },
-                            onOpenReadingNavigation = { openPage(Route.ReadingNavigation) },
-                            onOpenWatchedFolders = { openPage(Route.WatchedFolders) },
-                            onOpenSettingsBackup = { openPage(Route.SettingsBackup) },
-                            onOpenHiddenBooks = { openPage(Route.HiddenBooks) },
-                            libraryFolders = library.libraryFolders,
-                            hiddenBooks = library.hidden,
-                            server = context.container.remoteAccount.server,
-                            onOpenAbout = { openPage(Route.About) },
-                            onOpenSupport = { openPage(Route.Support) },
-                            onBack = closeSettings.takeIf { shownTab == null },
-                            bottomBarSpace = if (shownTab != null) mainTabBarSpace() else 0.dp,
-                            onOpenSearch = { backStack.push(Route.SettingsSearch) },
-                            flavorReadingRows = {
-                                RowDivider()
-                                Column(Modifier.settingsAnchor(SettingsEntries.ReadAloud)) {
-                                    context.container.readAloud.SettingsEntry(onClick = { openPage(Route.ReadAloud) })
-                                }
-                            },
-                            serverSyncStatus = context.container.syncReporting.status,
-                            serverSyncReport = context.container.syncReporting.report,
-                            kosyncPeer = context.container.kosyncAccount.peer,
-                            intelligenceRows = {
-                                Column(Modifier.settingsAnchor(SettingsEntries.Translation)) {
-                                    context.container.translate.SettingsEntry(onClick = { openPage(Route.Translation) })
-                                }
-                                RowDivider()
-                                Column(Modifier.settingsAnchor(SettingsEntries.Companion)) {
-                                    CompanionSettingsEntry(
-                                        context.container.companionServer,
-                                        onClick = { openPage(Route.ReadingCompanion) },
-                                    )
-                                }
-                                RowDivider()
-                                Column(Modifier.settingsAnchor(SettingsEntries.Services)) {
-                                    ServicesEntry(onClick = { openPage(Route.Services) })
-                                }
-                            },
-                        )
-                    }
+                    Route.Settings -> settingsRouteContent(false)
 
                     Route.SettingsSearch -> {
                         val hardcoverConnected by remember(context) {

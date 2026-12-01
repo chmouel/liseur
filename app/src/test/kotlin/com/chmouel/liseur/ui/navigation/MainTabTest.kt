@@ -26,4 +26,19 @@ class MainTabTest {
         assertNull(listOf(Route.Library, Route.Settings, Route.About).mainTab(MainTab.HOME))
         assertNull(listOf(Route.Library, Route.Stats, Route.Settings).mainTab(MainTab.HOME))
     }
+
+    @Test
+    fun swipeableTabsIncludeSettingsAtTheEnd() {
+        assertEquals(
+            listOf(MainTab.HOME, MainTab.LIBRARY, MainTab.SERIES, MainTab.STATS, MainTab.SETTINGS),
+            swipeableTabs(hasSeries = true),
+        )
+        assertEquals(
+            listOf(MainTab.HOME, MainTab.LIBRARY, MainTab.STATS, MainTab.SETTINGS),
+            swipeableTabs(hasSeries = false),
+        )
+        assertEquals(4, MainTab.SETTINGS.swipeIndex(hasSeries = true))
+        assertEquals(3, MainTab.SETTINGS.swipeIndex(hasSeries = false))
+        assertEquals(MainTab.SETTINGS, swipeTabAt(3, hasSeries = false))
+    }
 }

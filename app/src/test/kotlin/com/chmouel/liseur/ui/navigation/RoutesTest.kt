@@ -177,4 +177,15 @@ class RoutesTest {
         stack.openSettingsResult(Route.Settings)
         assertEquals(listOf(Route.Library, Route.Settings, Route.About), stack)
     }
+
+    @Test
+    fun aSearchResultFromPagerSettingsClosesSearchBeforeOpeningPage() {
+        val stack = mutableListOf(Route.Library, Route.SettingsSearch)
+        stack.openSettingsResult(Route.ReadAloud)
+        assertEquals(listOf(Route.Library, Route.ReadAloud), stack)
+
+        val nested = mutableListOf(Route.Library, Route.SettingsSearch)
+        nested.openSettingsResult(Route.PageTaps)
+        assertEquals(listOf(Route.Library, Route.ReadingNavigation, Route.PageTaps), nested)
+    }
 }

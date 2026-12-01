@@ -190,10 +190,8 @@ val Route.settingsParent: Route?
  * beside it. A nested page opens over its parent, as it would by hand.
  */
 fun MutableList<Route>.openSettingsResult(page: Route) {
-    if (page == Route.Settings) {
-        while (lastOrNull() == Route.SettingsSearch) removeAt(lastIndex)
-        return
-    }
+    while (lastOrNull() == Route.SettingsSearch) removeAt(lastIndex)
+    if (page == Route.Settings) return
     val parent = page.settingsParent
     if (parent == null) {
         openDetail(page)
