@@ -39,35 +39,25 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v5
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
-
-      - name: Cache Robolectric SDK jars
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~/.m2/repository/org/robolectric
-          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
-          restore-keys: |
-            robolectric-${{ runner.os }}-
-
-      # Kept in separate invocations, like build.yml: AGP 9 compiles
-      # Kotlin inside the Gradle daemon's heap, and asking for all four
-      # variants at once runs out of memory on a runner here.
-      - name: Unit tests
-        run: ./gradlew testFossDebugUnitTest testPlayDebugUnitTest --console=plain
-
-      - name: Lint
-        run: ./gradlew lintFossDebug lintPlayDebug --console=plain
-
-      - name: Assemble debug APKs
-        run: ./gradlew assembleFossDebug assemblePlayDebug --console=plain
-
-      - name: Assemble release APKs
-        run: ./gradlew assembleFossRelease assemblePlayRelease --console=plain
+      - name: Verify the main build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          run_id=''
+          for attempt in {1..12}; do
+            run_id=$(gh run list --workflow build.yml --commit "$sha" --event push \
+              --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+            [[ -z "$run_id" ]] || break
+            printf 'Waiting for the main build for %s (%d/12).\n' "$sha" "$attempt"
+            sleep 10
+          done
+          if [[ -z "$run_id" ]]; then
+            printf 'No main build found for %s.\n' "$sha" >&2
+            exit 1
+          fi
+          gh run watch "$run_id" --exit-status
 
       - name: Tag it
         id: cut
