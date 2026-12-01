@@ -190,7 +190,7 @@ class HeadingTableOfContentsTest {
             100,
             HeadingTableOfContents.replacement(chapters, tocHrefs) { href ->
                 "<html><body><h2>Chapitre of $href</h2></body></html>"
-            }?.sumOf { it.flatten().size },
+            }?.sumOf(HeadingEntry::count),
         )
     }
 
