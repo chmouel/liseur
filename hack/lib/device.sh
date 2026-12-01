@@ -253,9 +253,13 @@ choose_voice_service() {
 #
 #   scroll_to <needle> [exact|prefix|contains]
 scroll_to() {
-    local needle=$1 mode=${2:-prefix} i
+    local needle=$1 mode=${2:-prefix} i at cy limit
+    limit=$(y 0.82)
     for i in 1 2 3 4 5 6 7 8; do
-        dump_ui && find_node "$needle" "$mode" >/dev/null && return 0
+        if dump_ui && at=$(find_node "$needle" "$mode"); then
+            cy=${at##* }
+            ((cy < limit)) && return 0
+        fi
         adb shell input swipe "$(x 0.5)" "$(y 0.75)" "$(x 0.5)" "$(y 0.35)" 400
         sleep 1
     done
@@ -507,7 +511,36 @@ select_a_word() {
 
 # Tap something in the selection popup, given where the first colour is.
 tap_in_popup() {
-    local what=$1 at chip_x chip_y
+    local what=$1 at chip_x chip_y btn
+    case $what in
+        define)
+            if dump_ui && find_node "Close sheet" exact >/dev/null; then
+                return 0
+            fi
+            if btn=$(find_node "Define" exact); then
+                # shellcheck disable=SC2086
+                adb shell input tap $btn
+                sleep 2
+                return 0
+            fi
+            ;;
+        note)
+            if dump_ui && btn=$(find_node "Note" exact); then
+                # shellcheck disable=SC2086
+                adb shell input tap $btn
+                sleep 2
+                return 0
+            fi
+            ;;
+        read_aloud)
+            if dump_ui && btn=$(find_node "Read aloud from here" exact); then
+                # shellcheck disable=SC2086
+                adb shell input tap $btn
+                sleep 2
+                return 0
+            fi
+            ;;
+    esac
     at=$(find_popup) || return 1
     chip_x=${at% *}
     chip_y=${at#* }

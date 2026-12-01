@@ -825,7 +825,7 @@ can fail after `hack/release` reports success.
 
 ### Store assets
 
-Screenshots and icon are regenerated, never maintained by hand:
+Screenshots and brand images are regenerated, never maintained by hand:
 
 ```bash
 hack/screenshots --setup    # build the demo shelf first, then capture
@@ -834,7 +834,7 @@ hack/screenshots --setup-only   # build the shelf and stop, to check it
 hack/screenshots --class tablet  # file the captures as a tablet set
 hack/screenshots --no-dictionary # skip the one capture that needs the network
 hack/screenshots-stale    # list the pictures older than app/src/main (STRICT=1 to fail)
-hack/icon                   # fastlane icon.png, from the vector drawables
+hack/brand                  # launcher, splash, emblems, store icon, social preview, from docs/brand
 make feature-graphic        # fastlane featureGraphic.png per locale, from promo/
 ```
 
@@ -2658,7 +2658,8 @@ it can sync a book that came off an SD card.
   of its code, strings, endpoint or database. Check the `foss` release
   dex for `hardcover` before changing that boundary.
 - No non-free assets: bundled fonts (Literata, Vollkorn, Atkinson
-  Hyperlegible, Inter) are OFL; the icon is in-repo vector drawables.
+  Hyperlegible, Inter) are OFL; the icon and banners come from the
+  in-repo masters in `docs/brand`.
 - `fonts.googleapis.com` in the release dex is unreachable: a
   `ReadiumCss` string used only for `EpubNavigatorFactory`'s `googleFonts`
   list, which Liseur never sets. Every `addFontFamilyDeclaration` in

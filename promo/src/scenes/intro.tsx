@@ -9,7 +9,7 @@ export default makeScene2D('intro', function* (view) {
   const title = createRef<Txt>();
   const tagline = createRef<Txt>();
   view.add(<>
-    <Img ref={emblem} src="/emblem.webp" width={360} y={-120} scale={0.7} opacity={0} />
+    <Img ref={emblem} src="/emblem.png" width={360} y={-120} scale={0.7} opacity={0} />
     <Txt ref={title} fontFamily={fonts.title} fontSize={144} fill={palette.ink} y={130} text="" />
     <Txt ref={tagline} fontFamily={fonts.body} fontSize={32} fill={palette.soft} y={270} opacity={0} text="Make time for a good book." />
   </>);

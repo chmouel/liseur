@@ -1,7 +1,6 @@
 package com.chmouel.liseur.ui.library
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -589,8 +588,7 @@ internal fun EmptyLibrary(
 
 /**
  * The welcome emblem, with a playful tap Easter egg: tapping the illustration
- * makes the reader look up, smile, wave, and greet you with a speech bubble
- * before gently returning to her book.
+ * scatters "hello" bubbles in a dozen languages around her for a few seconds.
  */
 @Composable
 private fun WelcomeHeroEmblem(
@@ -610,23 +608,10 @@ private fun WelcomeHeroEmblem(
 
     val appName = stringResource(R.string.app_name)
     val helloLabel = stringResource(R.string.welcome_emblem_hello)
-    val helloProgress by animateFloatAsState(
-        targetValue = if (sayingHello) 1f else 0f,
-        animationSpec = tween(
-            durationMillis = if (eInk) 0 else EMBLEM_CROSSFADE_MS,
-            easing = FastOutSlowInEasing,
-        ),
-        label = "welcomeHeroEmblemCrossfade",
-    )
-    val readingRes = if (darkMark) {
+    val emblemRes = if (darkMark) {
         R.drawable.ic_brand_emblem_night_transparent
     } else {
         R.drawable.ic_brand_emblem_transparent
-    }
-    val helloRes = if (darkMark) {
-        R.drawable.ic_brand_emblem_hello_night_transparent
-    } else {
-        R.drawable.ic_brand_emblem_hello_transparent
     }
 
     val bubbleColors = remember(palette, darkMark, eInk) {
@@ -651,30 +636,14 @@ private fun WelcomeHeroEmblem(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Both drawables share identical dimensions and framing so the arch,
-        // leaves, armchair, and lamp stay locked in place across the dissolve.
-        if (helloProgress < 1f) {
-            Image(
-                painter = painterResource(readingRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(height)
-                    .graphicsLayer { alpha = 1f - helloProgress },
-            )
-        }
-        if (helloProgress > 0f) {
-            Image(
-                painter = painterResource(helloRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(height)
-                    .graphicsLayer { alpha = helloProgress },
-            )
-        }
+        Image(
+            painter = painterResource(emblemRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(height),
+        )
 
         val fontScale = LocalDensity.current.fontScale
         val bubbles = if (height >= 150.dp && fontScale <= 1.15f) {
@@ -804,7 +773,6 @@ private fun emblemHelloBubbleColors(
 }
 
 private const val EMBLEM_HELLO_DURATION_MS = 5000L
-private const val EMBLEM_CROSSFADE_MS = 420
 private const val EMBLEM_BUBBLE_STAGGER_MS = 45
 
 @Composable

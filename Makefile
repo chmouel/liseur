@@ -65,7 +65,7 @@ help:
 		'make screenshots-stale List the screenshots older than app/src/main (STRICT=1 to fail)' \
 		'make promo-clips       Capture emulator footage (SERIAL=emulator-...)' \
 		'make promo-video       Render the promo (PROMO_ARGS="--stills --silent" for review)' \
-		'make icon              Generate the store icon' \
+		'make icon              Regenerate the brand assets from docs/brand' \
 		'make feature-graphic   Render the localized store feature graphics' \
 		'make store-status      Show each store, plus Play crashes (DAYS=7)' \
 		'' \
@@ -284,7 +284,7 @@ screenshots-stale:
 	./hack/screenshots-stale $(if $(STRICT),--strict)
 
 icon:
-	./hack/icon
+	./hack/brand
 
 feature-graphic:
 	cd promo && npm ci && npm run setup && npm run check && npm run feature-graphic

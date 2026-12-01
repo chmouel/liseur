@@ -12,7 +12,7 @@ export class Phone extends Rect {
 
   constructor({screenshot, footage, ...props}: PhoneProps) {
     super({width: 428, height: 948, radius: 42, fill: palette.ink,
-      shadowColor: '#18345330', shadowBlur: 40, shadowOffsetY: 22, ...props});
+      shadowColor: '#10233630', shadowBlur: 40, shadowOffsetY: 22, ...props});
     const stills = useScene().variables.get('stills', true)();
     const media = footage && !stills
       ? new Video({src: `/clips/${footage}.mp4`, width: 408, height: 928, play: false, volume: 0})
