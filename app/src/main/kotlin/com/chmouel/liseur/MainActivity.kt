@@ -450,6 +450,9 @@ private fun LiseurApp(
     val pagerActive = libraryLayout.tabs
     var swipeTabOverride by rememberSaveable(libraryLaunchId) { mutableStateOf<MainTab?>(null) }
     val currentSwipeTab = swipeTabOverride ?: libraryTab
+    val currentSwipeTabState = rememberUpdatedState(currentSwipeTab)
+    val hasSeriesState = rememberUpdatedState(hasSeries)
+    val pagerActiveState = rememberUpdatedState(pagerActive)
     val swipePageCount by rememberUpdatedState(swipeableTabs(hasSeries).size)
     val pagerState = androidx.compose.runtime.key(libraryLaunchId) {
         rememberPagerState(
@@ -571,6 +574,9 @@ private fun LiseurApp(
             NavEntry(route, contentKey = route.contentKey, metadata = pane) {
                 when (route) {
                     Route.Library -> androidx.compose.runtime.key(libraryLaunchId) {
+                        val pagerActiveNow = pagerActiveState.value
+                        val currentSwipeTabNow = currentSwipeTabState.value
+                        val hasSeriesNow = hasSeriesState.value
                         val bookServer by context.container.remoteAccount.server
                             .collectAsStateWithLifecycle(initialValue = null)
                         val libraryRouteContent: @Composable (MainTab?) -> Unit = { forcedView ->
@@ -580,7 +586,7 @@ private fun LiseurApp(
                                 onOpenSettings = { backStack.push(Route.Settings) },
                                 onOpenNotes = { backStack.push(Route.Notes) },
                                 onOpenStats = {
-                                    if (pagerActive) {
+                                    if (pagerActiveNow) {
                                         swipeTabOverride = MainTab.STATS
                                     } else {
                                         backStack.push(Route.Stats)
@@ -617,7 +623,7 @@ private fun LiseurApp(
                                 onNavigateToTab = if (forcedView != null) onSwipeTabChanged else null,
                             )
                         }
-                        if (pagerActive) {
+                        if (pagerActiveNow) {
                             val sharedVm: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
                             val pagerLifecycleOwner = LocalLifecycleOwner.current
                             val pagerNavGen = remember { LaunchRequests.shared.latestId }
@@ -668,16 +674,16 @@ private fun LiseurApp(
                                     }
                                 }
                             }
-                            BackHandler(currentSwipeTab != MainTab.HOME) {
+                            BackHandler(currentSwipeTabNow != MainTab.HOME) {
                                 onSwipeTabChanged(MainTab.HOME)
                             }
                             TabPager(
                                 pagerState = pagerState,
-                                currentTab = currentSwipeTab,
-                                hasSeries = hasSeries,
+                                currentTab = currentSwipeTabNow,
+                                hasSeries = hasSeriesNow,
                                 eInk = eInk,
                                 onTabChanged = onSwipeTabChanged,
-                                userScrollEnabled = currentSwipeTab == MainTab.STATS || tabs.libraryBar,
+                                userScrollEnabled = currentSwipeTabNow == MainTab.STATS || tabs.libraryBar,
                                 modifier = Modifier.fillMaxSize(),
                             ) { tab ->
                                 when (tab) {
