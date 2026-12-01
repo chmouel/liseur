@@ -288,14 +288,6 @@ fun seriesIdForExtras(
 }
 
 /**
- * Puts the series shelves in the order the library is set to.
- *
- * A series is ordered by the volume that speaks for it: the best-ranked
- * volume for Recent, or the one added most recently for Added. The
- * ranking stays the same as the ordinary shelf — reading first, then
- * books on the device, then books still on the server.
- */
-/**
  * A shelf with the strings and moments it is ordered by, worked out once.
  *
  * The rank of a series is the best of its volumes and its recency the best
@@ -311,6 +303,14 @@ private class FiledShelf(
     val added: Long = 0L,
 )
 
+/**
+ * Puts the series shelves in the order the library is set to.
+ *
+ * A series is ordered by the volume that speaks for it: the best-ranked
+ * volume for Recent, or the one added most recently for Added. The
+ * ranking stays the same as the ordinary shelf — reading first, then
+ * books on the device, then books still on the server.
+ */
 fun List<SeriesShelf>.arrangedBy(
     sort: LibrarySort,
     reversed: Boolean = false,

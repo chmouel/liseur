@@ -104,18 +104,6 @@ internal fun Book.recentAt(readAt: Long?): Long {
 }
 
 /**
- * Puts the library in the asked-for order.
- *
- * [reversed] flips whichever direction the order reads in naturally:
- * newest first for dates, A to Z for names. Every order finishes on the
- * title and permanent book identity, so two books that are otherwise
- * equal keep the same places between launches instead of swapping about.
- *
- * A book with no author files last whichever way round the list is: an
- * unknown author is not a name, and pretending it sorts before A only
- * buries the books that do have one.
- */
-/**
  * A book with the strings it files under, folded once.
  *
  * The fold is a normalise pass and a scan of the string: cheap once, and
@@ -131,6 +119,18 @@ private class FiledBook(
     val at: Long = 0L,
 )
 
+/**
+ * Puts the library in the asked-for order.
+ *
+ * [reversed] flips whichever direction the order reads in naturally:
+ * newest first for dates, A to Z for names. Every order finishes on the
+ * title and permanent book identity, so two books that are otherwise
+ * equal keep the same places between launches instead of swapping about.
+ *
+ * A book with no author files last whichever way round the list is: an
+ * unknown author is not a name, and pretending it sorts before A only
+ * buries the books that do have one.
+ */
 fun List<Book>.arrangedBy(
     sort: LibrarySort,
     reversed: Boolean = false,
