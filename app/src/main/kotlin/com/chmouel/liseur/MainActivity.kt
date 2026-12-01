@@ -486,17 +486,32 @@ private fun LiseurApp(
         }
     }
     // Keep the user on Stats or Settings if the pager turns off (e.g. unfolding
-    // into two-pane or disabling bottom tabs from inside Settings).
-    var wasPagerActive by remember { mutableStateOf(pagerActive) }
+    // into two-pane or disabling bottom tabs from inside Settings). Saved, so a
+    // rotation that recreates the activity still hands over. A Settings page
+    // open in the pager is rebuilt beside Settings, as the wide layout shows it.
+    var wasPagerActive by rememberSaveable { mutableStateOf(pagerActive) }
     LaunchedEffect(pagerActive) {
-        if (wasPagerActive && !pagerActive && backStack.toList() == listOf(Route.Library)) {
-            when (currentSwipeTabState.value) {
-                MainTab.STATS -> Snapshot.withMutableSnapshot { backStack.push(Route.Stats) }
-                MainTab.SETTINGS -> Snapshot.withMutableSnapshot { backStack.push(Route.Settings) }
-                else -> Unit
+        val turningOff = wasPagerActive && !pagerActive
+        wasPagerActive = pagerActive
+        if (!turningOff) return@LaunchedEffect
+        val top = backStack.lastOrNull()
+        Snapshot.withMutableSnapshot {
+            when {
+                top == null || top == Route.Library -> when (currentSwipeTabState.value) {
+                    MainTab.STATS -> backStack.push(Route.Stats)
+                    MainTab.SETTINGS -> backStack.push(Route.Settings)
+                    else -> Unit
+                }
+                top == Route.SettingsSearch -> {
+                    while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                    backStack.push(Route.Settings)
+                }
+                top != null && top.isSettingsPage -> {
+                    while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
+                    backStack.openSettingsResult(top)
+                }
             }
         }
-        wasPagerActive = pagerActive
     }
 
     val showLibraryTab: (MainTab) -> Unit = { tab ->
@@ -542,8 +557,10 @@ private fun LiseurApp(
         } else {
             if (tab != MainTab.STATS && tab != MainTab.SETTINGS) showLibraryTab(tab)
             if (Route.SettingsBackup in backStack) settingsZipBackup.close()
+            // Remembered even without the pager, so reactivating it shows the
+            // tab the user picked last.
+            swipeTabOverride = tab
             if (pagerActive) {
-                swipeTabOverride = tab
                 Snapshot.withMutableSnapshot { backStack.selectTab(MainTab.HOME) }
             } else {
                 Snapshot.withMutableSnapshot { backStack.selectTab(tab) }
