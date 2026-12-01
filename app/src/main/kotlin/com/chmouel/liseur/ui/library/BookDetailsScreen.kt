@@ -184,9 +184,9 @@ fun BookDetailsScreen(
     LaunchedEffect(metadataEditRound) {
         if (metadataEditRound > 0) metadataEditStates.removeState("metadata-edit-${metadataEditRound - 1}")
     }
-    val viewerVisible = viewingCover && details != null && details.book.effectiveCover != null
+    val viewerBook = details?.book?.takeIf { viewingCover && it.effectiveCover != null }
     val behindViewer =
-        if (viewerVisible) Modifier.semantics { hideFromAccessibility() } else Modifier
+        if (viewerBook != null) Modifier.semantics { hideFromAccessibility() } else Modifier
     Box(Modifier.fillMaxSize()) {
         Scaffold(modifier = behindViewer,
         topBar = {
@@ -334,8 +334,8 @@ fun BookDetailsScreen(
             }
         }
         }
-        if (viewerVisible) {
-            CoverViewer(book = details!!.book, onDismiss = { viewingCover = false })
+        if (viewerBook != null) {
+            CoverViewer(book = viewerBook, onDismiss = { viewingCover = false })
         }
     }
 }
