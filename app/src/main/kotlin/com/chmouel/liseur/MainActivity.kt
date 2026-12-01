@@ -162,10 +162,12 @@ import com.chmouel.liseur.ui.navigation.RouteBackStackSaver
 import com.chmouel.liseur.ui.navigation.closeSettings
 import com.chmouel.liseur.ui.navigation.contentKey
 import com.chmouel.liseur.ui.navigation.isSettingsPage
+import com.chmouel.liseur.ui.navigation.isSettingsTree
 import com.chmouel.liseur.ui.navigation.launchStack
 import com.chmouel.liseur.ui.navigation.openDetail
 import com.chmouel.liseur.ui.navigation.pop
 import com.chmouel.liseur.ui.navigation.push
+import com.chmouel.liseur.ui.navigation.restoreSettingsParent
 import com.chmouel.liseur.ui.navigation.tag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -506,10 +508,7 @@ private fun LiseurApp(
                     while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
                     backStack.push(Route.Settings)
                 }
-                top != null && top.isSettingsPage -> {
-                    while (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-                    backStack.openSettingsResult(top)
-                }
+                top != null && top.isSettingsTree -> backStack.restoreSettingsParent()
             }
         }
     }
