@@ -448,12 +448,14 @@ private fun LiseurApp(
     // pushing a route. Settings stays a route push (not in the pager).
     val hasSeries = libraryState.series.isNotEmpty()
     val pagerActive = libraryLayout.tabs
-    var swipeTabOverride by rememberSaveable { mutableStateOf<MainTab?>(null) }
+    var swipeTabOverride by rememberSaveable(libraryLaunchId) { mutableStateOf<MainTab?>(null) }
     val currentSwipeTab = swipeTabOverride ?: libraryTab
     val swipePageCount by rememberUpdatedState(swipeableTabs(hasSeries).size)
-    val pagerState = rememberPagerState(
-        initialPage = currentSwipeTab.swipeIndex(hasSeries).coerceAtLeast(0),
-    ) { swipePageCount }
+    val pagerState = androidx.compose.runtime.key(libraryLaunchId) {
+        rememberPagerState(
+            initialPage = currentSwipeTab.swipeIndex(hasSeries).coerceAtLeast(0),
+        ) { swipePageCount }
+    }
 
     // When series disappear while the Series tab is shown, fall back.
     LaunchedEffect(hasSeries) {

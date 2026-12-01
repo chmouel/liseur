@@ -17,11 +17,23 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+
+private object TabPageNestedScroll : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        Offset(available.x, 0f)
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        Velocity(available.x, 0f)
+}
 
 /** The tabs the pager swipes between, in order. Settings is never part of the swipe. */
 fun swipeableTabs(hasSeries: Boolean): List<MainTab> = buildList {
@@ -135,6 +147,7 @@ fun TabPager(
         state = pagerState,
         modifier = modifier.then(eInkSwipe),
         userScrollEnabled = !eInk && userScrollEnabled,
+        pageNestedScrollConnection = TabPageNestedScroll,
         flingBehavior = if (eInk) {
             PagerDefaults.flingBehavior(pagerState, snapAnimationSpec = snap())
         } else {
