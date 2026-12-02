@@ -710,7 +710,7 @@ fun LibraryScreen(
                         }
                     },
                 )
-            } else {
+            } else if (!onboarding || archived) {
                 // Deliberately the compact bar, not the large one: the
                 // collapsed form is the good one, so it is what the shelf
                 // gets all the time rather than only once you scroll.
