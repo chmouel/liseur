@@ -6,8 +6,9 @@
     <style name="Theme.Liseur.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/paper</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_logo</item>
-        <!-- The mark was drawn for its cream field, so give it that disc on the
-             splash too rather than letting it sit on a dark window. -->
+        <!-- The mark was drawn on the Deep Kindle Blue field, so give it that
+             disc on the splash too: the icon then looks the same on every
+             theme, which is the point of it. -->
         <item name="windowSplashScreenIconBackgroundColor">@color/logo_field</item>
         <item name="postSplashScreenTheme">@style/Theme.Liseur</item>
     </style>
