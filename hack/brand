@@ -5,15 +5,15 @@ The masters are the two app icons, a cream one (navy reader on a cream
 field) and its navy alternative, each drawn as a rounded square on a plain
 surround, plus the two README banners. Everything else is cut from them:
 
-- the adaptive launcher foreground, from the cream icon with its field
-  keyed out, so the background layer (the logo_field colour, blue in the
-  dev flavour) shows through instead, and the Android 12 splash icon, the
-  same cut with the field kept;
+- the adaptive launcher foreground, from the dark icon with its field
+  keyed out so the Deep Kindle Blue background layer (@color/logo_field,
+  green in the dev flavour) shows through instead, and the Android 12
+  splash icon, the same cut composited over Deep Kindle Blue;
 - the themed-icon monochrome layer, from the same cut;
 - the transparent emblems the library bar, About, and welcome screens
   use, one per icon;
 - the 512x512 store icon, the GitHub social preview, and docs/brand/icon.png,
-  the cream icon cut to its rounded square for the promo pages.
+  the light reader composited over Deep Kindle Blue.
 
 Needs Pillow and numpy.
 
@@ -35,10 +35,14 @@ ICON_LIGHT = BRAND / "icon-light.png"
 ICON_DARK = BRAND / "icon-dark.png"
 BANNER_LIGHT = BRAND / "banner-light.png"
 
-# The flat fields the two icons are painted on. LIGHT_FIELD is also
-# @color/logo_field, so the keyed foreground sits on the colour it was cut from.
+# The flat fields the two master icons are painted on.
 LIGHT_FIELD = (252, 240, 224)
 DARK_FIELD = (17, 22, 31)
+
+# Deep Kindle Blue (@color/logo_field) and crisp ice-white mark for launcher,
+# splash, store, and promo icons.
+LOGO_FIELD = (27, 108, 168)   # #1B6CA8
+LOGO_INK = (246, 250, 255)    # #F6FAFF
 
 DENSITIES = {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}
 
@@ -155,11 +159,27 @@ def emblem(image: np.ndarray, field: tuple[int, int, int]) -> Image.Image:
     square[y:y + keyed.shape[0], x:x + keyed.shape[1]] = keyed
     return to_image(square)
 
-def rounded_icon(image: np.ndarray, target: Path, size: int = 512) -> None:
-    """The icon on transparency, its own rounded corners kept."""
+def tint(foreground: np.ndarray, rgb: tuple[int, int, int]) -> np.ndarray:
+    """Replace the RGB channels of a keyed RGBA foreground while keeping its alpha."""
+    out = foreground.copy()
+    out[..., :3] = np.array(rgb, dtype=np.float64)
+    return out
+
+def composite_on_field(foreground: np.ndarray, field: tuple[int, int, int]) -> np.ndarray:
+    """Alpha-composite an RGBA float array over a flat RGB field."""
+    alpha = foreground[..., 3:4] / 255.0
+    bg = np.array(field, dtype=np.float64)
+    return foreground[..., :3] * alpha + bg * (1.0 - alpha)
+
+def rounded_icon(image: np.ndarray, field: tuple[int, int, int], target: Path, size: int = 512) -> None:
+    """The light mark on Deep Kindle Blue, its own rounded corners kept."""
     mask = square_mask(image)
     left, top, right, bottom = bounds(mask)
-    rgba = np.dstack([image, mask * 255.0])[top:bottom, left:right]
+    crop = image[top:bottom, left:right]
+    crop_mask = mask[top:bottom, left:right]
+    fg = tint(key(crop, field), LOGO_INK)
+    rgb = composite_on_field(fg, LOGO_FIELD)
+    rgba = np.dstack([rgb, crop_mask * 255.0])
     # Downscaling the hard mask is what anti-aliases the corners.
     to_image(rgba).resize((size, size), Image.LANCZOS).save(target, optimize=True)
     print(f"wrote {target.relative_to(ROOT)}")
@@ -178,24 +198,28 @@ def main() -> int:
     light = load(ICON_LIGHT)
     dark = load(ICON_DARK)
 
-    layer = launcher_layer(full_bleed(dark, DARK_FIELD), DARK_FIELD)
-    foreground = key(layer, DARK_FIELD)
+    bleed = full_bleed(dark, DARK_FIELD)
+    layer = launcher_layer(bleed, DARK_FIELD)
+    foreground = tint(key(layer, DARK_FIELD), LOGO_INK)
     big = to_image(foreground).resize((SPLASH_DP * 4,) * 2, Image.LANCZOS)
     save_densities(big, "ic_launcher_foreground", LAUNCHER_DP)
     # The splash keeps its field: not every launch path paints
     # windowSplashScreenIconBackgroundColor behind the icon.
-    save_densities(to_image(layer).resize(big.size, Image.LANCZOS), "ic_splash_logo", SPLASH_DP)
+    splash = composite_on_field(foreground, LOGO_FIELD)
+    save_densities(to_image(splash).resize(big.size, Image.LANCZOS), "ic_splash_logo", SPLASH_DP)
     save_densities(to_image(monochrome(foreground)).resize(big.size, Image.LANCZOS),
                    "ic_launcher_monochrome", LAUNCHER_DP)
 
     save_densities(emblem(light, LIGHT_FIELD), "ic_brand_emblem_transparent", EMBLEM_DP)
     save_densities(emblem(dark, DARK_FIELD), "ic_brand_emblem_night_transparent", EMBLEM_DP)
 
+    store_fg = tint(key(bleed, DARK_FIELD), LOGO_INK)
+    store_rgb = composite_on_field(store_fg, LOGO_FIELD)
     store = ROOT / "fastlane/metadata/android/en-US/images/icon.png"
-    to_image(full_bleed(dark, DARK_FIELD)).resize((512, 512), Image.LANCZOS).save(store, optimize=True)
+    to_image(store_rgb).resize((512, 512), Image.LANCZOS).save(store, optimize=True)
     print(f"wrote {store.relative_to(ROOT)}")
 
-    rounded_icon(dark, BRAND / "icon.png")
+    rounded_icon(dark, DARK_FIELD, BRAND / "icon.png")
     social_preview(ROOT / "docs/social-preview.png")
     return 0
 
