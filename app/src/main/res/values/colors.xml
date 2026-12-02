@@ -4,6 +4,10 @@
          colour the app then draws. -->
     <color name="night">#11161F</color>
 
-    <!-- Deep Kindle blue field behind the launcher and splash artwork. -->
+    <!-- Deep Kindle blue field behind the launcher and splash artwork.
+         Those two show the same field whatever the system theme is — an icon
+         that changes under the user is worse than one that does not match the
+         wallpaper — so there is no night value here. Anything drawn in Compose
+         picks its own cut instead. -->
     <color name="logo_field">#1B6CA8</color>
 </resources>
