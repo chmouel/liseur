@@ -1,0 +1,1 @@
+Swipe between Home, Library, Series and Stats. Tap a book cover to view it full screen and zoom in. Chapter controls show your position and let you move between chapters or jump to a page, percentage or chapter. Books with sparse contents can now show chapters based on their headings. Settings remains accessible from an empty library.

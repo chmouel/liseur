@@ -725,6 +725,15 @@ fun LibraryScreen(
                                 text = stringResource(R.string.filter_archived),
                                 style = MaterialTheme.typography.titleLarge,
                             )
+                        } else if (onboarding) {
+                            // The welcome screen already draws the mark in its
+                            // hero, so the bar drops its tile and keeps only its
+                            // actions. The bar stays for those: the overflow is
+                            // the only way to Settings from an empty library.
+                            Text(
+                                text = stringResource(R.string.library_title),
+                                style = MaterialTheme.typography.titleLarge,
+                            )
                         } else {
                             val eInk = LocalEInk.current
                             val tileShape = RoundedCornerShape(percent = 25)
@@ -776,7 +785,7 @@ fun LibraryScreen(
                                     // Home and Library never look like one screen.
                                     Text(
                                         text = when {
-                                            !layout.tabs || onboarding -> stringResource(R.string.library_title)
+                                            !layout.tabs -> stringResource(R.string.library_title)
                                             showHome -> stringResource(R.string.library_style_home)
                                             showSeries -> stringResource(R.string.home_tile_series)
                                             else -> stringResource(R.string.library_tab_library)
@@ -789,7 +798,7 @@ fun LibraryScreen(
                                             MaterialTheme.typography.titleLarge
                                         },
                                     )
-                                    if (showHome && !onboarding) {
+                                    if (showHome) {
                                         pulse?.let { PulseLine(it, onOpenStats) }
                                     } else if (!showSeries && !state.loading && state.books.isNotEmpty()) {
                                         Text(
@@ -819,7 +828,7 @@ fun LibraryScreen(
                     },
                     // The tall bar exists to hold the brand tile; without
                     // it, a title alone in that much space is just a gap.
-                    expandedHeight = if (archived) 64.dp else libraryBarHeight(barWidth),
+                    expandedHeight = if (archived || onboarding) 64.dp else libraryBarHeight(barWidth),
                     actions = {
                         IconButton(onClick = { onSetSearchActive(true) }) {
                             Icon(
