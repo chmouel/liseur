@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1,
+    "bookId": 2272,
+    "cfi": "epubcfi(/6/2!/4/8,/1:22,/3:12)",
+    "jumpFileId": 2598,
+    "pageno": null,
+    "text": "counted the ships that passed",
+    "color": "#facc15",
+    "style": "highlight",
+    "note": null,
+    "chapterTitle": "One",
+    "origin": "web",
+    "pdf": null,
+    "page": null,
+    "positionStatus": "exact",
+    "chapterIndex": null,
+    "highlightedAt": "2026-01-01T00:00:00.000Z",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z",
+    "starredAt": null
+  }
+]
