@@ -30,9 +30,17 @@ internal object ReportedProviders {
         null -> "none"
         "device", "mlkit", "gemini" -> id
         "openai", "server" -> if (url == null) "none" else {
-            val host = runCatching { URI(url).host?.lowercase() }.getOrNull()
-            hosts[host] ?: "custom"
+            hosts[host(url)] ?: "custom"
         }
         else -> "custom"
+    }
+
+    /**
+     * The host of [url]. A missing scheme means https, as it does when the
+     * connection is opened, so `api.openai.com/v1` still names its service.
+     */
+    private fun host(url: String): String? {
+        val absolute = if (url.contains("://")) url else "https://$url"
+        return runCatching { URI(absolute).host?.lowercase() }.getOrNull()
     }
 }

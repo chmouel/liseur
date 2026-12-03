@@ -28,6 +28,8 @@ class ReportingTest {
         assertEquals("gradium", ReportedProviders.provider("openai", "https://eu.api.gradium.ai/api"))
         assertEquals("custom", ReportedProviders.provider("server", "https://private.example/v1"))
         assertEquals("custom", ReportedProviders.provider("server", "https://api.openai.com.evil.example/v1"))
+        assertEquals("openai", ReportedProviders.provider("openai", "api.openai.com/v1"))
+        assertEquals("gradium", ReportedProviders.provider("server", "eu.api.gradium.ai/api"))
         assertEquals("none", ReportedProviders.provider(null, null))
         val extra = mapOf("translation_provider" to "gemini", "companion_provider" to "https://secret.example")
         val foreground = ReportingPayload.properties("app_foregrounded", "1", extra = extra)!!
