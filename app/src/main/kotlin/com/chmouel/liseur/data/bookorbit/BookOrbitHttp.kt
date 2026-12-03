@@ -137,12 +137,63 @@ class BookOrbitHttp(
         bytes: ByteArray,
     ): MutationResult = mutate(context, url, "PATCH", bytes)
 
+    /** The answer to a create that must not be replayed merely because its response was lost. */
+    sealed interface CreateResult {
+        data class Created(val body: JSONObject) : CreateResult
+        data class Rejected(val status: Int) : CreateResult
+        data object Uncertain : CreateResult
+    }
+
+    /**
+     * Sends a create exactly once.
+     *
+     * A refusal the server makes before touching its tables (4xx) is
+     * [CreateResult.Rejected]. A transport failure, a 5xx, or a success
+     * whose body cannot be read is [CreateResult.Uncertain]: the row may
+     * exist, and only a later read can say.
+     */
+    internal suspend fun createOnce(
+        context: BookOrbitRequestContext,
+        url: String,
+        bytes: ByteArray,
+    ): CreateResult {
+        val answer = oneShot(context, url, "POST", bytes) ?: return CreateResult.Uncertain
+        return when {
+            answer.code in 200..299 -> answer.text?.let { text ->
+                try {
+                    CreateResult.Created(JSONObject(text))
+                } catch (_: JSONException) {
+                    null
+                }
+            } ?: CreateResult.Uncertain
+            answer.code in 400..499 && answer.code != 408 -> CreateResult.Rejected(answer.code)
+            else -> CreateResult.Uncertain
+        }
+    }
+
     private suspend fun mutate(
         context: BookOrbitRequestContext,
         url: String,
         method: String,
         bytes: ByteArray,
-    ): MutationResult = withContext(Dispatchers.IO) {
+    ): MutationResult {
+        val answer = oneShot(context, url, method, bytes) ?: return MutationResult.Uncertain
+        return when {
+            answer.code in 200..299 -> MutationResult.ReadBackRequired
+            answer.code == 401 || answer.code == 403 -> MutationResult.Rejected(answer.code)
+            else -> MutationResult.Uncertain
+        }
+    }
+
+    private class OneShot(val code: Int, val text: String?)
+
+    /** Null when the transport failed and the server may or may not have acted. */
+    private suspend fun oneShot(
+        context: BookOrbitRequestContext,
+        url: String,
+        method: String,
+        bytes: ByteArray,
+    ): OneShot? = withContext(Dispatchers.IO) {
         val token = session.token(context)
         val bearer = RemoteCredentials.Bearer(token)
         val body = object : RequestBody() {
@@ -159,18 +210,12 @@ class BookOrbitHttp(
             client.newBuilder()
                 .retryOnConnectionFailure(false)
                 .build().newCall(request).execute().use { response ->
-                when {
-                    response.isSuccessful -> MutationResult.ReadBackRequired
-                    response.code == 401 -> {
-                        session.noteRejection(token)
-                        MutationResult.Rejected(response.code)
-                    }
-                    response.code == 403 -> MutationResult.Rejected(response.code)
-                    else -> MutationResult.Uncertain
-                }
+                if (response.code == 401) session.noteRejection(token)
+                val text = if (response.isSuccessful) response.peekBody(MAX_ANSWER_BYTES).string() else null
+                OneShot(response.code, text)
             }
         } catch (_: IOException) {
-            MutationResult.Uncertain
+            null
         }
     }
 
@@ -240,6 +285,18 @@ class BookOrbitHttp(
                 if (response.isSuccessful || response.code in rejected) return@authorized response.code
                 throw RemoteHttpFailure(failureForCode(response.code))
             }
+        }
+    }
+
+    suspend fun getArray(
+        context: BookOrbitRequestContext,
+        url: String,
+    ): JSONArray {
+        val text = get(context, url)
+        return try {
+            JSONArray(text)
+        } catch (_: JSONException) {
+            throw RemoteHttpFailure(SyncFailure.Malformed)
         }
     }
 
