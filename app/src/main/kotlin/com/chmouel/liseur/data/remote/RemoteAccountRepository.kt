@@ -1254,7 +1254,12 @@ class RemoteAccountRepository(
             bookOrbitPositionAgreementDao?.clearAccount(server.accountKey)
             bookOrbitStatusAgreementDao?.clearAccount(server.accountKey)
             bookOrbitPositionTraversalDao?.clearAccount(server.accountKey)
-            bookOrbitAnnotationAgreementDao?.deleteForAccount(server.accountKey)
+            // Not cleared here, like the file binding below: it identifies which
+            // local mark a remote row already is, and losing that on a plain
+            // disconnect would have reconnecting the same account import every
+            // previously pushed highlight again under a second, derived id.
+            // Book removal and content replacement still clear it, same as the
+            // binding.
             bookOrbit?.clear()
         }
         if (server.kind != ServerKind.LISEUR_SYNC) return

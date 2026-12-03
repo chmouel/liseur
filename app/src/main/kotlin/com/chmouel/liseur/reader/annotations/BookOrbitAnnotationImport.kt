@@ -54,6 +54,18 @@ object BookOrbitAnnotationImport {
         UUID.nameUUIDFromBytes("bookorbit:$accountKey:annotation:$remoteId".toByteArray()).toString()
 
     /**
+     * The hex colour BookOrbit expects for a freshly made local highlight.
+     *
+     * `Color.value` packs more than sRGB into its `ULong` (extended colour
+     * spaces, alpha), so the channels come from `toArgb()` rather than from
+     * the raw bits, which would send every tint as black.
+     */
+    fun hexFor(tint: HighlightTint): String {
+        val argb = tint.color.toArgb()
+        return String.format(java.util.Locale.ROOT, "#%06X", argb and 0xFFFFFF)
+    }
+
+    /**
      * The nearest Liseur tint for a BookOrbit colour. The remote colour
      * itself is not changed by this; it is only how the mark is drawn here.
      */

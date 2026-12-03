@@ -2348,11 +2348,16 @@ class ReaderViewModel(
                             chapter = row.chapterTitle ?: locator.title,
                         )
                     val stamped = mark.copy(updatedAt = System.currentTimeMillis() * 1000)
-                    // Persist the mark and its agreement together so a crash leaves no half-linked row.
+                    // Persist the mark and its agreement together so a crash leaves no half-linked
+                    // row, and recheck the binding inside the same transaction: cfis.check uses
+                    // this same database, so it joins rather than nests, and a disconnect or
+                    // content replacement racing the loop rolls this write back instead of
+                    // landing after cleanup already ran.
                     val db = database
                     if (db != null) {
                         withContext(Dispatchers.IO) {
                             db.withTransaction {
+                                cfis.check(opened.context)
                                 annotationDao.upsert(stamped)
                                 db.bookOrbitAnnotationAgreementDao().upsert(
                                     com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
@@ -3214,11 +3219,14 @@ class ReaderViewModel(
                         val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, text, opened.context.fileId, baseline)
                         when (val settlement = BookOrbitAnnotationRecovery.settle(attempt, client.annotations(opened.context), mapped)) {
                             is BookOrbitAnnotationRecovery.Settlement.Adopted -> if (annotationDao.byId(localId) == null) {
-                                // Same in-flight deletion as the Created branch above,
-                                // just discovered a step later: the row the settlement
-                                // found belongs to a mark that is gone.
-                                client.deleteAnnotation(opened.context, settlement.remoteId)
-                                Log.i("bookorbit-annotation", "settled then deleted local=$localId, removed orphan remote=${settlement.remoteId}")
+                                // Unlike the Created branch, this row was never confirmed
+                                // as ours: it was matched by content, and a concurrent
+                                // client could have created the identical passage at the
+                                // same moment (the ADR treats that as harmless to adopt).
+                                // With the local mark now gone, deleting it could destroy
+                                // someone else's highlight, so it is left alone; an
+                                // orphan remote row here just reimports under a derived ID.
+                                Log.i("bookorbit-annotation", "settled create for a now-deleted mark left alone, ownership of remote=${settlement.remoteId} is uncertain")
                             } else {
                                 db.bookOrbitAnnotationAgreementDao().upsert(
                                     com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
@@ -3246,8 +3254,7 @@ class ReaderViewModel(
     }
 
     private fun highlightTintToHex(tintName: String): String? = try {
-        val tint = com.chmouel.liseur.reader.annotations.HighlightTint.valueOf(tintName)
-        String.format(java.util.Locale.ROOT, "#%06X", 0xFFFFFF and tint.color.value.toInt())
+        BookOrbitAnnotationImport.hexFor(com.chmouel.liseur.reader.annotations.HighlightTint.valueOf(tintName))
     } catch (_: Exception) { null }
 
     private fun annotation(locator: Locator, kind: AnnotationKind): BookAnnotation {
