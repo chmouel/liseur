@@ -42,6 +42,7 @@ class BookRemoval(
     private val annotationSyncDao: AnnotationSyncDao,
     private val inTransaction: suspend (suspend () -> Unit) -> Unit = { it() },
     private val bookOrbitBindings: com.chmouel.liseur.data.db.BookOrbitBindingDao? = null,
+    private val bookOrbitAnnotationAgreementDao: com.chmouel.liseur.data.db.BookOrbitAnnotationAgreementDao? = null,
     private val remoteStatsDao: RemoteStatsDao? = null,
     private val onReadingHistoryRemoved: suspend () -> Unit = {},
     private val uploadRefusalDao: com.chmouel.liseur.data.db.UploadRefusalDao? = null,
@@ -269,6 +270,7 @@ class BookRemoval(
             bookDao.unlinkFromRemote(listOf(bookUrl))
             bookDao.clearCatalogSize(bookUrl)
             bookOrbitBindings?.clearBook(bookUrl)
+            bookOrbitAnnotationAgreementDao?.deleteForBook(bookUrl)
             bookDao.forgetReadingHistory(bookUrl)
             bookDao.clearSeriesForReplacedWork(bookUrl)
             // A server refused the old bytes, and the reader set up

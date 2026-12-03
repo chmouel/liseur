@@ -5244,8 +5244,11 @@ internal fun ReaderScreen(
                     if (com.chmouel.liseur.BuildConfig.DEBUG && nav != null && opened != null &&
                         live.existing == null && !inSheet
                     ) {
-                        // Issue #545 prototype: read the live selection's range CFI
-                        // before the selection is dismissed. Logged only.
+                        // Issue #545 prototype: save the local mark first so it
+                        // survives the reader closing mid-capture, then read the
+                        // live selection's range CFI before the selection is
+                        // dismissed and push the mark to BookOrbit.
+                        val localId = onAnnotationAction.highlight(live.locator, tint, live.existing?.id)
                         effectScope.launch {
                             val captured = try {
                                 BookOrbitSelectionCfi.capture(
@@ -5257,13 +5260,7 @@ internal fun ReaderScreen(
                                 Log.w("bookorbit-annotation", "selection capture failed", error)
                                 null
                             }
-                            Log.i(
-                                "bookorbit-annotation",
-                                "selection book=${opened.context.bookId} file=${opened.context.fileId} " +
-                                    "cfi=${captured?.cfi} text=${captured?.text?.let { org.json.JSONObject.quote(it) }}",
-                            )
-                            onAnnotationAction.highlight(live.locator, tint, live.existing?.id)
-                            if (captured != null) onAnnotationAction.pushHighlightToBookOrbit(captured.cfi, captured.text, tint.name, live.locator.title)
+                            if (captured != null) onAnnotationAction.pushHighlightToBookOrbit(localId, captured.cfi, captured.text, tint.name, live.locator.title)
                             dismissSelection()
                         }
                         return@act
@@ -6415,8 +6412,8 @@ class ReaderSearchActions(
 
 /** Bundle of annotation actions passed down to the reader chrome. */
 class ReaderAnnotationActions(
-    val highlight: (Locator, HighlightTint, String?) -> Unit,
-    val pushHighlightToBookOrbit: (String, String, String, String?) -> Unit = { _, _, _, _ -> },
+    val highlight: (Locator, HighlightTint, String?) -> String,
+    val pushHighlightToBookOrbit: (String, String, String, String, String?) -> Unit = { _, _, _, _, _ -> },
     val addNote: (Locator, String, String?, HighlightTint?) -> Unit,
     val saveBookNote: (String, String?) -> Unit,
     val toggleBookmark: () -> Unit,

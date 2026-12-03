@@ -82,13 +82,16 @@ another place for them.
 
 ## Consequences
 
-Nothing is persisted or written back yet. Debug builds log the CFI of a
-new highlight on a BookOrbit book and import the book's annotations
-when it opens; release builds do neither. A local mark and its imported
-copy can both exist until remote identity is stored, which is the next
-step, together with the liseur-sync questions in the plan: carrying the
-remote ID between devices so a second device does not create the mark
-again, and how a stamp changes when an Orbit edit is applied.
+Debug builds now persist a `book_orbit_annotation_agreement` row per
+imported or pushed annotation, import the book's annotations when it
+opens (skipping remote rows already recorded in an agreement), and push
+newly captured highlights to BookOrbit with the saved local mark's ID
+stored in the agreement. Release builds do none of these yet.
+
+Still needed before this can be enabled outside debug builds:
+write-ahead baseline recording plus an uncertain-create settlement queue,
+note edits, bookmark writes, a conflict UI, and remote-ID carriage via
+liseur-sync so a second device does not create the mark again.
 
 A bookmark retry after a delete brings the bookmark back, so a retry
 needs a fresh listing first. A note edit cannot be made conditional on
