@@ -37,6 +37,7 @@ import com.chmouel.liseur.data.bookorbit.BookOrbitCfiRepository
 import com.chmouel.liseur.data.bookorbit.BookOrbitConflictPreview
 import com.chmouel.liseur.data.bookorbit.BookOrbitEpubPackage
 import com.chmouel.liseur.data.bookorbit.BookOrbitLocalCandidate
+import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.bookorbit.BookOrbitOpenedEpub
 import com.chmouel.liseur.data.bookorbit.BookOrbitProgressClient
 import com.chmouel.liseur.data.bookorbit.BookOrbitPositionAgreementRepository
@@ -196,6 +197,7 @@ class ReaderViewModel(
     private val bookOrbitAgreement: BookOrbitPositionAgreementRepository? = null,
     private val bookOrbitExchange: BookOrbitPositionExchange? = null,
     private val bookOrbitAnnotations: BookOrbitAnnotationClient? = null,
+    private val database: LiseurDatabase? = null,
     private val userFonts: UserFontRepository,
     sessionManager: ReadingSessionManager,
     private val requestBookSync: (String) -> Unit = {},
@@ -2337,6 +2339,23 @@ class ReaderViewModel(
                             chapter = row.chapterTitle ?: locator.title,
                         )
                     save(mark)
+                    // Persist agreement so future syncs know this local came from remote
+                    database?.let { db -> withContext(Dispatchers.IO) {
+                        db.bookOrbitAnnotationAgreementDao().upsert(
+                            com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
+                                accountKey = opened.context.request.accountKey,
+                                bookUrl = bookId,
+                                kind = if (row.note != null) AnnotationKind.NOTE.name else AnnotationKind.HIGHLIGHT.name,
+                                remoteId = row.id,
+                                localId = id,
+                                fileId = opened.context.fileId,
+                                lastCfi = row.cfi,
+                                lastText = row.text,
+                                lastNote = row.note,
+                                lastColor = row.color,
+                            )
+                        )
+                    } }
                     Log.i("bookorbit-annotation", "imported remote=${row.id} as $id text=${org.json.JSONObject.quote(placed.highlight)}")
                 }
             } catch (error: CancellationException) {
@@ -3517,6 +3536,7 @@ class ReaderViewModel(
                     remoteAccount = container.remoteAccount,
                     bookOrbitCfis = container.bookOrbitCfis,
                     bookOrbitAnnotations = container.bookOrbitAnnotations,
+                    database = container.database,
                     bookOrbitProgress = container.bookOrbitProgress,
                     bookOrbitAgreement = container.bookOrbitAgreement,
                     bookOrbitExchange = container.bookOrbitExchange,
