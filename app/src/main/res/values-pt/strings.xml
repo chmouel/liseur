@@ -160,6 +160,7 @@
     <string name="endpaper_time_spent">%s com este livro</string>
     <string name="reader_contents">Sumário</string>
     <string name="reader_open_failed">Não foi possível abrir este livro</string>
+    <string name="reader_open_drm_protected">Este livro tem proteção DRM e não pode ser aberto no Liseur</string>
     <string name="dismiss">Fechar</string>
     <string name="footer_left_in_chapter">Restam %s no capítulo</string>
     <string name="footer_left_in_book">Restam %s no livro</string>

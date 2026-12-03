@@ -162,6 +162,7 @@
     <string name="endpaper_time_spent">%s с этой книгой</string>
     <string name="reader_contents">Содержание</string>
     <string name="reader_open_failed">Не удалось открыть эту книгу</string>
+    <string name="reader_open_drm_protected">Эта книга защищена DRM и не может быть открыта в Liseur</string>
     <string name="dismiss">Закрыть</string>
     <string name="footer_left_in_chapter">осталось %s в главе</string>
     <string name="footer_left_in_book">осталось %s в книге</string>

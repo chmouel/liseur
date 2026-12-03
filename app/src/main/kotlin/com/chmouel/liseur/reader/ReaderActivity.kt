@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.data.settings.UploadPolicy
@@ -370,7 +371,10 @@ class ReaderActivity : FragmentActivity() {
                                 ReaderLoadingScreen(loadingAccent)
 
                             is ReaderViewModel.UiState.Failure ->
-                                ReaderErrorScreen(message = s.message, onBack = ::finish)
+                                ReaderErrorScreen(
+                                    message = s.messageRes?.let { stringResource(it) } ?: s.message,
+                                    onBack = ::finish,
+                                )
 
                             is ReaderViewModel.UiState.Ready -> {
                                 // The factory must be installed before AndroidFragment
