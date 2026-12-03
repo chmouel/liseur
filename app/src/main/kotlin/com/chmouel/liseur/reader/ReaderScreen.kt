@@ -5263,6 +5263,7 @@ internal fun ReaderScreen(
                                     "cfi=${captured?.cfi} text=${captured?.text?.let { org.json.JSONObject.quote(it) }}",
                             )
                             onAnnotationAction.highlight(live.locator, tint, live.existing?.id)
+                            if (captured != null) onAnnotationAction.pushHighlightToBookOrbit(captured.cfi, captured.text, tint.name, live.locator.title)
                             dismissSelection()
                         }
                         return@act
@@ -6415,6 +6416,7 @@ class ReaderSearchActions(
 /** Bundle of annotation actions passed down to the reader chrome. */
 class ReaderAnnotationActions(
     val highlight: (Locator, HighlightTint, String?) -> Unit,
+    val pushHighlightToBookOrbit: (String, String, String, String?) -> Unit = { _, _, _, _ -> },
     val addNote: (Locator, String, String?, HighlightTint?) -> Unit,
     val saveBookNote: (String, String?) -> Unit,
     val toggleBookmark: () -> Unit,

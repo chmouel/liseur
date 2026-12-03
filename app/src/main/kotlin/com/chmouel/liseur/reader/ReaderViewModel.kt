@@ -3149,6 +3149,44 @@ class ReaderViewModel(
         }
     }
 
+    internal fun pushHighlightToBookOrbit(cfi: String, text: String, tint: String, chapter: String?) {
+        val opened = (_state.value as? UiState.Ready)?.openedBookOrbit ?: return
+        val client = bookOrbitAnnotations ?: return
+        val db = database ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val colorHex = highlightTintToHex(tint) ?: return@launch
+                val payload = client.createPayload(cfi, text, colorHex, null, chapter, opened.context.fileId)
+                when (val res = client.createAnnotation(opened.context, payload)) {
+                    is BookOrbitAnnotationClient.CreateOutcome.Created -> {
+                        val localId = com.chmouel.liseur.reader.annotations.BookOrbitAnnotationImport.localId(opened.context.request.accountKey, res.annotation.id)
+                        // The local mark already exists with a random id; if it was just created, link it via agreement
+                        // Find local by text+cfi within recent saves (last 5s) or create agreement for future dedup
+                        db.bookOrbitAnnotationAgreementDao().upsert(
+                            com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
+                                accountKey = opened.context.request.accountKey,
+                                bookUrl = bookId,
+                                kind = AnnotationKind.HIGHLIGHT.name,
+                                remoteId = res.annotation.id,
+                                localId = localId,
+                                fileId = opened.context.fileId,
+                                lastCfi = cfi, lastText = text, lastNote = null, lastColor = colorHex,
+                            )
+                        )
+                        Log.i("bookorbit-annotation", "pushed highlight remote=${res.annotation.id} cfi=$cfi")
+                    }
+                    is BookOrbitAnnotationClient.CreateOutcome.Uncertain -> Log.w("bookorbit-annotation", "create uncertain for cfi=$cfi")
+                    is BookOrbitAnnotationClient.CreateOutcome.Rejected -> Log.w("bookorbit-annotation", "create rejected ${res.status} for cfi=$cfi")
+                }
+            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e else Log.w("bookorbit-annotation", "pushHighlight failed", e) }
+        }
+    }
+
+    private fun highlightTintToHex(tintName: String): String? = try {
+        val tint = com.chmouel.liseur.reader.annotations.HighlightTint.valueOf(tintName)
+        String.format("#%06X", 0xFFFFFF and tint.color.value.toInt())
+    } catch (_: Exception) { null }
+
     private fun annotation(locator: Locator, kind: AnnotationKind): BookAnnotation {
         val progression = locator.locations.totalProgression
         // The page a mark is filed under has to be the page the reader
