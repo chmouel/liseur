@@ -3213,7 +3213,13 @@ class ReaderViewModel(
                         val mapped = existing.map { it.remoteId }.toSet()
                         val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, text, opened.context.fileId, baseline)
                         when (val settlement = BookOrbitAnnotationRecovery.settle(attempt, client.annotations(opened.context), mapped)) {
-                            is BookOrbitAnnotationRecovery.Settlement.Adopted -> {
+                            is BookOrbitAnnotationRecovery.Settlement.Adopted -> if (annotationDao.byId(localId) == null) {
+                                // Same in-flight deletion as the Created branch above,
+                                // just discovered a step later: the row the settlement
+                                // found belongs to a mark that is gone.
+                                client.deleteAnnotation(opened.context, settlement.remoteId)
+                                Log.i("bookorbit-annotation", "settled then deleted local=$localId, removed orphan remote=${settlement.remoteId}")
+                            } else {
                                 db.bookOrbitAnnotationAgreementDao().upsert(
                                     com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
                                         accountKey = opened.context.request.accountKey,
