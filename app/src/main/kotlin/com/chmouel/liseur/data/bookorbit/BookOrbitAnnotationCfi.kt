@@ -143,6 +143,43 @@ object BookOrbitAnnotationCfi {
         return out.toString()
     }
 
+    /** Text around a passage, and where it starts in its document. */
+    data class Surroundings(val before: String, val after: String, val progression: Double)
+
+    /**
+     * Up to [chars] characters of body text either side of [range], the
+     * context a text-quote anchor needs to tell repeated quotes apart.
+     */
+    fun surroundings(document: org.w3c.dom.Document, range: BookOrbitCfiDom.Range, chars: Int = 64): Surroundings? {
+        val body = document.getElementsByTagNameNS("*", "body").item(0)
+            ?: document.getElementsByTagName("body").item(0) ?: return null
+        val text = StringBuilder()
+        var startAt = -1
+        var endAt = -1
+        var node: Node? = body.firstChild
+        while (node != null) {
+            if (isText(node) && !insideScriptOrStyle(node)) {
+                if (node === range.start.node) startAt = text.length + range.start.offset
+                if (node === range.end.node) endAt = text.length + range.end.offset
+                text.append(node.nodeValue)
+            }
+            node = nextWithin(node, body)
+        }
+        if (startAt < 0 || endAt < startAt) return null
+        return Surroundings(
+            before = text.substring(maxOf(0, startAt - chars), startAt),
+            after = text.substring(endAt, minOf(text.length, endAt + chars)),
+            progression = if (text.isEmpty()) 0.0 else startAt.toDouble() / text.length,
+        )
+    }
+
+    private fun nextWithin(node: Node, root: Node): Node? {
+        node.firstChild?.let { return it }
+        var cursor: Node? = node
+        while (cursor != null && cursor !== root && cursor.nextSibling == null) cursor = cursor.parentNode
+        return if (cursor == null || cursor === root) null else cursor.nextSibling
+    }
+
     /**
      * Whether two quotes are the same passage.
      *

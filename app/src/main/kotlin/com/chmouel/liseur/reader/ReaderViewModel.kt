@@ -31,6 +31,7 @@ import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.BookAnnotation
 import com.chmouel.liseur.data.db.BookAnnotationDao
 import com.chmouel.liseur.data.db.BookDao
+import com.chmouel.liseur.data.bookorbit.BookOrbitAnnotationClient
 import com.chmouel.liseur.data.bookorbit.BookOrbitApproximateOffer
 import com.chmouel.liseur.data.bookorbit.BookOrbitCfiRepository
 import com.chmouel.liseur.data.bookorbit.BookOrbitConflictPreview
@@ -93,6 +94,7 @@ import com.chmouel.liseur.domain.seriesIdForExtras
 import com.chmouel.liseur.domain.DictionaryUrl
 import com.chmouel.liseur.domain.exportNotebookMarkdown
 import com.chmouel.liseur.reader.annotations.SelectionActionLayout
+import com.chmouel.liseur.reader.annotations.BookOrbitAnnotationImport
 import com.chmouel.liseur.reader.annotations.HighlightPalette
 import com.chmouel.liseur.reader.annotations.HighlightTint
 import com.chmouel.liseur.reader.annotations.NoteText
@@ -193,6 +195,7 @@ class ReaderViewModel(
     private val bookOrbitProgress: BookOrbitProgressClient? = null,
     private val bookOrbitAgreement: BookOrbitPositionAgreementRepository? = null,
     private val bookOrbitExchange: BookOrbitPositionExchange? = null,
+    private val bookOrbitAnnotations: BookOrbitAnnotationClient? = null,
     private val userFonts: UserFontRepository,
     sessionManager: ReadingSessionManager,
     private val requestBookSync: (String) -> Unit = {},
@@ -1797,6 +1800,7 @@ class ReaderViewModel(
                 _bookSync.value = bookOrbitChoice(openingChoice.first, offer = null)
             }
             openedBookOrbit?.let(::watchBookOrbitServer)
+            if (com.chmouel.liseur.BuildConfig.DEBUG) openedBookOrbit?.let(::importBookOrbitAnnotations)
             // onResume arrives before a publication has necessarily
             // opened. Only now can foreground time be reading time.
             sessions.onReaderReady()
@@ -2283,6 +2287,66 @@ class ReaderViewModel(
      * turn reads the server before sending, so a place saved elsewhere
      * shows up here as soon as the next page is turned.
      */
+    /**
+     * Issue #545 prototype, debug builds only: brings BookOrbit's
+     * annotations for the bound file into this book as local marks. Each
+     * mark's ID is derived from its remote row, so opening the book again
+     * adds nothing. Nothing is sent back.
+     */
+    private fun importBookOrbitAnnotations(opened: BookOrbitOpenedEpub) {
+        val client = bookOrbitAnnotations ?: return
+        val cfis = bookOrbitCfis ?: return
+        val publication = publication ?: return
+        viewModelScope.launch {
+            try {
+                val remote = withContext(Dispatchers.IO) { client.annotations(opened.context) }
+                val known = withContext(Dispatchers.IO) { annotationDao.forBook(bookId) }.map { it.id }.toSet()
+                for (row in remote) {
+                    val id = BookOrbitAnnotationImport.localId(opened.context.request.accountKey, row.id)
+                    if (id in known) continue
+                    val cfi = row.cfi ?: continue
+                    val href = BookOrbitAnnotationImport.hrefOf(opened.publication, cfi) ?: continue
+                    val placed = withContext(Dispatchers.IO) {
+                        cfis.originalDocument(opened, href, downloads::fileFor)
+                            ?.let { BookOrbitAnnotationImport.place(opened.publication, row, it) }
+                    }
+                    if (placed == null) {
+                        Log.i("bookorbit-annotation", "import skipped remote=${row.id}: range does not match its quote")
+                        continue
+                    }
+                    val link = publication.readingOrder.firstOrNull {
+                        ResourceAddress.canonicalPath(it.href.toString()) == ResourceAddress.canonicalPath(placed.href)
+                    } ?: continue
+                    val base = publication.locatorFromLink(link) ?: continue
+                    val located = base.copy(
+                        locations = base.locations.copy(progression = placed.progression),
+                        text = Locator.Text(before = placed.before, highlight = placed.highlight, after = placed.after),
+                    )
+                    val locator = located.copy(
+                        locations = located.locations.copy(
+                            totalProgression = bookPositions?.resolve(located)?.progression,
+                        ),
+                    )
+                    val now = System.currentTimeMillis()
+                    val mark = annotation(locator, if (row.note != null) AnnotationKind.NOTE else AnnotationKind.HIGHLIGHT)
+                        .copy(
+                            id = id,
+                            tint = BookOrbitAnnotationImport.tintFor(row.color).name,
+                            note = row.note,
+                            noteCreatedAt = row.note?.let { now },
+                            chapter = row.chapterTitle ?: locator.title,
+                        )
+                    save(mark)
+                    Log.i("bookorbit-annotation", "imported remote=${row.id} as $id text=${org.json.JSONObject.quote(placed.highlight)}")
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("bookorbit-annotation", "import failed", error)
+            }
+        }
+    }
+
     private fun watchBookOrbitServer(opened: BookOrbitOpenedEpub) {
         val agreement = bookOrbitAgreement ?: return
         bookOrbitWatch?.cancel()
@@ -3452,6 +3516,7 @@ class ReaderViewModel(
                     seriesExtras = container.seriesExtras,
                     remoteAccount = container.remoteAccount,
                     bookOrbitCfis = container.bookOrbitCfis,
+                    bookOrbitAnnotations = container.bookOrbitAnnotations,
                     bookOrbitProgress = container.bookOrbitProgress,
                     bookOrbitAgreement = container.bookOrbitAgreement,
                     bookOrbitExchange = container.bookOrbitExchange,
