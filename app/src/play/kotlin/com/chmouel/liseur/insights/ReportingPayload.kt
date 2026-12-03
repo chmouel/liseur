@@ -25,6 +25,11 @@ internal object ReportingPayload {
                     ?.takeIf { it in ReportedServerType.wireNames }
                     ?.let { put(SERVER_TYPE_PROPERTY, it) }
             }
+            for (key in ReportedProviders.properties) {
+                if (event == UsageEvent.APP_FOREGROUNDED.wireName || key == "${feature}_provider") {
+                    (extra[key] as? String)?.takeIf { it in ReportedProviders.values }?.let { put(key, it) }
+                }
+            }
             if (exception != null && event == "\$exception") {
                 put("\$exception_list", sanitizeExceptions(exception))
                 put("\$exception_level", "fatal")

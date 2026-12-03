@@ -26,7 +26,6 @@ enum class UsageEvent(val wireName: String, val feature: String) {
     COMPANION_LOOKUP_CANCELLED("companion_lookup_cancelled", "companion"),
 }
 
-/** The one extra event property the reporter offers: which server kind. */
 const val SERVER_TYPE_PROPERTY = "server_type"
 
 interface UsageReporting {
