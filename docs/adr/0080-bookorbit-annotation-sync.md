@@ -88,10 +88,21 @@ opens (skipping remote rows already recorded in an agreement), and push
 newly captured highlights to BookOrbit with the saved local mark's ID
 stored in the agreement. Release builds do none of these yet.
 
-Still needed before this can be enabled outside debug builds:
-write-ahead baseline recording plus an uncertain-create settlement queue,
-note edits, bookmark writes, a conflict UI, and remote-ID carriage via
-liseur-sync so a second device does not create the mark again.
+A push takes a baseline listing before sending and, on a lost response,
+settles once against a fresh listing using the step 1 recovery rule,
+within the same call: adopted links the existing local mark, missing or
+ambiguous are left for the reader rather than resent. This settles only
+while the app is still running the push; a process death between the
+send and the settlement attempt still leaves an unmapped remote row, for
+which a write-ahead queue is still needed. A highlight pushed from a
+mark the reader deleted while the request was in flight is undone on the
+server rather than linked to nothing.
+
+Still needed before this can be enabled outside debug builds: a
+write-ahead queue that survives a process death between send and
+settlement, note edits, bookmark writes, a conflict UI, and remote-ID
+carriage via liseur-sync so a second device does not create the mark
+again.
 
 A bookmark retry after a delete brings the bookmark back, so a retry
 needs a fresh listing first. A note edit cannot be made conditional on
