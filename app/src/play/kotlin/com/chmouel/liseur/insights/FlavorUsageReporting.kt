@@ -78,10 +78,14 @@ internal class PlayUsageReporting(
     override fun capture(event: UsageEvent, properties: Map<String, String>) {
         // Settings arrive off the main thread, so the first report after a
         // cold start can come first. Hold it instead of sending it without
-        // its provider names.
-        if (!providerNamesRead.get() && heldCount.get() < HELD_LIMIT) {
+        // its provider names, but only while reports are wanted: activity
+        // from a disabled period must never be replayed under the identity
+        // a re-enable creates.
+        if (gate.get() && !providerNamesRead.get() && heldCount.get() < HELD_LIMIT) {
             held += event to properties
             heldCount.incrementAndGet()
+            // The release may have run between the check above and here.
+            if (providerNamesRead.get()) releaseHeld()
             return
         }
         send(event, properties)
