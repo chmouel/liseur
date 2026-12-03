@@ -125,6 +125,7 @@ import com.chmouel.liseur.data.bookorbit.BookOrbitEpubPackage
 import com.chmouel.liseur.data.bookorbit.BookOrbitLocalCandidate
 import com.chmouel.liseur.data.bookorbit.BookOrbitOpenedEpub
 import com.chmouel.liseur.reader.progress.BookOrbitViewportCfi
+import com.chmouel.liseur.reader.progress.BookOrbitSelectionCfi
 import android.content.Context
 import android.os.SystemClock
 import android.webkit.WebView
@@ -5238,6 +5239,34 @@ internal fun ReaderScreen(
             } }) else null,
             onHighlight = { tint ->
                 act { live ->
+                    val nav = navigatorNow
+                    val opened = openedBookOrbit
+                    if (com.chmouel.liseur.BuildConfig.DEBUG && nav != null && opened != null &&
+                        live.existing == null && !inSheet
+                    ) {
+                        // Issue #545 prototype: read the live selection's range CFI
+                        // before the selection is dismissed. Logged only.
+                        effectScope.launch {
+                            val captured = try {
+                                BookOrbitSelectionCfi.capture(
+                                    nav, opened, checkBookOrbitContext, originalBookOrbitDocument,
+                                )
+                            } catch (error: CancellationException) {
+                                throw error
+                            } catch (error: Exception) {
+                                Log.w("bookorbit-annotation", "selection capture failed", error)
+                                null
+                            }
+                            Log.i(
+                                "bookorbit-annotation",
+                                "selection book=${opened.context.bookId} file=${opened.context.fileId} " +
+                                    "cfi=${captured?.cfi} text=${captured?.text?.let { org.json.JSONObject.quote(it) }}",
+                            )
+                            onAnnotationAction.highlight(live.locator, tint, live.existing?.id)
+                            dismissSelection()
+                        }
+                        return@act
+                    }
                     onAnnotationAction.highlight(live.locator, tint, live.existing?.id)
                     dismissSelection()
                 }

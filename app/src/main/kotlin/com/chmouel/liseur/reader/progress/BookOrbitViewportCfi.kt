@@ -203,6 +203,47 @@ internal object BookOrbitViewportCfi {
         return raw.takeIf { resource != null && ResourceAddress.canonicalPath(resource.href) == path }
     }
 
+    /**
+     * `cfiPath(node, offset)`: the local CFI path (after the `!`) of a text
+     * position in the live page, or null. Kotlin re-resolves every path
+     * against the original resource, so this only has to be right when
+     * the page's DOM matches the book's.
+     */
+    internal val PATH_FUNCTION = """
+        const cfiPath = (node, offset) => {
+          const root = document.documentElement;
+          const steps = [];
+          let current = node;
+          while (current !== root) {
+            const parent = current.parentNode;
+            if (!parent || parent.nodeType !== Node.ELEMENT_NODE) return null;
+            let slot = 1;
+            let textOffset = offset;
+            let previous = current.previousSibling;
+            let inTextSlot = true;
+            while (previous) {
+              if (previous.nodeType === Node.ELEMENT_NODE) {
+                slot += 2;
+                inTextSlot = false;
+              } else if (inTextSlot && current.nodeType === Node.TEXT_NODE &&
+                (previous.nodeType === Node.TEXT_NODE || previous.nodeType === Node.CDATA_SECTION_NODE)) {
+                textOffset += previous.nodeValue.length;
+              }
+              previous = previous.previousSibling;
+            }
+            if (current.nodeType === Node.ELEMENT_NODE) {
+              const index = Array.from(parent.children).indexOf(current) + 1;
+              const escaped = value => value.replace(/[\^\[\](),;=]/g, ch => "^" + ch);
+              steps.unshift("/" + (index * 2) + (current.id ? "[" + escaped(current.id) + "]" : ""));
+            } else if (current.nodeType === Node.TEXT_NODE) {
+              steps.unshift("/" + slot + ":" + textOffset);
+            } else return null;
+            current = parent;
+          }
+          return steps.join("");
+        };
+    """.trimIndent()
+
     // The script only captures a point on visible text. It does not navigate or change the DOM.
     internal val CAPTURE_SCRIPT = """
         JSON.stringify((() => {
@@ -212,6 +253,7 @@ internal object BookOrbitViewportCfi {
             rect.right > 0 && rect.bottom > 0 &&
             rect.left < innerWidth && rect.top < innerHeight;
           ${ExactLocatorAnchor.PAINTED_SCRIPT}
+          $PATH_FUNCTION
           const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
           let node;
           while ((node = walker.nextNode())) {
@@ -226,34 +268,8 @@ internal object BookOrbitViewportCfi {
               range.setStart(node, offset);
               range.setEnd(node, offset + word[0].length);
               if (!Array.from(range.getClientRects()).some(visible)) continue;
-              const steps = [];
-              let current = node;
-              while (current !== root) {
-                const parent = current.parentNode;
-                if (!parent || parent.nodeType !== Node.ELEMENT_NODE) return null;
-                let slot = 1;
-                let textOffset = offset;
-                let previous = current.previousSibling;
-                let inTextSlot = true;
-                while (previous) {
-                  if (previous.nodeType === Node.ELEMENT_NODE) {
-                    slot += 2;
-                    inTextSlot = false;
-                  } else if (inTextSlot && current.nodeType === Node.TEXT_NODE &&
-                    (previous.nodeType === Node.TEXT_NODE || previous.nodeType === Node.CDATA_SECTION_NODE)) {
-                    textOffset += previous.nodeValue.length;
-                  }
-                  previous = previous.previousSibling;
-                }
-                if (current.nodeType === Node.ELEMENT_NODE) {
-                  const index = Array.from(parent.children).indexOf(current) + 1;
-                  const escaped = value => value.replace(/[\^\[\](),;=]/g, ch => "^" + ch);
-                  steps.unshift("/" + (index * 2) + (current.id ? "[" + escaped(current.id) + "]" : ""));
-                } else if (current.nodeType === Node.TEXT_NODE) {
-                  steps.unshift("/" + slot + ":" + textOffset);
-                } else return null;
-                current = parent;
-              }
+              const path = cfiPath(node, offset);
+              if (path === null) return null;
               let first = node;
               while (first.previousSibling &&
                 (first.previousSibling.nodeType === Node.TEXT_NODE ||
@@ -273,7 +289,7 @@ internal object BookOrbitViewportCfi {
               beforeRange.selectNodeContents(block);
               beforeRange.setEnd(node, offset);
               const before = Array.from(beforeRange.toString()).slice(-32).join("");
-              return {path: steps.join(""), text, before, word: word[0]};
+              return {path, text, before, word: word[0]};
             }
           }
           return null;
