@@ -165,6 +165,7 @@
     <string name="endpaper_time_spent">S touto knihou: %s</string>
     <string name="reader_contents">Obsah</string>
     <string name="reader_open_failed">Knihu se nepodařilo otevřít</string>
+    <string name="reader_open_drm_protected">Tato kniha je chráněna DRM a nelze ji v Liseuru otevřít</string>
     <string name="dismiss">Zavřít</string>
 
     <!-- Reading chrome footer: time/pages left, page number, or percent. -->

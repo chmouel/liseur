@@ -15,6 +15,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.Layout
+import org.readium.r2.shared.publication.services.isRestricted
 import org.readium.r2.shared.util.toAbsoluteUrl
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.use
@@ -52,7 +53,7 @@ internal class TranslationPublicationOpener(context: Context) {
                 onCreatePublication = { headingTableOfContents(openJob) },
             ).getOrElse { throw IOException("Cannot read the EPUB") }
             try {
-                if (publication.metadata.layout == Layout.FIXED || publication.readingOrder.isEmpty()) {
+                if (publication.isRestricted || publication.metadata.layout == Layout.FIXED || publication.readingOrder.isEmpty()) {
                     throw TranslationError.Unsupported()
                 }
                 val entries = asset.container.entries

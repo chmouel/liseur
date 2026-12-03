@@ -3,6 +3,7 @@ package com.chmouel.liseur.reader
 import android.content.Intent
 import android.os.SystemClock
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -149,6 +150,7 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.epub.pageList
 import org.readium.r2.shared.publication.indexOfFirstWithHref
+import org.readium.r2.shared.publication.services.isRestricted
 import org.readium.r2.shared.publication.services.search.search
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.asset.AssetRetriever
@@ -371,7 +373,10 @@ class ReaderViewModel(
             val bookOrbitChoicePending: Boolean = false,
         ) : UiState
 
-        data class Failure(val message: String) : UiState
+        data class Failure(
+            val message: String,
+            @StringRes val messageRes: Int? = null,
+        ) : UiState
     }
     private val _state = MutableStateFlow<UiState>(UiState.Loading)
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -1512,6 +1517,11 @@ class ReaderViewModel(
                     // cancellation must win.
                     coroutineContext.ensureActive()
                     _state.value = UiState.Failure(it.message)
+                    return@open null
+                }
+                if (publication.isRestricted) {
+                    publication.close()
+                    _state.value = UiState.Failure("", R.string.reader_open_drm_protected)
                     return@open null
                 }
                 if (publication.readingOrder.isEmpty()) {

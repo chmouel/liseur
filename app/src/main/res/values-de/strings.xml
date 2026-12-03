@@ -158,6 +158,7 @@
     <string name="endpaper_time_spent">%s mit diesem Buch</string>
     <string name="reader_contents">Inhalt</string>
     <string name="reader_open_failed">Dieses Buch konnte nicht geöffnet werden</string>
+    <string name="reader_open_drm_protected">Dieses Buch ist DRM-geschützt und kann in Liseur nicht geöffnet werden</string>
     <string name="dismiss">Schließen</string>
 
     <string name="footer_left_in_chapter">%s übrig im Kapitel</string>
