@@ -76,6 +76,16 @@ class BookOrbitAnnotationImportTest {
         assertEquals(HighlightTint.DEFAULT, BookOrbitAnnotationImport.tintFor("not a colour"))
     }
 
+    @Test
+    fun `every tint encodes to a non-black hex that tintFor maps back`() {
+        for (tint in HighlightTint.entries) {
+            val hex = BookOrbitAnnotationImport.hexFor(tint)
+            assertEquals(7, hex.length)
+            assertNotEquals("#000000", hex)
+            assertEquals(tint, BookOrbitAnnotationImport.tintFor(hex))
+        }
+    }
+
     private fun resource(name: String): String =
         requireNotNull(javaClass.getResource("/bookorbit/annotations/$name")).readText()
 }

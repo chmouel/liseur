@@ -120,6 +120,7 @@ import androidx.fragment.compose.AndroidFragment
 import android.graphics.RectF
 import android.view.HapticFeedbackConstants
 import android.view.View
+import com.chmouel.liseur.data.bookorbit.BookOrbitAnnotationCfi
 import com.chmouel.liseur.data.bookorbit.BookOrbitCfiContext
 import com.chmouel.liseur.data.bookorbit.BookOrbitEpubPackage
 import com.chmouel.liseur.data.bookorbit.BookOrbitLocalCandidate
@@ -5249,6 +5250,7 @@ internal fun ReaderScreen(
                         // live selection's range CFI before the selection is
                         // dismissed and push the mark to BookOrbit.
                         val localId = onAnnotationAction.highlight(live.locator, tint, live.existing?.id)
+                        val madeFrom = live.text
                         effectScope.launch {
                             val captured = try {
                                 BookOrbitSelectionCfi.capture(
@@ -5260,8 +5262,17 @@ internal fun ReaderScreen(
                                 Log.w("bookorbit-annotation", "selection capture failed", error)
                                 null
                             }
-                            if (captured != null) onAnnotationAction.pushHighlightToBookOrbit(localId, captured.cfi, captured.text, tint.name, live.locator.title)
-                            dismissSelection()
+                            // The JS read of window.getSelection() is whatever the page
+                            // currently holds, which can have moved on while the capture
+                            // suspended; push only what was actually highlighted.
+                            if (captured != null && BookOrbitAnnotationCfi.sameText(captured.text, madeFrom)) {
+                                onAnnotationAction.pushHighlightToBookOrbit(localId, captured.cfi, captured.text, tint.name, live.locator.title)
+                            } else if (captured != null) {
+                                Log.w("bookorbit-annotation", "capture outran the selection it was for; not pushed")
+                            }
+                            // Only the selection this highlight was made from is ours to
+                            // close; a newer one the reader has since made is theirs.
+                            if (selection?.locator?.text?.highlight == madeFrom) dismissSelection()
                         }
                         return@act
                     }
