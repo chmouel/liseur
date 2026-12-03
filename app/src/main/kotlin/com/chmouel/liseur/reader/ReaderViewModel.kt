@@ -32,11 +32,13 @@ import com.chmouel.liseur.data.db.BookAnnotation
 import com.chmouel.liseur.data.db.BookAnnotationDao
 import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.bookorbit.BookOrbitAnnotationClient
+import com.chmouel.liseur.data.bookorbit.BookOrbitAnnotationRecovery
 import com.chmouel.liseur.data.bookorbit.BookOrbitApproximateOffer
 import com.chmouel.liseur.data.bookorbit.BookOrbitCfiRepository
 import com.chmouel.liseur.data.bookorbit.BookOrbitConflictPreview
 import com.chmouel.liseur.data.bookorbit.BookOrbitEpubPackage
 import com.chmouel.liseur.data.bookorbit.BookOrbitLocalCandidate
+import androidx.room.withTransaction
 import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.bookorbit.BookOrbitOpenedEpub
 import com.chmouel.liseur.data.bookorbit.BookOrbitProgressClient
@@ -2345,24 +2347,33 @@ class ReaderViewModel(
                             noteCreatedAt = row.note?.let { now },
                             chapter = row.chapterTitle ?: locator.title,
                         )
-                    save(mark)
-                    // Persist agreement so future syncs know this local came from remote
-                    database?.let { db -> withContext(Dispatchers.IO) {
-                        db.bookOrbitAnnotationAgreementDao().upsert(
-                            com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
-                                accountKey = opened.context.request.accountKey,
-                                bookUrl = bookId,
-                                kind = if (row.note != null) AnnotationKind.NOTE.name else AnnotationKind.HIGHLIGHT.name,
-                                remoteId = row.id,
-                                localId = id,
-                                fileId = opened.context.fileId,
-                                lastCfi = row.cfi,
-                                lastText = row.text,
-                                lastNote = row.note,
-                                lastColor = row.color,
-                            )
-                        )
-                    } }
+                    val stamped = mark.copy(updatedAt = System.currentTimeMillis() * 1000)
+                    // Persist the mark and its agreement together so a crash leaves no half-linked row.
+                    val db = database
+                    if (db != null) {
+                        withContext(Dispatchers.IO) {
+                            db.withTransaction {
+                                annotationDao.upsert(stamped)
+                                db.bookOrbitAnnotationAgreementDao().upsert(
+                                    com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
+                                        accountKey = opened.context.request.accountKey,
+                                        bookUrl = bookId,
+                                        kind = if (row.note != null) AnnotationKind.NOTE.name else AnnotationKind.HIGHLIGHT.name,
+                                        remoteId = row.id,
+                                        localId = id,
+                                        fileId = opened.context.fileId,
+                                        lastCfi = row.cfi,
+                                        lastText = row.text,
+                                        lastNote = row.note,
+                                        lastColor = row.color,
+                                    )
+                                )
+                            }
+                        }
+                        requestBookSync(bookId)
+                    } else {
+                        save(stamped)
+                    }
                     Log.i("bookorbit-annotation", "imported remote=${row.id} as $id text=${org.json.JSONObject.quote(placed.highlight)}")
                 }
             } catch (error: CancellationException) {
@@ -3165,23 +3176,63 @@ class ReaderViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val colorHex = highlightTintToHex(tint) ?: return@launch
+                val existing = db.bookOrbitAnnotationAgreementDao().forBook(opened.context.request.accountKey, bookId)
+                if (existing.any { it.localId == localId }) return@launch
+                // Baseline before sending, per the no-replay recovery rule: a lost
+                // answer is settled against what the server shows afterwards,
+                // never by resending the create.
+                val baseline = client.annotations(opened.context).map { it.id }.toSet()
                 val payload = client.createPayload(cfi, text, colorHex, null, chapter, opened.context.fileId)
                 when (val res = client.createAnnotation(opened.context, payload)) {
                     is BookOrbitAnnotationClient.CreateOutcome.Created -> {
-                        db.bookOrbitAnnotationAgreementDao().upsert(
-                            com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
-                                accountKey = opened.context.request.accountKey,
-                                bookUrl = bookId,
-                                kind = AnnotationKind.HIGHLIGHT.name,
-                                remoteId = res.annotation.id,
-                                localId = localId,
-                                fileId = opened.context.fileId,
-                                lastCfi = cfi, lastText = text, lastNote = null, lastColor = colorHex,
+                        if (annotationDao.byId(localId) == null) {
+                            // The reader deleted the highlight while the create was in
+                            // flight: the remote row would be an orphan no local mark
+                            // points at, so undo the create rather than link it.
+                            client.deleteAnnotation(opened.context, res.annotation.id)
+                            Log.i("bookorbit-annotation", "pushed then deleted local=$localId, removed orphan remote=${res.annotation.id}")
+                        } else {
+                            db.bookOrbitAnnotationAgreementDao().upsert(
+                                com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
+                                    accountKey = opened.context.request.accountKey,
+                                    bookUrl = bookId,
+                                    kind = AnnotationKind.HIGHLIGHT.name,
+                                    remoteId = res.annotation.id,
+                                    localId = localId,
+                                    fileId = opened.context.fileId,
+                                    lastCfi = cfi, lastText = text, lastNote = null, lastColor = colorHex,
+                                )
                             )
-                        )
-                        Log.i("bookorbit-annotation", "pushed highlight remote=${res.annotation.id} cfi=$cfi")
+                            Log.i("bookorbit-annotation", "pushed highlight remote=${res.annotation.id} cfi=$cfi")
+                        }
                     }
-                    is BookOrbitAnnotationClient.CreateOutcome.Uncertain -> Log.w("bookorbit-annotation", "create uncertain for cfi=$cfi")
+                    is BookOrbitAnnotationClient.CreateOutcome.Uncertain -> {
+                        // The request may still have landed. One settlement attempt
+                        // now, against a fresh complete listing, before giving up;
+                        // never a resend.
+                        val mapped = existing.map { it.remoteId }.toSet()
+                        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, text, opened.context.fileId, baseline)
+                        when (val settlement = BookOrbitAnnotationRecovery.settle(attempt, client.annotations(opened.context), mapped)) {
+                            is BookOrbitAnnotationRecovery.Settlement.Adopted -> {
+                                db.bookOrbitAnnotationAgreementDao().upsert(
+                                    com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
+                                        accountKey = opened.context.request.accountKey,
+                                        bookUrl = bookId,
+                                        kind = AnnotationKind.HIGHLIGHT.name,
+                                        remoteId = settlement.remoteId,
+                                        localId = localId,
+                                        fileId = opened.context.fileId,
+                                        lastCfi = cfi, lastText = text, lastNote = null, lastColor = colorHex,
+                                    )
+                                )
+                                Log.i("bookorbit-annotation", "uncertain create settled: adopted remote=${settlement.remoteId}")
+                            }
+                            BookOrbitAnnotationRecovery.Settlement.Missing ->
+                                Log.w("bookorbit-annotation", "uncertain create settled: missing for cfi=$cfi")
+                            is BookOrbitAnnotationRecovery.Settlement.Ambiguous ->
+                                Log.w("bookorbit-annotation", "uncertain create settled: ambiguous ${settlement.remoteIds} for cfi=$cfi")
+                        }
+                    }
                     is BookOrbitAnnotationClient.CreateOutcome.Rejected -> Log.w("bookorbit-annotation", "create rejected ${res.status} for cfi=$cfi")
                 }
             } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e else Log.w("bookorbit-annotation", "pushHighlight failed", e) }
