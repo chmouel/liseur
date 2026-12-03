@@ -2165,13 +2165,34 @@ class MigrationTest {
                     "VALUES ('file:///book.epub', 'drive:account', 7, 1)",
             )
         }
-        helper.runMigrationsAndValidate(TEST_DB, 86, true, LiseurDatabase.MIGRATION_85_86, LiseurDatabase.MIGRATION_86_87).use { db ->
+        helper.runMigrationsAndValidate(TEST_DB, 86, true, LiseurDatabase.MIGRATION_85_86).use { db ->
             db.query("SELECT acked_revision, has_pending, pending_hlc, drive_imported_reset_revision FROM sync_peer_state").use {
                 assertTrue(it.moveToFirst())
                 assertEquals(7L, it.getLong(0))
                 assertEquals(1, it.getInt(1))
                 assertTrue(it.isNull(2))
                 assertEquals(-8L, it.getLong(3))
+            }
+        }
+    }
+
+    @Test
+    fun `migration 86 to 87 creates book_orbit_annotation_agreement`() {
+        helper.createDatabase(TEST_DB, 86).use {
+            it.execSQL(
+                "INSERT INTO reading_progress (book_url, locator_json, updated_at, local_revision) " +
+                    "VALUES ('file:///book.epub', '{}', 1000, 7)",
+            )
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 87, true, LiseurDatabase.MIGRATION_86_87).use { db ->
+            db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'book_orbit_annotation_agreement'").use {
+                assertTrue(it.moveToFirst())
+            }
+            db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'index_book_orbit_annotation_agreement_book_url_local_id'").use {
+                assertTrue(it.moveToFirst())
+            }
+            db.query("SELECT account_key, book_url, kind, remote_id, local_id, file_id, updated_at FROM book_orbit_annotation_agreement").use {
+                assertFalse(it.moveToFirst())
             }
         }
     }
@@ -2302,6 +2323,6 @@ class MigrationTest {
         const val TEST_DB = "migration-test.db"
 
         /** Kept in step with the `version` on [LiseurDatabase]. */
-        const val LATEST = 86
+        const val LATEST = 87
     }
 }

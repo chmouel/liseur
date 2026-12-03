@@ -150,6 +150,7 @@ class RemoteAccountRepository(
     private val bookOrbitPositionAgreementDao: com.chmouel.liseur.data.db.BookOrbitPositionAgreementDao? = null,
     private val bookOrbitPositionTraversalDao: com.chmouel.liseur.data.db.BookOrbitPositionTraversalDao? = null,
     private val bookOrbitStatusAgreementDao: com.chmouel.liseur.data.db.BookOrbitStatusAgreementDao? = null,
+    private val bookOrbitAnnotationAgreementDao: com.chmouel.liseur.data.db.BookOrbitAnnotationAgreementDao? = null,
     private val setups: Map<ServerKind, ServerSetup> = mapOf(
         ServerKind.CALIBRE to CalibreSetupClient(),
         ServerKind.KOMGA to KomgaSetupClient(),
@@ -1253,6 +1254,7 @@ class RemoteAccountRepository(
             bookOrbitPositionAgreementDao?.clearAccount(server.accountKey)
             bookOrbitStatusAgreementDao?.clearAccount(server.accountKey)
             bookOrbitPositionTraversalDao?.clearAccount(server.accountKey)
+            bookOrbitAnnotationAgreementDao?.deleteForAccount(server.accountKey)
             bookOrbit?.clear()
         }
         if (server.kind != ServerKind.LISEUR_SYNC) return

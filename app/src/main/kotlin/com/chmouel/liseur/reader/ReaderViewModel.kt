@@ -2303,14 +2303,21 @@ class ReaderViewModel(
             try {
                 val remote = withContext(Dispatchers.IO) { client.annotations(opened.context) }
                 val known = withContext(Dispatchers.IO) { annotationDao.forBook(bookId) }.map { it.id }.toSet()
+                val agreed = withContext(Dispatchers.IO) {
+                    database?.bookOrbitAnnotationAgreementDao()
+                        ?.forBook(opened.context.request.accountKey, bookId).orEmpty()
+                }.map { it.remoteId }.toSet()
+                val documents = HashMap<String, org.w3c.dom.Document?>()
                 for (row in remote) {
                     val id = BookOrbitAnnotationImport.localId(opened.context.request.accountKey, row.id)
-                    if (id in known) continue
+                    if (id in known || row.id in agreed) continue
                     val cfi = row.cfi ?: continue
                     val href = BookOrbitAnnotationImport.hrefOf(opened.publication, cfi) ?: continue
                     val placed = withContext(Dispatchers.IO) {
-                        cfis.originalDocument(opened, href, downloads::fileFor)
-                            ?.let { BookOrbitAnnotationImport.place(opened.publication, row, it) }
+                        val document = documents.getOrPut(href) {
+                            cfis.originalDocument(opened, href, downloads::fileFor)
+                        }
+                        document?.let { BookOrbitAnnotationImport.place(opened.publication, row, it) }
                     }
                     if (placed == null) {
                         Log.i("bookorbit-annotation", "import skipped remote=${row.id}: range does not match its quote")
@@ -2935,12 +2942,13 @@ class ReaderViewModel(
         _selectionEvents.tryEmit(SelectionEvent.CLEARED)
     }
 
-    /** Marks a passage, or recolours a mark that is already there. */
-    fun highlight(locator: Locator, tint: HighlightTint, existingId: String? = null) {
+    /** Marks a passage, or recolours a mark that is already there; answers the saved mark's id. */
+    fun highlight(locator: Locator, tint: HighlightTint, existingId: String? = null): String {
         val existing = existingId?.let { id -> annotations.value.firstOrNull { it.id == id } }
+        val id = existing?.id ?: UUID.randomUUID().toString()
         save(
             annotation(locator, AnnotationKind.HIGHLIGHT).copy(
-                id = existing?.id ?: UUID.randomUUID().toString(),
+                id = id,
                 note = existing?.note,
                 noteCreatedAt = existing?.noteCreatedAt,
                 noteUpdatedAt = existing?.noteUpdatedAt,
@@ -2949,6 +2957,7 @@ class ReaderViewModel(
                 kind = existing?.kind ?: AnnotationKind.HIGHLIGHT.name,
             ),
         )
+        return id
     }
 
     /**
@@ -3149,7 +3158,7 @@ class ReaderViewModel(
         }
     }
 
-    internal fun pushHighlightToBookOrbit(cfi: String, text: String, tint: String, chapter: String?) {
+    internal fun pushHighlightToBookOrbit(localId: String, cfi: String, text: String, tint: String, chapter: String?) {
         val opened = (_state.value as? UiState.Ready)?.openedBookOrbit ?: return
         val client = bookOrbitAnnotations ?: return
         val db = database ?: return
@@ -3159,9 +3168,6 @@ class ReaderViewModel(
                 val payload = client.createPayload(cfi, text, colorHex, null, chapter, opened.context.fileId)
                 when (val res = client.createAnnotation(opened.context, payload)) {
                     is BookOrbitAnnotationClient.CreateOutcome.Created -> {
-                        val localId = com.chmouel.liseur.reader.annotations.BookOrbitAnnotationImport.localId(opened.context.request.accountKey, res.annotation.id)
-                        // The local mark already exists with a random id; if it was just created, link it via agreement
-                        // Find local by text+cfi within recent saves (last 5s) or create agreement for future dedup
                         db.bookOrbitAnnotationAgreementDao().upsert(
                             com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
                                 accountKey = opened.context.request.accountKey,
@@ -3184,7 +3190,7 @@ class ReaderViewModel(
 
     private fun highlightTintToHex(tintName: String): String? = try {
         val tint = com.chmouel.liseur.reader.annotations.HighlightTint.valueOf(tintName)
-        String.format("#%06X", 0xFFFFFF and tint.color.value.toInt())
+        String.format(java.util.Locale.ROOT, "#%06X", 0xFFFFFF and tint.color.value.toInt())
     } catch (_: Exception) { null }
 
     private fun annotation(locator: Locator, kind: AnnotationKind): BookAnnotation {

@@ -225,7 +225,7 @@ internal object BookOrbitViewportCfi {
               if (previous.nodeType === Node.ELEMENT_NODE) {
                 slot += 2;
                 inTextSlot = false;
-              } else if (inTextSlot && current.nodeType === Node.TEXT_NODE &&
+              } else if (inTextSlot && (current.nodeType === Node.TEXT_NODE || current.nodeType === Node.CDATA_SECTION_NODE) &&
                 (previous.nodeType === Node.TEXT_NODE || previous.nodeType === Node.CDATA_SECTION_NODE)) {
                 textOffset += previous.nodeValue.length;
               }
@@ -235,7 +235,7 @@ internal object BookOrbitViewportCfi {
               const index = Array.from(parent.children).indexOf(current) + 1;
               const escaped = value => value.replace(/[\^\[\](),;=]/g, ch => "^" + ch);
               steps.unshift("/" + (index * 2) + (current.id ? "[" + escaped(current.id) + "]" : ""));
-            } else if (current.nodeType === Node.TEXT_NODE) {
+            } else if (current.nodeType === Node.TEXT_NODE || current.nodeType === Node.CDATA_SECTION_NODE) {
               steps.unshift("/" + slot + ":" + textOffset);
             } else return null;
             current = parent;
