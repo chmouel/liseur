@@ -322,6 +322,7 @@
     <string name="endpaper_time_spent">阅读本书 %s</string>
     <string name="reader_contents">目录</string>
     <string name="reader_open_failed">无法打开这本书</string>
+    <string name="reader_open_drm_protected">此书受 DRM 保护，无法在 Liseur 中打开</string>
     <string name="dismiss">关闭</string>
     <string name="footer_left_in_chapter">本章还剩 %s</string>
     <string name="footer_left_in_book">全书还剩 %s</string>

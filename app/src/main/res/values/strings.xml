@@ -162,6 +162,7 @@
     <string name="endpaper_time_spent">%s with this book</string>
     <string name="reader_contents">Contents</string>
     <string name="reader_open_failed">Couldn\'t open this book</string>
+    <string name="reader_open_drm_protected">This book is DRM-protected and can\'t be opened in Liseur</string>
     <string name="dismiss">Dismiss</string>
 
     <!-- Reading chrome footer: time/pages left, page number, or percent. -->
