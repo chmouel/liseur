@@ -63,8 +63,9 @@ import com.chmouel.liseur.vocabulary.VocabularyWord
         VocabularyWordSync::class,
         VocabularyReviewSync::class,
         VocabularyStagedReview::class,
+        BookOrbitAnnotationAgreement::class,
     ],
-    version = 86,
+    version = 87,
     autoMigrations = [AutoMigration(from = 80, to = 81)],
     exportSchema = true,
 )
@@ -103,6 +104,7 @@ abstract class LiseurDatabase : RoomDatabase() {
     abstract fun bookOrbitPositionAgreementDao(): BookOrbitPositionAgreementDao
     abstract fun bookOrbitPositionTraversalDao(): BookOrbitPositionTraversalDao
     abstract fun bookOrbitStatusAgreementDao(): BookOrbitStatusAgreementDao
+    abstract fun bookOrbitAnnotationAgreementDao(): BookOrbitAnnotationAgreementDao
     abstract fun remoteStatsDao(): RemoteStatsDao
     abstract fun bookAiPreferencesDao(): BookAiPreferencesDao
     abstract fun glossaryDao(): GlossaryDao
@@ -2448,6 +2450,32 @@ abstract class LiseurDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_86_87 = object : Migration(86, 87) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `book_orbit_annotation_agreement` (
+                        `account_key` TEXT NOT NULL,
+                        `book_url` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `remote_id` INTEGER NOT NULL,
+                        `local_id` TEXT NOT NULL,
+                        `file_id` INTEGER NOT NULL,
+                        `last_cfi` TEXT,
+                        `last_text` TEXT,
+                        `last_note` TEXT,
+                        `last_color` TEXT,
+                        `pending_op` TEXT,
+                        `pending_payload` TEXT,
+                        `updated_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`account_key`, `book_url`, `kind`, `remote_id`)
+                    )
+                    """.trimIndent(),
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS `index_book_orbit_annotation_agreement_book_url_local_id` ON `book_orbit_annotation_agreement` (`book_url`, `local_id`)")
+            }
+        }
+
         val MIGRATION_64_65 = object : Migration(64, 65) {
             override fun migrate(connection: SQLiteConnection) {
                 connection.execSQL("CREATE INDEX IF NOT EXISTS index_annotations_book_id_id ON annotations (book_id, id)")
@@ -2539,6 +2567,7 @@ abstract class LiseurDatabase : RoomDatabase() {
             MIGRATION_83_84,
             MIGRATION_84_85,
             MIGRATION_85_86,
+            MIGRATION_86_87,
         )
     }
 }
