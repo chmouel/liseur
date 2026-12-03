@@ -2,6 +2,7 @@ package com.chmouel.liseur.insights
 
 import android.content.Context
 import com.chmouel.liseur.BuildConfig
+import com.chmouel.liseur.data.settings.AppSettingsRepository
 import com.posthog.PersonProfiles
 import com.posthog.PostHog
 import com.posthog.PostHogConfig
@@ -17,9 +18,12 @@ import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
@@ -44,7 +48,14 @@ internal class PlayUsageReporting(
     private val crashing = AtomicBoolean(false)
     @Volatile private var currentScreen: String? = null
 
+    @Volatile private var providers: Map<String, String> = emptyMap()
+
     init {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            AppSettingsRepository(context.applicationContext).settings.collect {
+                providers = ReportedProviders.of(it)
+            }
+        }
         if (choice.enabled && token.isNotBlank()) startSafely() else directory.deleteRecursively()
     }
 
@@ -59,7 +70,7 @@ internal class PlayUsageReporting(
         val sending = gate
         val target = client
         val installation = choice.installation
-        if (sending.get()) target?.capture(event.wireName, distinctId = installation, properties = properties)
+        if (sending.get()) target?.capture(event.wireName, distinctId = installation, properties = providers + properties)
     }
 
     override suspend fun setEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {

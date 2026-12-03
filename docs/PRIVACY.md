@@ -37,6 +37,10 @@ No request or response text or detailed error is included. Reports contain the
 feature name, app version, event time, approximate location (city and country)
 and a random installation identifier.
 
+Reports also include the configured translation, read-aloud and Companion provider
+from a fixed list of service names, or a generic custom-server category. They
+never include endpoint addresses or model names.
+
 Vocabulary Builder events record opening the screen, saving a newly collected
 word, successfully rating a card, and undoing a review. They do not include
 saved words, meanings, personal notes, passages or rating choices.

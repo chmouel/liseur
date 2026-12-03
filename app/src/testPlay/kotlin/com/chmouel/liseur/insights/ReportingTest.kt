@@ -24,6 +24,21 @@ import org.robolectric.annotation.Config
 class ReportingTest {
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
 
+    @Test fun providersOnlyExposeFixedCategoriesOnRelevantEvents() {
+        assertEquals("gradium", ReportedProviders.provider("openai", "https://eu.api.gradium.ai/api"))
+        assertEquals("custom", ReportedProviders.provider("server", "https://private.example/v1"))
+        assertEquals("custom", ReportedProviders.provider("server", "https://api.openai.com.evil.example/v1"))
+        assertEquals("none", ReportedProviders.provider(null, null))
+        val extra = mapOf("translation_provider" to "gemini", "companion_provider" to "https://secret.example")
+        val foreground = ReportingPayload.properties("app_foregrounded", "1", extra = extra)!!
+        assertEquals("gemini", foreground["translation_provider"])
+        assertFalse(foreground.containsKey("companion_provider"))
+        val book = ReportingPayload.properties("book_opened", "1", extra = extra)!!
+        assertFalse(book.containsKey("translation_provider"))
+        val translation = ReportingPayload.properties("translation_requested", "1", extra = extra)!!
+        assertEquals("gemini", translation["translation_provider"])
+    }
+
     @Before fun clear() {
         context.noBackupFilesDir.deleteRecursively()
         context.noBackupFilesDir.mkdirs()
@@ -300,6 +315,7 @@ class ReportingTest {
                 mapOf(
                     SERVER_TYPE_PROPERTY to ReportedServerType.LISEUR_SYNC.wireName,
                     "server_url" to "https://private.example",
+                    "translation_provider" to "gemini",
                 ),
             )
             reports.flush()
@@ -309,9 +325,10 @@ class ReportingTest {
             val properties = event.getJSONObject("properties")
             assertEquals("app_foregrounded", event.getString("event"))
             assertEquals("liseur_sync", properties.getString(SERVER_TYPE_PROPERTY))
+            assertEquals("gemini", properties.getString("translation_provider"))
             assertEquals(
                 setOf("app_version", "feature", "\$process_person_profile", SERVER_TYPE_PROPERTY),
-                properties.keys().asSequence().toSet(),
+                properties.keys().asSequence().toSet() - ReportedProviders.properties,
             )
             assertFalse(properties.toString().contains("private.example"))
         } finally {

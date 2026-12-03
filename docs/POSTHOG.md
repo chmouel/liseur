@@ -142,3 +142,13 @@ Disable while reports are queued, restart offline then online, and verify no
 pending or new reports arrive. Re-enable and confirm a new installation ID and
 no disabled-period activity. Never run a deliberate crash or install over the
 app on a real phone without permission.
+
+## Feature providers
+
+Foreground events also carry `translation_provider`, `read_aloud_provider` and
+`companion_provider`. Feature events carry their corresponding provider property.
+These describe the configured choice at capture time. Known hosted services use
+fixed names (OpenAI, DeepInfra, OpenRouter, Mistral, Groq, Together, Gradium and
+DeepSeek); other endpoints are `custom`. Built-in choices are `device`, `mlkit`
+and `gemini`; an unconfigured service is `none`. Addresses and model names never
+leave the device. Older events have no provider property.
