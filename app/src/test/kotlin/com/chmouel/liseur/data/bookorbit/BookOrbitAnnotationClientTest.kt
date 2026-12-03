@@ -18,7 +18,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -194,7 +193,8 @@ class BookOrbitAnnotationClientTest {
         assertEquals(cfi, parsed.first().cfi)
         assertEquals(2598L, parsed.first().fileId)
         assertEquals("highlight", parsed.first().style)
-        assertNull(parsed.first().note)
+        assertEquals("from Liseur emulator selection", parsed.first().note)
+        assertEquals("#38BDF8", parsed.last().color)
     }
 
     private fun resource(name: String): String =

@@ -619,6 +619,11 @@ class AppContainer(
             bookOrbitHttp,
             bookOrbitCfis,
         )
+    val bookOrbitAnnotations =
+        com.chmouel.liseur.data.bookorbit.BookOrbitAnnotationClient(
+            bookOrbitHttp,
+            bookOrbitCfis,
+        )
     val bookOrbitAgreement =
         com.chmouel.liseur.data.bookorbit.BookOrbitPositionAgreementRepository(
             database,
