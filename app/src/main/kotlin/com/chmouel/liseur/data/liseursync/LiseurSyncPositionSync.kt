@@ -2178,9 +2178,12 @@ class LiseurSyncPositionSync(
                     expected = PUSH_REFUSALS,
                 )
             } catch (e: LiseurSyncRejection) {
-                if (e.isUnknownWork && e.workId == peak.workId && e.opId == opId) {
+                if (e.isStaleIdentity && e.workId == peak.workId && e.opId == opId) {
                     forAccount(account) {
                         identityDao.deleteAliasIfStale(item.bookUrl, account.peerId, peak.workId)
+                        if (e.isUnknownEdition) {
+                            dao.deleteDelivery(account.peerId, item.bookUrl, peak.workId)
+                        }
                     }
                     trouble.refused(SyncFailure.StaleIdentity)
                 } else {
@@ -2360,7 +2363,7 @@ class LiseurSyncPositionSync(
                 listOf(batch.map { if (it === heavy) it.copy(op = it.op.copy(locatorJson = null)) else it }),
             )
         }
-        if (!rejection.isUnknownWork) return PushRecovery.Ordinary
+        if (!rejection.isStaleIdentity) return PushRecovery.Ordinary
         val opId = rejection.opId ?: return PushRecovery.Ordinary
         val workId = rejection.workId ?: return PushRecovery.Ordinary
         val stale = batch.refused(rejection)
@@ -2684,7 +2687,7 @@ class LiseurSyncPositionSync(
         recovered: MutableSet<String>,
         trouble: Trouble,
     ): SessionRecovery {
-        if (rejection.isUnknownWork) return recoverSessions(account, sending, rejection, recovered, trouble)
+        if (rejection.isStaleIdentity) return recoverSessions(account, sending, rejection, recovered, trouble)
         if (rejection.code == LiseurSyncHttp.TOO_LARGE ||
             rejection.errorCode == LiseurSyncRejection.BATCH_TOO_LARGE
         ) {
@@ -2777,7 +2780,7 @@ class LiseurSyncPositionSync(
         recovered: MutableSet<String>,
         trouble: Trouble,
     ): SessionRecovery {
-        if (!rejection.isUnknownWork) return SessionRecovery.Ordinary
+        if (!rejection.isStaleIdentity) return SessionRecovery.Ordinary
         val sessionId = rejection.sessionId ?: return SessionRecovery.Ordinary
         val workId = rejection.workId ?: return SessionRecovery.Ordinary
         val culprit = sending.firstOrNull { it.wireId == sessionId }

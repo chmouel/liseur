@@ -300,7 +300,7 @@ class WorkResolver(
             // owes the one re-resolve that carries the reader's yes —
             // the same debt the identifier path tracks with this flag.
             sourceSent = confidence == WorkAlias.HIGH,
-            editionSha = editionSha ?: existing?.editionSha,
+            editionSha = editionSha ?: if (sameWork) existing?.editionSha else null,
             resolvedAt = now(),
         )
         if (!dao.saveResolution(book, alias)) return WorkResolution.Unresolved(cause = null)

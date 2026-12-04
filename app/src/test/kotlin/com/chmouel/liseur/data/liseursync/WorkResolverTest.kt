@@ -457,6 +457,34 @@ class WorkResolverTest {
     }
 
     @Test
+    fun `a catalog answer naming a different work drops the previous work's edition_sha`() = runTest {
+        val book = downloaded().copy(
+            url = "liseur-sync:b-1",
+            localUri = null,
+            downloadState = DownloadState.REMOTE,
+        )
+        // Existing alias carries an edition_sha from an earlier work.
+        db.workIdentityDao().saveResolution(
+            book,
+            WorkAlias(
+                bookUrl = book.url,
+                peerId = PEER,
+                workId = "w-old",
+                confidence = WorkAlias.HIGH,
+                sourceSent = false,
+                editionSha = "sha-old",
+                resolvedAt = 1L,
+            ),
+        )
+        // The catalog answer moves the book to a different work without naming an edition.
+        answer(200, """{"book_id":"b-1","work_id":"w-new","confidence":"high","created":false}""")
+
+        val result = resolve(book, PEER, baseUrl(), TOKEN) as WorkResolution.Named
+        assertEquals("w-new", result.alias.workId)
+        assertNull(result.alias.editionSha)
+    }
+
+    @Test
     fun `a book uploaded from here resolves as the catalog book it became`() = runTest {
         // The ghost this stops. A book added on the device syncs its
         // position for weeks, so the server holds a work for it and no
