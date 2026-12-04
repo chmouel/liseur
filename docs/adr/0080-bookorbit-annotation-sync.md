@@ -104,12 +104,23 @@ now active for bound BookOrbit EPUBs in all builds via
   that changed, preserving unfamiliar BookOrbit colours and styles.
 - Overlapping note edits keep both versions (the remote edit updates
   the agreed mark and the local edit is preserved as a separate copy);
-  edit-versus-delete preserves the locally edited mark.
+  edit-versus-delete preserves the locally edited mark. A note saved
+  over an edit imported while its editor was open keeps both too, and
+  a remote note a repeatedly failing PATCH would overwrite keeps a
+  single copy of itself.
+- A PATCH keeps the fields it sent until a complete listing shows
+  whether the attempt landed, so a note the reader moves back to after
+  a lost answer is sent again rather than read as already agreed. A
+  pending update whose row a complete listing omits is unlinked
+  without sending a PATCH.
 - Bookmarks sync both ways using verified point CFIs; an uncertain
   bookmark create is settled from the listing rather than resent so a
-  late retry cannot resurrect a remotely deleted bookmark. Because
+  late retry cannot resurrect a remotely deleted bookmark. A pending
+  bookmark delete remembers the version it saw before sending, so a
+  row restored under the same ID afterwards is not deleted. Because
   BookOrbit dedupes bookmarks by their CFI string, that settlement
-  matches rows by `cfi`, not by an echoed ID.
+  matches rows by `cfi`, not by an echoed ID, and an answer naming a row
+  already linked here coalesces the two local bookmarks into one.
 
 Out of scope for v1: standalone book notes (BookOrbit's journal route
 requires App Attest), retroactive CFI reconstruction for marks saved

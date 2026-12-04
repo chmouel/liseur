@@ -3718,10 +3718,16 @@ internal fun ReaderScreen(
                     }
                 }
             }
+            // The place the CFI was read for travels with it, so the bookmark cannot
+            // be filed at a locator the page turn has moved on from.
+            var place = fresh
             val bookmarkCfi = if (openedBookOrbit != null) {
                 val nav = navigatorNow
-                val current = fresh ?: nav?.currentLocator?.value
+                // A paged book publishes no exact anchor on the turn and the CFI lookup
+                // needs one, so the page is measured the way a page turn measures it.
+                val current = fresh ?: nav?.currentLocator?.value?.let { capture(nav, it) }
                 if (nav != null && current != null) {
+                    place = current
                     // A long chapter holds many cached CFIs; only the one for the
                     // exact locator just measured counts here.
                     val currentLocatorJson = current.toJSON().toString()
@@ -3733,7 +3739,7 @@ internal fun ReaderScreen(
             } else {
                 null
             }
-            onAnnotationAction.toggleBookmark(bookmarkCfi)
+            onAnnotationAction.toggleBookmark(bookmarkCfi, place)
         }
     }
 
@@ -5826,7 +5832,9 @@ internal fun ReaderScreen(
                 hintRes = R.string.annotation_note_hint,
                 clearRes = R.string.annotation_note_remove,
                 onSave = { note, tint ->
-                    val savedId = onAnnotationAction.addNote(active.locator, note, active.existing?.id, tint)
+                    val savedId = onAnnotationAction.addNote(
+                        active.locator, note, active.existing?.id, tint, active.existing?.note,
+                    )
                     if (active.existing == null && savedId != null && active.bookOrbitCfi != null && note.isNotBlank()) {
                         val effectiveTint = tint ?: highlightPalette.passageNoteTint
                         onAnnotationAction.pushAnnotationToBookOrbit(
@@ -6481,9 +6489,9 @@ class ReaderSearchActions(
 class ReaderAnnotationActions(
     val highlight: (Locator, HighlightTint, String?) -> String,
     val pushAnnotationToBookOrbit: (String, String, String, String?, String?, String?) -> Unit = { _, _, _, _, _, _ -> },
-    val addNote: (Locator, String, String?, HighlightTint?) -> String?,
+    val addNote: (Locator, String, String?, HighlightTint?, String?) -> String?,
     val saveBookNote: (String, String?) -> Unit,
-    val toggleBookmark: (String?) -> Unit,
+    val toggleBookmark: (String?, Locator?) -> Unit,
     val remove: (BookAnnotation) -> Unit,
     val notebookMarkdown: () -> String,
 )
