@@ -612,6 +612,12 @@ make bundle     # ./gradlew bundlePlayRelease, for Play only
   in the same step. The credential is
   `android/google.play.service.serviceaccount` in `pass`, shared with
   other apps on the account.
+- The build keeps its R8 mapping as the `r8-mapping-<versionCode>` workflow
+  artifact for ninety days. Play does not need it: AGP embeds the mapping
+  in the bundle at
+  `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`, and
+  the console retraces from that. Everywhere else a crash arrives as raw
+  R8 names, which is what the mapping is for.
 - Push a build already on internal (skipped, or predating promotion)
   across without rebuilding; `version_code` defaults to
   `app/build.gradle.kts` and is only needed for older builds:

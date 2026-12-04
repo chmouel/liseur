@@ -127,8 +127,28 @@ lint/debug builds, and `assemblePlayRelease`. A release build reads only
 test project's token; never ship that APK.
 Check the Play R8 mapping and a minified test crash for readable frames. App
 class/member names and line tables are retained, but R8 still optimizes app
-code and may inline small methods, so preserve mapping files to restore inlined
-and dependency frames. Inspect `fossDebugRuntimeClasspath` and the FOSS APK for SDK classes
+code and may inline small methods, so a crash needs the mapping of the build
+that produced it. Play has it: AGP embeds the mapping in the bundle
+(`BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map`) and the
+console retraces from that. The Developer Reporting API does not, and answers
+with the raw names plus a `r8-map-id-<id>` source file, which is the mapping
+header's `pg_map_id`. PostHog stores the frames exactly as captured, with
+neither marker nor source file, so pick the mapping by the report's version
+(`app_version` on the event) and retrace with it:
+
+```bash
+./gradlew :app:assemblePlayRelease          # at the report's version
+tools_path=$ANDROID_HOME/cmdline-tools/latest/bin
+"$tools_path/retrace" app/build/outputs/mapping/playRelease/mapping.txt trace.txt
+```
+
+A mapping rebuilt from a tag comes out identical to the published one, source
+tree and toolchain permitting, and the release workflow keeps the copy it
+published as the `r8-mapping-<versionCode>` artifact. Do not match input and
+output frames by index: retrace omits frames it cannot place and expands
+inlined calls, so retrace the whole stack, and a frame on its own only when
+that answer matters. Inspect
+`fossDebugRuntimeClasspath` and the FOSS APK for SDK classes
 and the EU endpoint.
 
 On a disposable emulator with an explicitly configured test token: capture all

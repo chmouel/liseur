@@ -281,6 +281,21 @@ jobs:
           LISEUR_REPORTING_CONSENT_REVIEWED: ${{ vars.LISEUR_REPORTING_CONSENT_REVIEWED }}
         run: ./gradlew bundlePlayRelease -PofficialPlayRelease=true --console=plain
 
+      # Play reads the mapping out of the bundle itself; nothing else does,
+      # and a PostHog crash report arrives as raw R8 names (`vt2.a (line 3)`)
+      # that only this file can name. A mapping is reproducible from its tag
+      # when tree and toolchain match, so keep the build's own copy, and let
+      # an archival failure stay a warning rather than block publishing.
+      - name: Keep the release mapping
+        if: steps.play.outputs.enabled == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: r8-mapping-${{ steps.version.outputs.version_code }}
+          path: app/build/outputs/mapping/playRelease/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Set up Ruby
         if: steps.play.outputs.enabled == 'true'
         uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
