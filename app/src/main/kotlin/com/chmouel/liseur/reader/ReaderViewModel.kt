@@ -2307,8 +2307,10 @@ class ReaderViewModel(
                     val href = BookOrbitAnnotationImport.hrefOf(opened.publication, cfi)
                         ?: return@syncAnnotations null
                     val document = documentFor(href) ?: return@syncAnnotations null
-                    val placed = BookOrbitAnnotationImport.place(opened.publication, row, document)
-                        ?: return@syncAnnotations null
+                    // Reading the chapter's text for the quote context is not work for the main thread.
+                    val placed = withContext(Dispatchers.IO) {
+                        BookOrbitAnnotationImport.place(opened.publication, row, document)
+                    } ?: return@syncAnnotations null
                     val link = publication.readingOrder.firstOrNull {
                         ResourceAddress.canonicalPath(it.href.toString()) == ResourceAddress.canonicalPath(placed.href)
                     } ?: return@syncAnnotations null
@@ -2331,13 +2333,22 @@ class ReaderViewModel(
                         chapter = row.chapterTitle ?: locator.title,
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w("bookorbit-annotation", "annotation sync failed", error)
+            }
+            // Apart from the annotations pass, so a failure there still lets queued
+            // bookmark writes drain rather than leaving them stuck until the next open.
+            try {
                 sync.syncBookmarks(opened.context) { row ->
                     val cfi = row.cfi ?: return@syncBookmarks null
                     val href = BookOrbitAnnotationImport.hrefOf(opened.publication, cfi)
                         ?: return@syncBookmarks null
                     val document = documentFor(href) ?: return@syncBookmarks null
-                    val target = BookOrbitIncomingAnchor.resolve(cfi, opened.publication, document)
-                        ?: return@syncBookmarks null
+                    val target = withContext(Dispatchers.IO) {
+                        BookOrbitIncomingAnchor.resolve(cfi, opened.publication, document)
+                    } ?: return@syncBookmarks null
                     val link = publication.readingOrder.firstOrNull {
                         ResourceAddress.canonicalPath(it.href.toString()) == ResourceAddress.canonicalPath(target.href)
                     } ?: return@syncBookmarks null
@@ -2360,7 +2371,7 @@ class ReaderViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                Log.w("bookorbit-annotation", "sync failed", error)
+                Log.w("bookorbit-annotation", "bookmark sync failed", error)
             }
         }
     }
@@ -2980,7 +2991,13 @@ class ReaderViewModel(
      * picked while writing. Saving no words over a note takes the note
      * off and leaves the highlight.
      */
-    fun addNote(locator: Locator, note: String, existingId: String? = null, tint: HighlightTint? = null): String? {
+    fun addNote(
+        locator: Locator,
+        note: String,
+        existingId: String? = null,
+        tint: HighlightTint? = null,
+        openedNote: String? = null,
+    ): String? {
         val existing = existingId?.let { id -> annotations.value.firstOrNull { it.id == id } }
         if (note.isBlank()) {
             if (existing != null) save(NoteText.cleared(existing, tint), bookOrbitUpdateId = existing.id)
@@ -2989,18 +3006,38 @@ class ReaderViewModel(
         val now = System.currentTimeMillis()
         val stamps = NoteText.stamps(existing, note, now)
         val id = existing?.id ?: UUID.randomUUID().toString()
-        save(
-            annotation(locator, AnnotationKind.NOTE).copy(
-                id = id,
-                note = note,
-                noteCreatedAt = stamps.createdAt,
-                noteUpdatedAt = stamps.updatedAt,
-                tint = tint?.name ?: existing?.tint ?: highlightPalette.value.passageNoteTint.name,
-                createdAt = existing?.createdAt ?: now,
-            ),
-            bookOrbitUpdateId = existing?.id,
+        val mark = annotation(locator, AnnotationKind.NOTE).copy(
+            id = id,
+            note = note,
+            noteCreatedAt = stamps.createdAt,
+            noteUpdatedAt = stamps.updatedAt,
+            tint = tint?.name ?: existing?.tint ?: highlightPalette.value.passageNoteTint.name,
+            createdAt = existing?.createdAt ?: now,
         )
+        val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
+        val sync = bookOrbitAnnotationSync
+        if (existing != null && opened != null && sync != null) {
+            saveNoteForBookOrbit(opened, mark, openedNote ?: existing.note)
+        } else {
+            save(mark, bookOrbitUpdateId = existing?.id)
+        }
         return id
+    }
+
+    /**
+     * Writes an edited note and its queued BookOrbit update in the same Room
+     * write, keeping a note that landed while the editor was open.
+     */
+    private fun saveNoteForBookOrbit(opened: BookOrbitOpenedEpub, mark: BookAnnotation, openedNote: String?) {
+        val sync = bookOrbitAnnotationSync ?: return
+        val stamped = mark.copy(updatedAt = System.currentTimeMillis() * 1000)
+        val job = viewModelScope.launch {
+            sync.saveNoteWithPendingUpdate(opened.context, stamped, openedNote)
+            requestBookSync(stamped.bookId)
+            sync.flushPending(opened.context, stamped.id)
+        }
+        pendingAnnotationSaves[stamped.id] = job
+        job.invokeOnCompletion { pendingAnnotationSaves.remove(stamped.id, job) }
     }
 
     /**
@@ -3066,30 +3103,37 @@ class ReaderViewModel(
     }
 
     /** Puts a bookmark on the current page, or takes it off again. */
-    fun toggleBookmark(bookOrbitCfi: String? = null) {
-        val locator = lastLocator ?: return
+    fun toggleBookmark(bookOrbitCfi: String? = null, place: Locator? = null) {
+        val locator = place ?: lastLocator ?: return
         val existing = bookmarkForCurrentPage()
         if (existing != null) {
             remove(existing)
         } else {
             val mark = annotation(locator, AnnotationKind.BOOKMARK)
-            save(mark)
-            if (bookOrbitCfi != null) {
-                val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
-                val sync = bookOrbitAnnotationSync
-                if (opened != null && sync != null) {
-                    viewModelScope.launch {
-                        pendingAnnotationSaves[mark.id]?.join()
-                        sync.enqueueBookmarkCreate(
-                            opened.context,
-                            mark.id,
-                            bookOrbitCfi,
-                            mark.chapter ?: locator.title ?: "Bookmark",
-                        )
-                    }
-                }
+            val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
+            val sync = bookOrbitAnnotationSync
+            if (bookOrbitCfi != null && opened != null && sync != null) {
+                saveBookmarkForBookOrbit(opened, mark, bookOrbitCfi)
+            } else {
+                save(mark)
             }
         }
+    }
+
+    /**
+     * Writes [mark] and its queued BookOrbit create in the same Room write, so a
+     * reader that closes while the push is in flight still finds it queued.
+     */
+    private fun saveBookmarkForBookOrbit(opened: BookOrbitOpenedEpub, mark: BookAnnotation, cfi: String) {
+        val sync = bookOrbitAnnotationSync ?: return
+        val stamped = mark.copy(updatedAt = System.currentTimeMillis() * 1000)
+        val job = viewModelScope.launch {
+            sync.saveWithPendingCreate(opened.context, stamped, cfi, stamped.chapter ?: "Bookmark")
+            requestBookSync(stamped.bookId)
+            sync.flushPending(opened.context, stamped.id)
+        }
+        pendingAnnotationSaves[stamped.id] = job
+        job.invokeOnCompletion { pendingAnnotationSaves.remove(stamped.id, job) }
     }
 
     /**
