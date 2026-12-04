@@ -42,12 +42,15 @@ session.
 An annotation create is sent once, never replayed. Before sending,
 Liseur records the remote IDs a complete listing shows. When the answer
 is lost, a later complete listing settles it: one new, unmapped row with
-the sent CFI, quote and file is adopted; none is reported missing; more
-than one is left as ambiguous. Missing and ambiguous go to the reader,
-who decides whether to send again. If another client created the
-identical passage at the same moment, adopting its row is harmless,
-because the content is the same. IDs are compared rather than times, so
-device clocks do not matter.
+the sent CFI, quote, file, note and colour is adopted; none is reported
+missing; more than one is left as ambiguous. Missing and ambiguous go to
+the reader, who decides whether to send again. If another client
+created the identical passage with the identical note and colour at the
+same moment, adopting its row is harmless, because the content is the
+same; a row at that location with a different note or colour is
+somebody else's mark that happens to share it, not a candidate, so
+matching also compares what was actually sent. IDs are compared rather
+than times, so device clocks do not matter.
 
 Both directions resolve the CFI in the bound EPUB's original resource
 and compare the text between its endpoints with the quote. A range that

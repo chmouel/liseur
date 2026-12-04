@@ -3216,7 +3216,9 @@ class ReaderViewModel(
                         // now, against a fresh complete listing, before giving up;
                         // never a resend.
                         val mapped = existing.map { it.remoteId }.toSet()
-                        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, text, opened.context.fileId, baseline)
+                        val attempt = BookOrbitAnnotationRecovery.Attempt(
+                            cfi, text, opened.context.fileId, baseline, note = null, color = colorHex,
+                        )
                         when (val settlement = BookOrbitAnnotationRecovery.settle(attempt, client.annotations(opened.context), mapped)) {
                             is BookOrbitAnnotationRecovery.Settlement.Adopted -> if (annotationDao.byId(localId) == null) {
                                 // Unlike the Created branch, this row was never confirmed

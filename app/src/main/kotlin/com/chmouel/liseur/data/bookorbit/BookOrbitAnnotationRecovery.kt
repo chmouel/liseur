@@ -10,9 +10,14 @@ package com.chmouel.liseur.data.bookorbit
  * remote IDs it could already see ([Attempt.baseline], taken from a
  * complete listing). Afterwards, a complete listing is compared with it.
  *
- * - One new unmapped row with the sent CFI, text and file: adopted. If
- *   another client created the identical passage at the same moment,
- *   adopting it is harmless, because the content is the same.
+ * - One new unmapped row with the sent CFI, text, file, note and colour:
+ *   adopted. If another client created the identical passage with the
+ *   identical note and colour at the same moment, adopting it is
+ *   harmless, because the content is the same. A row at that CFI with a
+ *   different note or colour is somebody else's mark that happens to
+ *   share a location, not a candidate: matching on location alone would
+ *   adopt their content under our identity, and [BookOrbitAnnotationClient]
+ *   would delete it believing it was never made.
  * - No such row: the create is reported missing. The server may still be
  *   working on a request it received, so the reader decides whether to
  *   send again; Liseur never does on its own.
@@ -29,6 +34,9 @@ object BookOrbitAnnotationRecovery {
         val text: String,
         val fileId: Long,
         val baseline: Set<Long>,
+        /** What was actually sent, so a row that merely shares the location is not mistaken for it. */
+        val note: String? = null,
+        val color: String? = null,
     )
 
     sealed interface Settlement {
@@ -45,7 +53,8 @@ object BookOrbitAnnotationRecovery {
         val candidates = remote.filter {
             it.id !in attempt.baseline && it.id !in mapped &&
                 it.cfi == attempt.cfi && it.fileId == attempt.fileId &&
-                BookOrbitAnnotationCfi.sameText(it.text, attempt.text)
+                BookOrbitAnnotationCfi.sameText(it.text, attempt.text) &&
+                it.note == attempt.note && it.color.equals(attempt.color, ignoreCase = true)
         }.map { it.id }.sorted()
         return when (candidates.size) {
             0 -> Settlement.Missing

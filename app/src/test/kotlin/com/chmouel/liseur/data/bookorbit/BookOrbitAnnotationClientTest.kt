@@ -110,7 +110,7 @@ class BookOrbitAnnotationClientTest {
         assertEquals(String(payload), post.body!!.utf8())
         assertEquals("/api/v1/books/2272/annotations?readerFileId=2598", web.takeRequest().target)
 
-        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, quote, context.fileId, baseline)
+        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, quote, context.fileId, baseline, color = "#facc15")
         assertEquals(
             BookOrbitAnnotationRecovery.Settlement.Adopted(9),
             BookOrbitAnnotationRecovery.settle(attempt, after, mapped = setOf(7)),
@@ -127,7 +127,7 @@ class BookOrbitAnnotationClientTest {
         assertEquals(BookOrbitAnnotationClient.CreateOutcome.Uncertain, outcome)
         assertEquals(1, web.requestCount)
 
-        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, quote, context.fileId, emptySet())
+        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, quote, context.fileId, emptySet(), color = "#facc15")
         assertEquals(
             BookOrbitAnnotationRecovery.Settlement.Missing,
             BookOrbitAnnotationRecovery.settle(attempt, emptyList(), emptySet()),
@@ -137,7 +137,7 @@ class BookOrbitAnnotationClientTest {
     @Test
     fun `a concurrent identical create from another client makes the result ambiguous`() {
         val remote = listOf(row(9), row(10)).map(BookOrbitRemoteAnnotation::parse)
-        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, quote, 2598, setOf(7))
+        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, quote, 2598, setOf(7), color = "#facc15")
         assertEquals(
             BookOrbitAnnotationRecovery.Settlement.Ambiguous(listOf(9, 10)),
             BookOrbitAnnotationRecovery.settle(attempt, remote, emptySet()),
@@ -151,7 +151,21 @@ class BookOrbitAnnotationClientTest {
             row(10, fileId = 9999),
             row(11, text = "counted the ships"),
         ).map(BookOrbitRemoteAnnotation::parse)
-        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, quote, 2598, emptySet())
+        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, quote, 2598, emptySet(), color = "#facc15")
+        assertEquals(
+            BookOrbitAnnotationRecovery.Settlement.Missing,
+            BookOrbitAnnotationRecovery.settle(attempt, remote, emptySet()),
+        )
+    }
+
+    @Test
+    fun `a row at the same location with a different note or colour is somebody else's mark`() {
+        val notedElsewhere = row(9).let {
+            JSONObject(it.toString()).put("note", "someone else wrote this")
+        }
+        val differentColor = row(10).let { JSONObject(it.toString()).put("color", "#38BDF8") }
+        val remote = listOf(notedElsewhere, differentColor).map(BookOrbitRemoteAnnotation::parse)
+        val attempt = BookOrbitAnnotationRecovery.Attempt(cfi, quote, 2598, emptySet(), color = "#facc15")
         assertEquals(
             BookOrbitAnnotationRecovery.Settlement.Missing,
             BookOrbitAnnotationRecovery.settle(attempt, remote, emptySet()),
