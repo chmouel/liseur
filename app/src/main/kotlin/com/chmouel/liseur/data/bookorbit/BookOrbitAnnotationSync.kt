@@ -123,8 +123,10 @@ class BookOrbitAnnotationSync(
             val saved = annotation.note?.takeIf { it.isNotBlank() }
             // Only what the reader changed in the editor is theirs to write. Its copy of
             // the row may predate a mark sync re-placed or a note it imported since, and
-            // saving it whole would put those back on BookOrbit with the next PATCH.
-            val note = if (annotation.note == openedNote) current?.note ?: annotation.note else annotation.note
+            // saving it whole would put those back on BookOrbit with the next PATCH. The
+            // current note is kept even when it is null: BookOrbit cleared it while the
+            // editor was open, and the draft must not put it back.
+            val note = if (annotation.note == openedNote && current != null) current.note else annotation.note
             val fromCurrent = note != annotation.note
             // A remote edit imported while the editor was open would otherwise be
             // replaced by the draft without a trace.
@@ -175,6 +177,33 @@ class BookOrbitAnnotationSync(
             val saved = change(current).also { annotations.upsert(it) }
             if (isContextValid(context)) markPendingUpdateInTx(context, saved)
             saved
+        }
+    }
+
+    /**
+     * Applies [change] to [id] and records the matching pending BookOrbit
+     * operation in the same Room transaction (without waiting on [mutex]): an
+     * edit, or a deletion when [change] returns null. The library notebook has
+     * no open book to rebuild this from, so a process stop between a separate
+     * local write and its queued push would lose the edit. Returns the book of
+     * the mark, or null when it is gone. Call [flushPending] afterwards.
+     */
+    suspend fun editOrDeleteWithPendingOp(
+        context: BookOrbitCfiContext,
+        id: String,
+        change: (BookAnnotation) -> BookAnnotation?,
+    ): String? = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val current = annotations.byId(id) ?: return@withTransaction null
+            val changed = change(current)
+            if (changed == null) {
+                annotations.delete(current)
+                if (isContextValid(context)) markPendingDeleteInTx(context, id)
+            } else {
+                annotations.upsert(changed)
+                if (isContextValid(context)) markPendingUpdateInTx(context, changed)
+            }
+            current.bookId
         }
     }
 
@@ -250,7 +279,10 @@ class BookOrbitAnnotationSync(
                 OP_UPDATE -> if (agr.isAnnotation()) {
                     val listed = withContext(Dispatchers.IO) { client.annotations(context) }
                         .firstOrNull { it.id == agr.remoteId }
-                    flushPendingUpdate(context, agr, listed) { onLocalChanged(context.bookUrl) }
+                    val result = flushPendingUpdate(context, agr, listed) { onLocalChanged(context.bookUrl) }
+                    // The row is gone from BookOrbit, and the unchanged mark here went with
+                    // it after the reader's own signal, so publish the removal now.
+                    if (result == UpdateFlush.DELETED) onLocalChanged(context.bookUrl)
                 }
                 OP_DELETE -> {
                     if (agr.kind == KIND_BOOKMARK) {
@@ -285,7 +317,8 @@ class BookOrbitAnnotationSync(
                 OP_UPDATE -> {
                     val listed = withContext(Dispatchers.IO) { client.annotations(context) }
                         .firstOrNull { it.id == updated.remoteId }
-                    flushPendingUpdate(context, updated, listed) { onLocalChanged(context.bookUrl) }
+                    val result = flushPendingUpdate(context, updated, listed) { onLocalChanged(context.bookUrl) }
+                    if (result == UpdateFlush.DELETED) onLocalChanged(context.bookUrl)
                 }
             }
         }
@@ -303,6 +336,10 @@ class BookOrbitAnnotationSync(
                     markPendingDeleteInTx(context, localId)
                 }
             } ?: return@runCatchingNetwork
+            // The mark can be linked under the previous edition of the book, where the
+            // queued delete stays until that edition is opened again instead of being
+            // sent under this file's binding, as [flushPending] does.
+            if (toFlush.fileId != context.fileId) return@runCatchingNetwork
             if (toFlush.kind == KIND_BOOKMARK) {
                 val listed = withContext(Dispatchers.IO) { client.bookmarks(context) }
                     .firstOrNull { it.id == toFlush.remoteId }
