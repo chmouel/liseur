@@ -64,6 +64,7 @@ class OrphanedBookImportTest {
     private lateinit var removal: BookRemoval
     private lateinit var retriever: AssetRetriever
     private lateinit var opener: PublicationOpener
+    private lateinit var fingerprints: BookFingerprintStore
 
     /** Runs once, just before the next write transaction. */
     private var meanwhile: (suspend () -> Unit)? = null
@@ -95,6 +96,7 @@ class OrphanedBookImportTest {
         opener = PublicationOpener(DefaultPublicationParser(
             context, httpClient = httpClient, assetRetriever = assetRetriever, pdfFactory = null,
         ))
+        fingerprints = BookFingerprintStore(context, db.workIdentityDao())
         library = LocalLibraryRepository(
             context = context,
             assetRetriever = assetRetriever,
@@ -102,7 +104,7 @@ class OrphanedBookImportTest {
             bookDao = db.bookDao(),
             folderDao = db.libraryFolderDao(),
             bookRemoval = removal,
-            fingerprints = BookFingerprintStore(context, db.workIdentityDao()),
+            fingerprints = fingerprints,
         )
     }
 
@@ -470,6 +472,45 @@ class OrphanedBookImportTest {
                 .single { it.getString("kind") == "ta" }
             assertEquals("a test book|original author", titleAuthor.getString("value"))
         }
+    }
+
+    @Test
+    fun `picking a new copy of a book whose file was deleted rebinds the row and keeps progress`() = runTest {
+        val original = folder.newFile("original.epub").also { writeEpub(it) }
+        val first = library.importBook(Uri.fromFile(original))
+        assertTrue(first is ImportResult.Added)
+        val book = (first as ImportResult.Added).book
+        db.readingProgressDao().upsert(progress(book.url))
+        assertNotNull(fingerprints.of(book))
+
+        val replacement = folder.newFile("redownloaded.epub").also { original.copyTo(it, overwrite = true) }
+        assertTrue(original.delete())
+
+        val reimported = library.importBook(Uri.fromFile(replacement))
+        assertTrue("Expected Added after rebinding deleted file, got $reimported", reimported is ImportResult.Added)
+        val rebound = (reimported as ImportResult.Added).book
+        assertEquals(book.url, rebound.url)
+        assertEquals(Uri.fromFile(replacement).toString(), rebound.openableUri())
+        assertEquals(0.5, db.readingProgressDao().get(book.url)!!.totalProgression!!, 1e-6)
+    }
+
+    @Test
+    fun `opening an external copy of a book whose file was deleted rebinds the row and keeps progress`() = runTest {
+        val original = folder.newFile("original-ext.epub").also { writeEpub(it) }
+        val first = library.importBook(Uri.fromFile(original))
+        assertTrue(first is ImportResult.Added)
+        val book = (first as ImportResult.Added).book
+        db.readingProgressDao().upsert(progress(book.url))
+        assertNotNull(fingerprints.of(book))
+
+        val replacement = folder.newFile("shared-copy.epub").also { original.copyTo(it, overwrite = true) }
+        assertTrue(original.delete())
+
+        val rebound = library.importExternalBook(Uri.fromFile(replacement))
+        assertNotNull(rebound)
+        assertEquals(book.url, rebound!!.url)
+        assertEquals(Uri.fromFile(replacement).toString(), rebound.openableUri())
+        assertEquals(0.5, db.readingProgressDao().get(book.url)!!.totalProgression!!, 1e-6)
     }
 
     private fun orphan(url: String) = Book(

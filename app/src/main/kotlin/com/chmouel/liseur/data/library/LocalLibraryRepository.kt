@@ -238,7 +238,8 @@ class LocalLibraryRepository(
         val url = uri.toAbsoluteUrl() ?: return@withLock ImportResult.Failed
         if (isPickedWebPage(uri)) return@withLock ImportResult.WebPage
         alreadyShelved(url)?.let { book ->
-            if (book.openableUrl == null) {
+            val staleBinding = book.openableUrl != null && !isOpenableUriReadable(book.openableUri())
+            if (book.openableUrl == null || staleBinding) {
                 // The launcher already tried to persist the grant, but a
                 // provider may refuse: a URI that only reads until the
                 // task dies would leave a book that stops opening, so it
@@ -263,6 +264,7 @@ class LocalLibraryRepository(
                         previousAuthor = book.author,
                         previousIdentityAuthor = book.identityAuthor,
                         adopt = durable,
+                        replaceStaleBinding = staleBinding,
                     )
                 ) {
                     // A copy made just for this restore is not referenced
@@ -310,37 +312,7 @@ class LocalLibraryRepository(
             }
         } ?: return ImportResult.Failed
 
-        val targetUri = Uri.fromFile(target)
-        val result = importBook(targetUri)
-        val book = when (result) {
-            is ImportResult.Added -> result.book
-            is ImportResult.AlreadyShelved -> result.book
-            else -> return result
-        }
-        if (isOpenableUriReadable(book.openableUri())) return result
-
-        // Content deduplication can match a cached fingerprint whose original
-        // file has since been removed; replace that stale binding with the
-        // bundled sample file while keeping the row's URL and reading state.
-        val durable = targetUri.toAbsoluteUrl() ?: return ImportResult.Failed
-        return importLock.withLock {
-            val existing = bookDao.getByUrl(book.url) ?: book
-            if (!reindexBook(
-                    durable,
-                    existing.url,
-                    modifiedAt = null,
-                    previousWorkId = existing.workId,
-                    previousAuthor = existing.author,
-                    previousIdentityAuthor = existing.identityAuthor,
-                    adopt = durable,
-                    replaceStaleBinding = true,
-                )
-            ) {
-                return@withLock ImportResult.Failed
-            }
-            if (existing.hidden) unhide(existing.url)
-            ImportResult.Added(bookDao.getByUrl(existing.url) ?: existing)
-        }
+        return importBook(Uri.fromFile(target))
     }
 
     private suspend fun isOpenableUriReadable(uriString: String?): Boolean {
@@ -358,6 +330,10 @@ class LocalLibraryRepository(
                 } catch (_: IOException) {
                     false
                 } catch (_: SecurityException) {
+                    false
+                } catch (_: IllegalArgumentException) {
+                    false
+                } catch (_: IllegalStateException) {
                     false
                 }
             }
@@ -538,9 +514,11 @@ class LocalLibraryRepository(
             // back just as plainly as picking it does.
             if (book.hidden) unhide(book.url)
             // So does sharing in one orphaned by folder removal (issue
-            // #207): a durable spelling of the incoming file becomes its
-            // localUri, by the same persist-or-copy rule as a new book.
-            if (book.openableUrl == null) {
+            // #207) or whose file disappeared outside the app: a durable
+            // spelling of the incoming file becomes its localUri, by the
+            // same persist-or-copy rule as a new book.
+            val staleBinding = book.openableUrl != null && !isOpenableUriReadable(book.openableUri())
+            if (book.openableUrl == null || staleBinding) {
                 val keepsWorking = incoming.toString().startsWith("file:") ||
                     persistPermission(uri)
                 val durable = if (keepsWorking) incoming else copyIntoLibrary(uri)
@@ -557,6 +535,7 @@ class LocalLibraryRepository(
                             previousAuthor = book.author,
                             previousIdentityAuthor = book.identityAuthor,
                             adopt = durable,
+                            replaceStaleBinding = staleBinding,
                         ) && !keepsWorking
                     ) {
                         // A copy made just for this restore is not

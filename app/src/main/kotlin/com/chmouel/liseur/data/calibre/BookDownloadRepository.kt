@@ -26,6 +26,7 @@ import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.data.remote.ServerDeleteResult
 import java.io.File
+import java.io.FileNotFoundException
 import java.net.URI
 import java.security.MessageDigest
 import java.util.UUID
@@ -696,11 +697,25 @@ class BookDownloadRepository(
             val file = uri.path?.let(::File)
             file != null && (!file.exists() || file.delete())
         }
-        else -> runCatching {
-            DocumentsContract.deleteDocument(context.contentResolver, uri)
-        }.onFailure {
-            Log.w(TAG, "Not allowed to delete $uri", it)
-        }.getOrDefault(false)
+        else -> {
+            val deleted = try {
+                DocumentsContract.deleteDocument(context.contentResolver, uri)
+            } catch (_: FileNotFoundException) {
+                return true
+            } catch (e: Exception) {
+                Log.w(TAG, "Not allowed to delete $uri", e)
+                false
+            }
+            // A read-only folder grant leaves the file readable on disk; a
+            // document already removed by a file manager is not.
+            deleted || !isContentUriReadable(uri)
+        }
+    }
+
+    private fun isContentUriReadable(uri: Uri): Boolean = try {
+        context.contentResolver.openInputStream(uri)?.use { true } ?: false
+    } catch (_: Exception) {
+        false
     }
 
     fun booksDir(): File = File(context.filesDir, "books").apply { mkdirs() }
