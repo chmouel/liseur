@@ -860,7 +860,8 @@ private fun LiseurApp(
                                 scope.launch {
                                     val now = System.currentTimeMillis()
                                     val dao = context.container.database.annotationDao()
-                                    val bookId = dao.editOrDelete(note.id) { current ->
+                                    val sync = context.container.bookOrbitAnnotationSync
+                                    val change = { current: com.chmouel.liseur.data.db.BookAnnotation ->
                                         if (body.isBlank()) {
                                             if (current.kind == com.chmouel.liseur.data.db.AnnotationKind.BOOK_NOTE.name) {
                                                 null
@@ -884,14 +885,19 @@ private fun LiseurApp(
                                             )
                                         }
                                     }
+                                    // The binding is resolved before the write, so a mark linked
+                                    // to BookOrbit commits its local change and its queued push in
+                                    // one transaction, from the stored binding since the notebook
+                                    // has no open EPUB. The push is flushed after that.
+                                    val ctx = bookOrbitBindingOf(context.container, note.bookId)
+                                    val bookId = if (ctx != null) {
+                                        sync.editOrDeleteWithPendingOp(ctx, note.id, change)
+                                    } else {
+                                        dao.editOrDelete(note.id, change)
+                                    }
                                     if (bookId != null) {
                                         context.container.requestBookSync(bookId)
-                                        // A mark linked to BookOrbit is queued for the same
-                                        // transactional push the reader uses, from the stored
-                                        // binding, since the notebook has no open EPUB.
-                                        bookOrbitBindingOf(context.container, bookId)?.let { ctx ->
-                                            context.container.bookOrbitAnnotationSync.enqueueUpdate(ctx, note.id)
-                                        }
+                                        if (ctx != null) sync.flushPending(ctx, note.id)
                                     }
                                 }
                             },
@@ -909,13 +915,18 @@ private fun LiseurApp(
                             },
                             onDelete = { note ->
                                 scope.launch {
-                                    context.container.database.annotationDao().deleteById(note.id)
-                                    context.container.requestBookSync(note.bookId)
-                                    // BookOrbit keeps the row until this reaches it: queue the
-                                    // delete on the link, as the reader's own delete does.
-                                    bookOrbitBindingOf(context.container, note.bookId)?.let { ctx ->
-                                        context.container.bookOrbitAnnotationSync.enqueueDelete(ctx, note.id)
+                                    val sync = context.container.bookOrbitAnnotationSync
+                                    // Resolved before the write for the same reason as an edit:
+                                    // BookOrbit keeps the row until the queued delete reaches it,
+                                    // so both writes commit together or not at all.
+                                    val ctx = bookOrbitBindingOf(context.container, note.bookId)
+                                    if (ctx != null) {
+                                        sync.editOrDeleteWithPendingOp(ctx, note.id) { null }
+                                    } else {
+                                        context.container.database.annotationDao().deleteById(note.id)
                                     }
+                                    context.container.requestBookSync(note.bookId)
+                                    ctx?.let { sync.flushPending(it, note.id) }
                                 }
                             },
                         )

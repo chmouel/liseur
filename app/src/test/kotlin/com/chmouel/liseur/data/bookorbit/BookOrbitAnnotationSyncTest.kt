@@ -1787,6 +1787,149 @@ class BookOrbitAnnotationSyncTest {
         assertEquals(setOf(bookUrl), fired)
     }
 
+    @Test
+    fun `notebook edit and delete commit with their pending ops in one transaction`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "a"), remoteRow(11, note = "b")))
+        engine.syncAnnotations(ctx) { placer(it) }
+        val mark10 = database.annotationDao().forBook(bookUrl).single { it.note == "a" }
+        val mark11 = database.annotationDao().forBook(bookUrl).single { it.note == "b" }
+        val before = web.requestCount
+
+        // Only the local writes: the notebook may be closed before anything is flushed.
+        assertEquals(bookUrl, engine.editOrDeleteWithPendingOp(ctx, mark10.id) { it.copy(note = "edited") })
+        assertEquals(bookUrl, engine.editOrDeleteWithPendingOp(ctx, mark11.id) { null })
+
+        assertEquals("edited", database.annotationDao().byId(mark10.id)?.note)
+        assertNull(database.annotationDao().byId(mark11.id))
+        val pending = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl)
+            .associateBy { it.remoteId }
+        assertEquals(BookOrbitAnnotationSync.OP_UPDATE, pending[10L]?.pendingOp)
+        assertEquals(BookOrbitAnnotationSync.OP_DELETE, pending[11L]?.pendingOp)
+        assertEquals(before, web.requestCount)
+
+        // The flush that follows the write sends both.
+        web.enqueue(listResponse(remoteRow(10, note = "a"), remoteRow(11, note = "b")))
+        web.enqueue(MockResponse(code = 200, body = remoteRow(10, note = "edited").toString()))
+        engine.flushPending(ctx, mark10.id)
+        web.enqueue(listResponse(remoteRow(10, note = "edited"), remoteRow(11, note = "b")))
+        web.enqueue(MockResponse(code = 204))
+        engine.flushPending(ctx, mark11.id)
+
+        val remaining = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl)
+        assertEquals(listOf(10L), remaining.map { it.remoteId })
+        assertNull(remaining.single().pendingOp)
+    }
+
+    @Test
+    fun `notebook delete after switching editions stays queued on the previous link`() = runBlocking {
+        val ctxOld = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "gone soon")))
+        engine.syncAnnotations(ctxOld) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+
+        database.bookOrbitBindingDao().write(
+            BookOrbitBinding(
+                account.accountKey, bookUrl, 2272, 9999, "epub", null, null, 3,
+                BookOrbitBindingState.DOWNLOADED.name, 2,
+            ),
+        )
+        val ctxNew = cfis.capture(bookUrl)
+        // The row is still listed under the new file, so a delete sent under it would land.
+        web.enqueue(listResponse(remoteRow(10, note = "gone soon")))
+        web.enqueue(MockResponse(code = 204))
+        val before = web.requestCount
+        engine.enqueueDelete(ctxNew, imported.id)
+
+        assertEquals(before, web.requestCount)
+        var deleteCount = 0
+        repeat(web.requestCount) { if (web.takeRequest().method == "DELETE") deleteCount++ }
+        assertEquals(0, deleteCount)
+        val link = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals(BookOrbitAnnotationSync.OP_DELETE, link.pendingOp)
+        assertEquals(2598L, link.fileId)
+    }
+
+    @Test
+    fun `saving only the tint keeps the note BookOrbit cleared while the editor was open`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "my words")))
+        engine.syncAnnotations(ctx) { placer(it) }
+        val opened = database.annotationDao().forBook(bookUrl).single()
+
+        // BookOrbit clears the note; the editor still shows the words it opened on.
+        web.enqueue(listResponse(remoteRow(10, note = null)))
+        engine.syncAnnotations(ctx) { placer(it) }
+        assertNull(database.annotationDao().byId(opened.id)?.note)
+
+        val picked = HighlightTint.values().first { it.name != opened.tint }
+        web.enqueue(listResponse(remoteRow(10, note = null)))
+        web.enqueue(MockResponse(code = 200, body = remoteRow(10, note = null).toString()))
+        engine.saveNoteWithPendingUpdate(
+            ctx,
+            opened.copy(tint = picked.name),
+            openedNote = "my words",
+            openedTint = opened.tint,
+        )
+        engine.flushPending(ctx, opened.id)
+
+        val saved = database.annotationDao().byId(opened.id)
+        assertNull(saved?.note)
+        assertEquals(AnnotationKind.HIGHLIGHT.name, saved?.kind)
+        assertEquals(picked.name, saved?.tint)
+        var patched: JSONObject? = null
+        repeat(web.requestCount) {
+            val request = web.takeRequest()
+            if (request.method == "PATCH") patched = JSONObject(request.body!!.utf8())
+        }
+        // Sending the cleared note again would be harmless; the words the
+        // editor opened on would not be.
+        assertTrue(patched == null || patched!!.isNull("note"))
+    }
+
+    @Test
+    fun `immediate flush signals liseur-sync when the row is gone from the listing`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val fired = mutableSetOf<String>()
+        val engine = sync(onLocalChanged = { fired += it })
+
+        web.enqueue(listResponse(remoteRow(10, note = "kept")))
+        engine.syncAnnotations(ctx) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+
+        engine.saveWithPendingUpdate(ctx, imported)
+        fired.clear()
+        web.enqueue(listResponse())
+        engine.flushPending(ctx, imported.id)
+
+        assertTrue(database.annotationDao().forBook(bookUrl).isEmpty())
+        assertEquals(setOf(bookUrl), fired)
+    }
+
+    @Test
+    fun `enqueueUpdate signals liseur-sync when the row is gone from the listing`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val fired = mutableSetOf<String>()
+        val engine = sync(onLocalChanged = { fired += it })
+
+        web.enqueue(listResponse(remoteRow(10, note = "kept")))
+        engine.syncAnnotations(ctx) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+        fired.clear()
+
+        web.enqueue(listResponse())
+        engine.enqueueUpdate(ctx, imported.id)
+
+        assertTrue(database.annotationDao().forBook(bookUrl).isEmpty())
+        assertEquals(setOf(bookUrl), fired)
+    }
+
     private companion object {
         const val DB = "orbit-annotation-sync-test"
     }

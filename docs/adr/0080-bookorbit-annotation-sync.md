@@ -109,8 +109,9 @@ now active for bound BookOrbit EPUBs in all builds via
   too, and a remote note a repeatedly failing PATCH would overwrite
   keeps a single copy of itself. A save that leaves the words as the
   editor opened them writes none of them back, so the note imported
-  meanwhile stands, and neither does the save carry the editor's copy
-  of the location over a mark sync has since re-placed.
+  meanwhile stands and a note BookOrbit cleared meanwhile stays
+  cleared, and neither does the save carry the editor's copy of the
+  location over a mark sync has since re-placed.
 - A colour the editor only showed, and did not change, is not an edit:
   a highlight BookOrbit recoloured while its note editor was open keeps
   the new colour, and only a tint the reader picked patches the colour.
@@ -124,7 +125,9 @@ now active for bound BookOrbit EPUBs in all builds via
   editions queues its delete on the link that edition left, to be sent
   when that edition is opened again rather than under the new binding.
 - A note edited, cleared or deleted from the library notebook queues the
-  same way, from the stored binding, without the book being open.
+  same way, from the stored binding, without the book being open, and its
+  local write and queued operation commit in the same Room transaction so
+  closing the notebook in between cannot leave the change unsent.
 - A new passage note and a new bookmark are written in the same Room
   transaction as their queued create, so closing the reader cannot leave
   a mark here that opening the book will never upload. A companion
@@ -138,7 +141,8 @@ now active for bound BookOrbit EPUBs in all builds via
   not sent at all. A pending update whose row a complete listing omits
   is unlinked without sending a PATCH, and takes an unchanged local mark
   with it; a mark changed here since, or one whose PATCH is still
-  unsettled, is kept without its link.
+  unsettled, is kept without its link. That removal is published to
+  liseur-sync once it has committed, so other devices hear of it.
 - Bookmarks sync both ways using verified point CFIs; an uncertain
   bookmark create is settled from the listing rather than resent so a
   late retry cannot resurrect a remotely deleted bookmark. A pending
