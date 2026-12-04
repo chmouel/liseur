@@ -70,9 +70,23 @@ class LiseurSyncRejection(
     val isUnknownWork: Boolean
         get() = code == LiseurSyncHttp.BAD_REQUEST && errorCode == UNKNOWN_WORK
 
+    /**
+     * The server rejected an op or session because its `edition_sha` does not
+     * belong to the named `work_id`. Like [isUnknownWork], re-resolving the
+     * book repairs the cached `(workId, editionSha)` pair.
+     */
+    val isUnknownEdition: Boolean
+        get() = code == LiseurSyncHttp.BAD_REQUEST && errorCode == UNKNOWN_EDITION
+
+    val isStaleIdentity: Boolean
+        get() = isUnknownWork || isUnknownEdition
+
     companion object {
         /** A batch item named a work the server no longer holds. */
         const val UNKNOWN_WORK = "unknown_work"
+
+        /** A batch item named an edition_sha that does not belong to its work. */
+        const val UNKNOWN_EDITION = "unknown_edition"
 
         /** A mint asked to keep a device id no token of the account carries. */
         const val UNKNOWN_DEVICE = "unknown_device"

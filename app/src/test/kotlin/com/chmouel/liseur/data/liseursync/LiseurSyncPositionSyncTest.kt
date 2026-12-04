@@ -2224,6 +2224,53 @@ class LiseurSyncPositionSyncTest {
     }
 
     @Test
+    fun `an unknown edition on ops re-resolves and retries under the refreshed identity`() = runTest {
+        connect()
+        db.bookDao().upsert(local())
+        alias(workId = "w-old", editionSha = "sha-wrong")
+        db.readingProgressDao().recordLocal(LOCAL, LOCATOR, 0.4, null, "reading", NOW)
+        server.enqueue(json("""{"ops":[]}"""))
+        unknownEdition("op_id", SyncOps.opIdFor("device-a", "w-old", 1), "w-old")
+        resolved("w-new")
+        server.enqueue(json("""{"ops":[]}"""))
+        accepted("w-new")
+
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+
+        val pushes = requests().filter { it.target.startsWith("/v1/ops") }
+        assertEquals(2, pushes.size)
+        val first = JSONObject(pushes[0].body!!.utf8()).getJSONArray("ops").getJSONObject(0)
+        val retried = JSONObject(pushes[1].body!!.utf8()).getJSONArray("ops").getJSONObject(0)
+        assertEquals("sha-wrong", first.getString("edition_sha"))
+        assertEquals("w-new", retried.getString("work_id"))
+        assertEquals(1L, db.syncPeerStateDao().get(LOCAL, peer())?.ackedRevision)
+    }
+
+    @Test
+    fun `an unknown edition on sessions re-resolves and retries under the refreshed identity`() = runTest {
+        connect()
+        db.bookDao().upsert(local())
+        alias(workId = "w-old", editionSha = "sha-wrong")
+        val session = closedSession(from = 0.1, to = 0.4)
+        val wireId = SessionUploads.sessionIdFor("device-a", session)
+        server.enqueue(json("""{"ops":[]}"""))
+        unknownEdition("session_id", wireId, "w-old")
+        resolved("w-new")
+        server.enqueue(json("""{"ops":[]}"""))
+        server.enqueue(json("""{"accepted":1}"""))
+
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+
+        val sent = requests().filter { it.target.startsWith("/v1/sessions") }
+        assertEquals(2, sent.size)
+        val first = JSONObject(sent[0].body!!.utf8()).getJSONArray("sessions").getJSONObject(0)
+        val retried = JSONObject(sent[1].body!!.utf8()).getJSONArray("sessions").getJSONObject(0)
+        assertEquals("sha-wrong", first.getString("edition_sha"))
+        assertEquals("w-new", retried.getString("work_id"))
+        assertNotNull(db.readingSessionDao().get(session)?.uploadedAt)
+    }
+
+    @Test
     fun `an attempted session replays its stored bytes after an alias changes`() = runTest {
         connect()
         db.bookDao().upsert(local())
@@ -4112,6 +4159,15 @@ class LiseurSyncPositionSyncTest {
         MockResponse(
             code = 400,
             body = """{"error":"unknown work","code":"unknown_work",
+                "work_id":"$workId","$field":"$itemId"}
+            """.trimIndent(),
+        ),
+    )
+
+    private fun unknownEdition(field: String, itemId: String, workId: String) = server.enqueue(
+        MockResponse(
+            code = 400,
+            body = """{"error":"unknown edition for work","code":"unknown_edition",
                 "work_id":"$workId","$field":"$itemId"}
             """.trimIndent(),
         ),
