@@ -3863,6 +3863,85 @@ class LiseurSyncPositionSyncTest {
     }
 
     @Test
+    fun `a cached peak delivery refused with unknown_edition is cleared and rebuilt after re-resolution`() = runTest {
+        connect()
+        val bookUrl = "liseur-sync:b-1"
+        db.bookDao().upsert(
+            local().copy(
+                url = bookUrl,
+                localUri = null,
+                downloadState = com.chmouel.liseur.data.db.DownloadState.REMOTE,
+            ),
+        )
+        db.readingProgressDao().recordLocal(bookUrl, LOCATOR, 0.7, null, "reading", NOW)
+        db.readingProgressDao().recordLocal(bookUrl, LOCATOR, 0.31, null, "reading", NOW + 1)
+        val peakRevision = db.readingProgressDao().get(bookUrl)!!.peakRevision!!
+        alias(bookUrl = bookUrl, workId = "w-1", editionSha = "sha-wrong")
+        val staleOp = SyncOps.toJson(
+            SyncOp(
+                opId = "stale-peak-op",
+                workId = "w-1",
+                editionSha = "sha-wrong",
+                clientTs = NOW,
+                progression = 0.7,
+                locatorJson = LOCATOR,
+            ),
+        ).toString()
+        db.furthestPositionDao().acknowledge(
+            com.chmouel.liseur.data.db.PeakDelivery(
+                peerId = peer(),
+                bookUrl = bookUrl,
+                workId = "w-1",
+                revision = peakRevision,
+                acknowledged = false,
+                sentOp = staleOp,
+            ),
+        )
+
+        val sent = java.util.Collections.synchronizedList(mutableListOf<JSONObject>())
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                return when {
+                    request.target.endsWith("/v1/books/b-1/resolve") -> json(
+                        """{"book_id":"b-1","work_id":"w-1","confidence":"high","created":false,
+                            "identifiers":[{"kind":"sha256","value":"sha-good"}]}
+                        """.trimIndent(),
+                    )
+                    request.target.startsWith("/v1/ops") -> {
+                        val op = JSONObject(request.body!!.utf8()).getJSONArray("ops").getJSONObject(0)
+                        sent += op
+                        if (op.optString("edition_sha") == "sha-wrong") {
+                            MockResponse(
+                                code = 400,
+                                body = """{"error":"unknown edition for work","code":"unknown_edition",
+                                    "work_id":"w-1","op_id":"${op.getString("op_id")}"}
+                                """.trimIndent(),
+                            )
+                        } else {
+                            applied(request)
+                        }
+                    }
+                    else -> json("""{"ops":[],"high_water":0}""")
+                }
+            }
+        }
+
+        assertTrue(sync(furthest = true).syncBook(bookUrl) is SyncOutcome.Failure)
+        assertNull(db.workIdentityDao().alias(bookUrl, peer()))
+        assertNull(db.furthestPositionDao().delivered(peer(), bookUrl, "w-1"))
+
+        assertEquals(SyncOutcome.Success, sync(furthest = true).syncBook(bookUrl))
+        assertEquals(3, sent.size)
+        assertEquals("stale-peak-op", sent[0].getString("op_id"))
+        assertEquals("sha-wrong", sent[0].getString("edition_sha"))
+        assertEquals("sha-good", sent[1].getString("edition_sha"))
+        assertEquals(0.7, sent[1].getDouble("progression"), 0.0)
+        assertFalse(sent[1].getString("op_id") == "stale-peak-op")
+        assertEquals("sha-good", sent[2].getString("edition_sha"))
+        assertEquals(0.31, sent[2].getDouble("progression"), 0.0)
+    }
+
+    @Test
     fun `no position is posted after disconnect during pull`() = runTest {
         connect()
         db.bookDao().upsert(local())
