@@ -2997,11 +2997,23 @@ class ReaderViewModel(
         existingId: String? = null,
         tint: HighlightTint? = null,
         openedNote: String? = null,
+        openedTint: String? = null,
+        bookOrbitCfi: String? = null,
     ): String? {
         val existing = existingId?.let { id -> annotations.value.firstOrNull { it.id == id } }
+        val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
+        val sync = bookOrbitAnnotationSync
         if (note.isBlank()) {
-            if (existing != null) save(NoteText.cleared(existing, tint), bookOrbitUpdateId = existing.id)
-            return existing?.id
+            if (existing == null) return null
+            val cleared = NoteText.cleared(existing, tint)
+            // Taking the note off is a note edit like any other: one imported while
+            // the editor was open is kept as its own copy, not erased.
+            if (opened != null && sync != null) {
+                saveNoteForBookOrbit(opened, cleared, openedNote, openedTint)
+            } else {
+                save(cleared, bookOrbitUpdateId = existing.id)
+            }
+            return existing.id
         }
         val now = System.currentTimeMillis()
         val stamps = NoteText.stamps(existing, note, now)
@@ -3014,10 +3026,10 @@ class ReaderViewModel(
             tint = tint?.name ?: existing?.tint ?: highlightPalette.value.passageNoteTint.name,
             createdAt = existing?.createdAt ?: now,
         )
-        val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
-        val sync = bookOrbitAnnotationSync
         if (existing != null && opened != null && sync != null) {
-            saveNoteForBookOrbit(opened, mark, openedNote ?: existing.note)
+            saveNoteForBookOrbit(opened, mark, openedNote, openedTint)
+        } else if (existing == null && bookOrbitCfi != null && opened != null && sync != null) {
+            saveNewNoteForBookOrbit(opened, mark, bookOrbitCfi)
         } else {
             save(mark, bookOrbitUpdateId = existing?.id)
         }
@@ -3028,11 +3040,33 @@ class ReaderViewModel(
      * Writes an edited note and its queued BookOrbit update in the same Room
      * write, keeping a note that landed while the editor was open.
      */
-    private fun saveNoteForBookOrbit(opened: BookOrbitOpenedEpub, mark: BookAnnotation, openedNote: String?) {
+    private fun saveNoteForBookOrbit(
+        opened: BookOrbitOpenedEpub,
+        mark: BookAnnotation,
+        openedNote: String?,
+        openedTint: String?,
+    ) {
         val sync = bookOrbitAnnotationSync ?: return
         val stamped = mark.copy(updatedAt = System.currentTimeMillis() * 1000)
         val job = viewModelScope.launch {
-            sync.saveNoteWithPendingUpdate(opened.context, stamped, openedNote)
+            sync.saveNoteWithPendingUpdate(opened.context, stamped, openedNote, openedTint)
+            requestBookSync(stamped.bookId)
+            sync.flushPending(opened.context, stamped.id)
+        }
+        pendingAnnotationSaves[stamped.id] = job
+        job.invokeOnCompletion { pendingAnnotationSaves.remove(stamped.id, job) }
+    }
+
+    /**
+     * Writes a new passage note and its queued BookOrbit create in the same Room
+     * write, so a reader that closes while the push is in flight still finds it
+     * queued.
+     */
+    private fun saveNewNoteForBookOrbit(opened: BookOrbitOpenedEpub, mark: BookAnnotation, cfi: String) {
+        val sync = bookOrbitAnnotationSync ?: return
+        val stamped = mark.copy(updatedAt = System.currentTimeMillis() * 1000)
+        val job = viewModelScope.launch {
+            sync.saveWithPendingAnnotationCreate(opened.context, stamped, cfi)
             requestBookSync(stamped.bookId)
             sync.flushPending(opened.context, stamped.id)
         }
@@ -3105,7 +3139,9 @@ class ReaderViewModel(
     /** Puts a bookmark on the current page, or takes it off again. */
     fun toggleBookmark(bookOrbitCfi: String? = null, place: Locator? = null) {
         val locator = place ?: lastLocator ?: return
-        val existing = bookmarkForCurrentPage()
+        // Both branches act on the page [locator] names: the reader can turn the
+        // page while a CFI is being captured, and the wrong mark would go.
+        val existing = bookmarkForCurrentPage(locator)
         if (existing != null) {
             remove(existing)
         } else {
@@ -3162,8 +3198,7 @@ class ReaderViewModel(
             marks.any { (mark, place) -> mark.isHere(place, here, scrolled) }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    private fun bookmarkForCurrentPage(): BookAnnotation? {
-        val here = lastLocator
+    private fun bookmarkForCurrentPage(here: Locator?): BookAnnotation? {
         val scrolled = _scrolling.value
         return bookmarkPlaces.value
             .firstOrNull { (mark, place) -> mark.isHere(place, here, scrolled) }

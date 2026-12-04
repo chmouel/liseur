@@ -104,15 +104,27 @@ now active for bound BookOrbit EPUBs in all builds via
   that changed, preserving unfamiliar BookOrbit colours and styles.
 - Overlapping note edits keep both versions (the remote edit updates
   the agreed mark and the local edit is preserved as a separate copy);
-  edit-versus-delete preserves the locally edited mark. A note saved
-  over an edit imported while its editor was open keeps both too, and
-  a remote note a repeatedly failing PATCH would overwrite keeps a
-  single copy of itself.
+  edit-versus-delete preserves the locally edited mark. A note saved or
+  cleared over an edit imported while its editor was open keeps both
+  too, and a remote note a repeatedly failing PATCH would overwrite
+  keeps a single copy of itself.
+- A colour the editor only showed, and did not change, is not an edit:
+  a highlight BookOrbit recoloured while its note editor was open keeps
+  the new colour, and only a tint the reader picked patches the colour.
+- A mark that arrives again, on the same or another bound edition, is
+  merged against the link it already had rather than overwritten: a
+  note or colour changed here since is kept and stays queued, a
+  remote-only change copies nothing, and a delete queued here is carried
+  over to the new edition instead of the mark being re-imported.
+- A new passage note and a new bookmark are written in the same Room
+  transaction as their queued create, so closing the reader cannot leave
+  a mark here that opening the book will never upload.
 - A PATCH keeps the fields it sent until a complete listing shows
   whether the attempt landed, so a note the reader moves back to after
   a lost answer is sent again rather than read as already agreed. A
-  pending update whose row a complete listing omits is unlinked
-  without sending a PATCH.
+  PATCH whose queued update or fields are no longer the reader's own is
+  not sent at all. A pending update whose row a complete listing omits
+  is unlinked without sending a PATCH.
 - Bookmarks sync both ways using verified point CFIs; an uncertain
   bookmark create is settled from the listing rather than resent so a
   late retry cannot resurrect a remotely deleted bookmark. A pending
@@ -120,7 +132,8 @@ now active for bound BookOrbit EPUBs in all builds via
   row restored under the same ID afterwards is not deleted. Because
   BookOrbit dedupes bookmarks by their CFI string, that settlement
   matches rows by `cfi`, not by an echoed ID, and an answer naming a row
-  already linked here coalesces the two local bookmarks into one.
+  already linked here coalesces the two local bookmarks into one. A
+  delete whose row a later create has taken over is not sent.
 
 Out of scope for v1: standalone book notes (BookOrbit's journal route
 requires App Attest), retroactive CFI reconstruction for marks saved
