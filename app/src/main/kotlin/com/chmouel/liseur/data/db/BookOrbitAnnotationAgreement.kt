@@ -45,8 +45,14 @@ interface BookOrbitAnnotationAgreementDao {
     @Query("SELECT * FROM book_orbit_annotation_agreement WHERE account_key = :accountKey AND book_url = :bookUrl")
     suspend fun forBook(accountKey: String, bookUrl: String): List<BookOrbitAnnotationAgreement>
 
+    @Query("SELECT * FROM book_orbit_annotation_agreement WHERE account_key = :accountKey AND book_url = :bookUrl AND local_id = :localId LIMIT 1")
+    suspend fun byLocalId(accountKey: String, bookUrl: String, localId: String): BookOrbitAnnotationAgreement?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(row: BookOrbitAnnotationAgreement)
+
+    @Query("DELETE FROM book_orbit_annotation_agreement WHERE account_key = :accountKey AND book_url = :bookUrl AND kind = :kind AND remote_id = :remoteId")
+    suspend fun delete(accountKey: String, bookUrl: String, kind: String, remoteId: Long)
 
     @Query("DELETE FROM book_orbit_annotation_agreement WHERE account_key = :accountKey")
     suspend fun deleteForAccount(accountKey: String)

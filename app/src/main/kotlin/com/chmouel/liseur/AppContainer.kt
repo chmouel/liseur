@@ -625,6 +625,13 @@ class AppContainer(
             bookOrbitHttp,
             bookOrbitCfis,
         )
+    val bookOrbitAnnotationSync =
+        com.chmouel.liseur.data.bookorbit.BookOrbitAnnotationSync(
+            database = database,
+            client = bookOrbitAnnotations,
+            cfis = bookOrbitCfis,
+            onLocalChanged = ::requestBookSync,
+        )
     val bookOrbitAgreement =
         com.chmouel.liseur.data.bookorbit.BookOrbitPositionAgreementRepository(
             database,

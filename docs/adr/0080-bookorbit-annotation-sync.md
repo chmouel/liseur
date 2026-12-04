@@ -1,6 +1,6 @@
 # 80. BookOrbit annotation sync
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -50,7 +50,10 @@ same moment, adopting its row is harmless, because the content is the
 same; a row at that location with a different note or colour is
 somebody else's mark that happens to share it, not a candidate, so
 matching also compares what was actually sent. IDs are compared rather
-than times, so device clocks do not matter.
+than times, so device clocks do not matter. A missing or ambiguous
+(`UNRESOLVED`) create is retried on every later sync against a fresh
+listing — still without resending — so a row that appears late because
+of server lag is adopted then rather than stranded.
 
 Both directions resolve the CFI in the bound EPUB's original resource
 and compare the text between its endpoints with the quote. A range that
@@ -85,31 +88,31 @@ another place for them.
 
 ## Consequences
 
-Debug builds now persist a `book_orbit_annotation_agreement` row per
-imported or pushed annotation, import the book's annotations when it
-opens (skipping remote rows already recorded in an agreement), and push
-newly captured highlights to BookOrbit with the saved local mark's ID
-stored in the agreement. Release builds do none of these yet.
+Two-way sync for personal highlights, passage notes, and bookmarks is
+now active for bound BookOrbit EPUBs in all builds via
+`BookOrbitAnnotationSync`, serialized under
+`LiseurDatabase.bookOrbitAnnotationMutex`:
 
-A push takes a baseline listing before sending and, on a lost response,
-settles once against a fresh listing using the step 1 recovery rule,
-within the same call: adopted links the existing local mark, missing or
-ambiguous are left for the reader rather than resent. This settles only
-while the app is still running the push; a process death between the
-send and the settlement attempt still leaves an unmapped remote row, for
-which a write-ahead queue is still needed. A highlight pushed from a
-mark the reader deleted while the request was in flight is undone on the
-server rather than linked to nothing.
+- Opening a bound book settles any interrupted creates, flushes queued
+  offline creates/updates/deletes, and reconciles remote changes and
+  deletions into `annotations` and `book_orbit_annotation_agreement`.
+- Pending creates persist their baseline and `sent` flag before the
+  HTTP POST (under a negative `remote_id` in the agreement table), so a
+  lost response or process death settles on the next open without
+  replaying the create.
+- Local note edits, note clears, and tint changes patch only the fields
+  that changed, preserving unfamiliar BookOrbit colours and styles.
+- Overlapping note edits keep both versions (the remote edit updates
+  the agreed mark and the local edit is preserved as a separate copy);
+  edit-versus-delete preserves the locally edited mark.
+- Bookmarks sync both ways using verified point CFIs; an uncertain
+  bookmark create is settled from the listing rather than resent so a
+  late retry cannot resurrect a remotely deleted bookmark. Because
+  BookOrbit dedupes bookmarks by their CFI string, that settlement
+  matches rows by `cfi`, not by an echoed ID.
 
-Still needed before this can be enabled outside debug builds: a
-write-ahead queue that survives a process death between send and
-settlement, note edits, bookmark writes, a conflict UI, and remote-ID
-carriage via liseur-sync so a second device does not create the mark
-again.
-
-A bookmark retry after a delete brings the bookmark back, so a retry
-needs a fresh listing first. A note edit cannot be made conditional on
-the server's version, so two clients editing one note at once keep
-whichever arrives last on the server. Reconciliation will have to
-compare with the last agreed version and keep both copies when they
-disagree.
+Out of scope for v1: standalone book notes (BookOrbit's journal route
+requires App Attest), retroactive CFI reconstruction for marks saved
+before this feature, a dedicated conflict resolution UI, reading-club
+shared annotations, and carrying BookOrbit remote IDs through
+liseur-sync.

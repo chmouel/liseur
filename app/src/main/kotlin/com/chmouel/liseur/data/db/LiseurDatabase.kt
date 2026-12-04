@@ -73,6 +73,7 @@ abstract class LiseurDatabase : RoomDatabase() {
     internal val bookOrbitPositionMutex = kotlinx.coroutines.sync.Mutex()
     internal val bookOrbitTraversalMutex = kotlinx.coroutines.sync.Mutex()
     internal val bookOrbitStatusMutex = kotlinx.coroutines.sync.Mutex()
+    internal val bookOrbitAnnotationMutex = kotlinx.coroutines.sync.Mutex()
 
     abstract fun bookEvaluationDao(): BookEvaluationDao
     abstract fun bookMetadataOverrideDao(): BookMetadataOverrideDao
