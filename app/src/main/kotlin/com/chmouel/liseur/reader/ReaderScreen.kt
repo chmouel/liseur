@@ -5832,15 +5832,15 @@ internal fun ReaderScreen(
                 hintRes = R.string.annotation_note_hint,
                 clearRes = R.string.annotation_note_remove,
                 onSave = { note, tint ->
-                    val savedId = onAnnotationAction.addNote(
-                        active.locator, note, active.existing?.id, tint, active.existing?.note,
+                    onAnnotationAction.addNote(
+                        active.locator,
+                        note,
+                        active.existing?.id,
+                        tint,
+                        active.existing?.note,
+                        active.existing?.tint,
+                        active.bookOrbitCfi,
                     )
-                    if (active.existing == null && savedId != null && active.bookOrbitCfi != null && note.isNotBlank()) {
-                        val effectiveTint = tint ?: highlightPalette.passageNoteTint
-                        onAnnotationAction.pushAnnotationToBookOrbit(
-                            savedId, active.bookOrbitCfi, active.text, effectiveTint.name, note, active.locator.title,
-                        )
-                    }
                     noteFor = null
                 },
                 onDismiss = { noteFor = null },
@@ -6489,7 +6489,15 @@ class ReaderSearchActions(
 class ReaderAnnotationActions(
     val highlight: (Locator, HighlightTint, String?) -> String,
     val pushAnnotationToBookOrbit: (String, String, String, String?, String?, String?) -> Unit = { _, _, _, _, _, _ -> },
-    val addNote: (Locator, String, String?, HighlightTint?, String?) -> String?,
+    val addNote: (
+        Locator,
+        String,
+        String?,
+        HighlightTint?,
+        String?,
+        String?,
+        String?,
+    ) -> String?,
     val saveBookNote: (String, String?) -> Unit,
     val toggleBookmark: (String?, Locator?) -> Unit,
     val remove: (BookAnnotation) -> Unit,

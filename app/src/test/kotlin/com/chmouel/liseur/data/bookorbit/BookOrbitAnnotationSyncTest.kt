@@ -1392,6 +1392,237 @@ class BookOrbitAnnotationSyncTest {
         assertEquals(setOf("my edit", "remote edit"), notes)
     }
 
+    @Test
+    fun `rebind keeps a note and tint the reader changed since the previous edition`() = runBlocking {
+        val ctxOld = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "base", color = "#38BDF8")))
+        engine.syncAnnotations(ctxOld) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+
+        // The reader reworks the note and picks another tint; neither of them
+        // reached BookOrbit before the book was rebound to another edition.
+        database.annotationDao().upsert(imported.copy(note = "my rework", tint = HighlightTint.GREEN.name))
+
+        database.bookOrbitBindingDao().write(
+            BookOrbitBinding(
+                account.accountKey, bookUrl, 2272, 9999, "epub", null, null, 3,
+                BookOrbitBindingState.DOWNLOADED.name, 2,
+            ),
+        )
+        val ctxNew = cfis.capture(bookUrl)
+        web.enqueue(listResponse(remoteRow(10, note = "base", color = "#38BDF8")))
+        engine.syncAnnotations(ctxNew) { placer(it) }
+
+        val marks = database.annotationDao().forBook(bookUrl)
+        assertEquals(listOf("my rework"), marks.mapNotNull { it.note })
+        assertEquals(HighlightTint.GREEN.name, marks.single().tint)
+        val link = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals(BookOrbitAnnotationSync.OP_UPDATE, link.pendingOp)
+        assertEquals(9999L, link.fileId)
+    }
+
+    @Test
+    fun `rebind with only a remote note change keeps one mark`() = runBlocking {
+        val ctxOld = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "base")))
+        engine.syncAnnotations(ctxOld) { placer(it) }
+
+        database.bookOrbitBindingDao().write(
+            BookOrbitBinding(
+                account.accountKey, bookUrl, 2272, 9999, "epub", null, null, 3,
+                BookOrbitBindingState.DOWNLOADED.name, 2,
+            ),
+        )
+        val ctxNew = cfis.capture(bookUrl)
+        web.enqueue(listResponse(remoteRow(10, note = "new remote note")))
+        engine.syncAnnotations(ctxNew) { placer(it) }
+
+        val marks = database.annotationDao().forBook(bookUrl)
+        assertEquals(1, marks.size)
+        assertEquals("new remote note", marks.single().note)
+        val link = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertNull(link.pendingOp)
+    }
+
+    @Test
+    fun `rebind carries a queued annotation delete instead of re-importing`() = runBlocking {
+        val ctxOld = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "gone soon")))
+        engine.syncAnnotations(ctxOld) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+        engine.deleteWithPendingDelete(ctxOld, imported)
+        assertTrue(database.annotationDao().forBook(bookUrl).isEmpty())
+
+        database.bookOrbitBindingDao().write(
+            BookOrbitBinding(
+                account.accountKey, bookUrl, 2272, 9999, "epub", null, null, 3,
+                BookOrbitBindingState.DOWNLOADED.name, 2,
+            ),
+        )
+        val ctxNew = cfis.capture(bookUrl)
+        web.enqueue(listResponse(remoteRow(10, note = "gone soon")))
+        engine.syncAnnotations(ctxNew) { placer(it) }
+
+        assertTrue(database.annotationDao().forBook(bookUrl).isEmpty())
+        val link = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals(BookOrbitAnnotationSync.OP_DELETE, link.pendingOp)
+        assertEquals(9999L, link.fileId)
+    }
+
+    @Test
+    fun `rebind carries a queued bookmark delete instead of re-importing`() = runBlocking {
+        val ctxOld = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(bookmarkRow(7)))
+        engine.syncBookmarks(ctxOld) { bookmarkPlacer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+        engine.deleteWithPendingDelete(ctxOld, imported)
+        assertTrue(database.annotationDao().forBook(bookUrl).isEmpty())
+
+        database.bookOrbitBindingDao().write(
+            BookOrbitBinding(
+                account.accountKey, bookUrl, 2272, 9999, "epub", null, null, 3,
+                BookOrbitBindingState.DOWNLOADED.name, 2,
+            ),
+        )
+        val ctxNew = cfis.capture(bookUrl)
+        web.enqueue(listResponse(bookmarkRow(7)))
+        engine.syncBookmarks(ctxNew) { bookmarkPlacer(it) }
+
+        assertTrue(database.annotationDao().forBook(bookUrl).isEmpty())
+        val link = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals(BookOrbitAnnotationSync.OP_DELETE, link.pendingOp)
+        assertEquals(9999L, link.fileId)
+    }
+
+    @Test
+    fun `lost bookmark create answer matched to an already linked row keeps one bookmark`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val engine = sync()
+        val bookmarkCfi = "epubcfi(/6/4!/4/4/1:0)"
+
+        // Another device's bookmark on this page is already here.
+        web.enqueue(listResponse(bookmarkRow(7, cfi = bookmarkCfi)))
+        engine.syncBookmarks(ctx) { bookmarkPlacer(it) }
+
+        // The reader bookmarks the same page: BookOrbit dedupes to row 7 and the answer is lost.
+        val mine = localMark(id = "bm-mine", kind = AnnotationKind.BOOKMARK)
+        database.annotationDao().upsert(mine)
+        web.enqueue(listResponse(bookmarkRow(7, cfi = bookmarkCfi)))
+        web.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
+        engine.enqueueBookmarkCreate(ctx, mine.id, bookmarkCfi, "One")
+
+        web.enqueue(listResponse(bookmarkRow(7, cfi = bookmarkCfi)))
+        engine.syncBookmarks(ctx) { bookmarkPlacer(it) }
+
+        assertEquals(listOf("bm-mine"), database.annotationDao().forBook(bookUrl).map { it.id })
+        val link = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals(7L, link.remoteId)
+        assertEquals("bm-mine", link.localId)
+    }
+
+    @Test
+    fun `deduplicated create answered for a linked row keeps the other bookmark after local removal`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val engine = sync()
+        val bookmarkCfi = "epubcfi(/6/4!/4/4/1:0)"
+
+        web.enqueue(listResponse(bookmarkRow(7, cfi = bookmarkCfi)))
+        engine.syncBookmarks(ctx) { bookmarkPlacer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+
+        val mine = localMark(id = "bm-gone", kind = AnnotationKind.BOOKMARK)
+        database.annotationDao().upsert(mine)
+        web.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse = when (request.method) {
+                "GET" -> listResponse(bookmarkRow(7, cfi = bookmarkCfi))
+                "POST" -> {
+                    // The reader takes the new bookmark off again while its POST is in flight.
+                    runBlocking { engine.deleteWithPendingDelete(ctx, mine) }
+                    MockResponse(code = 201, body = bookmarkRow(7, cfi = bookmarkCfi).toString())
+                }
+                "DELETE" -> MockResponse(code = 204)
+                else -> MockResponse(code = 404)
+            }
+        }
+        engine.enqueueBookmarkCreate(ctx, mine.id, bookmarkCfi, "One")
+
+        assertEquals(listOf(imported.id), database.annotationDao().forBook(bookUrl).map { it.id })
+        val link = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals(7L, link.remoteId)
+        assertEquals(imported.id, link.localId)
+    }
+
+    @Test
+    fun `saveWithPendingAnnotationCreate commits the note and its queued create together`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val engine = sync()
+        val greenHex = BookOrbitAnnotationImport.hexFor(HighlightTint.GREEN)
+        val note = localMark(
+            id = "note-atomic", kind = AnnotationKind.NOTE, note = "my thought", tint = HighlightTint.GREEN,
+        )
+
+        engine.saveWithPendingAnnotationCreate(ctx, note, cfi)
+
+        assertEquals(note.id, database.annotationDao().byId(note.id)?.id)
+        val queued = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals(BookOrbitAnnotationSync.OP_CREATE, queued.pendingOp)
+        assertTrue(queued.remoteId < 0)
+        assertEquals("my thought", queued.lastNote)
+
+        // The queued create drains on the next open, as any other pending write does.
+        web.enqueue(listResponse())
+        web.enqueue(MockResponse(code = 201, body = remoteRow(31, note = "my thought", color = greenHex).toString()))
+        engine.syncAnnotations(ctx) { placer(it) }
+
+        val agreed = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals(31L, agreed.remoteId)
+        assertEquals(note.id, agreed.localId)
+    }
+
+    @Test
+    fun `note editor left on its colour keeps the tint BookOrbit changed meanwhile`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val engine = sync()
+        val greenHex = BookOrbitAnnotationImport.hexFor(HighlightTint.GREEN)
+
+        web.enqueue(listResponse(remoteRow(10, note = "original", color = "#38BDF8")))
+        engine.syncAnnotations(ctx) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+        assertEquals(HighlightTint.BLUE.name, imported.tint)
+
+        // BookOrbit recolours the mark while the reader has the note editor open on blue.
+        web.enqueue(listResponse(remoteRow(10, note = "original", color = greenHex)))
+        engine.syncAnnotations(ctx) { placer(it) }
+        assertEquals(HighlightTint.GREEN.name, database.annotationDao().byId(imported.id)?.tint)
+
+        // The reader only edits the words, so the editor hands back the blue it opened on.
+        web.enqueue(listResponse(remoteRow(10, note = "original", color = greenHex)))
+        web.enqueue(MockResponse(code = 200, body = remoteRow(10, note = "my words", color = greenHex).toString()))
+        engine.saveNoteWithPendingUpdate(
+            ctx,
+            imported.copy(kind = AnnotationKind.NOTE.name, note = "my words", tint = HighlightTint.BLUE.name),
+            openedNote = "original",
+            openedTint = HighlightTint.BLUE.name,
+        )
+        engine.flushPending(ctx, imported.id)
+
+        assertEquals(HighlightTint.GREEN.name, database.annotationDao().byId(imported.id)?.tint)
+        var patched: JSONObject? = null
+        repeat(web.requestCount) {
+            val request = web.takeRequest()
+            if (request.method == "PATCH") patched = JSONObject(request.body!!.utf8())
+        }
+        assertNull(patched!!.opt("color"))
+    }
+
     private companion object {
         const val DB = "orbit-annotation-sync-test"
     }
