@@ -31,15 +31,12 @@ import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.BookAnnotation
 import com.chmouel.liseur.data.db.BookAnnotationDao
 import com.chmouel.liseur.data.db.BookDao
-import com.chmouel.liseur.data.bookorbit.BookOrbitAnnotationClient
-import com.chmouel.liseur.data.bookorbit.BookOrbitAnnotationRecovery
+import com.chmouel.liseur.data.bookorbit.BookOrbitAnnotationSync
 import com.chmouel.liseur.data.bookorbit.BookOrbitApproximateOffer
 import com.chmouel.liseur.data.bookorbit.BookOrbitCfiRepository
 import com.chmouel.liseur.data.bookorbit.BookOrbitConflictPreview
 import com.chmouel.liseur.data.bookorbit.BookOrbitEpubPackage
 import com.chmouel.liseur.data.bookorbit.BookOrbitLocalCandidate
-import androidx.room.withTransaction
-import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.bookorbit.BookOrbitOpenedEpub
 import com.chmouel.liseur.data.bookorbit.BookOrbitProgressClient
 import com.chmouel.liseur.data.bookorbit.BookOrbitPositionAgreementRepository
@@ -198,8 +195,7 @@ class ReaderViewModel(
     private val bookOrbitProgress: BookOrbitProgressClient? = null,
     private val bookOrbitAgreement: BookOrbitPositionAgreementRepository? = null,
     private val bookOrbitExchange: BookOrbitPositionExchange? = null,
-    private val bookOrbitAnnotations: BookOrbitAnnotationClient? = null,
-    private val database: LiseurDatabase? = null,
+    private val bookOrbitAnnotationSync: BookOrbitAnnotationSync? = null,
     private val userFonts: UserFontRepository,
     sessionManager: ReadingSessionManager,
     private val requestBookSync: (String) -> Unit = {},
@@ -1804,7 +1800,7 @@ class ReaderViewModel(
                 _bookSync.value = bookOrbitChoice(openingChoice.first, offer = null)
             }
             openedBookOrbit?.let(::watchBookOrbitServer)
-            if (com.chmouel.liseur.BuildConfig.DEBUG) openedBookOrbit?.let(::importBookOrbitAnnotations)
+            openedBookOrbit?.let(::syncBookOrbitAnnotations)
             // onResume arrives before a publication has necessarily
             // opened. Only now can foreground time be reading time.
             sessions.onReaderReady()
@@ -2287,48 +2283,36 @@ class ReaderViewModel(
     }
 
     /**
-     * Watches this book's BookOrbit agreement while it is open. Every page
-     * turn reads the server before sending, so a place saved elsewhere
-     * shows up here as soon as the next page is turned.
+     * Two-way BookOrbit sync for highlights, passage notes, and bookmarks when
+     * a bound EPUB opens. Pending local operations are settled/flushed first,
+     * then remote changes are reconciled into the book.
      */
-    /**
-     * Issue #545 prototype, debug builds only: brings BookOrbit's
-     * annotations for the bound file into this book as local marks. Each
-     * mark's ID is derived from its remote row, so opening the book again
-     * adds nothing. Nothing is sent back.
-     */
-    private fun importBookOrbitAnnotations(opened: BookOrbitOpenedEpub) {
-        val client = bookOrbitAnnotations ?: return
+    private fun syncBookOrbitAnnotations(opened: BookOrbitOpenedEpub) {
+        val sync = bookOrbitAnnotationSync ?: return
         val cfis = bookOrbitCfis ?: return
         val publication = publication ?: return
         viewModelScope.launch {
+            val documents = HashMap<String, org.w3c.dom.Document?>()
+            suspend fun documentFor(href: String): org.w3c.dom.Document? {
+                if (!documents.containsKey(href)) {
+                    documents[href] = withContext(Dispatchers.IO) {
+                        cfis.originalDocument(opened, href, downloads::fileFor)
+                    }
+                }
+                return documents[href]
+            }
             try {
-                val remote = withContext(Dispatchers.IO) { client.annotations(opened.context) }
-                val known = withContext(Dispatchers.IO) { annotationDao.forBook(bookId) }.map { it.id }.toSet()
-                val agreed = withContext(Dispatchers.IO) {
-                    database?.bookOrbitAnnotationAgreementDao()
-                        ?.forBook(opened.context.request.accountKey, bookId).orEmpty()
-                }.map { it.remoteId }.toSet()
-                val documents = HashMap<String, org.w3c.dom.Document?>()
-                for (row in remote) {
-                    val id = BookOrbitAnnotationImport.localId(opened.context.request.accountKey, row.id)
-                    if (id in known || row.id in agreed) continue
-                    val cfi = row.cfi ?: continue
-                    val href = BookOrbitAnnotationImport.hrefOf(opened.publication, cfi) ?: continue
-                    val placed = withContext(Dispatchers.IO) {
-                        val document = documents.getOrPut(href) {
-                            cfis.originalDocument(opened, href, downloads::fileFor)
-                        }
-                        document?.let { BookOrbitAnnotationImport.place(opened.publication, row, it) }
-                    }
-                    if (placed == null) {
-                        Log.i("bookorbit-annotation", "import skipped remote=${row.id}: range does not match its quote")
-                        continue
-                    }
+                sync.syncAnnotations(opened.context) { row ->
+                    val cfi = row.cfi ?: return@syncAnnotations null
+                    val href = BookOrbitAnnotationImport.hrefOf(opened.publication, cfi)
+                        ?: return@syncAnnotations null
+                    val document = documentFor(href) ?: return@syncAnnotations null
+                    val placed = BookOrbitAnnotationImport.place(opened.publication, row, document)
+                        ?: return@syncAnnotations null
                     val link = publication.readingOrder.firstOrNull {
                         ResourceAddress.canonicalPath(it.href.toString()) == ResourceAddress.canonicalPath(placed.href)
-                    } ?: continue
-                    val base = publication.locatorFromLink(link) ?: continue
+                    } ?: return@syncAnnotations null
+                    val base = publication.locatorFromLink(link) ?: return@syncAnnotations null
                     val located = base.copy(
                         locations = base.locations.copy(progression = placed.progression),
                         text = Locator.Text(before = placed.before, highlight = placed.highlight, after = placed.after),
@@ -2339,56 +2323,53 @@ class ReaderViewModel(
                         ),
                     )
                     val now = System.currentTimeMillis()
-                    val mark = annotation(locator, if (row.note != null) AnnotationKind.NOTE else AnnotationKind.HIGHLIGHT)
-                        .copy(
-                            id = id,
-                            tint = BookOrbitAnnotationImport.tintFor(row.color).name,
-                            note = row.note,
-                            noteCreatedAt = row.note?.let { now },
-                            chapter = row.chapterTitle ?: locator.title,
-                        )
-                    val stamped = mark.copy(updatedAt = System.currentTimeMillis() * 1000)
-                    // Persist the mark and its agreement together so a crash leaves no half-linked
-                    // row, and recheck the binding inside the same transaction: cfis.check uses
-                    // this same database, so it joins rather than nests, and a disconnect or
-                    // content replacement racing the loop rolls this write back instead of
-                    // landing after cleanup already ran.
-                    val db = database
-                    if (db != null) {
-                        withContext(Dispatchers.IO) {
-                            db.withTransaction {
-                                cfis.check(opened.context)
-                                annotationDao.upsert(stamped)
-                                db.bookOrbitAnnotationAgreementDao().upsert(
-                                    com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
-                                        accountKey = opened.context.request.accountKey,
-                                        bookUrl = bookId,
-                                        kind = if (row.note != null) AnnotationKind.NOTE.name else AnnotationKind.HIGHLIGHT.name,
-                                        remoteId = row.id,
-                                        localId = id,
-                                        fileId = opened.context.fileId,
-                                        lastCfi = row.cfi,
-                                        lastText = row.text,
-                                        lastNote = row.note,
-                                        lastColor = row.color,
-                                    )
-                                )
-                            }
-                        }
-                        requestBookSync(bookId)
-                    } else {
-                        save(stamped)
-                    }
-                    Log.i("bookorbit-annotation", "imported remote=${row.id} as $id text=${org.json.JSONObject.quote(placed.highlight)}")
+                    annotation(locator, if (row.note != null) AnnotationKind.NOTE else AnnotationKind.HIGHLIGHT).copy(
+                        id = BookOrbitAnnotationImport.localId(opened.context.request.accountKey, row.id),
+                        tint = BookOrbitAnnotationImport.tintFor(row.color).name,
+                        note = row.note,
+                        noteCreatedAt = row.note?.let { now },
+                        chapter = row.chapterTitle ?: locator.title,
+                    )
+                }
+                sync.syncBookmarks(opened.context) { row ->
+                    val cfi = row.cfi ?: return@syncBookmarks null
+                    val href = BookOrbitAnnotationImport.hrefOf(opened.publication, cfi)
+                        ?: return@syncBookmarks null
+                    val document = documentFor(href) ?: return@syncBookmarks null
+                    val target = BookOrbitIncomingAnchor.resolve(cfi, opened.publication, document)
+                        ?: return@syncBookmarks null
+                    val link = publication.readingOrder.firstOrNull {
+                        ResourceAddress.canonicalPath(it.href.toString()) == ResourceAddress.canonicalPath(target.href)
+                    } ?: return@syncBookmarks null
+                    val base = publication.locatorFromLink(link) ?: return@syncBookmarks null
+                    val marked = BookOrbitIncomingAnchor.mark(base, target)
+                        ?: target.progression?.let { base.copy(locations = base.locations.copy(progression = it)) }
+                        ?: base
+                    val resolved = bookPositions?.resolve(marked)
+                    val locator = marked.copy(
+                        locations = marked.locations.copy(
+                            position = resolved?.position ?: marked.locations.position,
+                            totalProgression = resolved?.progression ?: marked.locations.totalProgression,
+                        ),
+                    )
+                    annotation(locator, AnnotationKind.BOOKMARK).copy(
+                        id = BookOrbitAnnotationImport.localBookmarkId(opened.context.request.accountKey, row.id),
+                        chapter = row.title.takeIf { it.isNotBlank() } ?: locator.title,
+                    )
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                Log.w("bookorbit-annotation", "import failed", error)
+                Log.w("bookorbit-annotation", "sync failed", error)
             }
         }
     }
 
+    /**
+     * Watches this book's BookOrbit agreement while it is open. Every page
+     * turn reads the server before sending, so a place saved elsewhere
+     * shows up here as soon as the next page is turned.
+     */
     private fun watchBookOrbitServer(opened: BookOrbitOpenedEpub) {
         val agreement = bookOrbitAgreement ?: return
         bookOrbitWatch?.cancel()
@@ -2960,17 +2941,35 @@ class ReaderViewModel(
 
     /** Marks a passage, or recolours a mark that is already there; answers the saved mark's id. */
     fun highlight(locator: Locator, tint: HighlightTint, existingId: String? = null): String {
-        val existing = existingId?.let { id -> annotations.value.firstOrNull { it.id == id } }
-        val id = existing?.id ?: UUID.randomUUID().toString()
+        if (existingId != null) {
+            val now = System.currentTimeMillis()
+            val change: (BookAnnotation) -> BookAnnotation = { current ->
+                current.copy(tint = tint.name, updatedAt = now * 1000)
+            }
+            val job = viewModelScope.launch {
+                val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
+                val sync = bookOrbitAnnotationSync
+                val saved = if (opened != null && sync != null) {
+                    sync.updateWithPendingUpdate(opened.context, existingId, change)
+                } else {
+                    annotationDao.update(existingId, change)
+                }
+                if (saved != null) {
+                    requestBookSync(saved.bookId)
+                    if (opened != null && sync != null) sync.flushPending(opened.context, existingId)
+                }
+            }
+            pendingAnnotationSaves[existingId] = job
+            job.invokeOnCompletion { pendingAnnotationSaves.remove(existingId, job) }
+            return existingId
+        }
+        val id = UUID.randomUUID().toString()
         save(
             annotation(locator, AnnotationKind.HIGHLIGHT).copy(
                 id = id,
-                note = existing?.note,
-                noteCreatedAt = existing?.noteCreatedAt,
-                noteUpdatedAt = existing?.noteUpdatedAt,
                 tint = tint.name,
-                createdAt = existing?.createdAt ?: System.currentTimeMillis(),
-                kind = existing?.kind ?: AnnotationKind.HIGHLIGHT.name,
+                createdAt = System.currentTimeMillis(),
+                kind = AnnotationKind.HIGHLIGHT.name,
             ),
         )
         return id
@@ -2981,24 +2980,27 @@ class ReaderViewModel(
      * picked while writing. Saving no words over a note takes the note
      * off and leaves the highlight.
      */
-    fun addNote(locator: Locator, note: String, existingId: String? = null, tint: HighlightTint? = null) {
+    fun addNote(locator: Locator, note: String, existingId: String? = null, tint: HighlightTint? = null): String? {
         val existing = existingId?.let { id -> annotations.value.firstOrNull { it.id == id } }
         if (note.isBlank()) {
-            if (existing != null) save(NoteText.cleared(existing, tint))
-            return
+            if (existing != null) save(NoteText.cleared(existing, tint), bookOrbitUpdateId = existing.id)
+            return existing?.id
         }
         val now = System.currentTimeMillis()
         val stamps = NoteText.stamps(existing, note, now)
+        val id = existing?.id ?: UUID.randomUUID().toString()
         save(
             annotation(locator, AnnotationKind.NOTE).copy(
-                id = existing?.id ?: UUID.randomUUID().toString(),
+                id = id,
                 note = note,
                 noteCreatedAt = stamps.createdAt,
                 noteUpdatedAt = stamps.updatedAt,
                 tint = tint?.name ?: existing?.tint ?: highlightPalette.value.passageNoteTint.name,
                 createdAt = existing?.createdAt ?: now,
             ),
+            bookOrbitUpdateId = existing?.id,
         )
+        return id
     }
 
     /**
@@ -3007,10 +3009,12 @@ class ReaderViewModel(
      */
     fun saveCompanionNote(text: String, target: NoteTarget<Locator>?) {
         if (target == null) return saveBookNote(text)
-        val id = target.annotationId ?: return addNote(target.place, text)
+        val id = target.annotationId ?: return run { addNote(target.place, text) }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val saved = annotationDao.update(id) { current ->
+            val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
+            val sync = bookOrbitAnnotationSync
+            val change: (BookAnnotation) -> BookAnnotation = { current ->
                 val earlier = current.note?.takeIf { it.isNotBlank() }
                 current.copy(
                     kind = AnnotationKind.NOTE.name,
@@ -3020,7 +3024,17 @@ class ReaderViewModel(
                     updatedAt = now * 1000,
                 )
             }
-            if (saved == null) addNote(target.place, text) else requestBookSync(bookId)
+            val saved = if (opened != null && sync != null) {
+                sync.updateWithPendingUpdate(opened.context, id, change)
+            } else {
+                annotationDao.update(id, change)
+            }
+            if (saved == null) {
+                addNote(target.place, text)
+            } else {
+                requestBookSync(bookId)
+                if (opened != null && sync != null) sync.flushPending(opened.context, id)
+            }
         }
     }
 
@@ -3052,13 +3066,29 @@ class ReaderViewModel(
     }
 
     /** Puts a bookmark on the current page, or takes it off again. */
-    fun toggleBookmark() {
+    fun toggleBookmark(bookOrbitCfi: String? = null) {
         val locator = lastLocator ?: return
         val existing = bookmarkForCurrentPage()
         if (existing != null) {
             remove(existing)
         } else {
-            save(annotation(locator, AnnotationKind.BOOKMARK))
+            val mark = annotation(locator, AnnotationKind.BOOKMARK)
+            save(mark)
+            if (bookOrbitCfi != null) {
+                val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
+                val sync = bookOrbitAnnotationSync
+                if (opened != null && sync != null) {
+                    viewModelScope.launch {
+                        pendingAnnotationSaves[mark.id]?.join()
+                        sync.enqueueBookmarkCreate(
+                            opened.context,
+                            mark.id,
+                            bookOrbitCfi,
+                            mark.chapter ?: locator.title ?: "Bookmark",
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -3143,8 +3173,16 @@ class ReaderViewModel(
 
     fun remove(annotation: BookAnnotation) {
         viewModelScope.launch {
-            annotationDao.delete(annotation)
-            requestBookSync(annotation.bookId)
+            val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
+            val sync = bookOrbitAnnotationSync
+            if (opened != null && sync != null) {
+                sync.deleteWithPendingDelete(opened.context, annotation)
+                requestBookSync(annotation.bookId)
+                sync.flushPending(opened.context, annotation.id)
+            } else {
+                annotationDao.delete(annotation)
+                requestBookSync(annotation.bookId)
+            }
         }
     }
 
@@ -3156,6 +3194,8 @@ class ReaderViewModel(
             annotations = annotations.value,
         )
 
+    private val pendingAnnotationSaves = java.util.concurrent.ConcurrentHashMap<String, Job>()
+
     /**
      * Writes a mark, stamping when it changed.
      *
@@ -3166,98 +3206,41 @@ class ReaderViewModel(
      * every interrupted send would look like a conflict. Microseconds,
      * which is the precision the server compares at.
      */
-    private fun save(annotation: BookAnnotation) {
+    private fun save(annotation: BookAnnotation, bookOrbitUpdateId: String? = null) {
         val stamped = annotation.copy(updatedAt = System.currentTimeMillis() * 1000)
-        viewModelScope.launch {
-            annotationDao.upsert(stamped)
-            requestBookSync(stamped.bookId)
+        val job = viewModelScope.launch {
+            val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
+            val sync = bookOrbitAnnotationSync
+            if (bookOrbitUpdateId != null && opened != null && sync != null) {
+                sync.saveWithPendingUpdate(opened.context, stamped)
+                requestBookSync(stamped.bookId)
+                sync.flushPending(opened.context, bookOrbitUpdateId)
+            } else {
+                annotationDao.upsert(stamped)
+                requestBookSync(stamped.bookId)
+            }
         }
+        // BookOrbit reads the local row when pushing it, so the push below waits
+        // on this job to be sure the Room write has committed first.
+        pendingAnnotationSaves[stamped.id] = job
+        job.invokeOnCompletion { pendingAnnotationSaves.remove(stamped.id, job) }
     }
 
-    internal fun pushHighlightToBookOrbit(localId: String, cfi: String, text: String, tint: String, chapter: String?) {
+    internal fun pushAnnotationToBookOrbit(
+        localId: String,
+        cfi: String,
+        text: String,
+        tint: String?,
+        note: String?,
+        chapter: String?,
+    ) {
         val opened = (_state.value as? UiState.Ready)?.openedBookOrbit ?: return
-        val client = bookOrbitAnnotations ?: return
-        val db = database ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val colorHex = highlightTintToHex(tint) ?: return@launch
-                val existing = db.bookOrbitAnnotationAgreementDao().forBook(opened.context.request.accountKey, bookId)
-                if (existing.any { it.localId == localId }) return@launch
-                // Baseline before sending, per the no-replay recovery rule: a lost
-                // answer is settled against what the server shows afterwards,
-                // never by resending the create.
-                val baseline = client.annotations(opened.context).map { it.id }.toSet()
-                val payload = client.createPayload(cfi, text, colorHex, null, chapter, opened.context.fileId)
-                when (val res = client.createAnnotation(opened.context, payload)) {
-                    is BookOrbitAnnotationClient.CreateOutcome.Created -> {
-                        if (annotationDao.byId(localId) == null) {
-                            // The reader deleted the highlight while the create was in
-                            // flight: the remote row would be an orphan no local mark
-                            // points at, so undo the create rather than link it.
-                            client.deleteAnnotation(opened.context, res.annotation.id)
-                            Log.i("bookorbit-annotation", "pushed then deleted local=$localId, removed orphan remote=${res.annotation.id}")
-                        } else {
-                            db.bookOrbitAnnotationAgreementDao().upsert(
-                                com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
-                                    accountKey = opened.context.request.accountKey,
-                                    bookUrl = bookId,
-                                    kind = AnnotationKind.HIGHLIGHT.name,
-                                    remoteId = res.annotation.id,
-                                    localId = localId,
-                                    fileId = opened.context.fileId,
-                                    lastCfi = cfi, lastText = text, lastNote = null, lastColor = colorHex,
-                                )
-                            )
-                            Log.i("bookorbit-annotation", "pushed highlight remote=${res.annotation.id} cfi=$cfi")
-                        }
-                    }
-                    is BookOrbitAnnotationClient.CreateOutcome.Uncertain -> {
-                        // The request may still have landed. One settlement attempt
-                        // now, against a fresh complete listing, before giving up;
-                        // never a resend.
-                        val mapped = existing.map { it.remoteId }.toSet()
-                        val attempt = BookOrbitAnnotationRecovery.Attempt(
-                            cfi, text, opened.context.fileId, baseline, note = null, color = colorHex,
-                        )
-                        when (val settlement = BookOrbitAnnotationRecovery.settle(attempt, client.annotations(opened.context), mapped)) {
-                            is BookOrbitAnnotationRecovery.Settlement.Adopted -> if (annotationDao.byId(localId) == null) {
-                                // Unlike the Created branch, this row was never confirmed
-                                // as ours: it was matched by content, and a concurrent
-                                // client could have created the identical passage at the
-                                // same moment (the ADR treats that as harmless to adopt).
-                                // With the local mark now gone, deleting it could destroy
-                                // someone else's highlight, so it is left alone; an
-                                // orphan remote row here just reimports under a derived ID.
-                                Log.i("bookorbit-annotation", "settled create for a now-deleted mark left alone, ownership of remote=${settlement.remoteId} is uncertain")
-                            } else {
-                                db.bookOrbitAnnotationAgreementDao().upsert(
-                                    com.chmouel.liseur.data.db.BookOrbitAnnotationAgreement(
-                                        accountKey = opened.context.request.accountKey,
-                                        bookUrl = bookId,
-                                        kind = AnnotationKind.HIGHLIGHT.name,
-                                        remoteId = settlement.remoteId,
-                                        localId = localId,
-                                        fileId = opened.context.fileId,
-                                        lastCfi = cfi, lastText = text, lastNote = null, lastColor = colorHex,
-                                    )
-                                )
-                                Log.i("bookorbit-annotation", "uncertain create settled: adopted remote=${settlement.remoteId}")
-                            }
-                            BookOrbitAnnotationRecovery.Settlement.Missing ->
-                                Log.w("bookorbit-annotation", "uncertain create settled: missing for cfi=$cfi")
-                            is BookOrbitAnnotationRecovery.Settlement.Ambiguous ->
-                                Log.w("bookorbit-annotation", "uncertain create settled: ambiguous ${settlement.remoteIds} for cfi=$cfi")
-                        }
-                    }
-                    is BookOrbitAnnotationClient.CreateOutcome.Rejected -> Log.w("bookorbit-annotation", "create rejected ${res.status} for cfi=$cfi")
-                }
-            } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e else Log.w("bookorbit-annotation", "pushHighlight failed", e) }
+        val sync = bookOrbitAnnotationSync ?: return
+        viewModelScope.launch {
+            pendingAnnotationSaves[localId]?.join()
+            sync.enqueueCreate(opened.context, localId, cfi, text, tint, note, chapter)
         }
     }
-
-    private fun highlightTintToHex(tintName: String): String? = try {
-        BookOrbitAnnotationImport.hexFor(com.chmouel.liseur.reader.annotations.HighlightTint.valueOf(tintName))
-    } catch (_: Exception) { null }
 
     private fun annotation(locator: Locator, kind: AnnotationKind): BookAnnotation {
         val progression = locator.locations.totalProgression
@@ -3645,8 +3628,7 @@ class ReaderViewModel(
                     seriesExtras = container.seriesExtras,
                     remoteAccount = container.remoteAccount,
                     bookOrbitCfis = container.bookOrbitCfis,
-                    bookOrbitAnnotations = container.bookOrbitAnnotations,
-                    database = container.database,
+                    bookOrbitAnnotationSync = container.bookOrbitAnnotationSync,
                     bookOrbitProgress = container.bookOrbitProgress,
                     bookOrbitAgreement = container.bookOrbitAgreement,
                     bookOrbitExchange = container.bookOrbitExchange,

@@ -741,7 +741,7 @@ class ReaderActivity : FragmentActivity() {
                                     onAnnotationAction = remember {
                                         ReaderAnnotationActions(
                                             highlight = viewModel::highlight,
-                                            pushHighlightToBookOrbit = viewModel::pushHighlightToBookOrbit,
+                                            pushAnnotationToBookOrbit = viewModel::pushAnnotationToBookOrbit,
                                             addNote = viewModel::addNote,
                                             saveBookNote = viewModel::saveBookNote,
                                             toggleBookmark = viewModel::toggleBookmark,

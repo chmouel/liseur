@@ -3706,17 +3706,34 @@ internal fun ReaderScreen(
         }
         view.performReaderHaptic(ReaderHaptic.CONFIRM)
         effectScope.launch {
+            var fresh: Locator? = null
             if (effectiveScrollingNow) {
                 navigatorNow?.let { nav ->
                     val since = heldPlace.mark()
                     scrolledPlace(nav)?.let {
                         if (heldPlace.hold(it, since)) {
                             publishCaptured(nav, it, NavigatorPositionEvent.LOCAL_JUMP)
+                            fresh = it
                         }
                     }
                 }
             }
-            onAnnotationAction.toggleBookmark()
+            val bookmarkCfi = if (openedBookOrbit != null) {
+                val nav = navigatorNow
+                val current = fresh ?: nav?.currentLocator?.value
+                if (nav != null && current != null) {
+                    // A long chapter holds many cached CFIs; only the one for the
+                    // exact locator just measured counts here.
+                    val currentLocatorJson = current.toJSON().toString()
+                    cachedBookOrbitCfi?.takeIf { it.locatorJson == currentLocatorJson }?.rawCfi
+                        ?: candidateFor(nav, current)?.rawCfi
+                } else {
+                    null
+                }
+            } else {
+                null
+            }
+            onAnnotationAction.toggleBookmark(bookmarkCfi)
         }
     }
 
@@ -5153,6 +5170,10 @@ internal fun ReaderScreen(
     val processAvailable = remember(intentAvailability) { context.canHandleSelectionIntent(processTextIntent()) }
     val webSearchAvailable = remember(intentAvailability) { context.canHandleSelectionIntent(webSearchIntent()) }
 
+    // A double tap on the selection bar would launch two async CFI captures for
+    // the same selection and duplicate the local mark, so only one runs at a time.
+    var bookOrbitCaptureInFlight by remember { mutableStateOf(false) }
+
     fun selectionActionsFor(
         active: ActiveSelection,
         inSheet: Boolean,
@@ -5242,36 +5263,37 @@ internal fun ReaderScreen(
                 act { live ->
                     val nav = navigatorNow
                     val opened = openedBookOrbit
-                    if (com.chmouel.liseur.BuildConfig.DEBUG && nav != null && opened != null &&
-                        live.existing == null && !inSheet
-                    ) {
-                        // Issue #545 prototype: save the local mark first so it
-                        // survives the reader closing mid-capture, then read the
-                        // live selection's range CFI before the selection is
-                        // dismissed and push the mark to BookOrbit.
+                    if (nav != null && opened != null && live.existing == null && !inSheet) {
+                        if (bookOrbitCaptureInFlight) return@act
+                        bookOrbitCaptureInFlight = true
+                        // Save the local mark first so it survives the reader
+                        // closing mid-capture, then read the live selection's
+                        // range CFI before the selection is dismissed and push
+                        // the mark to BookOrbit.
                         val localId = onAnnotationAction.highlight(live.locator, tint, live.existing?.id)
                         val madeFrom = live.text
                         effectScope.launch {
-                            val captured = try {
-                                BookOrbitSelectionCfi.capture(
-                                    nav, opened, checkBookOrbitContext, originalBookOrbitDocument,
-                                )
-                            } catch (error: CancellationException) {
-                                throw error
-                            } catch (error: Exception) {
-                                Log.w("bookorbit-annotation", "selection capture failed", error)
-                                null
+                            try {
+                                val captured = try {
+                                    BookOrbitSelectionCfi.capture(
+                                        nav, opened, checkBookOrbitContext, originalBookOrbitDocument,
+                                    )
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    Log.w("bookorbit-annotation", "selection capture failed", error)
+                                    null
+                                }
+                                if (captured != null && BookOrbitAnnotationCfi.sameText(captured.text, madeFrom)) {
+                                    onAnnotationAction.pushAnnotationToBookOrbit(
+                                        localId, captured.cfi, captured.text, tint.name, null, live.locator.title,
+                                    )
+                                } else if (captured != null) {
+                                    Log.w("bookorbit-annotation", "capture outran the selection it was for; not pushed")
+                                }
+                            } finally {
+                                bookOrbitCaptureInFlight = false
                             }
-                            // The JS read of window.getSelection() is whatever the page
-                            // currently holds, which can have moved on while the capture
-                            // suspended; push only what was actually highlighted.
-                            if (captured != null && BookOrbitAnnotationCfi.sameText(captured.text, madeFrom)) {
-                                onAnnotationAction.pushHighlightToBookOrbit(localId, captured.cfi, captured.text, tint.name, live.locator.title)
-                            } else if (captured != null) {
-                                Log.w("bookorbit-annotation", "capture outran the selection it was for; not pushed")
-                            }
-                            // Only the selection this highlight was made from is ours to
-                            // close; a newer one the reader has since made is theirs.
                             if (selection?.locator?.text?.highlight == madeFrom) dismissSelection()
                         }
                         return@act
@@ -5282,6 +5304,33 @@ internal fun ReaderScreen(
             },
             onNote = if (!pageTranslated) ({
                 act { live ->
+                    val nav = navigatorNow
+                    val opened = openedBookOrbit
+                    if (nav != null && opened != null && live.existing == null && !inSheet) {
+                        if (bookOrbitCaptureInFlight) return@act
+                        bookOrbitCaptureInFlight = true
+                        val madeFrom = live.text
+                        effectScope.launch {
+                            try {
+                                val captured = try {
+                                    BookOrbitSelectionCfi.capture(
+                                        nav, opened, checkBookOrbitContext, originalBookOrbitDocument,
+                                    )
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    Log.w("bookorbit-annotation", "selection capture failed", error)
+                                    null
+                                }
+                                val cfi = captured?.takeIf { BookOrbitAnnotationCfi.sameText(it.text, madeFrom) }?.cfi
+                                noteFor = live.copy(bookOrbitCfi = cfi)
+                            } finally {
+                                bookOrbitCaptureInFlight = false
+                            }
+                            if (selection?.locator?.text?.highlight == madeFrom) dismissSelection()
+                        }
+                        return@act
+                    }
                     noteFor = live
                     dismissSelection()
                 }
@@ -5777,7 +5826,13 @@ internal fun ReaderScreen(
                 hintRes = R.string.annotation_note_hint,
                 clearRes = R.string.annotation_note_remove,
                 onSave = { note, tint ->
-                    onAnnotationAction.addNote(active.locator, note, active.existing?.id, tint)
+                    val savedId = onAnnotationAction.addNote(active.locator, note, active.existing?.id, tint)
+                    if (active.existing == null && savedId != null && active.bookOrbitCfi != null && note.isNotBlank()) {
+                        val effectiveTint = tint ?: highlightPalette.passageNoteTint
+                        onAnnotationAction.pushAnnotationToBookOrbit(
+                            savedId, active.bookOrbitCfi, active.text, effectiveTint.name, note, active.locator.title,
+                        )
+                    }
                     noteFor = null
                 },
                 onDismiss = { noteFor = null },
@@ -6354,6 +6409,7 @@ internal data class ActiveSelection(
     val locator: Locator,
     val rect: RectF?,
     val existing: BookAnnotation? = null,
+    val bookOrbitCfi: String? = null,
 ) {
     val text: String get() = locator.text.highlight.orEmpty()
 
@@ -6424,10 +6480,10 @@ class ReaderSearchActions(
 /** Bundle of annotation actions passed down to the reader chrome. */
 class ReaderAnnotationActions(
     val highlight: (Locator, HighlightTint, String?) -> String,
-    val pushHighlightToBookOrbit: (String, String, String, String, String?) -> Unit = { _, _, _, _, _ -> },
-    val addNote: (Locator, String, String?, HighlightTint?) -> Unit,
+    val pushAnnotationToBookOrbit: (String, String, String, String?, String?, String?) -> Unit = { _, _, _, _, _, _ -> },
+    val addNote: (Locator, String, String?, HighlightTint?) -> String?,
     val saveBookNote: (String, String?) -> Unit,
-    val toggleBookmark: () -> Unit,
+    val toggleBookmark: (String?) -> Unit,
     val remove: (BookAnnotation) -> Unit,
     val notebookMarkdown: () -> String,
 )

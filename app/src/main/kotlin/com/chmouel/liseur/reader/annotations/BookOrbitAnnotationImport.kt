@@ -53,6 +53,9 @@ object BookOrbitAnnotationImport {
     fun localId(accountKey: String, remoteId: Long): String =
         UUID.nameUUIDFromBytes("bookorbit:$accountKey:annotation:$remoteId".toByteArray()).toString()
 
+    fun localBookmarkId(accountKey: String, remoteId: Long): String =
+        UUID.nameUUIDFromBytes("bookorbit:$accountKey:bookmark:$remoteId".toByteArray()).toString()
+
     /**
      * The hex colour BookOrbit expects for a freshly made local highlight.
      *
