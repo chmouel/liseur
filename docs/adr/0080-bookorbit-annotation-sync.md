@@ -107,7 +107,10 @@ now active for bound BookOrbit EPUBs in all builds via
   edit-versus-delete preserves the locally edited mark. A note saved or
   cleared over an edit imported while its editor was open keeps both
   too, and a remote note a repeatedly failing PATCH would overwrite
-  keeps a single copy of itself.
+  keeps a single copy of itself. A save that leaves the words as the
+  editor opened them writes none of them back, so the note imported
+  meanwhile stands, and neither does the save carry the editor's copy
+  of the location over a mark sync has since re-placed.
 - A colour the editor only showed, and did not change, is not an edit:
   a highlight BookOrbit recoloured while its note editor was open keeps
   the new colour, and only a tint the reader picked patches the colour.
@@ -115,16 +118,27 @@ now active for bound BookOrbit EPUBs in all builds via
   merged against the link it already had rather than overwritten: a
   note or colour changed here since is kept and stays queued, a
   remote-only change copies nothing, and a delete queued here is carried
-  over to the new edition instead of the mark being re-imported.
+  over to the new edition instead of the mark being re-imported. A PATCH
+  that link still holds is settled against the listing before it is
+  used as the merge base, and a mark deleted after the reader switched
+  editions queues its delete on the link that edition left, to be sent
+  when that edition is opened again rather than under the new binding.
+- A note edited, cleared or deleted from the library notebook queues the
+  same way, from the stored binding, without the book being open.
 - A new passage note and a new bookmark are written in the same Room
   transaction as their queued create, so closing the reader cannot leave
-  a mark here that opening the book will never upload.
+  a mark here that opening the book will never upload. A companion
+  answer saved on a selection that carried no mark becomes one of those
+  passage notes: the range CFI is read while the selection is still on
+  the page and travels with the answer.
 - A PATCH keeps the fields it sent until a complete listing shows
   whether the attempt landed, so a note the reader moves back to after
   a lost answer is sent again rather than read as already agreed. A
   PATCH whose queued update or fields are no longer the reader's own is
   not sent at all. A pending update whose row a complete listing omits
-  is unlinked without sending a PATCH.
+  is unlinked without sending a PATCH, and takes an unchanged local mark
+  with it; a mark changed here since, or one whose PATCH is still
+  unsettled, is kept without its link.
 - Bookmarks sync both ways using verified point CFIs; an uncertain
   bookmark create is settled from the listing rather than resent so a
   late retry cannot resurrect a remotely deleted bookmark. A pending
@@ -133,7 +147,10 @@ now active for bound BookOrbit EPUBs in all builds via
   BookOrbit dedupes bookmarks by their CFI string, that settlement
   matches rows by `cfi`, not by an echoed ID, and an answer naming a row
   already linked here coalesces the two local bookmarks into one. A
-  delete whose row a later create has taken over is not sent.
+  delete whose row a later create has taken over is not sent. A delete
+  that follows a lost PATCH answer is not read as another device's edit
+  when the row still holds the text this device sent, and a duplicate
+  bookmark folded into one publishes the deletion once it has committed.
 
 Out of scope for v1: standalone book notes (BookOrbit's journal route
 requires App Attest), retroactive CFI reconstruction for marks saved

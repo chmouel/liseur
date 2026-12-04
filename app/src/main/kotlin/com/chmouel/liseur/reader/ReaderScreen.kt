@@ -5354,14 +5354,43 @@ internal fun ReaderScreen(
                         // selection is; ask the page while the selection is live.
                         val nav = navigator.takeIf { tappedSelection == null }
                         val translated = pageTranslated
+                        val opened = openedBookOrbit
                         effectScope.launch {
                             val block = nav?.let { SelectionBlock.selector(it, live.locator.href.toString()) }
+                            // An answer saved from a fresh selection becomes a passage note, so
+                            // it needs the range CFI a mark made here would carry: read it now,
+                            // while the selection is still on the page.
+                            val cfi = if (nav != null && opened != null && live.existing == null &&
+                                !inSheet && !translated
+                            ) {
+                                try {
+                                    BookOrbitSelectionCfi.capture(
+                                        nav, opened, checkBookOrbitContext, originalBookOrbitDocument,
+                                    )
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (error: Exception) {
+                                    Log.w("bookorbit-annotation", "selection capture failed", error)
+                                    null
+                                }
+                            } else {
+                                null
+                            }
                             if (nav != null && navigatorNow !== nav) return@launch
                             if (live !== tappedSelection && live !== selection && live !== automaticSelection) {
                                 return@launch
                             }
                             if (pageTranslated != translated) return@launch
-                            lookups.open(live.text, SelectionBlock.place(live.locator, block), translated, NoteTarget(live.locator, live.existing?.id))
+                            lookups.open(
+                                live.text,
+                                SelectionBlock.place(live.locator, block),
+                                translated,
+                                NoteTarget(
+                                    live.locator,
+                                    live.existing?.id,
+                                    cfi?.takeIf { BookOrbitAnnotationCfi.sameText(it.text, live.text) }?.cfi,
+                                ),
+                            )
                             dismissSelection()
                         }
                     }

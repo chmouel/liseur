@@ -1623,6 +1623,170 @@ class BookOrbitAnnotationSyncTest {
         assertNull(patched!!.opt("color"))
     }
 
+    @Test
+    fun `saving only the tint keeps the note and place a sync imported meanwhile`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "old draft")))
+        engine.syncAnnotations(ctx) { placer(it) }
+        val opened = database.annotationDao().forBook(bookUrl).single()
+
+        // A sync imports a newer note and re-places the mark while the editor is open.
+        val replaced = opened.copy(
+            note = "newer remote",
+            locatorJson = """{"href":"OEBPS/chapter2.xhtml","type":"application/xhtml+xml"}""",
+        )
+        database.annotationDao().upsert(replaced)
+
+        // The reader only picks another tint and saves.
+        val picked = HighlightTint.values().first { it.name != opened.tint }
+        engine.saveNoteWithPendingUpdate(
+            ctx,
+            opened.copy(tint = picked.name),
+            openedNote = "old draft",
+            openedTint = opened.tint,
+        )
+
+        val saved = database.annotationDao().forBook(bookUrl).single()
+        assertEquals("newer remote", saved.note)
+        assertEquals(replaced.locatorJson, saved.locatorJson)
+        assertEquals(picked.name, saved.tint)
+    }
+
+    @Test
+    fun `deleting after switching editions queues the delete on the previous link`() = runBlocking {
+        val ctxOld = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "gone soon")))
+        engine.syncAnnotations(ctxOld) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+
+        database.bookOrbitBindingDao().write(
+            BookOrbitBinding(
+                account.accountKey, bookUrl, 2272, 9999, "epub", null, null, 3,
+                BookOrbitBindingState.DOWNLOADED.name, 2,
+            ),
+        )
+        val ctxNew = cfis.capture(bookUrl)
+        engine.deleteWithPendingDelete(ctxNew, imported)
+        engine.flushPending(ctxNew, imported.id)
+
+        assertTrue(database.annotationDao().forBook(bookUrl).isEmpty())
+        val link = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals(BookOrbitAnnotationSync.OP_DELETE, link.pendingOp)
+        assertEquals(2598L, link.fileId)
+        var deleteCount = 0
+        repeat(web.requestCount) { if (web.takeRequest().method == "DELETE") deleteCount++ }
+        assertEquals(0, deleteCount)
+    }
+
+    @Test
+    fun `rebind settles a lost PATCH before merging the mark back onto the new edition`() = runBlocking {
+        val ctxOld = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "A")))
+        engine.syncAnnotations(ctxOld) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+
+        // The reader edits to B; BookOrbit takes the PATCH but its answer is lost.
+        database.annotationDao().upsert(imported.copy(note = "B"))
+        web.enqueue(listResponse(remoteRow(10, note = "A")))
+        web.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
+        engine.enqueueUpdate(ctxOld, imported.id)
+
+        // They change their mind and go back to A before opening the other edition.
+        database.annotationDao().upsert(imported.copy(note = "A"))
+
+        database.bookOrbitBindingDao().write(
+            BookOrbitBinding(
+                account.accountKey, bookUrl, 2272, 9999, "epub", null, null, 3,
+                BookOrbitBindingState.DOWNLOADED.name, 2,
+            ),
+        )
+        val ctxNew = cfis.capture(bookUrl)
+        web.enqueue(listResponse(remoteRow(10, note = "B")))
+        engine.syncAnnotations(ctxNew) { placer(it) }
+
+        assertEquals("A", database.annotationDao().forBook(bookUrl).single().note)
+        val link = database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).single()
+        assertEquals("B", link.lastNote)
+        assertEquals(BookOrbitAnnotationSync.OP_UPDATE, link.pendingOp)
+    }
+
+    @Test
+    fun `queued update whose row is gone from the listing removes the unchanged local mark`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val fired = mutableSetOf<String>()
+        val engine = sync(onLocalChanged = { fired += it })
+
+        web.enqueue(listResponse(remoteRow(10, note = "kept")))
+        engine.syncAnnotations(ctx) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+
+        // Saving the editor without changing anything still queues an update.
+        engine.saveWithPendingUpdate(ctx, imported)
+        fired.clear()
+        web.enqueue(listResponse())
+        engine.syncAnnotations(ctx) { placer(it) }
+
+        assertTrue(database.annotationDao().forBook(bookUrl).isEmpty())
+        assertTrue(database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).isEmpty())
+        assertEquals(setOf(bookUrl), fired)
+    }
+
+    @Test
+    fun `lost PATCH answer does not cancel the delete that follows it`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val engine = sync()
+
+        web.enqueue(listResponse(remoteRow(10, note = "A")))
+        engine.syncAnnotations(ctx) { placer(it) }
+        val imported = database.annotationDao().forBook(bookUrl).single()
+
+        // The reader edits to B; BookOrbit takes the PATCH but its answer is lost.
+        database.annotationDao().upsert(imported.copy(note = "B"))
+        web.enqueue(listResponse(remoteRow(10, note = "A")))
+        web.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
+        engine.enqueueUpdate(ctx, imported.id)
+
+        // They then delete the mark: the B on BookOrbit is this device's own text.
+        val edited = database.annotationDao().forBook(bookUrl).single()
+        web.enqueue(listResponse(remoteRow(10, note = "B")))
+        web.enqueue(MockResponse(code = 204))
+        engine.deleteWithPendingDelete(ctx, edited)
+        engine.flushPending(ctx, edited.id)
+
+        assertTrue(database.annotationDao().forBook(bookUrl).isEmpty())
+        assertTrue(database.bookOrbitAnnotationAgreementDao().forBook(account.accountKey, bookUrl).isEmpty())
+        var deleteCount = 0
+        repeat(web.requestCount) { if (web.takeRequest().method == "DELETE") deleteCount++ }
+        assertEquals(1, deleteCount)
+    }
+
+    @Test
+    fun `coalescing a duplicate bookmark signals the deletion once it has committed`() = runBlocking {
+        val ctx = cfis.capture(bookUrl)
+        val fired = mutableSetOf<String>()
+        val engine = sync(onLocalChanged = { fired += it })
+        val bookmarkCfi = "epubcfi(/6/2!/4/4/1:0)"
+
+        web.enqueue(listResponse(bookmarkRow(7, cfi = bookmarkCfi, title = "One")))
+        engine.syncBookmarks(ctx) { bookmarkPlacer(it) }
+        fired.clear()
+
+        val localBm = localMark(id = "bm-queued", kind = AnnotationKind.BOOKMARK)
+        database.annotationDao().upsert(localBm)
+        web.enqueue(listResponse(bookmarkRow(7, cfi = bookmarkCfi, title = "One")))
+        web.enqueue(MockResponse(code = 201, body = bookmarkRow(7, cfi = bookmarkCfi, title = "One").toString()))
+        engine.enqueueBookmarkCreate(ctx, localBm.id, bookmarkCfi, "One")
+
+        assertEquals(listOf("bm-queued"), database.annotationDao().forBook(bookUrl).map { it.id })
+        assertEquals(setOf(bookUrl), fired)
+    }
+
     private companion object {
         const val DB = "orbit-annotation-sync-test"
     }
