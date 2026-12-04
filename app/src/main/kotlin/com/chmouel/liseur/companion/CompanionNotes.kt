@@ -4,10 +4,11 @@ import com.chmouel.liseur.reader.annotations.NoteMarkdown
 
 /**
  * Where a companion answer saved as a note goes: the passage selected,
- * and the mark already on it when there is one. No target makes it a
- * note on the book itself.
+ * the mark already on it when there is one, and the BookOrbit CFI
+ * captured for that passage while its selection was still live. No
+ * target makes it a note on the book itself.
  */
-data class NoteTarget<P>(val place: P, val annotationId: String?)
+data class NoteTarget<P>(val place: P, val annotationId: String?, val bookOrbitCfi: String? = null)
 
 /**
  * A companion answer as text: [plain] for the clipboard, [markdown] for a

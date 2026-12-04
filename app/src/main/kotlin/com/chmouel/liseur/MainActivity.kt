@@ -2,6 +2,7 @@ package com.chmouel.liseur
 
 import com.chmouel.liseur.companion.CompanionSettingsEntry
 import com.chmouel.liseur.companion.CompanionSettingsScreen
+import com.chmouel.liseur.data.bookorbit.BookOrbitCfiContext
 import android.app.ActivityOptions
 import android.content.Intent
 import android.content.BroadcastReceiver
@@ -127,6 +128,7 @@ import com.chmouel.liseur.ui.launch.LaunchRequest
 import com.chmouel.liseur.ui.launch.LaunchViewModel
 import androidx.activity.viewModels
 import kotlinx.coroutines.Job
+import java.io.IOException
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -857,7 +859,8 @@ private fun LiseurApp(
                             onSave = { note, body, tint ->
                                 scope.launch {
                                     val now = System.currentTimeMillis()
-                                    val bookId = context.container.database.annotationDao().editOrDelete(note.id) { current ->
+                                    val dao = context.container.database.annotationDao()
+                                    val bookId = dao.editOrDelete(note.id) { current ->
                                         if (body.isBlank()) {
                                             if (current.kind == com.chmouel.liseur.data.db.AnnotationKind.BOOK_NOTE.name) {
                                                 null
@@ -881,7 +884,15 @@ private fun LiseurApp(
                                             )
                                         }
                                     }
-                                    if (bookId != null) context.container.requestBookSync(bookId)
+                                    if (bookId != null) {
+                                        context.container.requestBookSync(bookId)
+                                        // A mark linked to BookOrbit is queued for the same
+                                        // transactional push the reader uses, from the stored
+                                        // binding, since the notebook has no open EPUB.
+                                        bookOrbitBindingOf(context.container, bookId)?.let { ctx ->
+                                            context.container.bookOrbitAnnotationSync.enqueueUpdate(ctx, note.id)
+                                        }
+                                    }
                                 }
                             },
                             onOpen = { note ->
@@ -900,6 +911,11 @@ private fun LiseurApp(
                                 scope.launch {
                                     context.container.database.annotationDao().deleteById(note.id)
                                     context.container.requestBookSync(note.bookId)
+                                    // BookOrbit keeps the row until this reaches it: queue the
+                                    // delete on the link, as the reader's own delete does.
+                                    bookOrbitBindingOf(context.container, note.bookId)?.let { ctx ->
+                                        context.container.bookOrbitAnnotationSync.enqueueDelete(ctx, note.id)
+                                    }
                                 }
                             },
                         )
@@ -1968,3 +1984,14 @@ private fun LibraryRoute(
         },
     )
 }
+
+/**
+ * The BookOrbit binding of [bookUrl], without opening the book: the notebook edits
+ * and deletes marks it has no EPUB context for. Null when this device has no binding.
+ */
+private suspend fun bookOrbitBindingOf(container: AppContainer, bookUrl: String): BookOrbitCfiContext? =
+    try {
+        container.bookOrbitCfis.capture(bookUrl)
+    } catch (error: IOException) {
+        null
+    }

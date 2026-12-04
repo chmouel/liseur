@@ -121,9 +121,16 @@ class BookOrbitAnnotationSync(
             val current = annotations.byId(annotation.id)
             val intervening = current?.note?.takeIf { it.isNotBlank() }
             val saved = annotation.note?.takeIf { it.isNotBlank() }
+            // Only what the reader changed in the editor is theirs to write. Its copy of
+            // the row may predate a mark sync re-placed or a note it imported since, and
+            // saving it whole would put those back on BookOrbit with the next PATCH.
+            val note = if (annotation.note == openedNote) current?.note ?: annotation.note else annotation.note
+            val fromCurrent = note != annotation.note
             // A remote edit imported while the editor was open would otherwise be
             // replaced by the draft without a trace.
-            if (current != null && intervening != openedNote?.takeIf { it.isNotBlank() } && intervening != saved) {
+            if (current != null && intervening != openedNote?.takeIf { it.isNotBlank() } &&
+                intervening != saved && intervening != note
+            ) {
                 val now = System.currentTimeMillis()
                 annotations.upsert(
                     current.copy(
@@ -135,11 +142,20 @@ class BookOrbitAnnotationSync(
             }
             // The editor shows one colour for the whole visit: a colour BookOrbit
             // changed meanwhile is kept unless the reader picked another one.
-            val merged = if (openedTint != null && annotation.tint == openedTint && current?.tint != openedTint) {
-                annotation.copy(tint = current?.tint)
+            val tint = if (openedTint != null && annotation.tint == openedTint) {
+                current?.tint ?: annotation.tint
             } else {
-                annotation
+                annotation.tint
             }
+            val noteFields = if (fromCurrent) current ?: annotation else annotation
+            val merged = (current ?: annotation).copy(
+                kind = noteFields.kind,
+                note = note,
+                tint = tint,
+                noteCreatedAt = noteFields.noteCreatedAt,
+                noteUpdatedAt = noteFields.noteUpdatedAt,
+                updatedAt = annotation.updatedAt,
+            )
             annotations.upsert(merged)
             if (isContextValid(context)) markPendingUpdateInTx(context, merged)
         }
@@ -343,8 +359,11 @@ class BookOrbitAnnotationSync(
         context: BookOrbitCfiContext,
         localId: String,
     ): BookOrbitAnnotationAgreement? {
+        // Not filtered to [context]'s file: a mark deleted after the reader switched
+        // editions is still linked under the previous one, so the delete is queued on
+        // that link (flushing it stays gated on the file) instead of the mark being
+        // re-imported the next time the other edition is opened.
         val agr = agreements.byLocalId(context.request.accountKey, context.bookUrl, localId)
-            ?.takeIf { it.fileId == context.fileId }
             ?: return null
         return if (agr.remoteId < 0) {
             // Unsent create never reached the server; an already-sent uncertain
@@ -678,7 +697,11 @@ class BookOrbitAnnotationSync(
                 OP_UPDATE -> runCatchingNetwork {
                     when (flushPendingUpdate(context, agr, remoteById[agr.remoteId]) { changedLocal = true }) {
                         UpdateFlush.UPDATED -> freshlyUpdated += agr.remoteId
-                        UpdateFlush.DELETED -> freshlyDeleted += agr.remoteId
+                        UpdateFlush.DELETED -> {
+                            freshlyDeleted += agr.remoteId
+                            // The mark went away here, so the other devices have to hear of it.
+                            changedLocal = true
+                        }
                         UpdateFlush.NOOP -> Unit
                     }
                 }
@@ -736,6 +759,11 @@ class BookOrbitAnnotationSync(
                     }
                     continue
                 }
+                // The previous edition's link can still hold a PATCH whose answer was
+                // lost. Settling it against this listing first keeps the merge from
+                // taking the note from before that attempt as the value both sides
+                // already agree on.
+                val previousSettled = previousLink?.let { settleUncertainUpdate(context, it, row) }
                 val placed = placeRemote(row) ?: continue
                 val now = System.currentTimeMillis()
                 if (existingDerived != null) {
@@ -753,7 +781,7 @@ class BookOrbitAnnotationSync(
                             // The link from the previous edition is the merge base, so a
                             // change the reader made since it is not overwritten here by
                             // the re-import, and a remote-only edit copies nothing.
-                            val baseNote = previousLink?.lastNote?.takeIf { it.isNotBlank() }
+                            val baseNote = previousSettled?.lastNote?.takeIf { it.isNotBlank() }
                             val remoteNoteChanged = remoteNote != baseNote
                             val localNoteChanged = localNote != baseNote
                             val bothNoteChanged = localNoteChanged && remoteNoteChanged && localNote != remoteNote
@@ -763,10 +791,10 @@ class BookOrbitAnnotationSync(
                                 else -> remoteNote
                             }
                             val remoteTint = BookOrbitAnnotationImport.tintFor(row.color).name
-                            val remoteColorChanged = previousLink?.lastColor?.let {
+                            val remoteColorChanged = previousSettled?.lastColor?.let {
                                 !row.color.equals(it, ignoreCase = true)
                             } ?: false
-                            val localColorChanged = localTintChanged(current?.tint, previousLink?.lastColor)
+                            val localColorChanged = localTintChanged(current?.tint, previousSettled?.lastColor)
                             val updated = placed.copy(
                                 id = derivedId,
                                 kind = if (mergedNote != null) AnnotationKind.NOTE.name else AnnotationKind.HIGHLIGHT.name,
@@ -1171,13 +1199,22 @@ class BookOrbitAnnotationSync(
         if (listed == null) {
             // A complete listing that omits the row means it is gone; a PATCH could only
             // answer 404, which reads as uncertain and keeps the link queued for ever.
-            withContext(Dispatchers.IO) {
+            // The local mark goes with it, as on any other remote deletion, unless the
+            // reader has changed it since or a PATCH of theirs is still unsettled.
+            val removed = withContext(Dispatchers.IO) {
                 database.withTransaction {
                     cfis.check(context)
+                    val latest = agreements.byLocalId(agr.accountKey, agr.bookUrl, agr.localId)
+                    val local = annotations.byId(agr.localId)
+                    val untried = latest?.pendingPayload?.let(::decodeUpdatePayload) == null
+                    val removed = local != null && latest != null && untried &&
+                        !localChangedSince(local, latest)
+                    if (removed) annotations.delete(local)
                     agreements.delete(agr.accountKey, agr.bookUrl, agr.kind, agr.remoteId)
+                    removed
                 }
             }
-            return UpdateFlush.NOOP
+            return if (removed) UpdateFlush.DELETED else UpdateFlush.NOOP
         }
         val agreed = settleUncertainUpdate(context, agr, listed)
         val localNote = local.note?.takeIf { it.isNotBlank() }
@@ -1333,7 +1370,11 @@ class BookOrbitAnnotationSync(
     ): Boolean {
         val remoteNote = listed?.note?.takeIf { it.isNotBlank() } ?: return false
         val agreedNote = agr.lastNote?.takeIf { it.isNotBlank() }
-        return remoteNote != agreedNote
+        if (remoteNote == agreedNote) return false
+        // The note this device's own PATCH sent is not another device's edit, even when
+        // [agr] still holds the text from before that attempt landed.
+        val attempt = agr.pendingPayload?.let(::decodeUpdatePayload) ?: return true
+        return attempt.clearNote || attempt.note != remoteNote
     }
 
     /**
@@ -1526,24 +1567,35 @@ class BookOrbitAnnotationSync(
         context: BookOrbitCfiContext,
         agr: BookOrbitAnnotationAgreement,
         created: BookOrbitRemoteBookmark,
-    ): Boolean = withContext(Dispatchers.IO) {
-        database.withTransaction {
-            cfis.check(context)
-            val exists = annotations.byId(agr.localId) != null
-            agreements.delete(agr.accountKey, agr.bookUrl, agr.kind, agr.remoteId)
-            // Coalescing the twin would delete the reader's only bookmark when this
-            // one is already gone, so it waits until the replacement is confirmed.
-            if (exists) {
-                agreements.forBook(agr.accountKey, agr.bookUrl).firstOrNull {
-                    it.kind == KIND_BOOKMARK && it.remoteId == created.id && it.localId != agr.localId
-                }?.let { twin ->
-                    annotations.byId(twin.localId)?.let { annotations.delete(it) }
-                    agreements.delete(twin.accountKey, twin.bookUrl, twin.kind, twin.remoteId)
+    ): Boolean {
+        val (exists, coalesced) = withContext(Dispatchers.IO) {
+            database.withTransaction {
+                cfis.check(context)
+                val exists = annotations.byId(agr.localId) != null
+                agreements.delete(agr.accountKey, agr.bookUrl, agr.kind, agr.remoteId)
+                // Coalescing the twin would delete the reader's only bookmark when this
+                // one is already gone, so it waits until the replacement is confirmed.
+                val coalesced = if (exists) {
+                    val twin = agreements.forBook(agr.accountKey, agr.bookUrl).firstOrNull {
+                        it.kind == KIND_BOOKMARK && it.remoteId == created.id && it.localId != agr.localId
+                    }
+                    val removed = twin?.let { annotations.byId(it.localId) }
+                    if (twin != null) {
+                        if (removed != null) annotations.delete(removed)
+                        agreements.delete(twin.accountKey, twin.bookUrl, twin.kind, twin.remoteId)
+                    }
+                    agreements.upsert(agreedBookmarkRow(context, created, agr.localId))
+                    removed != null
+                } else {
+                    false
                 }
-                agreements.upsert(agreedBookmarkRow(context, created, agr.localId))
+                exists to coalesced
             }
-            exists
         }
+        // The mark this dropped went away here, not by the reader, so it is announced
+        // only once the write that removed it has committed.
+        if (coalesced) onLocalChanged(context.bookUrl)
+        return exists
     }
 
     private fun agreedBookmarkRow(

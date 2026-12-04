@@ -3080,7 +3080,7 @@ class ReaderViewModel(
      */
     fun saveCompanionNote(text: String, target: NoteTarget<Locator>?) {
         if (target == null) return saveBookNote(text)
-        val id = target.annotationId ?: return run { addNote(target.place, text) }
+        val id = target.annotationId ?: return run { addNote(target.place, text, bookOrbitCfi = target.bookOrbitCfi) }
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
