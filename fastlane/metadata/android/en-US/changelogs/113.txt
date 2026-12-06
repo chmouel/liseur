@@ -1,0 +1,1 @@
+Highlights, notes and bookmarks on BookOrbit books now sync across devices and return after reinstalling or switching book files. If a book file is moved or deleted outside the app, you can reimport the book or remove it from your library without losing reading progress and notes. DRM-protected books now show an explanation instead of crashing.
