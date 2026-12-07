@@ -1300,6 +1300,7 @@ class AppContainer(
             localNetwork = localNetwork,
             metadataDao = database.bookMetadataDao(),
             identityDao = database.workIdentityDao(),
+            fingerprintOf = { bookFingerprints.of(it) },
         )
 
     private val browseOrbitSessions = mutableMapOf<Long, com.chmouel.liseur.data.bookorbit.BookOrbitSession>()

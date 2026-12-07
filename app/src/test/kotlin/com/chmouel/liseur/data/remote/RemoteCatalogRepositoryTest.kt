@@ -1779,6 +1779,7 @@ class RemoteCatalogRepositoryTest {
         bookDao: BookDao = db.bookDao(),
         trackerKeeps: suspend (String) -> Boolean = { false },
         onBooksForgotten: (List<String>, Boolean) -> Unit = { _, _ -> },
+        fingerprintOf: (suspend (Book) -> com.chmouel.liseur.domain.BookFingerprint?)? = null,
     ): RemoteCatalogRepository {
         val removal = BookRemoval(
             bookDao = bookDao,
@@ -1813,6 +1814,7 @@ class RemoteCatalogRepositoryTest {
             inTransaction = { work -> removal.together(work) },
             metadataDao = db.bookMetadataDao(),
             identityDao = db.workIdentityDao(),
+            fingerprintOf = fingerprintOf,
         )
     }
 
@@ -2492,5 +2494,73 @@ class RemoteCatalogRepositoryTest {
         assertNotNull(db.bookDao().getByUrl(ServerKind.LISEUR_SYNC.remoteUrl("r-stale")))
         assertEquals("r-fresh", db.bookDao().getByUrl("file:///books/fresh.epub")?.remoteUuid)
         assertNull(db.bookDao().getByUrl(stubFresh))
+    }
+
+    @Test
+    fun `remote id with conflicting hashes across pages is excluded from adoption and keeps latest fallback`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val oldSha = "abababababababababababababababababababababababababababababababab"
+        val newSha = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        insertUnlinkedLocalBook(url = "file:///books/old-copy.epub", sha256 = oldSha)
+
+        val firstPage = book("r-conflict").copy(title = "Old Title", sha256 = oldSha)
+        val secondPage = book("r-conflict").copy(title = "New Title", sha256 = newSha)
+        shaRepository(
+            FakeCatalog { onPage ->
+                onPage(listOf(firstPage))
+                onPage(listOf(secondPage))
+            },
+        ).refresh()
+
+        assertNull(db.bookDao().getByUrl("file:///books/old-copy.epub")?.remoteUuid)
+        val stored = db.bookDao().getByUrl(ServerKind.LISEUR_SYNC.remoteUrl("r-conflict"))
+        assertNotNull(stored)
+        assertEquals("New Title", stored?.title)
+    }
+
+    @Test
+    fun `unfingerprinted local book computes missing hash on refresh and adopts without duplicating`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+        val localUrl = "file:///books/freshly-scanned.epub"
+        db.bookDao().upsert(
+            Book(
+                url = localUrl,
+                title = "Freshly Scanned",
+                author = "Author",
+                coverPath = null,
+                source = null,
+                addedAt = 10L,
+                lastOpenedAt = null,
+                localUri = localUrl,
+                downloadState = DownloadState.DOWNLOADED,
+                fileModifiedAt = 1000L,
+            ),
+        )
+        assertNull(db.workIdentityDao().fingerprint(localUrl))
+
+        val remote = book("r-scanned").copy(title = "Freshly Scanned", sha256 = sha)
+        shaRepository(
+            catalog = FakeCatalog { onPage -> onPage(listOf(remote)) },
+            fingerprintOf = { book ->
+                val fp = com.chmouel.liseur.domain.BookFingerprint(sha256 = sha, partialMd5 = "md5", size = 100L)
+                db.workIdentityDao().upsert(
+                    BookFingerprintRow(
+                        bookUrl = book.url,
+                        sha256 = fp.sha256,
+                        partialMd5 = fp.partialMd5,
+                        fileSize = fp.size,
+                        fileModifiedAt = book.fileModifiedAt,
+                        computedAt = 100L,
+                    ),
+                )
+                fp
+            },
+        ).refresh()
+
+        val all = db.bookDao().allOnce()
+        assertEquals(1, all.size)
+        assertEquals(localUrl, all.single().url)
+        assertEquals("r-scanned", all.single().remoteUuid)
     }
 }
