@@ -191,9 +191,10 @@ import com.chmouel.liseur.reader.annotations.shareText
 import com.chmouel.liseur.reader.annotations.toDecorations
 import com.chmouel.liseur.reader.dictionary.DefinitionQuery
 import com.chmouel.liseur.reader.dictionary.DefinitionSheet
-import com.chmouel.liseur.reader.dictionary.WiktionaryClient
 import com.chmouel.liseur.reader.dictionary.altLanguageFor
+import com.chmouel.liseur.reader.dictionary.definitionLookupLanguages
 import com.chmouel.liseur.reader.dictionary.definitionQuery
+import com.chmouel.liseur.reader.dictionary.resolveSelectedDefinitionLanguage
 import com.chmouel.liseur.reader.footnotes.FootnoteLayout
 import com.chmouel.liseur.reader.footnotes.SameDocumentClicks
 import com.chmouel.liseur.reader.footnotes.SameDocumentLinks
@@ -5653,7 +5654,9 @@ internal fun ReaderScreen(
             val query = defineWord
             if (query != null) key(query) {
                 val appLanguage = LocalConfiguration.current.locales[0].toLanguageTag()
-                val definitionLanguage = query.language ?: publication.metadata.languages.firstOrNull()
+                val defaultDefinitionLanguage = query.language ?: publication.metadata.languages.firstOrNull()
+                var selectedDefinitionLanguage by rememberSaveable(query) { mutableStateOf<String?>(null) }
+                val definitionLanguage = selectedDefinitionLanguage ?: defaultDefinitionLanguage
                 val vocabularyLookup = remember(query, definitionLanguage, vocabularySource) {
                     VocabularyLookup(
                         word = query.word,
@@ -5666,9 +5669,13 @@ internal fun ReaderScreen(
                     vocabularyAction = { definition, translationLanguage ->
                         VocabularyLookupAction(vocabulary, vocabularyLookup, autoSaveVocabularyNow, definition, translationLanguage)
                     },
-                    fallbackWords = query.fallbackWords(),
-                    languages = remember(definitionLanguage) {
-                        WiktionaryClient.languagesFor(definitionLanguage)
+                    fallbackWords = DefinitionQuery(query.word, definitionLanguage).fallbackWords(),
+                    languages = remember(definitionLanguage, selectedDefinitionLanguage != null) {
+                        definitionLookupLanguages(definitionLanguage, selectedDefinitionLanguage != null)
+                    },
+                    strictLanguage = selectedDefinitionLanguage != null,
+                    onLanguageSelected = {
+                        selectedDefinitionLanguage = resolveSelectedDefinitionLanguage(defaultDefinitionLanguage, it)
                     },
                     bookLanguage = definitionLanguage,
                     enabled = dictionary.enabled,

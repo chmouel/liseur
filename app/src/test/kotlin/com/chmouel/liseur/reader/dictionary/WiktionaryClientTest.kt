@@ -213,6 +213,26 @@ class WiktionaryClientTest {
     }
 
     @Test
+    fun `strict lookup ignores non-matching language while non-strict falls back to another section`() = runBlocking {
+        val frenchOnlyPage = """
+            <html><body><section><h2>Français</h2>
+            <section><h3>Nom commun</h3><ol><li>Un félin.</li></ol></section>
+            </section></body></html>
+        """.trimIndent()
+        server.enqueue(MockResponse(code = 501, body = """{"status":501}"""))
+        server.enqueue(MockResponse(code = 200, body = frenchOnlyPage))
+        server.enqueue(MockResponse(code = 501, body = """{"status":501}"""))
+        server.enqueue(MockResponse(code = 200, body = frenchOnlyPage))
+
+        val strictResult = WiktionaryClient().define("chat", listOf("en"), baseUrl(), strict = true)
+        val relaxedResult = WiktionaryClient().define("chat", listOf("en"), baseUrl(), strict = false)
+
+        assertEquals(DictionaryState.NotFound, strictResult)
+        assertTrue(relaxedResult is DictionaryState.Found)
+        assertEquals("Un félin.", (relaxedResult as DictionaryState.Found).senses.single().definitions.single())
+    }
+
+    @Test
     fun `a probe passes when the site answers, even with nothing found`() = runBlocking {
         server.enqueue(MockResponse(code = 404))
 
