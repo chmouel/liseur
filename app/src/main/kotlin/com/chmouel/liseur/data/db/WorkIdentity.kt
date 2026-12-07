@@ -203,20 +203,6 @@ interface WorkIdentityDao {
     )
     suspend fun freshFingerprints(): List<BookFingerprintRow>
 
-    @Query(
-        """
-        SELECT books.* FROM books
-        INNER JOIN book_fingerprint ON book_fingerprint.book_url = books.url
-        WHERE books.browse_server_id IS NULL
-          AND books.remote_uuid IS NULL
-          AND books.hidden_at IS NULL
-          AND (books.local_uri IS NOT NULL OR books.url LIKE 'file:%' OR books.url LIKE 'content:%')
-          AND books.file_modified_at IS book_fingerprint.file_modified_at
-          AND LOWER(book_fingerprint.sha256) = :sha256
-        """,
-    )
-    suspend fun unlinkedLocalBooksByFreshSha256(sha256: String): List<Book>
-
     @Upsert
     suspend fun upsert(row: BookFingerprintRow)
 
