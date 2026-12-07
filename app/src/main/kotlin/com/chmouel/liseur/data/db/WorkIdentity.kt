@@ -194,6 +194,15 @@ interface WorkIdentityDao {
     )
     fun observeFingerprints(): Flow<List<BookFingerprintRow>>
 
+    @Query(
+        """
+        SELECT book_fingerprint.* FROM book_fingerprint
+        INNER JOIN books ON books.url = book_fingerprint.book_url
+        WHERE books.file_modified_at IS book_fingerprint.file_modified_at
+        """,
+    )
+    suspend fun freshFingerprints(): List<BookFingerprintRow>
+
     @Upsert
     suspend fun upsert(row: BookFingerprintRow)
 
@@ -332,6 +341,24 @@ interface WorkIdentityDao {
         """,
     )
     suspend fun namingCountForBook(bookUrl: String): Int
+
+    /**
+     * Naming records that represent a user decision, an open ambiguity,
+     * or another peer's agreement — anything beyond an automatic alias
+     * for [currentPeerId].
+     */
+    @Query(
+        """
+        SELECT (SELECT COUNT(*) FROM work_alias
+                WHERE book_url = :bookUrl
+                  AND (confirmed = 1
+                       OR confidence = 'rejected'
+                       OR :currentPeerId IS NULL
+                       OR peer_id != :currentPeerId)) +
+               (SELECT COUNT(*) FROM work_ambiguity WHERE book_url = :bookUrl)
+        """,
+    )
+    suspend fun userOrForeignNamingCountForBook(bookUrl: String, currentPeerId: String?): Int
 
     @Query("DELETE FROM work_ambiguity WHERE book_url IN (:bookUrls)")
     suspend fun forgetAmbiguities(bookUrls: List<String>)

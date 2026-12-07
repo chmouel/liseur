@@ -8,6 +8,7 @@ import com.chmouel.liseur.data.db.BookMetadataDao
 import com.chmouel.liseur.data.db.DownloadState
 import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.db.RemoteServerDao
+import com.chmouel.liseur.data.db.WorkIdentityDao
 import com.chmouel.liseur.data.library.BookRemoval
 import com.chmouel.liseur.domain.SeriesMetadata
 import com.chmouel.liseur.domain.SeriesOverride
@@ -99,6 +100,7 @@ class RemoteCatalogRepository(
     private val networkAvailability: NetworkAvailability = NetworkAvailability { true },
     private val localNetwork: LocalNetworkAccess = LocalNetworkAccess.Unrestricted,
     private val metadataDao: BookMetadataDao? = null,
+    private val identityDao: WorkIdentityDao? = null,
 ) {
     private val _status = MutableStateFlow<CatalogStatus>(CatalogStatus.Idle)
     val status: StateFlow<CatalogStatus> = _status.asStateFlow()
@@ -206,6 +208,9 @@ class RemoteCatalogRepository(
                 // a query each against an unindexed column, so the cost of
                 // folding a catalog in grew with the square of the shelf.
                 val allKnown = bookDao.allOnce()
+                val fingerprintsByUrl = identityDao?.freshFingerprints().orEmpty()
+                    .associate { it.bookUrl to it.sha256.lowercase() }
+                val unlinkedLocalShas = uniqueUnlinkedLocalBySha(allKnown, fingerprintsByUrl).keys
                 val browseServers = serverDao.browseServers().filter {
                     it.kind == server.kind && it.accountKey == server.accountKey
                 }
@@ -218,10 +223,19 @@ class RemoteCatalogRepository(
                 val known = KnownBooks(
                     allKnown.filter { it.browseServerId?.let(promotableBrowseIds::contains) == true } +
                         allKnown.filter { it.browseServerId == null },
+                    sha256Hints = unlinkedLocalShas,
                 )
                 val deferredLegacy = mutableListOf<RemoteBook>()
+                val deferredSha256 = mutableListOf<RemoteBook>()
+                val dedupCandidates = mutableListOf<RemoteBook>()
+                val remoteIdsBySha256 = mutableMapOf<String, MutableSet<String>>()
                 val walk = client.allBooks(catalogUrl, credentials) { page ->
-                    page.forEach { seen += it.remoteId }
+                    page.forEach { remote ->
+                        seen += remote.remoteId
+                        remote.sha256?.takeIf { it.isNotBlank() }?.lowercase()?.let { sha ->
+                            remoteIdsBySha256.getOrPut(sha) { mutableSetOf() }.add(remote.remoteId)
+                        }
+                    }
                     forAccount(server) {
                         store(
                             known = known,
@@ -231,6 +245,8 @@ class RemoteCatalogRepository(
                             promotableBrowseIds = promotableBrowseIds,
                             deferLegacy = server.kind == ServerKind.CUSTOM,
                             deferredLegacy = deferredLegacy,
+                            deferredSha256 = deferredSha256,
+                            dedupCandidates = dedupCandidates,
                         )
                     }
                 }
@@ -249,6 +265,30 @@ class RemoteCatalogRepository(
                             books = distinctDeferredLegacy,
                             promotableBrowseIds = promotableBrowseIds,
                             legacyKeys = uniqueLegacyKeys,
+                        )
+                    }
+                }
+                if (walk.complete && (deferredSha256.isNotEmpty() || dedupCandidates.isNotEmpty())) {
+                    val uniqueRemoteShas = remoteIdsBySha256
+                        .filterValues { it.size == 1 }
+                        .keys
+                    if (deferredSha256.isNotEmpty()) {
+                        reconcileDeferredSha256(
+                            server = server,
+                            catalogUrl = catalogUrl,
+                            known = known,
+                            promotableBrowseIds = promotableBrowseIds,
+                            deferred = deferredSha256.distinctBy { it.remoteId },
+                            uniqueRemoteShas = uniqueRemoteShas,
+                        )
+                    }
+                    if (dedupCandidates.isNotEmpty()) {
+                        cleanupSha256Duplicates(
+                            server = server,
+                            catalogUrl = catalogUrl,
+                            known = known,
+                            candidates = dedupCandidates.distinctBy { it.remoteId },
+                            uniqueRemoteShas = uniqueRemoteShas,
                         )
                     }
                 }
@@ -405,6 +445,8 @@ class RemoteCatalogRepository(
         deferLegacy: Boolean = false,
         deferredLegacy: MutableList<RemoteBook>? = null,
         legacyKeys: Set<Pair<String, String?>> = emptySet(),
+        deferredSha256: MutableList<RemoteBook>? = null,
+        dedupCandidates: MutableList<RemoteBook>? = null,
     ) {
         val now = System.currentTimeMillis()
         // What is known was read once before the walk began, so a book
@@ -435,6 +477,7 @@ class RemoteCatalogRepository(
         val described = LinkedHashMap<String, CatalogRead>()
         books.forEach { remote ->
             val url = kind.remoteUrl(remote.remoteId)
+            val normalizedSha = remote.sha256?.takeIf { it.isNotBlank() }?.lowercase()
             if (
                 deferLegacy &&
                     deferredLegacy != null &&
@@ -442,6 +485,27 @@ class RemoteCatalogRepository(
             ) {
                 deferredLegacy += remote
                 return@forEach
+            }
+            val exact = known.findExact(remote.remoteId, url)
+            if (
+                exact == null &&
+                    deferredSha256 != null &&
+                    normalizedSha != null &&
+                    known.hasSha256Hint(normalizedSha)
+            ) {
+                deferredSha256 += remote
+                return@forEach
+            }
+            if (
+                exact != null &&
+                    dedupCandidates != null &&
+                    normalizedSha != null &&
+                    known.hasSha256Hint(normalizedSha) &&
+                    exact.url == url &&
+                    exact.localUri == null &&
+                    exact.downloadState == DownloadState.REMOTE
+            ) {
+                dedupCandidates += remote
             }
             // A book first seen earlier in this walk was written without
             // its generated id coming back, so ask the database for it.
@@ -534,6 +598,164 @@ class RemoteCatalogRepository(
         metadataDao?.storeCatalog(described)
     }
 
+    private suspend fun reconcileDeferredSha256(
+        server: RemoteServer,
+        catalogUrl: String,
+        known: KnownBooks,
+        promotableBrowseIds: Set<Long>,
+        deferred: List<RemoteBook>,
+        uniqueRemoteShas: Set<String>,
+    ) {
+        val adoptedRows = mutableListOf<Book>()
+        forAccount(server) {
+            val liveBooks = bookDao.allOnce()
+            val liveFingerprints = identityDao?.freshFingerprints().orEmpty()
+                .associate { it.bookUrl to it.sha256.lowercase() }
+            val liveUniqueLocalBySha = uniqueUnlinkedLocalBySha(liveBooks, liveFingerprints)
+                .toMutableMap()
+            val liveByRemoteUuid = liveBooks
+                .filter { it.browseServerId == null }
+                .mapNotNull { b -> b.remoteUuid?.let { it to b } }
+                .toMap()
+            val liveByUrl = liveBooks.associateBy { it.url }
+            val fallbackRemotes = mutableListOf<RemoteBook>()
+            val now = System.currentTimeMillis()
+            deferred.forEach { remote ->
+                val url = server.kind.remoteUrl(remote.remoteId)
+                val sha = remote.sha256?.takeIf { it.isNotBlank() }?.lowercase()
+                val alreadyPresent = liveByRemoteUuid[remote.remoteId] != null || liveByUrl[url] != null
+                if (alreadyPresent || sha == null || sha !in uniqueRemoteShas) {
+                    fallbackRemotes += remote
+                } else {
+                    val candidate = liveUniqueLocalBySha.remove(sha)
+                    val adopted = candidate?.let {
+                        adoptLocalRow(it, remote, server.kind, catalogUrl, now)
+                    }
+                    if (adopted != null) {
+                        adoptedRows += adopted
+                    } else {
+                        fallbackRemotes += remote
+                    }
+                }
+            }
+            if (fallbackRemotes.isNotEmpty()) {
+                store(
+                    known = known,
+                    kind = server.kind,
+                    baseUrl = catalogUrl,
+                    books = fallbackRemotes,
+                    promotableBrowseIds = promotableBrowseIds,
+                )
+            }
+        }
+        adoptedRows.forEach(known::remember)
+    }
+
+    private suspend fun cleanupSha256Duplicates(
+        server: RemoteServer,
+        catalogUrl: String,
+        known: KnownBooks,
+        candidates: List<RemoteBook>,
+        uniqueRemoteShas: Set<String>,
+    ) {
+        candidates.forEach { remote ->
+            val sha = remote.sha256?.takeIf { it.isNotBlank() }?.lowercase() ?: return@forEach
+            if (sha !in uniqueRemoteShas) return@forEach
+            val stubUrl = server.kind.remoteUrl(remote.remoteId)
+            var adopted: Book? = null
+            try {
+                bookRemoval.together {
+                    val current = serverDao.get()
+                    if (current?.accountKey != server.accountKey || current.addedAt != server.addedAt) {
+                        throw AccountChanged()
+                    }
+                    val liveBooks = bookDao.allOnce()
+                    val liveFingerprints = identityDao?.freshFingerprints().orEmpty()
+                        .associate { it.bookUrl to it.sha256.lowercase() }
+                    val liveUniqueLocalBySha = uniqueUnlinkedLocalBySha(liveBooks, liveFingerprints)
+                    val candidate = liveUniqueLocalBySha[sha] ?: return@together
+                    val currentOwner = liveBooks.firstOrNull {
+                        it.remoteUuid == remote.remoteId && it.browseServerId == null
+                    }
+                    if (currentOwner?.url != stubUrl) return@together
+                    if (!bookRemoval.dropCatalogStubForShaAdoption(
+                            stubUrl = stubUrl,
+                            remoteUuid = remote.remoteId,
+                            currentPeerId = server.accountKey,
+                        )
+                    ) {
+                        return@together
+                    }
+                    val now = System.currentTimeMillis()
+                    adopted = adoptLocalRow(candidate, remote, server.kind, catalogUrl, now)
+                        ?: throw AdoptionAborted()
+                }
+            } catch (_: AdoptionAborted) {
+                adopted = null
+            }
+            adopted?.let { merged ->
+                known.forget(stubUrl, remote.remoteId)
+                known.remember(merged)
+            }
+        }
+    }
+
+    /**
+     * Links [remote] onto an already-validated unlinked [local] row inside an
+     * active transaction. Returns the merged [Book] when the guarded update
+     * touched the row, or `null` without mutating [KnownBooks] or metadata.
+     */
+    private suspend fun adoptLocalRow(
+        local: Book,
+        remote: RemoteBook,
+        kind: ServerKind,
+        baseUrl: String,
+        now: Long,
+    ): Book? {
+        val merged = mergeCatalogEntry(
+            remote = remote,
+            existing = local,
+            url = local.url,
+            baseUrl = baseUrl,
+            now = now,
+            kind = kind,
+            initialAdoption = true,
+        )
+        val rowsUpdated = bookDao.updateCatalogFields(
+            url = local.url,
+            title = remote.title,
+            author = remote.author,
+            remoteUuid = merged.remoteUuid,
+            remoteBookId = merged.remoteBookId,
+            coverUrl = merged.coverUrl,
+            downloadHref = merged.downloadHref,
+            downloadFormats = merged.downloadFormats,
+            remoteUpdatedAt = merged.remoteUpdatedAt,
+            remotePageCount = merged.remotePageCount,
+            catalogSeriesName = remote.seriesName,
+            catalogSeriesIndex = remote.seriesIndex,
+            catalogFolderId = remote.folderId,
+            catalogSeriesSource = remote.seriesSource,
+            userSeriesName = merged.userSeriesName,
+            userSeriesIndex = merged.userSeriesIndex,
+            seriesOverridden = merged.seriesOverridden,
+            indexOverridden = merged.indexOverridden,
+            userSeriesUpdatedAt = merged.userSeriesUpdatedAt,
+            expectedUserSeriesUpdatedAt = local.userSeriesUpdatedAt,
+            seriesId = merged.seriesId,
+            personalSeriesUpdatedAt = merged.personalSeriesUpdatedAt,
+            sizeBytes = merged.sizeBytes,
+            expectedRemoteUuid = null,
+            expectedLinkGeneration = local.linkGeneration,
+            expectedBrowseServerId = null,
+            promoteBrowse = false,
+            markSeriesClaimPending = merged.seriesClaimPending && !local.seriesClaimPending,
+        )
+        if (rowsUpdated != 1) return null
+        metadataDao?.storeCatalog(mapOf(local.url to CatalogRead(remote, local.linkGeneration)))
+        return merged
+    }
+
     /**
      * Decides what a finished walk means for the books it did not name.
      *
@@ -622,6 +844,9 @@ class RemoteCatalogRepository(
     /** Thrown to abandon a run whose account is no longer the current one. */
     private class AccountChanged : IOException("The connected account changed")
 
+    /** Thrown inside a per-candidate cleanup transaction to roll back stub deletion. */
+    private class AdoptionAborted : RuntimeException()
+
     private companion object {
         const val TAG = "RemoteCatalog"
     }
@@ -681,7 +906,26 @@ data class CatalogRefresh(
  * left, and if it comes back it must attach to the row it already has
  * rather than collide with it over the URL.
  */
-private class KnownBooks(books: List<Book>) {
+private fun uniqueUnlinkedLocalBySha(
+    books: List<Book>,
+    fingerprintsByUrl: Map<String, String>,
+): Map<String, Book> =
+    books
+        .filter {
+            it.browseServerId == null &&
+                it.remoteUuid == null &&
+                it.openableUrl != null &&
+                !it.hidden
+        }
+        .mapNotNull { book -> fingerprintsByUrl[book.url]?.let { sha -> sha to book } }
+        .groupBy({ it.first }, { it.second })
+        .filterValues { it.size == 1 }
+        .mapValues { it.value.single() }
+
+private class KnownBooks(
+    books: List<Book>,
+    private val sha256Hints: Set<String> = emptySet(),
+) {
     private val byUuid = books.mapNotNull { book -> book.remoteUuid?.let { it to book } }.toMap()
         .toMutableMap()
     private val byUrl = books.associateBy { it.url }.toMutableMap()
@@ -699,6 +943,8 @@ private class KnownBooks(books: List<Book>) {
 
     /** Which remote books are already here, so a walk can skip them. */
     fun remoteIds(): Set<String> = byUuid.keys.toSet()
+
+    fun hasSha256Hint(sha256: String): Boolean = sha256 in sha256Hints
 
     fun hasLegacyCandidate(remoteId: String, url: String, title: String, author: String?): Boolean =
         findExact(remoteId, url) == null &&
@@ -723,6 +969,13 @@ private class KnownBooks(books: List<Book>) {
         book.remoteUuid?.let { byUuid[it] = book }
         byUrl[book.url] = book
         legacyGrimmory.remove(book.title to book.author)
+    }
+
+    fun forget(url: String, remoteUuid: String?) {
+        byUrl.remove(url)
+        if (remoteUuid != null && byUuid[remoteUuid]?.url == url) {
+            byUuid.remove(remoteUuid)
+        }
     }
 }
 
@@ -759,6 +1012,7 @@ internal fun mergeCatalogEntry(
     baseUrl: String,
     now: Long,
     kind: ServerKind = ServerKind.KOMGA,
+    initialAdoption: Boolean = false,
 ): Book {
     val book = existing ?: Book(
         url = url,
@@ -786,7 +1040,12 @@ internal fun mergeCatalogEntry(
     // A book this device has already had acknowledged counts too, even when the
     // catalog now reports no claim at all: that is a withdrawal made on another
     // device, and reading it as "no news" would leave this shelf alone forever.
-    val serverPersonalWins = kind == ServerKind.LISEUR_SYNC && !book.seriesClaimPending &&
+    val preserveLocalPersonalSeries = initialAdoption &&
+        (book.seriesOverridden || book.indexOverridden) &&
+        book.personalSeriesUpdatedAt == null
+    val serverPersonalWins = kind == ServerKind.LISEUR_SYNC &&
+        !preserveLocalPersonalSeries &&
+        !book.seriesClaimPending &&
         (remote.seriesClaimUpdatedAt != null || book.personalSeriesUpdatedAt != null)
     val personalMembership = remote.series.firstOrNull { it.source == "personal" }
     val userSeriesName = when {
@@ -877,6 +1136,11 @@ internal fun mergeCatalogEntry(
         seriesOverridden = seriesOverridden,
         indexOverridden = indexOverridden,
         userSeriesUpdatedAt = userSeriesUpdatedAt,
+        seriesClaimPending = if (preserveLocalPersonalSeries && kind == ServerKind.LISEUR_SYNC) {
+            true
+        } else {
+            book.seriesClaimPending
+        },
         // Verbatim when the server had the say, so that a withdrawal on another
         // device clears the revision instead of leaving one that keeps claiming
         // the personal layer still exists. A pending edit keeps its own.

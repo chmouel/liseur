@@ -1267,6 +1267,12 @@ interface BookDao {
                     AND user_series_updated_at IS :expectedUserSeriesUpdatedAt THEN :userSeriesUpdatedAt
                 ELSE user_series_updated_at
             END,
+            series_claim_pending = CASE
+                WHEN :markSeriesClaimPending = 1
+                    AND series_claim_pending = 0
+                    AND user_series_updated_at IS :expectedUserSeriesUpdatedAt THEN 1
+                ELSE series_claim_pending
+            END,
             series_name = CASE
                 WHEN (CASE
                     WHEN series_claim_pending = 0
@@ -1356,7 +1362,8 @@ interface BookDao {
         expectedLinkGeneration: Long,
         expectedBrowseServerId: Long? = null,
         promoteBrowse: Boolean = false,
-    )
+        markSeriesClaimPending: Boolean = false,
+    ): Int
 
     @Query("DELETE FROM books WHERE url IN (:urls)")
     suspend fun deleteByUrls(urls: List<String>)
