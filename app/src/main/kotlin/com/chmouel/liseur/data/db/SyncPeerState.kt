@@ -132,6 +132,25 @@ abstract class SyncPeerStateDao {
     @Query("SELECT COUNT(*) FROM sync_peer_state WHERE book_url = :bookUrl")
     abstract suspend fun countForBook(bookUrl: String): Int
 
+    /**
+     * Peer-state rows that carry pending position/status acts, unacknowledged
+     * outgoing status ops, imported reset state, or belong to another peer.
+     */
+    @Query(
+        """
+        SELECT COUNT(*) FROM sync_peer_state
+        WHERE book_url = :bookUrl
+          AND (has_pending = 1
+               OR has_pending_status = 1
+               OR status_sent_op IS NOT NULL
+               OR status_sent_revision IS NOT NULL
+               OR drive_imported_reset_revision IS NOT NULL
+               OR :currentPeerId IS NULL
+               OR peer_id != :currentPeerId)
+        """,
+    )
+    abstract suspend fun nonCleanPeerStateCountForBook(bookUrl: String, currentPeerId: String?): Int
+
     @Upsert
     abstract suspend fun upsert(state: SyncPeerState)
 

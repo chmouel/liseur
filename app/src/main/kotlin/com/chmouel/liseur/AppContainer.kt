@@ -1298,6 +1298,7 @@ class AppContainer(
             networkAvailability = networkAvailability,
             localNetwork = localNetwork,
             metadataDao = database.bookMetadataDao(),
+            identityDao = database.workIdentityDao(),
         )
 
     private val browseOrbitSessions = mutableMapOf<Long, com.chmouel.liseur.data.bookorbit.BookOrbitSession>()

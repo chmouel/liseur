@@ -1,16 +1,23 @@
 package com.chmouel.liseur.data.remote
 
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.chmouel.liseur.data.calibre.CredentialCipher
+import com.chmouel.liseur.data.db.AnnotationSync
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.BookEvaluation
+import com.chmouel.liseur.data.db.BookFingerprintRow
 import com.chmouel.liseur.data.db.BookOrbitBinding
 import com.chmouel.liseur.data.db.BookOrbitBindingState
 import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.db.BookMetadata
 import com.chmouel.liseur.data.db.DownloadState
+import com.chmouel.liseur.data.db.SyncPeerState
+import com.chmouel.liseur.data.db.WorkAlias
+import com.chmouel.liseur.data.db.WorkAmbiguity
 import com.chmouel.liseur.data.calibre.BookDownloadRepository
 import com.chmouel.liseur.domain.MetadataSnapshot
 import com.chmouel.liseur.domain.MetadataSource
@@ -1760,5 +1767,557 @@ class RemoteCatalogRepositoryTest {
         // The shelf itself is still the catalog's, and still drag-ordered.
         assertEquals("Imperial Radch", stored.seriesName)
         assertEquals("s1", stored.seriesId)
+    }
+
+    private fun shaRepository(
+        catalog: CatalogSource,
+        bookDao: BookDao = db.bookDao(),
+        trackerKeeps: suspend (String) -> Boolean = { false },
+        onBooksForgotten: (List<String>, Boolean) -> Unit = { _, _ -> },
+    ): RemoteCatalogRepository {
+        val removal = BookRemoval(
+            bookDao = bookDao,
+            sessionDao = db.readingSessionDao(),
+            peerStateDao = db.syncPeerStateDao(),
+            identityDao = db.workIdentityDao(),
+            progressDao = db.readingProgressDao(),
+            annotationDao = db.annotationDao(),
+            annotationSyncDao = db.annotationSyncDao(),
+            inTransaction = { work -> db.withTransaction { work() } },
+            bookOrbitBindings = db.bookOrbitBindingDao(),
+            evaluationDao = db.bookEvaluationDao(),
+            metadataDao = db.bookMetadataDao(),
+            onBooksForgotten = onBooksForgotten,
+            trackerKeeps = trackerKeeps,
+        )
+        return RemoteCatalogRepository(
+            router = RemoteRouter(
+                serverDao = db.remoteServerDao(),
+                catalogs = mapOf(
+                    ServerKind.KOMGA to catalog,
+                    ServerKind.LISEUR_SYNC to catalog,
+                    ServerKind.CUSTOM to catalog,
+                ),
+                files = emptyMap(),
+                positions = emptyMap(),
+            ),
+            serverDao = db.remoteServerDao(),
+            bookDao = bookDao,
+            bookRemoval = removal,
+            inTransaction = { work -> removal.together(work) },
+            metadataDao = db.bookMetadataDao(),
+            identityDao = db.workIdentityDao(),
+        )
+    }
+
+    private suspend fun insertUnlinkedLocalBook(
+        url: String = "file:///books/arche.epub",
+        title: String = "La Dernière Arche",
+        author: String = "Romain Benassaya",
+        sha256: String = "5b86dd0e9ad44dddd298eaad31bd59a908448b5278f2f03fc1544895981a70fa",
+        fileModifiedAt: Long? = 1000L,
+        fingerprintModifiedAt: Long? = fileModifiedAt,
+        downloadState: DownloadState = DownloadState.DOWNLOADED,
+        localUri: String? = url,
+        userSeriesName: String? = null,
+        userSeriesIndex: Double? = null,
+        seriesOverridden: Boolean = false,
+        indexOverridden: Boolean = false,
+        userSeriesUpdatedAt: Long? = null,
+    ) {
+        db.bookDao().upsert(
+            Book(
+                url = url,
+                title = title,
+                author = author,
+                coverPath = null,
+                source = null,
+                addedAt = 10L,
+                lastOpenedAt = 20L,
+                localUri = localUri,
+                downloadState = downloadState,
+                fileModifiedAt = fileModifiedAt,
+                seriesName = userSeriesName,
+                seriesIndex = userSeriesIndex,
+                userSeriesName = userSeriesName,
+                userSeriesIndex = userSeriesIndex,
+                seriesOverridden = seriesOverridden,
+                indexOverridden = indexOverridden,
+                userSeriesUpdatedAt = userSeriesUpdatedAt,
+            ),
+        )
+        db.workIdentityDao().upsert(
+            BookFingerprintRow(
+                bookUrl = url,
+                sha256 = sha256,
+                partialMd5 = "md5-$url",
+                fileSize = 12345L,
+                fileModifiedAt = fingerprintModifiedAt,
+                computedAt = 100L,
+            ),
+        )
+    }
+
+    private suspend fun insertDuplicateRemoteStub(
+        remoteId: String = "e8f03617",
+        title: String = "La Dernière Arche",
+        author: String = "Romain Benassaya",
+        personalSeriesName: String? = "Chroniques des arches stellaires",
+        personalSeriesIndex: Double? = 3.0,
+        personalSeriesUpdatedAt: Long? = 500L,
+        seriesClaimReset: Boolean = false,
+    ): String {
+        val url = ServerKind.LISEUR_SYNC.remoteUrl(remoteId)
+        db.bookDao().upsert(
+            Book(
+                url = url,
+                title = title,
+                author = author,
+                coverPath = null,
+                source = null,
+                addedAt = 30L,
+                lastOpenedAt = null,
+                localUri = null,
+                remoteUuid = remoteId,
+                downloadState = DownloadState.REMOTE,
+                seriesName = personalSeriesName,
+                seriesIndex = personalSeriesIndex,
+                userSeriesName = personalSeriesName,
+                userSeriesIndex = personalSeriesIndex,
+                seriesOverridden = personalSeriesName != null,
+                indexOverridden = personalSeriesIndex != null,
+                personalSeriesUpdatedAt = personalSeriesUpdatedAt,
+                seriesClaimReset = seriesClaimReset,
+            ),
+        )
+        return url
+    }
+
+    @Test
+    fun `sha256 matching adopts an unlinked local book in place without creating a duplicate`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "5b86dd0e9ad44dddd298eaad31bd59a908448b5278f2f03fc1544895981a70fa"
+        val localUrl = "file:///books/arche.epub"
+        insertUnlinkedLocalBook(url = localUrl, sha256 = sha)
+        db.readingProgressDao().upsert(
+            ReadingProgress(
+                bookUrl = localUrl,
+                locatorJson = "{}",
+                totalProgression = 0.22,
+                updatedAt = 50L,
+                localRevision = 3L,
+            ),
+        )
+
+        val remote = book("e8f03617").copy(title = "La Dernière Arche", sha256 = sha.uppercase())
+        shaRepository(FakeCatalog { onPage -> onPage(listOf(remote)) }).refresh()
+
+        val all = db.bookDao().allOnce()
+        assertEquals(1, all.size)
+        val adopted = all.single()
+        assertEquals(localUrl, adopted.url)
+        assertEquals("e8f03617", adopted.remoteUuid)
+        assertEquals(DownloadState.DOWNLOADED, adopted.downloadState)
+        assertEquals(localUrl, adopted.localUri)
+        assertEquals(0.22, db.readingProgressDao().get(localUrl)?.totalProgression ?: 0.0, 1e-6)
+    }
+
+    @Test
+    fun `sha256 cleanup removes untouched duplicate remote stub with synced progress and links local copy`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val peerId = db.remoteServerDao().get()!!.accountKey
+        val sha = "5b86dd0e9ad44dddd298eaad31bd59a908448b5278f2f03fc1544895981a70fa"
+        val localUrl = "file:///books/arche.epub"
+        insertUnlinkedLocalBook(url = localUrl, sha256 = sha)
+        val stubUrl = insertDuplicateRemoteStub(remoteId = "e8f03617")
+        // Synced-only progress, clean current-peer sync state, and automatic work alias on the stub.
+        db.readingProgressDao().upsert(
+            ReadingProgress(
+                bookUrl = stubUrl,
+                locatorJson = "{}",
+                totalProgression = 0.22,
+                updatedAt = 60L,
+                syncedAt = 60L,
+            ),
+        )
+        db.syncPeerStateDao().upsert(
+            SyncPeerState(
+                bookUrl = stubUrl,
+                peerId = peerId,
+                agreedProgression = 0.22,
+                syncedAt = 60L,
+            ),
+        )
+        db.workIdentityDao().upsert(
+            WorkAlias(
+                bookUrl = stubUrl,
+                peerId = peerId,
+                workId = "work-1",
+                confidence = WorkAlias.HIGH,
+                confirmed = false,
+                resolvedAt = 60L,
+            ),
+        )
+
+        val forgotten = mutableListOf<Pair<List<String>, Boolean>>()
+        val remote = book("e8f03617").copy(title = "La Dernière Arche", sha256 = sha)
+        shaRepository(
+            catalog = FakeCatalog { onPage -> onPage(listOf(remote)) },
+            onBooksForgotten = { urls, committed -> forgotten += urls to committed },
+        ).refresh()
+
+        val all = db.bookDao().allOnce()
+        assertEquals(1, all.size)
+        val kept = all.single()
+        assertEquals(localUrl, kept.url)
+        assertEquals("e8f03617", kept.remoteUuid)
+        assertNull(db.bookDao().getByUrl(stubUrl))
+        assertNull(db.readingProgressDao().get(stubUrl))
+        assertEquals(localUrl, db.bookDao().byRemoteUuids(listOf("e8f03617")).single().url)
+        assertEquals(listOf(listOf(stubUrl) to true), forgotten)
+    }
+
+    @Test
+    fun `sha256 prevention revalidates mid-walk changes and falls back to inserting remote row`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "5b86dd0e9ad44dddd298eaad31bd59a908448b5278f2f03fc1544895981a70fa"
+        val localUrl = "file:///books/arche.epub"
+        insertUnlinkedLocalBook(url = localUrl, sha256 = sha)
+
+        val remote = book("e8f03617").copy(title = "La Dernière Arche", sha256 = sha)
+        shaRepository(
+            FakeCatalog { onPage ->
+                onPage(listOf(remote))
+                // Hide the local candidate while the walk is still in flight.
+                db.bookDao().setHiddenAt(localUrl, 999L)
+            },
+        ).refresh()
+
+        val remoteUrl = ServerKind.LISEUR_SYNC.remoteUrl("e8f03617")
+        val local = db.bookDao().getByUrl(localUrl)
+        val inserted = db.bookDao().getByUrl(remoteUrl)
+        assertNull(local?.remoteUuid)
+        assertNotNull(inserted)
+        assertEquals("e8f03617", inserted?.remoteUuid)
+    }
+
+    @Test
+    fun `sha256 cleanup skips stub with local unread reset or finished override`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "5b86dd0e9ad44dddd298eaad31bd59a908448b5278f2f03fc1544895981a70fa"
+        val localUrl = "file:///books/arche.epub"
+        insertUnlinkedLocalBook(url = localUrl, sha256 = sha)
+        val stubUrl = insertDuplicateRemoteStub(remoteId = "e8f03617")
+        db.readingProgressDao().upsert(
+            ReadingProgress(
+                bookUrl = stubUrl,
+                locatorJson = "{}",
+                totalProgression = null,
+                updatedAt = 70L,
+                finishedOverride = 2,
+                statusRevision = 1L,
+                unreadResetRevision = 1L,
+            ),
+        )
+
+        val remote = book("e8f03617").copy(title = "La Dernière Arche", sha256 = sha)
+        shaRepository(FakeCatalog { onPage -> onPage(listOf(remote)) }).refresh()
+
+        assertNotNull(db.bookDao().getByUrl(stubUrl))
+        assertNull(db.bookDao().getByUrl(localUrl)?.remoteUuid)
+    }
+
+    @Test
+    fun `initial sha256 adoption preserves local-only personal series override and marks claim pending`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "5b86dd0e9ad44dddd298eaad31bd59a908448b5278f2f03fc1544895981a70fa"
+        val localUrl = "file:///books/arche.epub"
+        insertUnlinkedLocalBook(
+            url = localUrl,
+            sha256 = sha,
+            userSeriesName = "My Local Series",
+            userSeriesIndex = 1.0,
+            seriesOverridden = true,
+            indexOverridden = true,
+            userSeriesUpdatedAt = 50L,
+        )
+
+        val remote = book("e8f03617").copy(
+            title = "La Dernière Arche",
+            sha256 = sha,
+            seriesName = "Server Personal Series",
+            seriesIndex = 3.0,
+            seriesId = "s-server",
+            series = listOf(
+                RemoteSeriesMembership(
+                    id = "s-server",
+                    name = "Server Personal Series",
+                    position = 3.0,
+                    source = "personal",
+                ),
+            ),
+            seriesSource = "personal",
+            seriesClaimUpdatedAt = 900L,
+        )
+        shaRepository(FakeCatalog { onPage -> onPage(listOf(remote)) }).refresh()
+
+        val adopted = db.bookDao().getByUrl(localUrl)!!
+        assertEquals("e8f03617", adopted.remoteUuid)
+        assertEquals("My Local Series", adopted.userSeriesName)
+        assertEquals(1.0, adopted.userSeriesIndex)
+        assertEquals("My Local Series", adopted.seriesName)
+        assertTrue(adopted.seriesOverridden)
+        assertTrue(adopted.seriesClaimPending)
+    }
+
+    @Test
+    fun `sha256 cleanup skips stub with pending status act or outgoing status op`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val peerId = db.remoteServerDao().get()!!.accountKey
+        val sha1 = "1111111111111111111111111111111111111111111111111111111111111111"
+        val sha2 = "2222222222222222222222222222222222222222222222222222222222222222"
+        insertUnlinkedLocalBook(url = "file:///books/a.epub", sha256 = sha1)
+        insertUnlinkedLocalBook(url = "file:///books/b.epub", sha256 = sha2)
+        val stub1 = insertDuplicateRemoteStub(remoteId = "r1")
+        val stub2 = insertDuplicateRemoteStub(remoteId = "r2")
+
+        // Pending status act with has_pending = 0.
+        db.syncPeerStateDao().upsert(
+            SyncPeerState(
+                bookUrl = stub1,
+                peerId = peerId,
+                hasPending = false,
+                hasPendingStatus = true,
+                pendingStatusChoice = "finished",
+            ),
+        )
+        // Outstanding outgoing status_sent_op with has_pending = 0 and has_pending_status = 0.
+        db.syncPeerStateDao().upsert(
+            SyncPeerState(
+                bookUrl = stub2,
+                peerId = peerId,
+                hasPending = false,
+                hasPendingStatus = false,
+                statusSentOp = """{"status":"finished"}""",
+                statusSentRevision = 1L,
+            ),
+        )
+
+        val remotes = listOf(
+            book("r1").copy(sha256 = sha1),
+            book("r2").copy(sha256 = sha2),
+        )
+        shaRepository(FakeCatalog { onPage -> onPage(remotes) }).refresh()
+
+        assertNotNull(db.bookDao().getByUrl(stub1))
+        assertNotNull(db.bookDao().getByUrl(stub2))
+        assertNull(db.bookDao().getByUrl("file:///books/a.epub")?.remoteUuid)
+        assertNull(db.bookDao().getByUrl("file:///books/b.epub")?.remoteUuid)
+    }
+
+    @Test
+    fun `sha256 cleanup skips stub with safeguard records`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val peerId = db.remoteServerDao().get()!!.accountKey
+        val shaReset = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        val shaAnnSync = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        val shaRejected = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        val shaAmbig = "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        val shaEval = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        val shaTracker = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+
+        insertUnlinkedLocalBook(url = "file:///books/reset.epub", sha256 = shaReset)
+        insertUnlinkedLocalBook(url = "file:///books/ann.epub", sha256 = shaAnnSync)
+        insertUnlinkedLocalBook(url = "file:///books/rej.epub", sha256 = shaRejected)
+        insertUnlinkedLocalBook(url = "file:///books/amb.epub", sha256 = shaAmbig)
+        insertUnlinkedLocalBook(url = "file:///books/eval.epub", sha256 = shaEval)
+        insertUnlinkedLocalBook(url = "file:///books/trk.epub", sha256 = shaTracker)
+
+        val stubReset = insertDuplicateRemoteStub(remoteId = "s-reset", seriesClaimReset = true)
+        val stubAnn = insertDuplicateRemoteStub(remoteId = "s-ann")
+        val stubRej = insertDuplicateRemoteStub(remoteId = "s-rej")
+        val stubAmb = insertDuplicateRemoteStub(remoteId = "s-amb")
+        val stubEval = insertDuplicateRemoteStub(remoteId = "s-eval")
+        val stubTrk = insertDuplicateRemoteStub(remoteId = "s-trk")
+
+        db.annotationSyncDao().upsert(
+            AnnotationSync(id = "a1", peerId = peerId, bookId = stubAnn, workId = "w1"),
+        )
+        db.workIdentityDao().upsert(
+            WorkAlias(
+                bookUrl = stubRej,
+                peerId = peerId,
+                workId = "w2",
+                confidence = WorkAlias.REJECTED,
+                confirmed = false,
+                resolvedAt = 10L,
+            ),
+        )
+        db.workIdentityDao().upsert(
+            WorkAmbiguity(
+                bookUrl = stubAmb,
+                peerId = peerId,
+                workIds = "w3\nw4",
+                noticedAt = 10L,
+            ),
+        )
+        db.bookEvaluationDao().upsert(
+            BookEvaluation(
+                bookUrl = stubEval,
+                field = "rating",
+                value = "5",
+                title = "T",
+                author = "A",
+                updatedAt = 10L,
+            ),
+        )
+
+        val remotes = listOf(
+            book("s-reset").copy(sha256 = shaReset),
+            book("s-ann").copy(sha256 = shaAnnSync),
+            book("s-rej").copy(sha256 = shaRejected),
+            book("s-amb").copy(sha256 = shaAmbig),
+            book("s-eval").copy(sha256 = shaEval),
+            book("s-trk").copy(sha256 = shaTracker),
+        )
+        shaRepository(
+            catalog = FakeCatalog { onPage -> onPage(remotes) },
+            trackerKeeps = { it == stubTrk },
+        ).refresh()
+
+        listOf(stubReset, stubAnn, stubRej, stubAmb, stubEval, stubTrk).forEach { stubUrl ->
+            assertNotNull("Expected safeguard to preserve $stubUrl", db.bookDao().getByUrl(stubUrl))
+        }
+    }
+
+    @Test
+    fun `forced adoption failure during cleanup rolls back stub deletion and reports committed false`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "5b86dd0e9ad44dddd298eaad31bd59a908448b5278f2f03fc1544895981a70fa"
+        val localUrl = "file:///books/arche.epub"
+        insertUnlinkedLocalBook(url = localUrl, sha256 = sha)
+        val stubUrl = insertDuplicateRemoteStub(remoteId = "e8f03617")
+        db.readingProgressDao().upsert(
+            ReadingProgress(
+                bookUrl = stubUrl,
+                locatorJson = "{}",
+                totalProgression = 0.22,
+                updatedAt = 60L,
+                syncedAt = 60L,
+            ),
+        )
+
+        val failingDao = object : BookDao by db.bookDao() {
+            override suspend fun updateCatalogFields(
+                url: String,
+                title: String,
+                author: String?,
+                remoteUuid: String?,
+                remoteBookId: Int?,
+                coverUrl: String?,
+                downloadHref: String?,
+                remoteUpdatedAt: Long?,
+                remotePageCount: Int?,
+                downloadFormats: String?,
+                catalogSeriesName: String?,
+                catalogSeriesIndex: Double?,
+                catalogFolderId: String?,
+                catalogSeriesSource: String?,
+                userSeriesName: String?,
+                userSeriesIndex: Double?,
+                seriesOverridden: Boolean,
+                indexOverridden: Boolean,
+                userSeriesUpdatedAt: Long?,
+                expectedUserSeriesUpdatedAt: Long?,
+                seriesId: String?,
+                personalSeriesUpdatedAt: Long?,
+                sizeBytes: Long?,
+                expectedRemoteUuid: String?,
+                expectedLinkGeneration: Long,
+                expectedBrowseServerId: Long?,
+                promoteBrowse: Boolean,
+                markSeriesClaimPending: Boolean,
+            ): Int = if (url == localUrl) {
+                0
+            } else {
+                db.bookDao().updateCatalogFields(
+                    url, title, author, remoteUuid, remoteBookId, coverUrl, downloadHref,
+                    remoteUpdatedAt, remotePageCount, downloadFormats, catalogSeriesName,
+                    catalogSeriesIndex, catalogFolderId, catalogSeriesSource, userSeriesName,
+                    userSeriesIndex, seriesOverridden, indexOverridden, userSeriesUpdatedAt,
+                    expectedUserSeriesUpdatedAt, seriesId, personalSeriesUpdatedAt, sizeBytes,
+                    expectedRemoteUuid, expectedLinkGeneration, expectedBrowseServerId,
+                    promoteBrowse, markSeriesClaimPending,
+                )
+            }
+        }
+
+        val forgotten = mutableListOf<Pair<List<String>, Boolean>>()
+        val remote = book("e8f03617").copy(title = "La Dernière Arche", sha256 = sha)
+        shaRepository(
+            catalog = FakeCatalog { onPage -> onPage(listOf(remote)) },
+            bookDao = failingDao,
+            onBooksForgotten = { urls, committed -> forgotten += urls to committed },
+        ).refresh()
+
+        assertNotNull(db.bookDao().getByUrl(stubUrl))
+        assertNotNull(db.readingProgressDao().get(stubUrl))
+        assertNull(db.bookDao().getByUrl(localUrl)?.remoteUuid)
+        assertEquals(listOf(listOf(stubUrl) to false), forgotten)
+    }
+
+    @Test
+    fun `ambiguous local or remote sha256 does not adopt and still inserts deferred remote entries`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val localDupSha = "3333333333333333333333333333333333333333333333333333333333333333"
+        val remoteDupSha = "4444444444444444444444444444444444444444444444444444444444444444"
+        insertUnlinkedLocalBook(url = "file:///books/copy1.epub", sha256 = localDupSha)
+        insertUnlinkedLocalBook(url = "file:///books/copy2.epub", sha256 = localDupSha)
+        insertUnlinkedLocalBook(url = "file:///books/single.epub", sha256 = remoteDupSha)
+
+        val remotes = listOf(
+            book("r-local-dup").copy(sha256 = localDupSha),
+            book("r-remote-dup-1").copy(sha256 = remoteDupSha),
+            book("r-remote-dup-2").copy(sha256 = remoteDupSha),
+        )
+        shaRepository(FakeCatalog { onPage -> onPage(remotes) }).refresh()
+
+        assertNull(db.bookDao().getByUrl("file:///books/copy1.epub")?.remoteUuid)
+        assertNull(db.bookDao().getByUrl("file:///books/copy2.epub")?.remoteUuid)
+        assertNull(db.bookDao().getByUrl("file:///books/single.epub")?.remoteUuid)
+        assertNotNull(db.bookDao().getByUrl(ServerKind.LISEUR_SYNC.remoteUrl("r-local-dup")))
+        assertNotNull(db.bookDao().getByUrl(ServerKind.LISEUR_SYNC.remoteUrl("r-remote-dup-1")))
+        assertNotNull(db.bookDao().getByUrl(ServerKind.LISEUR_SYNC.remoteUrl("r-remote-dup-2")))
+    }
+
+    @Test
+    fun `stale fingerprint and incomplete walk do not adopt or delete`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val staleSha = "5555555555555555555555555555555555555555555555555555555555555555"
+        val freshSha = "6666666666666666666666666666666666666666666666666666666666666666"
+        insertUnlinkedLocalBook(
+            url = "file:///books/stale.epub",
+            sha256 = staleSha,
+            fileModifiedAt = 2000L,
+            fingerprintModifiedAt = 1000L,
+        )
+        insertUnlinkedLocalBook(url = "file:///books/fresh.epub", sha256 = freshSha)
+        val stubFresh = insertDuplicateRemoteStub(remoteId = "r-fresh")
+
+        val remotes = listOf(
+            book("r-stale").copy(sha256 = staleSha),
+            book("r-fresh").copy(sha256 = freshSha),
+        )
+        // Incomplete walk: neither adoption nor cleanup runs.
+        shaRepository(FakeCatalog(complete = false) { onPage -> onPage(remotes) }).refresh()
+        assertNull(db.bookDao().getByUrl("file:///books/fresh.epub")?.remoteUuid)
+        assertNotNull(db.bookDao().getByUrl(stubFresh))
+
+        // Complete walk: stale fingerprint still does not adopt, while fresh stub cleans up.
+        shaRepository(FakeCatalog(complete = true) { onPage -> onPage(remotes) }).refresh()
+        assertNull(db.bookDao().getByUrl("file:///books/stale.epub")?.remoteUuid)
+        assertNotNull(db.bookDao().getByUrl(ServerKind.LISEUR_SYNC.remoteUrl("r-stale")))
+        assertEquals("r-fresh", db.bookDao().getByUrl("file:///books/fresh.epub")?.remoteUuid)
+        assertNull(db.bookDao().getByUrl(stubFresh))
     }
 }
