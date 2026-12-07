@@ -94,6 +94,29 @@ interface BookMetadataOverrideDao {
     @Query("SELECT * FROM metadata_override_poll WHERE peer_id = :peerId")
     suspend fun poll(peerId: String): MetadataOverridePoll?
 
+    @Query(
+        """
+        SELECT COUNT(*) FROM metadata_override_revision r
+        LEFT JOIN metadata_override_sync s
+            ON s.book_url = r.book_url AND s.field = r.field AND s.peer_id = :currentPeerId
+        WHERE r.book_url = :bookUrl
+          AND (
+            :currentPeerId IS NULL
+            OR r.revision > MAX(r.retired_revision, COALESCE(s.acked_revision, 0))
+          )
+        """,
+    )
+    suspend fun owedRevisionCountForBook(bookUrl: String, currentPeerId: String?): Int
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM metadata_override_sync
+        WHERE book_url = :bookUrl
+          AND (sent_json IS NOT NULL OR sent_revision IS NOT NULL OR :currentPeerId IS NULL OR peer_id != :currentPeerId)
+        """,
+    )
+    suspend fun outstandingSyncCountForBook(bookUrl: String, currentPeerId: String?): Int
+
     @Upsert
     suspend fun upsertPoll(poll: MetadataOverridePoll)
 

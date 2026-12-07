@@ -161,7 +161,7 @@ class WorkResolver(
         if (book.browseServerId != null) {
             null
         } else {
-            ServerKind.LISEUR_SYNC.remoteId(book.url) ?: book.remoteUuid
+            book.remoteUuid ?: ServerKind.LISEUR_SYNC.remoteId(book.url)
         }
 
     /**
@@ -579,10 +579,13 @@ class WorkResolver(
     }
 }
 
-internal fun workSourceOf(book: Book): String? =
-    if (book.browseServerId != null) {
-        null
-    } else {
-        book.url.takeIf { url -> ServerKind.entries.any { it.remoteId(url) != null } }
-            ?: book.remoteUuid?.let { ServerKind.LISEUR_SYNC.remoteUrl(it) }
+internal fun workSourceOf(book: Book): String? {
+    if (book.browseServerId != null) return null
+    val urlKind = ServerKind.entries.firstOrNull { it.remoteId(book.url) != null }
+    return when {
+        urlKind != null && book.remoteUuid != null && urlKind.remoteId(book.url) == book.remoteUuid -> book.url
+        book.remoteUuid != null -> ServerKind.LISEUR_SYNC.remoteUrl(book.remoteUuid)
+        urlKind != null -> book.url
+        else -> null
     }
+}
