@@ -197,6 +197,7 @@ class AppContainer(
             progressDao = database.readingProgressDao(),
             annotationDao = database.annotationDao(),
             evaluationDao = database.bookEvaluationDao(),
+            metadataOverrideDao = database.bookMetadataOverrideDao(),
             annotationSyncDao = database.annotationSyncDao(),
             inTransaction = { work -> database.withTransaction { work() } },
             bookOrbitBindings = database.bookOrbitBindingDao(),

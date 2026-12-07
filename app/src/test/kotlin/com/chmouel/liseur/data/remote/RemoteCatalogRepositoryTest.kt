@@ -15,9 +15,14 @@ import com.chmouel.liseur.data.db.BookOrbitBindingState
 import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.db.BookMetadata
 import com.chmouel.liseur.data.db.DownloadState
+import com.chmouel.liseur.data.db.MetadataOverrideFields
+import com.chmouel.liseur.data.db.MetadataOverrideRevision
+import com.chmouel.liseur.data.db.MetadataOverrideSync
 import com.chmouel.liseur.data.db.SyncPeerState
 import com.chmouel.liseur.data.db.WorkAlias
 import com.chmouel.liseur.data.db.WorkAmbiguity
+import com.chmouel.liseur.data.liseursync.WorkResolver
+import com.chmouel.liseur.data.liseursync.workSourceOf
 import com.chmouel.liseur.data.calibre.BookDownloadRepository
 import com.chmouel.liseur.domain.MetadataSnapshot
 import com.chmouel.liseur.domain.MetadataSource
@@ -1786,6 +1791,7 @@ class RemoteCatalogRepositoryTest {
             inTransaction = { work -> db.withTransaction { work() } },
             bookOrbitBindings = db.bookOrbitBindingDao(),
             evaluationDao = db.bookEvaluationDao(),
+            metadataOverrideDao = db.bookMetadataOverrideDao(),
             metadataDao = db.bookMetadataDao(),
             onBooksForgotten = onBooksForgotten,
             trackerKeeps = trackerKeeps,
@@ -2066,8 +2072,175 @@ class RemoteCatalogRepositoryTest {
         assertEquals("My Local Series", adopted.userSeriesName)
         assertEquals(1.0, adopted.userSeriesIndex)
         assertEquals("My Local Series", adopted.seriesName)
+        assertNull(adopted.seriesId)
         assertTrue(adopted.seriesOverridden)
         assertTrue(adopted.seriesClaimPending)
+        assertNotNull(adopted.userSeriesUpdatedAt)
+    }
+
+    @Test
+    fun `initial sha256 adoption timestamps untimestamped migrated personal series overrides`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "7777777777777777777777777777777777777777777777777777777777777777"
+        val localUrl = "file:///books/migrated.epub"
+        insertUnlinkedLocalBook(
+            url = localUrl,
+            sha256 = sha,
+            userSeriesName = "Migrated Series",
+            userSeriesIndex = 2.0,
+            seriesOverridden = true,
+            indexOverridden = true,
+            userSeriesUpdatedAt = null,
+        )
+
+        val remote = book("r-migrated").copy(sha256 = sha)
+        shaRepository(FakeCatalog { onPage -> onPage(listOf(remote)) }).refresh()
+
+        val adopted = db.bookDao().getByUrl(localUrl)!!
+        assertEquals("r-migrated", adopted.remoteUuid)
+        assertEquals("Migrated Series", adopted.userSeriesName)
+        assertNull(adopted.seriesId)
+        assertTrue(adopted.seriesClaimPending)
+        assertNotNull(adopted.userSeriesUpdatedAt)
+    }
+
+    @Test
+    fun `sha256 cleanup handles progress imported via applyUnattendedPeerPull and preserves unacked edits`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val peerId = db.remoteServerDao().get()!!.accountKey
+        val shaClean = "8888888888888888888888888888888888888888888888888888888888888888"
+        val shaDirty = "9999999999999999999999999999999999999999999999999999999999999999"
+        insertUnlinkedLocalBook(url = "file:///books/pulled-clean.epub", sha256 = shaClean)
+        insertUnlinkedLocalBook(url = "file:///books/pulled-dirty.epub", sha256 = shaDirty)
+        val stubClean = insertDuplicateRemoteStub(remoteId = "r-pulled-clean")
+        val stubDirty = insertDuplicateRemoteStub(remoteId = "r-pulled-dirty")
+
+        // Real peer-pull path: increments localRevision and positionRevision to 1.
+        assertTrue(
+            db.readingProgressDao().applyUnattendedPeerPull(
+                bookUrl = stubClean,
+                expectedRevision = 0L,
+                progression = 0.22,
+                status = "reading",
+                now = 100L,
+            ),
+        )
+        val cleanProgress = db.readingProgressDao().get(stubClean)!!
+        assertEquals(1L, cleanProgress.localRevision)
+        assertEquals(1L, cleanProgress.positionRevision)
+        db.syncPeerStateDao().upsert(
+            SyncPeerState(
+                bookUrl = stubClean,
+                peerId = peerId,
+                ackedRevision = cleanProgress.localRevision,
+                agreedProgression = 0.22,
+                syncedAt = 100L,
+            ),
+        )
+
+        // Unacknowledged local revision on stubDirty must prevent cleanup.
+        assertTrue(
+            db.readingProgressDao().applyUnattendedPeerPull(
+                bookUrl = stubDirty,
+                expectedRevision = 0L,
+                progression = 0.30,
+                status = "reading",
+                now = 100L,
+            ),
+        )
+        db.syncPeerStateDao().upsert(
+            SyncPeerState(
+                bookUrl = stubDirty,
+                peerId = peerId,
+                ackedRevision = 0L,
+                agreedProgression = 0.22,
+                syncedAt = 100L,
+            ),
+        )
+
+        val remotes = listOf(
+            book("r-pulled-clean").copy(sha256 = shaClean),
+            book("r-pulled-dirty").copy(sha256 = shaDirty),
+        )
+        shaRepository(FakeCatalog { onPage -> onPage(remotes) }).refresh()
+
+        assertNull(db.bookDao().getByUrl(stubClean))
+        assertNull(db.readingProgressDao().get(stubClean))
+        assertEquals("r-pulled-clean", db.bookDao().getByUrl("file:///books/pulled-clean.epub")?.remoteUuid)
+
+        assertNotNull(db.bookDao().getByUrl(stubDirty))
+        assertNull(db.bookDao().getByUrl("file:///books/pulled-dirty.epub")?.remoteUuid)
+    }
+
+    @Test
+    fun `sha256 cleanup skips stub with owed metadata override revision or persisted sentJson`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val peerId = db.remoteServerDao().get()!!.accountKey
+        val shaOwed = "1212121212121212121212121212121212121212121212121212121212121212"
+        val shaSent = "3434343434343434343434343434343434343434343434343434343434343434"
+        insertUnlinkedLocalBook(url = "file:///books/owed.epub", sha256 = shaOwed)
+        insertUnlinkedLocalBook(url = "file:///books/sent.epub", sha256 = shaSent)
+        val stubOwed = insertDuplicateRemoteStub(remoteId = "r-owed")
+        val stubSent = insertDuplicateRemoteStub(remoteId = "r-sent")
+
+        db.bookMetadataOverrideDao().upsertRevision(
+            MetadataOverrideRevision(
+                bookUrl = stubOwed,
+                field = MetadataOverrideFields.TITLE,
+                revision = 2L,
+                retiredRevision = 0L,
+                updatedAt = 100L,
+            ),
+        )
+        db.bookMetadataOverrideDao().upsertState(
+            MetadataOverrideSync(
+                peerId = peerId,
+                bookUrl = stubSent,
+                field = MetadataOverrideFields.TITLE,
+                workId = "w-sent",
+                ackedRevision = 1L,
+                sentJson = """{"field":"title","value":null}""",
+                sentRevision = 2L,
+            ),
+        )
+
+        val remotes = listOf(
+            book("r-owed").copy(sha256 = shaOwed),
+            book("r-sent").copy(sha256 = shaSent),
+        )
+        shaRepository(FakeCatalog { onPage -> onPage(remotes) }).refresh()
+
+        assertNotNull(db.bookDao().getByUrl(stubOwed))
+        assertNotNull(db.bookDao().getByUrl(stubSent))
+        assertNull(db.bookDao().getByUrl("file:///books/owed.epub")?.remoteUuid)
+        assertNull(db.bookDao().getByUrl("file:///books/sent.epub")?.remoteUuid)
+    }
+
+    @Test
+    fun `adopted book with old liseur-sync url resolves catalogId and workSource to new remoteId`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "5656565656565656565656565656565656565656565656565656565656565656"
+        val oldUrl = ServerKind.LISEUR_SYNC.remoteUrl("old-id")
+        insertUnlinkedLocalBook(
+            url = oldUrl,
+            localUri = "file:///downloads/old-id.epub",
+            sha256 = sha,
+        )
+
+        val remote = book("new-id").copy(sha256 = sha)
+        shaRepository(FakeCatalog { onPage -> onPage(listOf(remote)) }).refresh()
+
+        val adopted = db.bookDao().getByUrl(oldUrl)!!
+        assertEquals("new-id", adopted.remoteUuid)
+        assertEquals("liseur-sync:new-id", workSourceOf(adopted))
+        val resolver = WorkResolver(
+            dao = db.workIdentityDao(),
+            fingerprints = com.chmouel.liseur.data.library.BookFingerprintStore(
+                context = ApplicationProvider.getApplicationContext(),
+                dao = db.workIdentityDao(),
+            ),
+        )
+        assertEquals("new-id", resolver.catalogIdOf(adopted))
     }
 
     @Test

@@ -669,15 +669,11 @@ class RemoteCatalogRepository(
                     if (current?.accountKey != server.accountKey || current.addedAt != server.addedAt) {
                         throw AccountChanged()
                     }
-                    val liveBooks = bookDao.allOnce()
-                    val liveFingerprints = identityDao?.freshFingerprints().orEmpty()
-                        .associate { it.bookUrl to it.sha256.lowercase() }
-                    val liveUniqueLocalBySha = uniqueUnlinkedLocalBySha(liveBooks, liveFingerprints)
-                    val candidate = liveUniqueLocalBySha[sha] ?: return@together
-                    val currentOwner = liveBooks.firstOrNull {
-                        it.remoteUuid == remote.remoteId && it.browseServerId == null
-                    }
-                    if (currentOwner?.url != stubUrl) return@together
+                    val matchingLocals = identityDao?.unlinkedLocalBooksByFreshSha256(sha).orEmpty()
+                        .filter { it.openableUrl != null }
+                    val candidate = matchingLocals.singleOrNull() ?: return@together
+                    val owners = bookDao.byRemoteUuids(listOf(remote.remoteId))
+                    if (owners.singleOrNull()?.url != stubUrl) return@together
                     if (!bookRemoval.dropCatalogStubForShaAdoption(
                             stubUrl = stubUrl,
                             remoteUuid = remote.remoteId,
@@ -1067,6 +1063,8 @@ internal fun mergeCatalogEntry(
         else -> book.indexOverridden
     }
     val userSeriesUpdatedAt = when {
+        preserveLocalPersonalSeries && kind == ServerKind.LISEUR_SYNC ->
+            book.userSeriesUpdatedAt ?: now
         serverPersonalWins && remote.seriesSource == "personal" -> remote.seriesClaimUpdatedAt
         serverPersonalWins -> null
         else -> book.userSeriesUpdatedAt
@@ -1122,10 +1120,10 @@ internal fun mergeCatalogEntry(
         // A shelf id is what the reorder route speaks through, so losing one
         // costs the reader the ability to drag that shelf. Keep the id already
         // stored when this refresh carries no membership to replace it with.
-        seriesId = if (seriesOverridden) {
-            personalMembership?.id ?: book.seriesId
-        } else {
-            series.id
+        seriesId = when {
+            preserveLocalPersonalSeries -> null
+            seriesOverridden -> personalMembership?.id ?: book.seriesId
+            else -> series.id
         },
         catalogSeriesName = remote.seriesName,
         catalogSeriesIndex = remote.seriesIndex,

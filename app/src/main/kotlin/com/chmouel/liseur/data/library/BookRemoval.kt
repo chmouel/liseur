@@ -50,6 +50,7 @@ class BookRemoval(
     private val glossaryDao: com.chmouel.liseur.data.db.GlossaryDao? = null,
     private val metadataDao: com.chmouel.liseur.data.db.BookMetadataDao? = null,
     private val evaluationDao: com.chmouel.liseur.data.db.BookEvaluationDao? = null,
+    private val metadataOverrideDao: com.chmouel.liseur.data.db.BookMetadataOverrideDao? = null,
     /** Told inside the transaction of books going, or whose file now holds another book. */
     private val onBooksForgetting: suspend (List<String>) -> Unit = {},
     /** Told the same books again once the outermost transaction committed or rolled back. */
@@ -411,19 +412,32 @@ class BookRemoval(
             if (!rowEligible) return@transaction
 
             val progress = progressDao.get(stubUrl)
+            val peerState = currentPeerId?.let { peerStateDao.get(stubUrl, it) }
+            val importedPeerPositionClean = progress != null &&
+                peerState != null &&
+                !peerState.isDirty(progress.localRevision) &&
+                progress.localRevision == progress.positionRevision &&
+                peerState.agreedProgression != null &&
+                !peerState.hasPending &&
+                !peerState.hasPendingStatus &&
+                peerState.statusSentOp == null
             val progressClean = progress == null || (
-                progress.localRevision == 0L &&
-                    progress.statusRevision == 0L &&
-                    progress.positionRevision == 0L &&
+                progress.statusRevision == 0L &&
                     progress.finishedOverride == 0 &&
                     progress.unreadResetRevision == null &&
                     progress.pendingProgression == null &&
                     progress.pendingStatus == null &&
-                    progress.statusRetiredRevision == 0L
+                    progress.statusRetiredRevision == 0L &&
+                    ((progress.localRevision == 0L && progress.positionRevision == 0L) || importedPeerPositionClean)
                 )
             if (!progressClean) return@transaction
 
-            val dependentsClean = (evaluationDao?.countForBook(stubUrl) ?: 0) == 0 &&
+            val metadataOverridesClean = metadataOverrideDao == null || (
+                metadataOverrideDao.owedRevisionCountForBook(stubUrl, currentPeerId) == 0 &&
+                    metadataOverrideDao.outstandingSyncCountForBook(stubUrl, currentPeerId) == 0
+                )
+            val dependentsClean = metadataOverridesClean &&
+                (evaluationDao?.countForBook(stubUrl) ?: 0) == 0 &&
                 annotationDao.count(stubUrl) == 0 &&
                 annotationSyncDao.countForBook(stubUrl) == 0 &&
                 sessionDao.countForBook(stubUrl) == 0 &&
