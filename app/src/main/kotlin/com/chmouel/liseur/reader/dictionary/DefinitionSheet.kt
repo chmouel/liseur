@@ -54,11 +54,14 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Subject
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -105,6 +108,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -143,6 +147,57 @@ internal fun shouldUseOnlineLookup(
         (localResult.isFailure || localResult.getOrNull()?.entries.isNullOrEmpty())
     )
 
+internal fun definitionSourceLanguage(
+    offlineResolved: Boolean,
+    definitionPackLanguage: String?,
+    baseUrl: String,
+): String = if (offlineResolved && !definitionPackLanguage.isNullOrBlank()) {
+    OfflineDictionary.primaryLanguage(definitionPackLanguage)
+} else {
+    WiktionaryEditions.codeOf(baseUrl) ?: "en"
+}
+
+internal fun resolveSelectedDefinitionLanguage(
+    defaultLanguage: String?,
+    selectedLanguage: String,
+): String = if (defaultLanguage != null && OfflineDictionary.samePrimary(defaultLanguage, selectedLanguage)) {
+    defaultLanguage
+} else {
+    selectedLanguage
+}
+
+internal fun definitionLookupLanguages(
+    definitionLanguage: String?,
+    explicitSelection: Boolean,
+): List<String> = if (explicitSelection) {
+    listOfNotNull(definitionLanguage?.let(OfflineDictionary::primaryLanguage)?.takeIf(String::isNotBlank))
+} else {
+    WiktionaryClient.languagesFor(definitionLanguage)
+}
+
+internal fun activeDefinitionLanguage(
+    bookLanguage: String?,
+    definitionPackLanguage: String?,
+    languages: List<String>,
+    availableLanguages: List<String> = emptyList(),
+): String? =
+    bookLanguage?.ifBlank { null }
+        ?: definitionPackLanguage?.ifBlank { null }
+        ?: languages.firstOrNull { it.isNotBlank() }
+        ?: availableLanguages.firstOrNull { it.isNotBlank() }
+
+internal fun availableDefinitionLanguages(
+    activeLanguage: String?,
+    enabledPackLanguages: List<String>,
+    onlineEnabled: Boolean,
+): List<String> =
+    (listOfNotNull(activeLanguage) +
+        enabledPackLanguages +
+        if (onlineEnabled) WiktionaryEditions.all.map { it.code } else emptyList())
+        .filter { it.isNotBlank() }
+        .map(OfflineDictionary::primaryLanguage)
+        .distinct()
+
 /**
  * The Kindle-style definition card: the word, its senses, and a way out to a
  * real dictionary app or to the full entry when the short answer is not
@@ -160,6 +215,8 @@ fun DefinitionSheet(
     fallbackWords: List<String>,
     languages: List<String>,
     bookLanguage: String? = null,
+    strictLanguage: Boolean = false,
+    onLanguageSelected: (String) -> Unit,
     enabled: Boolean,
     baseUrl: String,
     altLanguage: String?,
@@ -215,15 +272,21 @@ fun DefinitionSheet(
     // reader has online lookup enabled AND the offline pack had no entry for this word.
     val useOnline = shouldUseOnlineLookup(offline != null, enabled, localResult)
 
-    var state by remember(term, fallbackWords, languages, enabled, baseUrl, useOnline) {
+    var state by remember(term, fallbackWords, languages, strictLanguage, enabled, baseUrl, useOnline) {
         mutableStateOf<DictionaryState>(
             if (enabled && useOnline) DictionaryState.Loading else DictionaryState.Disabled,
         )
     }
 
-    LaunchedEffect(term, fallbackWords, languages, enabled, baseUrl, useOnline) {
+    LaunchedEffect(term, fallbackWords, languages, strictLanguage, enabled, baseUrl, useOnline) {
         if (!enabled || !useOnline) return@LaunchedEffect
-        state = client.define(term, languages, baseUrl, fallbackWords = fallbackWords) { initial ->
+        state = client.define(
+            term,
+            languages,
+            baseUrl,
+            strict = strictLanguage,
+            fallbackWords = fallbackWords,
+        ) { initial ->
             withContext(Dispatchers.Main.immediate) { state = initial }
         }
     }
@@ -233,11 +296,11 @@ fun DefinitionSheet(
     val entry = found?.term?.ifBlank { null }
         ?: offlineEntries?.firstOrNull()?.headword?.ifBlank { null }
         ?: term
-    val source = if (offlineResolved && definitionPack.language.isNotBlank()) {
-        OfflineDictionary.primaryLanguage(definitionPack.language)
-    } else {
-        WiktionaryEditions.codeOf(baseUrl) ?: "en"
-    }
+    val source = definitionSourceLanguage(
+        offlineResolved = offlineResolved,
+        definitionPackLanguage = definitionPack?.language,
+        baseUrl = baseUrl,
+    )
     val target = remember(found, definitionPack, offlineResolved, source, baseUrl, altLanguage, enabled) {
         when {
             found != null -> translationTarget(found.senses, source, altLanguage)
@@ -287,10 +350,10 @@ fun DefinitionSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        val entryScroll = key(term, source) { rememberScrollState() }
-        var selection by remember(term, source) { mutableStateOf<Pair<Any, String>?>(null) }
-        var focusedOwner by remember(term, source) { mutableStateOf<Any?>(null) }
-        var actionsFocused by remember(term, source) { mutableStateOf(false) }
+        val entryScroll = key(term, source, languages, bookLanguage) { rememberScrollState() }
+        var selection by remember(term, source, languages, bookLanguage) { mutableStateOf<Pair<Any, String>?>(null) }
+        var focusedOwner by remember(term, source, languages, bookLanguage) { mutableStateOf<Any?>(null) }
+        var actionsFocused by remember(term, source, languages, bookLanguage) { mutableStateOf(false) }
         val actionsFocusRequester = remember { FocusRequester() }
         val selectedOwner = selection?.first
         LaunchedEffect(selectedOwner, focusedOwner, actionsFocused) {
@@ -360,6 +423,56 @@ fun DefinitionSheet(
 
                 if (onSelectText != null) {
                     DefinitionModeControl(onSelectText = onSelectText)
+                }
+
+                var choosingLanguage by remember(term) { mutableStateOf(false) }
+                val uiLocale = LocalConfiguration.current.locales[0]
+                val candidateActiveLanguage = activeDefinitionLanguage(
+                    bookLanguage = bookLanguage,
+                    definitionPackLanguage = definitionPack?.language,
+                    languages = languages,
+                )
+                val availableLanguages = remember(offlineState.packs, candidateActiveLanguage, enabled) {
+                    availableDefinitionLanguages(
+                        activeLanguage = candidateActiveLanguage,
+                        enabledPackLanguages = offlineState.packs.filter { it.enabled }.map { it.language },
+                        onlineEnabled = enabled,
+                    )
+                }
+                val activeLanguage = candidateActiveLanguage ?: availableLanguages.firstOrNull()
+                if (activeLanguage != null && availableLanguages.isNotEmpty()) {
+                    val canSwitchLanguage = availableLanguages.size > 1
+                    Box {
+                        AssistChip(
+                            onClick = { if (canSwitchLanguage) choosingLanguage = true },
+                            enabled = canSwitchLanguage,
+                            label = { Text(dictionaryLanguageTitle(activeLanguage, uiLocale)) },
+                            leadingIcon = { Icon(Icons.Outlined.Language, contentDescription = null) },
+                        )
+                        if (canSwitchLanguage) {
+                            DropdownMenu(
+                                expanded = choosingLanguage,
+                                onDismissRequest = { choosingLanguage = false },
+                            ) {
+                                availableLanguages.forEach { language ->
+                                    val isSelected = OfflineDictionary.samePrimary(language, activeLanguage)
+                                    DropdownMenuItem(
+                                        text = { Text(dictionaryLanguageTitle(language, uiLocale)) },
+                                        trailingIcon = if (isSelected) {
+                                            { Icon(Icons.Outlined.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier.semantics { selected = isSelected },
+                                        onClick = {
+                                            choosingLanguage = false
+                                            if (!isSelected) onLanguageSelected(language)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 CompositionLocalProvider(
