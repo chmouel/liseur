@@ -53,6 +53,17 @@ class KomgaSetupClientTest {
     }
 
     @Test
+    fun `malformed addresses are reported as a wrong server`() = runBlocking {
+        val client = KomgaSetupClient()
+        for (address in listOf(
+            "https://books.example:65536/account/api-keys",
+            "https://books.example /account/api-keys",
+        )) {
+            assertEquals(SetupResult.Failure(SetupFailure.WrongServer), client.connect(address, key))
+        }
+    }
+
+    @Test
     fun `offers plain http when https cannot be reached`() = runBlocking {
         server.enqueue(MockResponse(code = 400))
         val result = KomgaSetupClient().connect(address(), key)

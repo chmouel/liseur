@@ -11,6 +11,7 @@ import com.chmouel.liseur.data.remote.SyncFailure
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -107,21 +108,25 @@ class KomgaSetupClient(private val http: KomgaHttp = KomgaHttp()) : ServerSetup 
         return worst
     }
 
-    private fun probe(baseUrl: String, credentials: RemoteCredentials): Probe = try {
-        val me = http.getObjectOrNull(KomgaUrl.api(baseUrl, ME), credentials)
-        when {
-            me == null -> Probe.Failed(SetupFailure.WrongServer)
-            // Anything can answer 200 to anything; only Komga answers
-            // this route with an account that has roles.
-            me.optJSONArray("roles") == null -> Probe.Failed(SetupFailure.WrongServer)
-            else -> Probe.Ok(baseUrl, me)
+    private fun probe(baseUrl: String, credentials: RemoteCredentials): Probe {
+        val url = KomgaUrl.api(baseUrl, ME).toHttpUrlOrNull()
+            ?: return Probe.Failed(SetupFailure.WrongServer)
+        return try {
+            val me = http.getObjectOrNull(url.toString(), credentials)
+            when {
+                me == null -> Probe.Failed(SetupFailure.WrongServer)
+                // Anything can answer 200 to anything; only Komga answers
+                // this route with an account that has roles.
+                me.optJSONArray("roles") == null -> Probe.Failed(SetupFailure.WrongServer)
+                else -> Probe.Ok(baseUrl, me)
+            }
+        } catch (e: IOException) {
+            val reason = e.komgaSetupFailure()
+                ?: SetupFailure.Unreachable(e.message ?: "No answer", httpMayWork = false)
+            Probe.Failed(reason)
+        } catch (_: JSONException) {
+            Probe.Failed(SetupFailure.WrongServer)
         }
-    } catch (e: IOException) {
-        val reason = e.komgaSetupFailure()
-            ?: SetupFailure.Unreachable(e.message ?: "No answer", httpMayWork = false)
-        Probe.Failed(reason)
-    } catch (_: JSONException) {
-        Probe.Failed(SetupFailure.WrongServer)
     }
 
     private fun capabilities(baseUrl: String, me: JSONObject): ServerCapabilities {

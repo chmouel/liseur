@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.Layout
@@ -28,6 +29,7 @@ import org.readium.r2.shared.util.http.HttpRequest
 import org.readium.r2.shared.util.http.HttpStreamResponse
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.coroutineContext
 
 /** No network-capable resource factory is reachable from translation's parser or content services. */
@@ -39,7 +41,11 @@ internal class TranslationPublicationOpener(context: Context) {
     private val retriever = permissionSafeAssetRetriever(context.contentResolver, localOnly)
     private val opener = PublicationOpener(DefaultPublicationParser(context, localOnly, retriever, pdfFactory = null))
 
-    suspend fun <T> withPublication(url: AbsoluteUrl, block: suspend (Publication) -> T): T {
+    suspend fun <T> withPublication(
+        url: AbsoluteUrl,
+        maxChapterBytes: Long? = null,
+        block: suspend (Publication) -> T,
+    ): T {
         if (url.toString().toUri().scheme !in setOf("file", "content")) throw IOException("Book is not local")
         val asset = retriever.retrieve(url).getOrElse { throw IOException("Cannot open the book") }
         try {
@@ -50,7 +56,20 @@ internal class TranslationPublicationOpener(context: Context) {
             val publication = opener.open(
                 asset,
                 allowUserInteraction = false,
-                onCreatePublication = { headingTableOfContents(openJob) },
+                onCreatePublication = {
+                    if (maxChapterBytes != null) {
+                        val chaptersFit = runBlocking(openJob ?: EmptyCoroutineContext) {
+                            manifest.readingOrder.all { link ->
+                                ensureActive()
+                                val href = link.href.resolve().removeFragment()
+                                val length = container[href]?.use { it.length().getOrNull() }
+                                length != null && length in 0..maxChapterBytes
+                            }
+                        }
+                        if (!chaptersFit) throw TranslationError.Unsupported()
+                    }
+                    headingTableOfContents(openJob)
+                },
             ).getOrElse { throw IOException("Cannot read the EPUB") }
             try {
                 if (publication.isRestricted || publication.metadata.layout == Layout.FIXED || publication.readingOrder.isEmpty()) {
@@ -80,7 +99,7 @@ internal suspend fun <T> AppContainer.withTranslationPublication(
     val book = database.bookDao().getByUrl(bookUrl) ?: throw IOException("Book is not in the library")
     val url = book.openableUri()?.toUri()?.toAbsoluteUrl() ?: throw IOException("Book is not downloaded")
     try {
-        translationPublicationOpener.withPublication(url, block)
+        translationPublicationOpener.withPublication(url, block = block)
     } catch (e: Exception) {
         // Readium reports a cancelled read as a read error; the cancellation must win.
         ensureActive()
