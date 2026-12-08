@@ -2404,7 +2404,7 @@ class DrivePhase4EndToEndTest {
         assertEquals(SyncOutcome.Success, deviceB.changeEngine.sync().outcome)
         assertEquals(SyncOutcome.Success, deviceA.changeEngine.sync().outcome)
         assertEquals(setOf(reused.fileId!!), deviceA.driveSync.catalogSync.advertisedEpubFileIds(PERM_ID)[sha])
-        assertEquals(setOf(reused.fileId!!), deviceB.driveSync.catalogSync.advertisedEpubFileIds(PERM_ID)[sha])
+        assertEquals(setOf(reused.fileId), deviceB.driveSync.catalogSync.advertisedEpubFileIds(PERM_ID)[sha])
         assertEquals(
             reused.fileId to sha,
             deviceA.driveSync.catalogSync.resolveDownloadSource(PERM_ID, book, sha),

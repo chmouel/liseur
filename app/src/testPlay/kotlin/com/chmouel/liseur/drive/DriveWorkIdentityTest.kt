@@ -531,7 +531,7 @@ class DriveWorkIdentityTest {
         assertEquals(toA.fp, state.publishedFp)
         assertEquals("dev-b", state.originDeviceId)
         assertEquals(DriveCanonicalJson.contentFp(org.json.JSONObject(state.bodyJson!!)), state.contentFp)
-        assertEquals(DriveCanonicalJson.putFp(org.json.JSONObject(state.bodyJson!!), state.lastHlc), state.versionFp)
+        assertEquals(DriveCanonicalJson.putFp(org.json.JSONObject(state.bodyJson), state.lastHlc), state.versionFp)
         assertEquals(toA.body.toString(), state.bodyJson)
         assertEquals("dc:aaa", identity.canonicalWorkKey(perm, "isbn:bbb"))
     }

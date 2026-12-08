@@ -721,6 +721,7 @@ internal class DriveEpubTransferManager(
                     )
                 }
                 afterUploadRequest()
+                currentCoroutineContext().ensureActive()
                 // Deselected during the final PUT: record the created file before trying to
                 // trash it, so a failed or interrupted cleanup is retried and never advertised.
                 suspend fun cleanUpDeselectedCompletion() {

@@ -139,7 +139,7 @@ class DriveSuccessorBeforeResolutionTest {
         val apply = second.dataAction as ReconciliationDataAction.ApplyPut
         assertEquals(succFp, apply.contentFp)
         assertEquals(succFp, second.updatedRecordState!!.versionFp)
-        assertTrue(res1Fp in DriveConflictEngine.decodeFps(second.updatedRecordState!!.resRefsJson))
+        assertTrue(res1Fp in DriveConflictEngine.decodeFps(second.updatedRecordState.resRefsJson))
         assertNull(second.conflictToOpen)
         assertEquals(DriveConflict.STATE_RESOLVED, db.conflicts().get(perm, stored.conflictId)!!.state)
         assertTrue(db.conflicts().unsettledForRecord(perm, domain, key).isEmpty())
@@ -257,7 +257,7 @@ class DriveSuccessorBeforeResolutionTest {
         val second = deliver(first.updatedRecordState!!.toView(), res1, "dev-c", 1L)
         assertEquals(ReconciliationDataAction.ApplyDelete, second.dataAction)
         assertEquals(DriveRecordState.OP_DEL, second.updatedRecordState!!.versionOp)
-        assertNull(second.updatedRecordState!!.contentFp)
+        assertNull(second.updatedRecordState.contentFp)
     }
 
     private fun DriveRecordState.toView() = LocalRecordView(
