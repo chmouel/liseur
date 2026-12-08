@@ -168,6 +168,7 @@ internal class DrivePositionSync(
                     peerId = state.peerId,
                     ackedRevision = progress.localRevision,
                     locatorJson = progress.locatorJson,
+                    adoptedPositionFp = state.pendingDrivePosition()?.adoptedPositionFp,
                     progression = progress.totalProgression,
                     status = status.wireName,
                     now = now,
@@ -279,6 +280,7 @@ internal class DrivePositionSync(
         val now = clock()
         var applied = false
         database.withTransaction {
+            if (peerStateDao.get(bookUrl, state.peerId) != state) return@withTransaction
             val before = progressDao.get(bookUrl)
             applied = progressDao.applyPeerPull(
                 bookUrl = bookUrl,
@@ -291,6 +293,8 @@ internal class DrivePositionSync(
                 coverage = state.pendingCoverage,
             )
             if (applied) {
+                val adopted = state.pendingDrivePosition()
+                recordAdoption(bookUrl, drivePeerId, adopted)
                 if (before != null) {
                     settleAgreeingPositions(
                         bookUrl, drivePeerId, before, alias,
@@ -305,6 +309,7 @@ internal class DrivePositionSync(
                         peerId = state.peerId,
                         ackedRevision = atRevision + 1L,
                         locatorJson = locator,
+                        adoptedPositionFp = adopted?.adoptedPositionFp,
                         progression = progression,
                         status = status.wireName,
                         now = now,
@@ -782,6 +787,26 @@ internal class DrivePositionSync(
             progress.hasPendingUnreadReset(peerState.ackedRevision)
     }
 
+    private fun DrivePositionBody.positionFingerprint(): String = DriveCanonicalJson.contentFp(
+        mapOf(
+            "deviceId" to deviceId,
+            "workKey" to workKey,
+            "editionSha" to editionSha,
+            "locatorJson" to DriveCanonicalJson.canonicalizeJsonString(locatorJson),
+            "totalProgression" to totalProgression,
+        ),
+    )
+
+    private fun DrivePositionBody.pendingJson(): String = DriveCanonicalJson.encode(DriveWireCodec.encodePositionBody(this))
+
+    private fun SyncPeerState.pendingDrivePosition(): DrivePositionBody? =
+        pendingDrivePositionJson?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) }
+
+    private suspend fun recordAdoption(bookUrl: String, drivePeerId: String, body: DrivePositionBody?) {
+        peerStateDao.insertPositionAcknowledgement(bookUrl, drivePeerId, 0)
+        peerStateDao.setDriveAdoptedPosition(bookUrl, drivePeerId, body?.positionFingerprint())
+    }
+
     private fun DriveRecordState.lastPublishedPosition(): String? =
         publishedPositionJson ?: bodyJson.takeIf { publishedFp == versionFp }
 
@@ -1237,7 +1262,7 @@ internal class DrivePositionSync(
         if (existing != null && record.hlc <= existing.lastHlc) return
 
         val canonicalWorkKey = workIdentity.canonicalWorkKey(permissionId, body.workKey)
-        val incoming = RemotePosition(record.hlc, record.k, record.fp, body)
+        val incoming = RemotePosition(record.hlc, record.k, body)
         val previousPositions = remotePositions(permissionId, localDeviceId)
             .filter { workIdentity.canonicalWorkKey(permissionId, it.body.workKey) == canonicalWorkKey }
         val previousHead = previousPositions.filter { it.body.deviceId == body.deviceId && it.recordKey != record.k }
@@ -1253,7 +1278,7 @@ internal class DrivePositionSync(
         if (previousHead == null || remotePositionOrder.compare(incoming, previousHead) > 0) {
             for (alias in matchingAliases) {
                 migrateLegacyPending(drivePeerId, alias, previousPositions, supersedingWriter = body.deviceId)
-                reconcileIncomingPositionForBook(permissionId, localDeviceId, drivePeerId, alias, body, now, handleStatus, record.hlc, record.fp)
+                reconcileIncomingPositionForBook(permissionId, localDeviceId, drivePeerId, alias, body, now, handleStatus, record.hlc)
             }
         }
 
@@ -1312,7 +1337,7 @@ internal class DrivePositionSync(
                 val writerPeerId = "$drivePeerId/${position.body.deviceId}"
                 val pending = peerStateDao.get(alias.bookUrl, writerPeerId)
                 if (pending?.hasPending == true && (pending.pendingHlc == null || pending.pendingHlc >= position.lastHlc)) continue
-                reconcileIncomingPositionForBook(permissionId, localDeviceId, drivePeerId, alias, position.body, now, index == positions.lastIndex, position.lastHlc, position.fp)
+                reconcileIncomingPositionForBook(permissionId, localDeviceId, drivePeerId, alias, position.body, now, index == positions.lastIndex, position.lastHlc)
             }
             identities.markSeeded(alias.bookUrl, drivePeerId)
         }
@@ -1321,7 +1346,6 @@ internal class DrivePositionSync(
     private class RemotePosition(
         val lastHlc: String,
         val recordKey: String,
-        val fp: String,
         val body: DrivePositionBody,
     )
 
@@ -1361,7 +1385,8 @@ internal class DrivePositionSync(
                 editionSha = legacy.pendingEditionSha,
                 seq = legacy.pendingSeq,
                 coverage = legacy.pendingCoverage,
-                hlc = matches.filter { it.body.deviceId == writer }.maxOfOrNull { it.lastHlc },
+                drivePositionJson = matches.maxBy { it.lastHlc }.body.pendingJson(),
+                hlc = matches.maxOf { it.lastHlc },
             )
             peerStateDao.clearPending(alias.bookUrl, drivePeerId)
         }
@@ -1374,7 +1399,7 @@ internal class DrivePositionSync(
                 ?.let { runCatching { DriveWireCodec.decodePositionBody(JSONObject(it)) }.getOrNull() }
                 ?.takeIf { it.deviceId != localDeviceId }
                 ?: return@mapNotNull null
-            RemotePosition(state.lastHlc, state.recordKey, state.versionFp, body)
+            RemotePosition(state.lastHlc, state.recordKey, body)
         }
 
     private val remotePositionOrder = compareBy<RemotePosition>(
@@ -1469,7 +1494,6 @@ internal class DrivePositionSync(
         now: Long,
         handleStatus: Boolean,
         hlc: String,
-        fp: String,
     ) {
         val bookUrl = alias.bookUrl
         var stored = progressDao.get(bookUrl)
@@ -1500,6 +1524,7 @@ internal class DrivePositionSync(
                 locatorJson = null,
                 editionSha = body.editionSha,
                 coverage = body.coverage,
+                drivePositionJson = body.pendingJson(),
                 hlc = hlc,
             )
             return
@@ -1569,6 +1594,7 @@ internal class DrivePositionSync(
                     locatorJson = null,
                     editionSha = body.editionSha,
                     coverage = body.coverage,
+                    drivePositionJson = body.pendingJson(),
                     hlc = hlc,
                 )
                 return
@@ -1664,7 +1690,8 @@ internal class DrivePositionSync(
                 ?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) }
                 ?.takeIf { snapshot ->
                     if (body.adoptedPositionFp != null) {
-                        body.adoptedPositionFp == published.publishedFp
+                        body.adoptedPositionFp != peerState?.driveAdoptedPositionFp &&
+                            body.adoptedPositionFp == snapshot.positionFingerprint()
                     } else {
                         hadDeliveryDebt && snapshot.totalProgression == body.totalProgression && snapshot.readAt == body.readAt &&
                             ExactLocatorAnchor.agreement(snapshot.locatorJson, body.locatorJson) != false
@@ -1709,6 +1736,7 @@ internal class DrivePositionSync(
                     peerId = writerPeerId,
                     ackedRevision = stored?.localRevision ?: 0L,
                     locatorJson = exactRemote,
+                    adoptedPositionFp = body.adoptedPositionFp,
                     progression = stored?.totalProgression,
                     status = localState?.status?.wireName,
                     now = now,
@@ -1739,8 +1767,7 @@ internal class DrivePositionSync(
                         )
                     }
                     if (applied) {
-                        peerStateDao.insertPositionAcknowledgement(bookUrl, drivePeerId, 0)
-                        peerStateDao.setDriveAdoptedPosition(bookUrl, drivePeerId, fp)
+                        recordAdoption(bookUrl, drivePeerId, body)
                         if (stored != null) {
                             settleAgreeingPositions(
                                 bookUrl, drivePeerId, stored, alias,
@@ -1752,6 +1779,7 @@ internal class DrivePositionSync(
                             peerId = writerPeerId,
                             ackedRevision = expected + 1L,
                             locatorJson = exactRemote,
+                            adoptedPositionFp = body.adoptedPositionFp,
                             progression = progression,
                             status = decision.state.status.wireName,
                             now = now,
@@ -1767,6 +1795,7 @@ internal class DrivePositionSync(
                             locatorJson = body.locatorJson.takeUnless { it == ReadingProgress.EMPTY_LOCATOR },
                             editionSha = body.editionSha,
                             coverage = body.coverage,
+                            drivePositionJson = body.pendingJson(),
                             hlc = hlc,
                         )
                     }
@@ -1796,6 +1825,7 @@ internal class DrivePositionSync(
             locatorJson = body.locatorJson.takeUnless { it == ReadingProgress.EMPTY_LOCATOR },
             editionSha = body.editionSha,
             coverage = body.coverage,
+            drivePositionJson = body.pendingJson(),
             hlc = hlc,
         )
     }

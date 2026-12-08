@@ -1140,7 +1140,7 @@ with outcome `delete`) when it reaches those records:
     > sync_peer_state.acked_revision`, else `null`)
   - `readAt`: `Long?` (epoch ms when reading occurred; `reading_progress.read_at
     ?: reading_progress.updated_at`)
-  - Optional `adoptedPositionFp` identifies the Drive position record this
+  - Optional `adoptedPositionFp` identifies the source device, work, edition and reading position this
     reader last adopted for the book. Later reading moves retain it so a peer
     can recover the shared baseline from a compacted snapshot.
   - `updatedAt`: `Long` (epoch ms)
@@ -1221,7 +1221,8 @@ with outcome `delete`) when it reaches those records:
     of the position adopted from Drive. An upload settles delivery.
     Agreement with each writer remains in that writer's row. When a writer
     reports adopting this device's last published position, that publication
-    is the shared baseline, even if compaction removed an intermediate echo.
+    is the shared baseline until a later agreement with that writer supersedes it.
+    The identity survives status-only publications and snapshot compaction.
     This allows a reader to go back after a handoff while preserving the
     furthest position when both devices moved independently.
     A pending writer position retains its HLC so seeding cannot replace it
