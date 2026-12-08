@@ -1061,6 +1061,57 @@ class DrivePhase3EndToEndTest {
     }
 
     @Test
+    fun `agreement after both uploads is published without another reading move`() = runTest {
+        verifyIndependentAgreement(mergeWork = false)
+    }
+
+    @Test
+    fun `a handoff under the merged ISBN recognizes the original SHA publication`() = runTest {
+        verifyIndependentAgreement(mergeWork = true)
+    }
+
+    private suspend fun verifyIndependentAgreement(mergeWork: Boolean) {
+        val sha = "a".repeat(64)
+        val a = peakBook("identity-a")
+        val b = peakBook("identity-b")
+        deviceA.connect()
+        deviceB.connect()
+        deviceA.addBook(a, sha)
+        deviceB.addBook(b, sha)
+        deviceA.workIdentity.resolveBook(PERM_ID, a)
+        deviceB.workIdentity.resolveBook(PERM_ID, b)
+
+        suspend fun publish(device: DeviceHarness): DriveWireRecord {
+            val sync = device.positionSync
+            val batch = sync.collectDirtyRecords(PERM_ID, device.deviceId) { device.changeEngine.nextHlc(PERM_ID) }
+            sync.acknowledgePublished(PERM_ID, batch.records, batch.positionAcks, batch.peakAcks)
+            return batch.records.single { it.d == DriveWireCodec.DOMAIN_POSITION }
+        }
+
+        val start = System.currentTimeMillis()
+        deviceA.read(a.url, 0.3, start)
+        deviceB.positionSync.applyRemotePosition(PERM_ID, "dev-b", publish(deviceA), "dev-a", 1)
+        deviceA.positionSync.applyRemotePosition(PERM_ID, "dev-a", publish(deviceB), "dev-b", 1)
+        deviceA.read(a.url, 0.7, start + 2_000)
+        deviceB.read(b.url, 0.7, start + 2_000)
+        val a70 = publish(deviceA)
+        publish(deviceB)
+        deviceB.positionSync.applyRemotePosition(PERM_ID, "dev-b", a70, "dev-a", 2)
+        if (mergeWork) {
+            for ((device, book) in listOf(deviceA to a, deviceB to b)) {
+                device.workIdentity.confirmMerge(PERM_ID, book.url, "sha:$sha", "isbn:9780547928227", device.changeEngine.nextHlc(PERM_ID))
+            }
+            deviceB.read(b.url, 0.2, start + 3_000)
+        } else {
+            deviceA.read(a.url, 0.2, start + 3_000)
+        }
+        val update = publish(deviceB)
+        if (mergeWork) assertEquals("isbn:9780547928227/dev-b", update.k)
+        deviceA.positionSync.applyRemotePosition(PERM_ID, "dev-a", update, "dev-b", 3)
+        assertEquals(0.2, deviceA.liseurDb.readingProgressDao().get(a.url)!!.totalProgression!!, 0.0001)
+    }
+
+    @Test
     fun `older position from the same writer cannot win through a merged work key`() = runTest {
         deviceB.connect()
         val sha = "a".repeat(64)

@@ -840,14 +840,23 @@ internal class DrivePositionSync(
         // before the dirty filter, and across every local edition even for a single-book sync,
         // so an older edition never overwrites an ACKed winner.
         val local = if (bookUrlFilter == null) resolved else resolved.filter { it.book.url == bookUrlFilter }
+        val agreementsByBook = peerStateDao.drivePositionAgreements(bookUrlFilter, drivePeerId).groupBy { it.bookUrl }
         for (winner in resolved.groupBy { it.workKey to deviceId }
             .values
             .map { group -> group.maxWith(POSITION_WINNER_ORDER) }
-            .filter { bookUrlFilter == null || it.book.url == bookUrlFilter }
-            .filter { it.owesPosition() }) {
+            .filter { bookUrlFilter == null || it.book.url == bookUrlFilter }) {
             val book = winner.book
             val workKey = winner.workKey
             val progress = winner.progress
+            val agreements = agreementsByBook[book.url].orEmpty().associate { it.writer to it.fingerprint }
+            val owesPosition = winner.owesPosition()
+            if (!owesPosition && agreements.isEmpty()) continue
+            val posKey = positionRecordKey(workKey, deviceId)
+            val existing = recordStates.get(permissionId, DriveWireCodec.DOMAIN_POSITION, posKey)
+            if (!owesPosition) {
+                val published = existing?.lastPublishedPosition()?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) }
+                if (published?.adoptedPositions == agreements) continue
+            }
             val pendingUnread = progress.hasPendingUnreadReset(winner.peerState?.ackedRevision ?: 0L)
             val editionSha = identities.fingerprint(book.url)?.sha256?.lowercase(Locale.ROOT)
                 ?: winner.aliasEditionSha?.lowercase(Locale.ROOT)
@@ -857,7 +866,6 @@ internal class DrivePositionSync(
                 progress.partialCoverage,
             )
             val choice = ReadingStatusChoice.forOverride(progress.override)
-            val posKey = positionRecordKey(workKey, deviceId)
             val body = DrivePositionBody(
                 workKey = workKey,
                 deviceId = deviceId,
@@ -870,14 +878,13 @@ internal class DrivePositionSync(
                 finishedOverride = choice.wireName,
                 coverage = progress.coverage,
                 unreadResetAt = if (pendingUnread) progress.updatedAt else null,
-                adoptedPositions = peerStateDao.drivePositionAgreements(book.url, drivePeerId).associate { it.writer to it.fingerprint },
+                adoptedPositions = agreements,
                 positionRevision = progress.lastMoveRevision ?: progress.positionRevision,
                 readAt = progress.readAt ?: progress.updatedAt,
                 updatedAt = progress.updatedAt,
             )
             val bodyMap = DriveWireCodec.encodePositionBody(body)
             val contentFp = DriveCanonicalJson.contentFp(bodyMap)
-            val existing = recordStates.get(permissionId, DriveWireCodec.DOMAIN_POSITION, posKey)
             if (existing == null || existing.contentFp != contentFp || existing.publishedFp != existing.versionFp) {
                 val unchanged = existing?.versionOp == DriveRecordState.OP_PUT && existing.contentFp == contentFp
                 val hlc = if (unchanged) requireNotNull(existing).authoringHlc else nextHlc()
@@ -1816,22 +1823,23 @@ internal class DrivePositionSync(
     ): DrivePositionBody? {
         val adopted = remote.adoptedPositions[localDeviceId]
         if (adopted != null && adopted == writer?.driveAdoptedPositionFp) return null
-        val key = positionRecordKey(remote.workKey, localDeviceId)
-        val state = recordStates.get(permissionId, DriveWireCodec.DOMAIN_POSITION, key)
-        val published = state?.lastPublishedPosition()?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) }
-        if (adopted == null) {
-            return published?.takeIf {
-                hadDeliveryDebt && it.totalProgression == remote.totalProgression && it.readAt == remote.readAt &&
-                    ExactLocatorAnchor.agreement(it.locatorJson, remote.locatorJson) != false
-            }
+        val keys = workIdentity.equivalentWorkKeys(permissionId, remote.workKey).map { positionRecordKey(it, localDeviceId) }
+        for (key in keys) {
+            val state = recordStates.get(permissionId, DriveWireCodec.DOMAIN_POSITION, key)
+            val published = state?.lastPublishedPosition()?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) } ?: continue
+            if (adopted != null) {
+                if (published.positionFingerprint() == adopted) return published
+            } else if (hadDeliveryDebt && published.totalProgression == remote.totalProgression && published.readAt == remote.readAt &&
+                ExactLocatorAnchor.agreement(published.locatorJson, remote.locatorJson) != false
+            ) return published
         }
-        if (published?.positionFingerprint() == adopted) return published
+        if (adopted == null) return null
         // A peer can read an uploaded batch before its publisher commits the delivery acknowledgement.
         val inFlight = store.outbox().inFlight(permissionId) ?: return null
-        val record = DriveWireCodec.decodeDeltaBatch(inFlight.payload).records.firstOrNull {
-            it.d == DriveWireCodec.DOMAIN_POSITION && it.k == key
-        }
-        return record?.body?.let(DriveWireCodec::decodePositionBody)?.takeIf { it.positionFingerprint() == adopted }
+        return DriveWireCodec.decodeDeltaBatch(inFlight.payload).records.asSequence()
+            .filter { it.d == DriveWireCodec.DOMAIN_POSITION && it.k in keys }
+            .mapNotNull { it.body?.let(DriveWireCodec::decodePositionBody) }
+            .firstOrNull { it.positionFingerprint() == adopted }
     }
 
     private suspend fun preserveRacedPosition(bookUrl: String, writerPeerId: String, body: DrivePositionBody, hlc: String) {

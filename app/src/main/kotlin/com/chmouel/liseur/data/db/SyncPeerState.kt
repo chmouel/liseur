@@ -103,7 +103,7 @@ data class SyncPeerState(
     val hasPendingStatusAct: Boolean get() = hasPendingStatus && pendingChoice() != null
 }
 
-data class DrivePositionAgreement(val writer: String, val fingerprint: String)
+data class DrivePositionAgreement(val bookUrl: String, val writer: String, val fingerprint: String)
 
 @Dao
 abstract class SyncPeerStateDao {
@@ -431,12 +431,12 @@ abstract class SyncPeerStateDao {
 
     @Query(
         """
-        SELECT substr(peer_id, length(:account) + 2) AS writer, drive_agreed_position_fp AS fingerprint
-        FROM sync_peer_state WHERE book_url = :bookUrl AND drive_agreed_position_fp IS NOT NULL
+        SELECT book_url AS bookUrl, substr(peer_id, length(:account) + 2) AS writer, drive_agreed_position_fp AS fingerprint
+        FROM sync_peer_state WHERE (:bookUrl IS NULL OR book_url = :bookUrl) AND drive_agreed_position_fp IS NOT NULL
           AND substr(peer_id, 1, length(:account) + 1) = :account || '/'
         """,
     )
-    abstract suspend fun drivePositionAgreements(bookUrl: String, account: String): List<DrivePositionAgreement>
+    abstract suspend fun drivePositionAgreements(bookUrl: String?, account: String): List<DrivePositionAgreement>
 
     @Transaction
     open suspend fun settlePositionRevision(bookUrl: String, peerId: String, revision: Long) {
