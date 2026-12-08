@@ -57,6 +57,8 @@ internal class PlayUsageReporting(
     private val providerNamesRead = AtomicBoolean(false)
     private val held = ConcurrentLinkedQueue<Pair<UsageEvent, Map<String, String>>>()
     private val heldCount = AtomicInteger()
+    private val epochLock = Any()
+    @Volatile private var epoch: Any? = null
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -70,6 +72,15 @@ internal class PlayUsageReporting(
 
     override fun setScreen(screen: String) {
         currentScreen = screen
+    }
+
+    override fun beginSession(): (UsageEvent) -> Unit {
+        val started = epoch ?: return {}
+        return { event ->
+            synchronized(epochLock) {
+                if (epoch === started) capture(event)
+            }
+        }
     }
 
     // Lock-free: opt-out holds the monitor while it drains queues, and
@@ -109,7 +120,10 @@ internal class PlayUsageReporting(
     override suspend fun setEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
         synchronized(this@PlayUsageReporting) {
             if (choice.enabled == enabled) return@synchronized
-            if (!enabled) gate.set(false)
+            if (!enabled) {
+                synchronized(epochLock) { epoch = null }
+                gate.set(false)
+            }
             val next = ReportingChoice(enabled, UUID.randomUUID().toString())
             try {
                 preference.write(next)
@@ -188,6 +202,7 @@ internal class PlayUsageReporting(
             }
         }
         client = client?.also { it.setup(config); it.optIn() } ?: PostHog.with(config)
+        synchronized(epochLock) { epoch = Any() }
         previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         crashHandler = Thread.UncaughtExceptionHandler { thread, error ->
             try {
@@ -234,6 +249,7 @@ internal class PlayUsageReporting(
 
     @Synchronized
     internal fun stop() {
+        synchronized(epochLock) { epoch = null }
         gate.set(false)
         held.clear()
         heldCount.set(0)

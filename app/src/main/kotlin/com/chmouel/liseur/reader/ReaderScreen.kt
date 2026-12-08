@@ -2808,6 +2808,7 @@ internal fun ReaderScreen(
      * meanwhile, or another navigator, makes it give up.
      */
     suspend fun startTranslatingPage(nav: EpubNavigatorFragment, selection: Locator, source: String?, target: String): Boolean {
+        val report = context.container.usageReporting.beginSession()
         // This book read aloud in these languages: the page takes up the voice's translations.
         val shared = readAloud?.bookId?.let(readAloudFeature::translation)
             ?.takeIf { it.source == source && it.target == target }
@@ -2827,7 +2828,12 @@ internal fun ReaderScreen(
         ) { translations, start ->
             val run = PageTranslation<Locator>(effectScope, translations, { place ->
                 PublicationContext.sentences(publication, place, source)
-            }, behind = { sentence -> navigatorNow?.let { TranslatedPages.behind(it, sentence) } ?: false })
+            }, behind = { sentence -> navigatorNow?.let { TranslatedPages.behind(it, sentence) } ?: false },
+                onOutcome = { ready ->
+                    val event = if (ready) com.chmouel.liseur.insights.UsageEvent.PAGE_TRANSLATION_READY
+                    else com.chmouel.liseur.insights.UsageEvent.PAGE_TRANSLATION_HALTED
+                    report(event)
+                })
             cachedBookOrbitCfi = null
             // A place measured on the book's words is no longer the page's, nor will one measured from now on be.
             heldPlace.retire()

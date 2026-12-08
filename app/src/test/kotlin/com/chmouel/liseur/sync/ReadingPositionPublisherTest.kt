@@ -24,6 +24,36 @@ import org.junit.Test
 class ReadingPositionPublisherTest {
 
     @Test
+    fun `queued completion uses reporting state when it was accepted`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var reporting = false
+        var reports = 0
+        val sync = LatestPositionSync(backgroundScope, { SyncOutcome.Success }, {}, { _, _ -> })
+        val publisher = ReadingPositionPublisher(
+            scope = backgroundScope,
+            overrideFor = { FinishedOverride.NONE },
+            persist = { _, _ -> }, refreshFinished = {}, markFinished = {},
+            latestSync = sync, scheduleClose = {}, onError = { _, error -> throw error },
+            beginCompletionReport = {
+                val allowed = reporting
+                val report: () -> Unit = { if (allowed) reports++ }
+                report
+            },
+            markFinishedWithReport = { _, report -> report() },
+        )
+        publisher.afterQueuedWrites { gate.await() }
+        runCurrent()
+        publisher.completeBook("book")
+        reporting = true
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(0, reports)
+        publisher.completeBook("book")
+        runCurrent()
+        assertEquals(1, reports)
+    }
+
+    @Test
     fun `one committed page starts one sync`() = runTest {
         val requested = mutableListOf<String>()
         val sync = LatestPositionSync(

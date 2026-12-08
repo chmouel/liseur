@@ -138,7 +138,10 @@ internal fun BrowseListing.unique(): BrowseListing = copy(
     books = books.distinctBy { it.remoteId },
 )
 
-class BrowseLibrariesViewModel(private val catalogs: BrowseCatalogRepository) : ViewModel() {
+class BrowseLibrariesViewModel(
+    private val catalogs: BrowseCatalogRepository,
+    private val beginConnection: () -> () -> Unit = { {} },
+) : ViewModel() {
     private val _state = MutableStateFlow(BrowseLibrariesState())
     val state = _state.asStateFlow()
 
@@ -211,12 +214,14 @@ class BrowseLibrariesViewModel(private val catalogs: BrowseCatalogRepository) : 
     ) {
         if (_state.value.connecting) return
         val generation = connectionGeneration
+        val reportConnection = beginConnection()
         _state.update { it.copy(connecting = true, connectionFailure = null) }
         connectJob = viewModelScope.launch {
             try {
                 val result = catalogs.connect(kind, address, username, password, apiKey, deviceToken, allowHttp)
                 if (generation != connectionGeneration) return@launch
                 if (result.id != null) {
+                    runCatching { reportConnection() }
                     _state.update { it.copy(formOpen = false, connecting = false) }
                     openServer(result.id)
                 } else {
@@ -285,6 +290,7 @@ class BrowseLibrariesViewModel(private val catalogs: BrowseCatalogRepository) : 
             return
         }
         val generation = presetGeneration
+        val reportConnection = beginConnection()
         _state.update { it.copy(connectingPreset = preset, presetFailure = null) }
         presetJob = viewModelScope.launch {
             // The saved list comes from the database. Matching before it
@@ -306,6 +312,7 @@ class BrowseLibrariesViewModel(private val catalogs: BrowseCatalogRepository) : 
             }
             if (generation != presetGeneration) return@launch
             if (id != null) {
+                runCatching { reportConnection() }
                 leaveChooserFor(id)
             } else {
                 _state.update { it.copy(connectingPreset = null, presetFailure = preset) }
@@ -675,7 +682,12 @@ class BrowseLibrariesViewModel(private val catalogs: BrowseCatalogRepository) : 
 
         val Factory = viewModelFactory {
             initializer {
-                BrowseLibrariesViewModel(checkNotNull(this[APPLICATION_KEY]).container.browseCatalog)
+                val container = checkNotNull(this[APPLICATION_KEY]).container
+                BrowseLibrariesViewModel(container.browseCatalog) {
+                    val capture = container.usageReporting.beginSession()
+                    val report: () -> Unit = { capture(com.chmouel.liseur.insights.UsageEvent.LIBRARY_CONNECTED) }
+                    report
+                }
             }
         }
     }

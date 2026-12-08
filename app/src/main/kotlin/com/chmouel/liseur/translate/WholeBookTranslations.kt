@@ -30,7 +30,7 @@ import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Publication
 
 /** One accepted start. Identity, not the book, tells successive runs of the same book apart. */
-internal class WholeBookRun(val preview: WholeBookPreview)
+internal class WholeBookRun(val preview: WholeBookPreview, val report: (com.chmouel.liseur.insights.UsageEvent) -> Unit = {})
 
 internal class WholeBookTranslations(
     private val context: Context,
@@ -218,7 +218,7 @@ internal class WholeBookTranslations(
         require(retryFailures == preview.retryFailures)
         synchronized(lock) {
             if (run != null) throw WholeBookBusyException()
-            run = WholeBookRun(preview).also { pending = it }
+            run = WholeBookRun(preview, container.usageReporting.beginSession()).also { pending = it }
             stopReason = "interrupted"
             stopped = false
         }
@@ -305,7 +305,7 @@ internal class WholeBookTranslations(
         }
     }
 
-    internal suspend fun execute(preview: WholeBookPreview, progress: (Int, Int) -> Unit) {
+    internal suspend fun execute(preview: WholeBookPreview, report: (com.chmouel.liseur.insights.UsageEvent) -> Unit = {}, progress: (Int, Int) -> Unit) {
         var record: KeptTranslation? = null
         var translator: SentenceTranslator? = null
         try {
@@ -336,7 +336,7 @@ internal class WholeBookTranslations(
                     )
                     WholeBookTranslation(
                         pinned, requests,
-                        store(preview.bookUrl, current.generation, preview.sourceFingerprint, preview.total, progress),
+                        store(preview.bookUrl, current.generation, preview.sourceFingerprint, preview.total, progress, report),
                         online = container.networkAvailability::isAvailable,
                         requestCharacters = feature.wholeBookPrompt(preview.source, preview.target, preview.bookUrl),
                     ).run(publication.translationSentences(preview.source), preview.identity, preview.total)
@@ -352,6 +352,7 @@ internal class WholeBookTranslations(
             }
             throw e
         } catch (e: Exception) {
+            runCatching { report(com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_FAILED) }
             Log.w(TAG, "Whole-book translation paused: ${e.javaClass.simpleName}")
             val reason = wholeBookPauseReasonFor(e)
             val current = record
@@ -399,6 +400,7 @@ internal class WholeBookTranslations(
         sourceFingerprint: String? = null,
         total: Int = 0,
         progress: (Int, Int) -> Unit = { _, _ -> },
+        report: (com.chmouel.liseur.insights.UsageEvent) -> Unit = {},
     ): WholeBookStore = object : WholeBookStore {
         override suspend fun scanLookups(keys: List<String>): List<WholeBookLookup> =
             saved.scanLookups(bookUrl, keys).map { WholeBookLookup(it.translation, it.failed) }
@@ -429,6 +431,9 @@ internal class WholeBookTranslations(
             if (saved.complete(bookUrl, checkNotNull(generation)) == KeptWriteResult.INVALIDATED) {
                 throw CancellationException("Translation deleted")
             }
+            val event = if (failed == 0) com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED
+                else com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_PARTIAL
+            runCatching { report(event) }
         }
     }
 

@@ -81,7 +81,7 @@ class WholeBookTranslationService : Service() {
         val job = scope.launch(start = CoroutineStart.LAZY) {
             var lastNotification = 0L
             try {
-                coordinator.execute(preview) { done, total ->
+                coordinator.execute(preview, run.report) { done, total ->
                     val now = SystemClock.elapsedRealtime()
                     val allowed = Build.VERSION.SDK_INT < 33 ||
                         ContextCompat.checkSelfPermission(this@WholeBookTranslationService, Manifest.permission.POST_NOTIFICATIONS) ==

@@ -82,7 +82,7 @@ class BrowseLibrariesViewModelTest {
         db.close()
     }
 
-    private fun model(): BrowseLibrariesViewModel {
+    private fun model(beginConnection: () -> () -> Unit = { {} }): BrowseLibrariesViewModel {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         val removal = BookRemoval(
             db.bookDao(),
@@ -116,6 +116,7 @@ class BrowseLibrariesViewModelTest {
                 inTransaction = { it() },
                 metadata = db.bookMetadataDao(),
             ),
+            beginConnection,
         )
         // Kept so the view model's own coroutines are cancelled before the
         // test dispatcher is uninstalled; one still collecting Room flows
@@ -158,6 +159,21 @@ class BrowseLibrariesViewModelTest {
         assertFalse(model.state.value.chooserOpen)
         assertNull(model.state.value.connectingPreset)
         assertEquals(1, db.remoteServerDao().browseServers().size)
+    }
+
+    @Test
+    fun `only a newly connected preset reports a connection`() = withMain {
+        var reports = 0
+        val model = model { { reports++ } }
+        ready(model)
+        model.openFreeCatalogs()
+        model.connectPreset(FreeCatalog.GUTENBERG)
+        runCurrent()
+        assertEquals(1, reports)
+        model.openFreeCatalogs()
+        model.connectPreset(FreeCatalog.GUTENBERG)
+        runCurrent()
+        assertEquals(1, reports)
     }
 
     @Test

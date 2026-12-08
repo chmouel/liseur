@@ -186,6 +186,11 @@ class AppContainer(
         ReadingSessionManager(
             dao = database.readingSessionDao(),
             scope = applicationScope,
+            onStarted = {
+                val report = usageReporting.beginSession()
+                val finish: (Long) -> Unit = { duration -> report(com.chmouel.liseur.insights.readingSessionEvent(duration)) }
+                finish
+            },
         )
 
     val bookRemoval =
@@ -488,6 +493,11 @@ class AppContainer(
             // Awaited, so the clear is recorded before finishing returns; the
             // sync that sends it is only signalled.
             onFinished = { clearTranslationsOnFinish(it) },
+            beginFinish = {
+                val capture = usageReporting.beginSession()
+                val report: () -> Unit = { capture(com.chmouel.liseur.insights.UsageEvent.BOOK_FINISHED) }
+                report
+            },
             // Written in the position queue, so a page turn accepted after the
             // tap is ordered after the choice instead of under it.
             inWriteOrder = { action -> readingPositions.inOrder(action) },
@@ -1121,6 +1131,33 @@ class AppContainer(
                 ),
             ),
             carryOn = { PositionSyncWorker.continueBootstrap(context.applicationContext) },
+            onRun = {
+                val capture = usageReporting.beginSession()
+                capture(com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_STARTED)
+                val report: (com.chmouel.liseur.data.remote.SyncOutcome?) -> Unit = { outcome ->
+                    val event = when (outcome) {
+                        null -> com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_OTHER_FAILED
+                        com.chmouel.liseur.data.remote.SyncOutcome.Success -> com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_SUCCEEDED
+                        com.chmouel.liseur.data.remote.SyncOutcome.Incomplete -> com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_INCOMPLETE
+                        com.chmouel.liseur.data.remote.SyncOutcome.NotApplicable -> com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_NOT_APPLICABLE
+                        is com.chmouel.liseur.data.remote.SyncOutcome.Failure, is com.chmouel.liseur.data.remote.SyncOutcome.Partial -> {
+                            val reason = when (outcome) {
+                                is com.chmouel.liseur.data.remote.SyncOutcome.Failure -> outcome.reason
+                                is com.chmouel.liseur.data.remote.SyncOutcome.Partial -> outcome.reason
+                            }
+                            when (reason) {
+                                com.chmouel.liseur.data.remote.SyncFailure.Offline, com.chmouel.liseur.data.remote.SyncFailure.Timeout,
+                                com.chmouel.liseur.data.remote.SyncFailure.LocalNetworkBlocked -> com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_NETWORK_FAILED
+                                com.chmouel.liseur.data.remote.SyncFailure.Unauthorised, com.chmouel.liseur.data.remote.SyncFailure.Forbidden -> com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_AUTH_FAILED
+                                is com.chmouel.liseur.data.remote.SyncFailure.ServerError -> com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_SERVER_FAILED
+                                else -> com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_OTHER_FAILED
+                            }
+                        }
+                    }
+                    capture(event)
+                }
+                report
+            },
         )
 
     private val latestPositionSync =
@@ -1184,6 +1221,12 @@ class AppContainer(
                 .BookOrbitLocalPositionWriter(database)::save,
             refreshFinished = finishedState::refreshFromProgress,
             markFinished = { finishedState.recordFinished(it) },
+            beginCompletionReport = {
+                val capture = usageReporting.beginSession()
+                val report: () -> Unit = { capture(com.chmouel.liseur.insights.UsageEvent.BOOK_FINISHED) }
+                report
+            },
+            markFinishedWithReport = { book, report -> finishedState.recordFinished(book, report) },
             latestSync = latestPositionSync,
             scheduleClose = {
                 PositionSyncWorker.pushBook(context.applicationContext, it)

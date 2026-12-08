@@ -93,6 +93,7 @@ internal class ReadAloudSession(
     private val onNotice: (ReadAloudNotice) -> Unit,
     private val onEnded: (ReadAloudSession) -> Unit,
     private val onChapterEnded: () -> Unit,
+    private val onCompleted: () -> Unit = {},
     /**
      * Told the place heard each time it pauses there, read in the book's
      * own words, and null once that pause no longer stands: playing on,
@@ -305,7 +306,12 @@ internal class ReadAloudSession(
         }
         scope.launch {
             playback.navigator.flatMapLatest { it?.playback ?: emptyFlow() }
-                .collect { if (it.state is TtsNavigator.State.Ended) stop() }
+                .collect {
+                    if (it.state is TtsNavigator.State.Ended && !ended) {
+                        onCompleted()
+                        stop()
+                    }
+                }
         }
         scope.launch {
             playback.failure.filterNotNull().collect { failure ->

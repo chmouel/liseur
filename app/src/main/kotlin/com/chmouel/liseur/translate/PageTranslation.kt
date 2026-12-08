@@ -204,6 +204,7 @@ internal class PageTranslation<P>(
     private val sentencesFrom: (P) -> PageSentences,
     private val ahead: Int = AHEAD,
     private val behind: suspend (PageSentence) -> Boolean = { false },
+    private val onOutcome: (Boolean) -> Unit = {},
 ) {
     constructor(
         scope: CoroutineScope,
@@ -239,6 +240,8 @@ internal class PageTranslation<P>(
     private var nextId = 0
     private var job: Job? = null
     private var asking: Job? = null
+    private var reportedReady = false
+    private var reportedHalt = false
 
     fun start(place: P, key: String) {
         check(job == null) { "Already started" }
@@ -422,6 +425,10 @@ internal class PageTranslation<P>(
                 continue
             } catch (e: TranslationError) {
                 if (e.halts) {
+                    if (!reportedHalt) {
+                        reportedHalt = true
+                        runCatching { onOutcome(false) }
+                    }
                     halted = e
                     continue
                 }
@@ -433,6 +440,10 @@ internal class PageTranslation<P>(
             walked += sentence
             previous = sentence
             if (translation != null && placed.add(sentence)) {
+                if (!reportedReady) {
+                    reportedReady = true
+                    runCatching { onOutcome(true) }
+                }
                 walked.getOrNull(walked.size - 2)?.let { predecessors[sentence] = it }
                 val swap = PageSwap(nextId++, sentence, translation.text, translation.by)
                 mutableSwaps.value += sentence.href to (mutableSwaps.value[sentence.href].orEmpty() + swap)

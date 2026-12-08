@@ -234,6 +234,35 @@ class ReportingTest {
         }
     }
 
+    @Test fun delayedReportsDoNotCrossAnOptOutEpoch() = runBlocking {
+        val server = MockWebServer()
+        server.start(InetAddress.getByName("127.0.0.1"), 0)
+        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString())
+        try {
+            val before = reports.beginSession()
+            reports.setEnabled(false)
+            val disabled = reports.beginSession()
+            reports.setEnabled(true)
+            before(UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED)
+            disabled(UsageEvent.READING_SESSION_30_PLUS_MIN)
+            val current = reports.beginSession()
+            server.enqueue(MockResponse(code = 200, body = "{}"))
+            current(UsageEvent.BOOK_FINISHED)
+            var request: mockwebserver3.RecordedRequest? = null
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (request == null && System.nanoTime() < deadline) {
+                reports.flush()
+                request = server.takeRequest(250, TimeUnit.MILLISECONDS)
+            }
+            val batch = JSONObject(checkNotNull(request).body!!.utf8()).getJSONArray("batch")
+            assertEquals(1, batch.length())
+            assertEquals("book_finished", batch.getJSONObject(0).getString("event"))
+        } finally {
+            reports.stop()
+            server.close()
+        }
+    }
+
     @Test fun serverTypeIsReportedFromAFixedVocabulary() {
         val foreground = ReportingPayload.properties(
             UsageEvent.APP_FOREGROUNDED.wireName,

@@ -49,6 +49,22 @@ class PageTranslationTest {
     private fun PageTranslation<Int>.texts() = swaps.value["ch1.xhtml"].orEmpty().map { it.translation }
 
     @Test
+    fun `reports first translation and halt once per page run`() = runTest {
+        val run = FakeRun().apply { failWith = { if (it == "s2") TranslationError.InvalidKey(401) else null } }
+        val outcomes = mutableListOf<Boolean>()
+        val page = PageTranslation(
+            backgroundScope, SentenceTranslations(run, MemoryPageTranslationCache()), ::sentencesFrom,
+            ahead = 4, onOutcome = { outcomes += it },
+        )
+        page.start(0, "start")
+        runCurrent()
+        assertEquals(listOf(true, false), outcomes)
+        page.retry()
+        runCurrent()
+        assertEquals(listOf(true, false), outcomes)
+    }
+
+    @Test
     fun `an incompatible endpoint halts before translating more sentences`(): Unit = runTest {
         val failure = TranslationError.Protocol("no choices")
         val run = FakeRun().apply { failWith = { failure } }

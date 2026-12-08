@@ -78,6 +78,7 @@ internal class SpeechReadAloud(
     private val accounts: ServiceAccounts,
     private val bookPreferences: com.chmouel.liseur.data.db.BookAiPreferencesDao? = null,
     private val paused: PausedListening? = null,
+    private val beginOutcome: () -> (ReadAloudNotice?) -> Unit = { {} },
     offered: (SessionControl) -> List<SpeechService>,
 ) : ReadAloudFeature {
 
@@ -246,7 +247,8 @@ internal class SpeechReadAloud(
         mutableProblem.value = ReadAloudProblems.next(mutableProblem.value, event)
     }
 
-    private fun reportNotice(bookId: String, notice: ReadAloudNotice) {
+    private fun reportNotice(bookId: String, notice: ReadAloudNotice, report: (ReadAloudNotice?) -> Unit = {}) {
+        if (notice != ReadAloudNotice.SelectionNotFound) runCatching { report(notice) }
         onProblemEvent(ReadAloudProblems.Event.Notice(bookId, notice))
         if (notice == ReadAloudNotice.SelectionNotFound) {
             mutableNotices.tryEmit(ReadAloudBookNotice(bookId, notice))
@@ -295,6 +297,7 @@ internal class SpeechReadAloud(
         restoring: PausedReadAloud?,
         resumeAfterRestore: Boolean = false,
     ) {
+        val report = beginOutcome()
         val again = if (restoring == null) carried?.takeIf { it.bookId == handle.bookId }.also { carried = null } else null
         stop()
         // Reading anything else from here on: the pause left before is over.
@@ -328,7 +331,7 @@ internal class SpeechReadAloud(
                 } else {
                     SpeechLanguage.ofBook(handle.publication.metadata.languages)
                 }
-                val catalogue = service.catalogue(s) ?: return@launch notSetUp(handle.bookId, quietly = restoring != null)
+                val catalogue = service.catalogue(s) ?: return@launch notSetUp(handle.bookId, quietly = restoring != null, report = report)
                 val kept = restoring?.let { r -> VoicePick(r.voice, r.language).takeIf { catalogue.voices.any { it.id == r.voice } } }
                 val pick = again?.pick ?: kept ?: when (val resolved = VoiceResolver.resolve(book, catalogue, s.voicePreferences)) {
                     is VoiceResolution.Resolved -> resolved.pick
@@ -341,7 +344,7 @@ internal class SpeechReadAloud(
                 val current = settings.settings.first()
                 val owner = service.owner(current)
                 startingOwner = owner
-                val voice = service.directedVoice(current, pick.voice, bookPreferences?.get(handle.bookId)?.narrationDirection.orEmpty()) ?: return@launch notSetUp(handle.bookId, quietly = restoring != null)
+                val voice = service.directedVoice(current, pick.voice, bookPreferences?.get(handle.bookId)?.narrationDirection.orEmpty()) ?: return@launch notSetUp(handle.bookId, quietly = restoring != null, report = report)
                 // A move saved while this was on its way wins over the pause put back.
                 if (restoring != null && paused?.stillStands(restoring) != true) return@launch
                 val session = ReadAloudSession(
@@ -353,9 +356,10 @@ internal class SpeechReadAloud(
                     sentencesPerRequest = current.readAloudSentencesPerRequest,
                     speed = { speed.value },
                     checkpoints = checkpoints,
-                    onNotice = { reportNotice(handle.bookId, it) },
+                    onNotice = { reportNotice(handle.bookId, it, report) },
                     onEnded = { ended -> if (mutableCurrent.value === ended) mutableCurrent.value = null },
                     onChapterEnded = { setSleepTimer(null) },
+                    onCompleted = { runCatching { report(null) } },
                     onPaused = ::pausedAt,
                     translation = translation,
                     contextConfiguration = ::contextConfiguration,
@@ -377,7 +381,7 @@ internal class SpeechReadAloud(
                         return@launch
                     }
                     session.stop()
-                    reportNotice(handle.bookId, ReadAloudNotice.Output)
+                    reportNotice(handle.bookId, ReadAloudNotice.Output, report)
                     return@launch
                 }
                 // A sleep timer that ran out while the settings were open leaves it paused.
@@ -554,9 +558,9 @@ internal class SpeechReadAloud(
         mutableCurrent.value?.skipChapter(forward)
     }
 
-    private fun notSetUp(bookId: String, quietly: Boolean = false) {
+    private fun notSetUp(bookId: String, quietly: Boolean = false, report: (ReadAloudNotice?) -> Unit = {}) {
         if (quietly) return
-        reportNotice(bookId, ReadAloudNotice.NotSetUp)
+        reportNotice(bookId, ReadAloudNotice.NotSetUp, report)
     }
 
     /** Waits for the reader to answer [pending]; cancelling the start takes the question away. */

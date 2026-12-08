@@ -45,6 +45,16 @@ Vocabulary Builder events record opening the screen, saving a newly collected
 word, successfully rating a card, and undoing a review. They do not include
 saved words, meanings, personal notes, passages or rating choices.
 
+Reading reports include when a book is marked finished and the duration of a
+foreground reading session in broad time ranges. Read-aloud playback is not
+included in those durations. Position sync reports include whether a run
+succeeded, needs another run, or failed in a broad category. They contain no
+book identifiers, reading positions, server addresses or detailed errors.
+Reports also record successful server connections, passage translation
+outcomes, page translation starting to show translated text or halting,
+whole-book translation outcomes, and read-aloud completion or broad failure
+categories. Passage translation outcomes include service tests.
+
 Uncaught JVM crash reports include exception types, stack frames, the active
 screen category (such as Library, Reader or Settings) and JVM heap usage in
 megabytes, without exception messages. They do not contain book text, titles,
