@@ -656,6 +656,11 @@
     <string name="remove_from_library">Remover da biblioteca</string>
     <string name="book_actions_book_section">Livro</string>
     <string name="book_actions_manage">Gerenciar livro</string>
+    <string name="book_actions_share_epub">Compartilhar EPUB</string>
+    <string name="book_actions_save_copy">Salvar uma cópia</string>
+    <string name="book_file_share_failed">Não foi possível compartilhar o EPUB.</string>
+    <string name="book_file_save_failed">Não foi possível salvar o EPUB.</string>
+    <string name="book_file_saved">EPUB salvo.</string>
     <string name="book_actions_manage_server">Servidor</string>
     <string name="remove_from_library_warning">“%1$s” será removido da biblioteca. O arquivo permanece neste dispositivo. Você pode adicioná-lo de volta em Configurações → Livros ocultos.</string>
     <string name="book_hidden">“%1$s” removido da biblioteca.</string>

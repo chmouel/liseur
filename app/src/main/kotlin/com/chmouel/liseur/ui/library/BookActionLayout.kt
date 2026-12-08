@@ -11,6 +11,8 @@ internal enum class BookAction {
     Stats,
     Translation,
     Series,
+    ShareFile,
+    SaveCopy,
     RemoveCopy,
     RemoveFromLibrary,
     DeleteFile,
@@ -92,6 +94,8 @@ internal fun bookActionLayout(state: BookActionState): BookActionLayout {
 
     val deviceActions =
         listOfNotNull(
+            BookAction.ShareFile.takeIf { state.inLibrary && !state.downloading },
+            BookAction.SaveCopy.takeIf { state.inLibrary && !state.downloading },
             BookAction.ToggleArchive,
             BookAction.Translation.takeIf { state.inLibrary || state.hasTranslation },
             // BookDownloadWorker marks the book downloaded before indexing finishes, so hide

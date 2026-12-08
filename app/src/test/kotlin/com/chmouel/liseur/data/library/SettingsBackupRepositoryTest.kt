@@ -545,7 +545,7 @@ class SettingsBackupRepositoryTest {
         docs.failWrites.clear()
         docs.names["backup"] = "backup.zip"
         docs.failWrites += "backup.zip"
-        File(docs.directory, "backup").writeText("partial")
+        File(docs.directory, "backup").createNewFile()
         org.robolectric.Robolectric.buildContentProvider(BookExportRepositoryTest.FakeDocs::class.java)
             .create("test.bookexport.documents")
         val target = DocumentsContract.buildDocumentUri("test.bookexport.documents", "backup")
@@ -572,7 +572,7 @@ class SettingsBackupRepositoryTest {
         docs.failWrites.clear()
         docs.names["backup"] = "backup.zip"
         docs.failWrites += "backup.zip"
-        File(docs.directory, "backup").writeText("partial")
+        File(docs.directory, "backup").createNewFile()
         org.robolectric.Robolectric.buildContentProvider(BookExportRepositoryTest.FakeDocs::class.java)
             .create("test.bookexport.documents")
         val target = DocumentsContract.buildDocumentUri("test.bookexport.documents", "backup")
@@ -582,6 +582,36 @@ class SettingsBackupRepositoryTest {
             repository(app, reader, UserFontRepository(context, this, loadCheck = { true })).exportTo(target))
         assertEquals(listOf("backup"), docs.deleted)
         assertFalse(File(docs.directory, "backup").exists())
+    }
+
+    @Test
+    fun `an existing backup survives an abandoned or failed replacement`() = runTest {
+        val docs = BookExportRepositoryTest.FakeDocs
+        docs.directory = folder.newFolder("failed-replacement")
+        docs.names.clear()
+        docs.deleted.clear()
+        docs.failWrites.clear()
+        docs.names["backup"] = "backup.zip"
+        docs.failWrites += "backup.zip"
+        val existing = File(docs.directory, "backup").apply { writeText("original backup") }
+        org.robolectric.Robolectric.buildContentProvider(BookExportRepositoryTest.FakeDocs::class.java)
+            .create("test.bookexport.documents")
+        val target = DocumentsContract.buildDocumentUri("test.bookexport.documents", "backup")
+        val repository = repository(
+            AppSettingsRepository(store("replacement-app.preferences_pb")),
+            ReaderPreferencesRepository(store("replacement-reader.preferences_pb")),
+            UserFontRepository(context, this, loadCheck = { true }),
+        )
+
+        repository.discardExport(target)
+        assertEquals("original backup", existing.readText())
+        val prepared = (repository.prepareExport() as SettingsBackupPreparation.Prepared).export
+        assertEquals(
+            SettingsBackupExportResult.Failed(SettingsBackupFailure.FILE_ACCESS),
+            repository.writeExport(prepared, target),
+        )
+        assertEquals("original backup", existing.readText())
+        assertTrue(docs.deleted.isEmpty())
     }
 
     @Test
@@ -2044,7 +2074,7 @@ class SettingsBackupRepositoryTest {
         docs.deleted.clear()
         docs.failWrites.clear()
         docs.names["backup"] = "backup.zip"
-        File(docs.directory, "backup").writeText("partial")
+        File(docs.directory, "backup").createNewFile()
         org.robolectric.Robolectric.buildContentProvider(BookExportRepositoryTest.FakeDocs::class.java)
             .create("test.bookexport.documents")
         val target = DocumentsContract.buildDocumentUri("test.bookexport.documents", "backup")

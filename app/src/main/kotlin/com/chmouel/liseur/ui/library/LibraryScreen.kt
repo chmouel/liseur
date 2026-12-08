@@ -227,6 +227,8 @@ fun LibraryScreen(
     onOpenTranslationSettings: () -> Unit,
     onOpenBookStats: (Book) -> Unit,
     onOpenBookDetails: (Book) -> Unit,
+    onShareBookFile: (Book) -> Unit,
+    onSaveBookCopy: (Book) -> Unit,
     onConnectServer: () -> Unit,
     onConnectEmptyLibrary: () -> Unit = onConnectServer,
     onOpenSyncSettings: () -> Unit = onConnectServer,
@@ -1408,6 +1410,8 @@ fun LibraryScreen(
             onSetArchived = { onSetArchived(book, it); sheetBook = null },
             onOpenStats = { onOpenBookStats(book); sheetBook = null },
             onOpenDetails = { onOpenBookDetails(book); sheetBook = null },
+            onShareFile = { onShareBookFile(book); sheetBook = null },
+            onSaveCopy = { onSaveBookCopy(book); sheetBook = null },
             onOpenTranslation = { translationBook = book; sheetBook = null },
             onEditSeries = { editSeriesOf = book; sheetBook = null },
             onDeleteLocal = { confirmLocalDelete = book; sheetBook = null },
@@ -1725,6 +1729,8 @@ internal fun BookActionsSheet(
     onSetArchived: (Boolean) -> Unit,
     onOpenStats: () -> Unit,
     onOpenDetails: () -> Unit,
+    onShareFile: () -> Unit,
+    onSaveCopy: () -> Unit,
     onOpenTranslation: () -> Unit,
     onEditSeries: () -> Unit,
     onDeleteLocal: () -> Unit,
@@ -1766,6 +1772,8 @@ internal fun BookActionsSheet(
             BookAction.MarkUnread -> onSetFinished(false)
             BookAction.ToggleArchive -> onSetArchived(!book.archived)
             BookAction.Details -> onOpenDetails()
+            BookAction.ShareFile -> onShareFile()
+            BookAction.SaveCopy -> onSaveCopy()
             BookAction.Stats -> onOpenStats()
             BookAction.Translation -> onOpenTranslation()
             BookAction.Series -> onEditSeries()
@@ -1994,6 +2002,8 @@ private fun actionLabel(action: BookAction, book: Book): String =
             BookAction.ToggleArchive ->
                 if (book.archived) R.string.unarchive_book else R.string.archive_book
             BookAction.Details -> R.string.book_details
+            BookAction.ShareFile -> R.string.book_actions_share_epub
+            BookAction.SaveCopy -> R.string.book_actions_save_copy
             BookAction.Stats -> R.string.reading_stats
             BookAction.Translation -> R.string.translation_settings_title
             BookAction.Series ->

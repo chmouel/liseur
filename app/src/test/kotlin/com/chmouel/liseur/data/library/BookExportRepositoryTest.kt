@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.provider.OpenableColumns
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.chmouel.liseur.data.db.Book
@@ -184,6 +185,9 @@ class BookExportRepositoryTest {
             if (uri.lastPathSegment == "children") {
                 names.values.forEach { addRow(arrayOf(it)) }
                 extras = Bundle().apply { putBoolean(DocumentsContract.EXTRA_LOADING, loading) }
+            } else if (projection.singleOrNull() == OpenableColumns.SIZE) {
+                val file = File(directory, DocumentsContract.getDocumentId(uri))
+                if (file.isFile) addRow(arrayOf(file.length()))
             } else {
                 addRow(arrayOf(if (writable) Document.FLAG_DIR_SUPPORTS_CREATE else 0))
             }

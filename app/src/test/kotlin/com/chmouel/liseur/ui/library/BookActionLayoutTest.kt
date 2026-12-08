@@ -101,6 +101,15 @@ class BookActionLayoutTest {
     }
 
     @Test
+    fun `sharing and saving require a file that has finished downloading`() {
+        val fileActions = setOf(BookAction.ShareFile, BookAction.SaveCopy)
+        assertTrue(allManageActions(downloadedFromServer).containsAll(fileActions))
+        assertTrue(allManageActions(localOnly).containsAll(fileActions))
+        assertTrue(allManageActions(downloadedFromServer.copy(downloading = true)).none { it in fileActions })
+        assertTrue(allManageActions(BookActionState(onServer = true)).none { it in fileActions })
+    }
+
+    @Test
     fun `a downloaded copy that cannot be redownloaded offers neither download nor remove copy`() {
         val state = downloadedFromServer.copy(canRemoveCopy = false)
         val layout = bookActionLayout(state)
@@ -127,6 +136,8 @@ class BookActionLayoutTest {
         assertEquals(ManageBookSectionId.Device, localManage.single().id)
         assertEquals(
             listOf(
+                BookAction.ShareFile,
+                BookAction.SaveCopy,
                 BookAction.ToggleArchive,
                 BookAction.Translation,
                 BookAction.RemoveFromLibrary,
@@ -142,6 +153,8 @@ class BookActionLayoutTest {
         )
         assertEquals(
             listOf(
+                BookAction.ShareFile,
+                BookAction.SaveCopy,
                 BookAction.ToggleArchive,
                 BookAction.Translation,
                 BookAction.RemoveCopy,
@@ -212,6 +225,8 @@ class BookActionLayoutTest {
     private companion object {
         val manageOnlyActions =
             setOf(
+                BookAction.ShareFile,
+                BookAction.SaveCopy,
                 BookAction.ToggleArchive,
                 BookAction.Translation,
                 BookAction.RemoveCopy,

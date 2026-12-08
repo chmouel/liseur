@@ -635,6 +635,11 @@
     <string name="remove_from_library">Aus der Bibliothek entfernen</string>
     <string name="book_actions_book_section">Buch</string>
     <string name="book_actions_manage">Buch verwalten</string>
+    <string name="book_actions_share_epub">EPUB teilen</string>
+    <string name="book_actions_save_copy">Kopie speichern</string>
+    <string name="book_file_share_failed">Die EPUB-Datei konnte nicht geteilt werden.</string>
+    <string name="book_file_save_failed">Die EPUB-Datei konnte nicht gespeichert werden.</string>
+    <string name="book_file_saved">EPUB-Datei gespeichert.</string>
     <string name="book_actions_manage_server">Server</string>
     <string name="remove_from_library_warning">„%1$s“ wird aus deiner Bibliothek entfernt. Die Datei bleibt auf diesem Gerät. Du kannst das Buch unter Einstellungen → Ausgeblendete Bücher wieder hinzufügen.</string>
     <string name="book_hidden">„%1$s“ aus der Bibliothek entfernt.</string>
