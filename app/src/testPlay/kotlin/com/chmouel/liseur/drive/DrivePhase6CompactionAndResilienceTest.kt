@@ -1200,6 +1200,27 @@ class DrivePhase6CompactionAndResilienceTest {
         } else {
             assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
             assertEquals(0.2, progressA.get(book.url)!!.totalProgression!!, 0.0001)
+
+            // Both readers independently revisit the same anchor. Only B sees their agreement.
+            assertEquals(SyncOutcome.Success, b.changeEngine.sync().outcome)
+            val key = "isbn:9780060850524/dev-a"
+            val states = a.driveDb.recordStates()
+            val oldPublished = states.get(PERM_ID, DriveWireCodec.DOMAIN_POSITION, key)!!
+            read(a, book.url, 0.7)
+            read(b, stub, 0.7)
+            assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
+
+            // Restore the durable state between uploading A's batch and acknowledging it locally.
+            val uploaded = a.driveDb.outbox().forAccount(PERM_ID).maxBy { it.seq }
+            a.driveDb.outbox().upsert(uploaded.copy(state = DriveOutbox.STATE_UPLOADED))
+            val current = states.get(PERM_ID, DriveWireCodec.DOMAIN_POSITION, key)!!
+            states.upsert(current.copy(publishedFp = oldPublished.publishedFp, publishedPositionJson = oldPublished.publishedPositionJson))
+
+            assertEquals(SyncOutcome.Success, b.changeEngine.sync().outcome)
+            read(b, stub, 0.2)
+            assertTrue(b.changeEngine.sync().compacted)
+            assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
+            assertEquals(0.2, progressA.get(book.url)!!.totalProgression!!, 0.0001)
         }
     }
 

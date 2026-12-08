@@ -794,6 +794,7 @@ internal class DrivePositionSync(
             "editionSha" to editionSha,
             "locatorJson" to DriveCanonicalJson.canonicalizeJsonString(locatorJson),
             "totalProgression" to totalProgression,
+            "positionRevision" to positionRevision,
         ),
     )
 
@@ -874,6 +875,7 @@ internal class DrivePositionSync(
                 coverage = progress.coverage,
                 unreadResetAt = if (pendingUnread) progress.updatedAt else null,
                 adoptedPositionFp = winner.peerState?.driveAdoptedPositionFp,
+                positionRevision = progress.positionRevision,
                 readAt = progress.readAt ?: progress.updatedAt,
                 updatedAt = progress.updatedAt,
             )
@@ -1685,18 +1687,7 @@ internal class DrivePositionSync(
         }
 
         val publishedBaseline = if (hadPositionDebt) {
-            val published = recordStates.get(permissionId, DriveWireCodec.DOMAIN_POSITION, positionRecordKey(body.workKey, localDeviceId))
-            published?.lastPublishedPosition()
-                ?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) }
-                ?.takeIf { snapshot ->
-                    if (body.adoptedPositionFp != null) {
-                        body.adoptedPositionFp != peerState?.driveAdoptedPositionFp &&
-                            body.adoptedPositionFp == snapshot.positionFingerprint()
-                    } else {
-                        hadDeliveryDebt && snapshot.totalProgression == body.totalProgression && snapshot.readAt == body.readAt &&
-                            ExactLocatorAnchor.agreement(snapshot.locatorJson, body.locatorJson) != false
-                    }
-                }
+            sharedPublishedPosition(permissionId, localDeviceId, body, peerState, hadDeliveryDebt)
         } else null
 
         val exactRemote = if (sameEdition && ExactLocatorAnchor.isExactJson(body.locatorJson)) {
@@ -1730,7 +1721,12 @@ internal class DrivePositionSync(
         )
 
         when (decision) {
-            SyncDecision.InSync -> {
+            SyncDecision.InSync -> database.withTransaction {
+                if (progressDao.get(bookUrl)?.localRevision != stored?.localRevision) {
+                    preserveRacedPosition(bookUrl, writerPeerId, body, hlc)
+                    return@withTransaction
+                }
+                if (body.totalProgression != null) recordAdoption(bookUrl, drivePeerId, body)
                 peerStateDao.settle(
                     bookUrl = bookUrl,
                     peerId = writerPeerId,
@@ -1811,6 +1807,33 @@ internal class DrivePositionSync(
                 peerStateDao.clearPending(bookUrl, writerPeerId)
             }
         }
+    }
+
+    private suspend fun sharedPublishedPosition(
+        permissionId: String,
+        localDeviceId: String,
+        remote: DrivePositionBody,
+        writer: SyncPeerState?,
+        hadDeliveryDebt: Boolean,
+    ): DrivePositionBody? {
+        val adopted = remote.adoptedPositionFp
+        if (adopted != null && adopted == writer?.driveAdoptedPositionFp) return null
+        val key = positionRecordKey(remote.workKey, localDeviceId)
+        val state = recordStates.get(permissionId, DriveWireCodec.DOMAIN_POSITION, key)
+        val published = state?.lastPublishedPosition()?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) }
+        if (adopted == null) {
+            return published?.takeIf {
+                hadDeliveryDebt && it.totalProgression == remote.totalProgression && it.readAt == remote.readAt &&
+                    ExactLocatorAnchor.agreement(it.locatorJson, remote.locatorJson) != false
+            }
+        }
+        if (published?.positionFingerprint() == adopted) return published
+        // A peer can read an uploaded batch before its publisher commits the delivery acknowledgement.
+        val inFlight = store.outbox().inFlight(permissionId) ?: return null
+        val record = DriveWireCodec.decodeDeltaBatch(inFlight.payload).records.firstOrNull {
+            it.d == DriveWireCodec.DOMAIN_POSITION && it.k == key
+        }
+        return record?.body?.let(DriveWireCodec::decodePositionBody)?.takeIf { it.positionFingerprint() == adopted }
     }
 
     private suspend fun preserveRacedPosition(bookUrl: String, writerPeerId: String, body: DrivePositionBody, hlc: String) {

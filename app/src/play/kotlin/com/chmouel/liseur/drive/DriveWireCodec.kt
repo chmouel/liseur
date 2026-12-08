@@ -196,6 +196,7 @@ internal data class DrivePositionBody(
     val readAt: Long?,
     val updatedAt: Long,
     val adoptedPositionFp: String? = null,
+    val positionRevision: Long? = null,
 )
 
 internal sealed interface DriveFurthestBody {
@@ -878,7 +879,10 @@ internal object DriveWireCodec {
             "unreadResetAt" to body.unreadResetAt,
             "readAt" to body.readAt,
             "updatedAt" to body.updatedAt,
-        ).apply { body.adoptedPositionFp?.let { put("adoptedPositionFp", it) } }
+        ).apply {
+            body.adoptedPositionFp?.let { put("adoptedPositionFp", it) }
+            body.positionRevision?.let { put("positionRevision", it) }
+        }
     }
 
     fun decodePositionBody(json: JSONObject): DrivePositionBody? {
@@ -902,6 +906,7 @@ internal object DriveWireCodec {
             readAt = json.optNullableLong("readAt"),
             updatedAt = json.optLong("updatedAt", 0L),
             adoptedPositionFp = json.optNullableString("adoptedPositionFp"),
+            positionRevision = json.optNullableLong("positionRevision"),
         )
     }
 
