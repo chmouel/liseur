@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 90,
-    "identityHash": "0b6a374cd75a0fcb84d68b3caa71cde0",
+    "identityHash": "65f3caa853f831df4ea6495c29bd3f99",
     "entities": [
       {
         "tableName": "reading_progress",
@@ -1615,7 +1615,7 @@
       },
       {
         "tableName": "sync_peer_state",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`book_url` TEXT NOT NULL, `peer_id` TEXT NOT NULL, `acked_revision` INTEGER NOT NULL DEFAULT 0, `acked_status_revision` INTEGER NOT NULL DEFAULT 0, `drive_adopted_position_fp` TEXT, `agreed_locator_json` TEXT, `agreed_progression` REAL, `agreed_status` TEXT, `pending_progression` REAL, `pending_locator_json` TEXT, `pending_edition_sha` TEXT, `pending_status` TEXT, `pending_coverage` TEXT, `pending_updated_at` INTEGER, `pending_seq` INTEGER, `has_pending` INTEGER NOT NULL DEFAULT 0, `has_pending_status` INTEGER NOT NULL DEFAULT 0, `pending_status_choice` TEXT, `pending_status_seq` INTEGER, `pending_status_updated_at` INTEGER, `status_sent_op` TEXT, `status_sent_revision` INTEGER, `remote_updated_at` INTEGER, `synced_at` INTEGER, `pending_hlc` TEXT, `drive_imported_reset_revision` INTEGER, PRIMARY KEY(`book_url`, `peer_id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`book_url` TEXT NOT NULL, `peer_id` TEXT NOT NULL, `acked_revision` INTEGER NOT NULL DEFAULT 0, `acked_status_revision` INTEGER NOT NULL DEFAULT 0, `pending_drive_position_json` TEXT, `drive_adopted_position_fp` TEXT, `agreed_locator_json` TEXT, `agreed_progression` REAL, `agreed_status` TEXT, `pending_progression` REAL, `pending_locator_json` TEXT, `pending_edition_sha` TEXT, `pending_status` TEXT, `pending_coverage` TEXT, `pending_updated_at` INTEGER, `pending_seq` INTEGER, `has_pending` INTEGER NOT NULL DEFAULT 0, `has_pending_status` INTEGER NOT NULL DEFAULT 0, `pending_status_choice` TEXT, `pending_status_seq` INTEGER, `pending_status_updated_at` INTEGER, `status_sent_op` TEXT, `status_sent_revision` INTEGER, `remote_updated_at` INTEGER, `synced_at` INTEGER, `pending_hlc` TEXT, `drive_imported_reset_revision` INTEGER, PRIMARY KEY(`book_url`, `peer_id`))",
         "fields": [
           {
             "fieldPath": "bookUrl",
@@ -1642,6 +1642,11 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
+          },
+          {
+            "fieldPath": "pendingDrivePositionJson",
+            "columnName": "pending_drive_position_json",
+            "affinity": "TEXT"
           },
           {
             "fieldPath": "driveAdoptedPositionFp",
@@ -4226,7 +4231,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0b6a374cd75a0fcb84d68b3caa71cde0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '65f3caa853f831df4ea6495c29bd3f99')"
     ]
   }
 }

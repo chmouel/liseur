@@ -46,6 +46,7 @@ data class SyncPeerState(
      */
     @ColumnInfo(name = "acked_status_revision", defaultValue = "0")
     val ackedStatusRevision: Long = 0,
+    @ColumnInfo(name = "pending_drive_position_json") val pendingDrivePositionJson: String? = null,
     @ColumnInfo(name = "drive_adopted_position_fp") val driveAdoptedPositionFp: String? = null,
     @ColumnInfo(name = "agreed_locator_json") val agreedLocatorJson: String? = null,
     @ColumnInfo(name = "agreed_progression") val agreedProgression: Double? = null,
@@ -176,7 +177,7 @@ abstract class SyncPeerStateDao {
             pending_coverage = :coverage,
             pending_updated_at = :remoteUpdatedAt,
             pending_seq = :seq,
-            pending_hlc = :hlc,
+            pending_hlc = :hlc, pending_drive_position_json = :drivePositionJson,
             has_pending = 1,
             remote_updated_at = :remoteUpdatedAt
         WHERE book_url = :bookUrl AND peer_id = :peerId
@@ -193,6 +194,7 @@ abstract class SyncPeerStateDao {
         seq: Long? = null,
         coverage: String? = null,
         hlc: String? = null,
+        drivePositionJson: String? = null,
     ): Int
 
     @Query(
@@ -200,11 +202,11 @@ abstract class SyncPeerStateDao {
         INSERT OR IGNORE INTO sync_peer_state (
             book_url, peer_id, acked_revision,
             pending_progression, pending_locator_json, pending_edition_sha,
-            pending_status, pending_coverage, pending_updated_at, pending_seq, pending_hlc,
+            pending_status, pending_coverage, pending_updated_at, pending_seq, pending_hlc, pending_drive_position_json,
             has_pending, remote_updated_at
         )
         VALUES (:bookUrl, :peerId, 0, :progression, :locatorJson, :editionSha,
-                :status, :coverage, :remoteUpdatedAt, :seq, :hlc, 1,
+                :status, :coverage, :remoteUpdatedAt, :seq, :hlc, :drivePositionJson, 1,
                 :remoteUpdatedAt)
         """,
     )
@@ -219,6 +221,7 @@ abstract class SyncPeerStateDao {
         seq: Long? = null,
         coverage: String? = null,
         hlc: String? = null,
+        drivePositionJson: String? = null,
     )
 
     @Transaction
@@ -233,6 +236,7 @@ abstract class SyncPeerStateDao {
         seq: Long? = null,
         coverage: String? = null,
         hlc: String? = null,
+        drivePositionJson: String? = null,
     ) {
         val updated = updatePending(
             bookUrl = bookUrl,
@@ -245,6 +249,7 @@ abstract class SyncPeerStateDao {
             seq = seq,
             coverage = coverage,
             hlc = hlc,
+            drivePositionJson = drivePositionJson,
         )
         if (updated == 0) {
             insertPending(
@@ -258,6 +263,7 @@ abstract class SyncPeerStateDao {
                 seq = seq,
                 coverage = coverage,
                 hlc = hlc,
+                drivePositionJson = drivePositionJson,
             )
         }
     }
@@ -268,7 +274,7 @@ abstract class SyncPeerStateDao {
             pending_progression = NULL, pending_locator_json = NULL,
             pending_edition_sha = NULL, pending_status = NULL,
             pending_coverage = NULL,
-            pending_updated_at = NULL, pending_seq = NULL, pending_hlc = NULL, has_pending = 0
+            pending_updated_at = NULL, pending_seq = NULL, pending_hlc = NULL, pending_drive_position_json = NULL, has_pending = 0
         WHERE book_url = :bookUrl AND peer_id = :peerId
         """,
     )
@@ -421,7 +427,7 @@ abstract class SyncPeerStateDao {
     )
 
     @Query("UPDATE sync_peer_state SET drive_adopted_position_fp = :fp WHERE book_url = :bookUrl AND peer_id = :peerId")
-    abstract suspend fun setDriveAdoptedPosition(bookUrl: String, peerId: String, fp: String)
+    abstract suspend fun setDriveAdoptedPosition(bookUrl: String, peerId: String, fp: String?)
 
     @Transaction
     open suspend fun settlePositionRevision(bookUrl: String, peerId: String, revision: Long) {
@@ -491,6 +497,7 @@ abstract class SyncPeerStateDao {
             acked_revision = :ackedRevision,
             agreed_progression = :progression,
             agreed_locator_json = :locatorJson,
+            drive_adopted_position_fp = :adoptedPositionFp, pending_drive_position_json = NULL,
             agreed_status = :status,
             pending_progression = NULL,
             pending_locator_json = NULL,
@@ -511,15 +518,16 @@ abstract class SyncPeerStateDao {
         status: String?,
         now: Long,
         locatorJson: String? = null,
+        adoptedPositionFp: String? = null,
     ): Int
 
     @Query(
         """
         INSERT OR IGNORE INTO sync_peer_state (
             book_url, peer_id, acked_revision,
-            agreed_progression, agreed_status, agreed_locator_json, has_pending, synced_at
+            agreed_progression, agreed_status, agreed_locator_json, drive_adopted_position_fp, has_pending, synced_at
         )
-        VALUES (:bookUrl, :peerId, :ackedRevision, :progression, :status, :locatorJson, 0, :now)
+        VALUES (:bookUrl, :peerId, :ackedRevision, :progression, :status, :locatorJson, :adoptedPositionFp, 0, :now)
         """,
     )
     abstract suspend fun insertSettled(
@@ -530,6 +538,7 @@ abstract class SyncPeerStateDao {
         status: String?,
         now: Long,
         locatorJson: String? = null,
+        adoptedPositionFp: String? = null,
     )
 
     @Transaction
@@ -541,6 +550,7 @@ abstract class SyncPeerStateDao {
         status: String?,
         now: Long,
         locatorJson: String? = null,
+        adoptedPositionFp: String? = null,
     ) {
         val updated = updateSettled(
             bookUrl = bookUrl,
@@ -550,6 +560,7 @@ abstract class SyncPeerStateDao {
             status = status,
             now = now,
             locatorJson = locatorJson,
+            adoptedPositionFp = adoptedPositionFp,
         )
         if (updated == 0) {
             insertSettled(
@@ -560,6 +571,7 @@ abstract class SyncPeerStateDao {
                 status = status,
                 now = now,
                 locatorJson = locatorJson,
+                adoptedPositionFp = adoptedPositionFp,
             )
         }
     }
