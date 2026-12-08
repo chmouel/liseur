@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import com.chmouel.liseur.data.settings.ReaderTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.max
@@ -316,6 +317,14 @@ class ReadingColorSchemeTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `isDarkSurface matches custom page darkness on mid-tone surfaces`() {
+        val midTone = Color(0xFFB0B0B0)
+        val page = ReaderTheme.Custom(0xB0B0B0, 0x000000)
+        assertEquals(page.isDarkPage, isDarkSurface(midTone))
+        assertFalse(isDarkSurface(midTone))
     }
 
     @Test

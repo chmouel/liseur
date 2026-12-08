@@ -81,9 +81,9 @@ private fun View.hostWindow(): Window? =
  * Whether a surface is dark enough that the icons drawn over it have to
  * be light.
  *
- * Material asks this of a sheet's ink; asked of its paper it is the same
- * question the other way up, and the paper is what [SystemBarIcons] is
- * told about. The threshold is Material's own, so a sheet and the bars
- * above it cannot come to different conclusions about the same colour.
+ * Uses the WCAG perceptual luminance midpoint (~0.179) where white and
+ * black icons have equal contrast, matching custom reading pages so
+ * opening a sheet over a mid-tone page never flips system-bar icons to
+ * lower contrast.
  */
-internal fun isDarkSurface(color: Color): Boolean = color.luminance() < 0.5f
+internal fun isDarkSurface(color: Color): Boolean = color.luminance() < 0.179f

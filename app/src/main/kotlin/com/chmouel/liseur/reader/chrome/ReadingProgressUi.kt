@@ -913,7 +913,20 @@ fun ReadingScrubber(
     val previewNumber = chapterNumberAt(chapters, previewPosition)
 
     val eInk = LocalEInk.current
-    val panel = if (eInk) theme.background else lerp(theme.background, accent, 0.05f)
+    val isCustom = theme is ReaderTheme.Custom
+    val panel = when {
+        eInk -> theme.background
+        isCustom -> MaterialTheme.colorScheme.surfaceContainer
+        else -> lerp(theme.background, accent, 0.05f)
+    }
+    val mutedLabel = if (isCustom) MaterialTheme.colorScheme.onSurfaceVariant else accent.copy(alpha = 0.65f)
+    val percentLabel = if (isCustom) MaterialTheme.colorScheme.onSurface else accent.copy(alpha = 0.8f)
+    val releaseLabel = if (isCustom) MaterialTheme.colorScheme.onSurfaceVariant else accent.copy(alpha = 0.6f)
+    val goToContainer = when {
+        eInk -> theme.background
+        isCustom -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> lerp(panel, accent, 0.12f)
+    }
     val dragging = drag.dragging
     val sliderColors = SliderDefaults.colors(
         thumbColor = accent,
@@ -954,7 +967,7 @@ fun ReadingScrubber(
                         Text(
                             text = stringResource(R.string.scrubber_chapter_of, previewNumber, chapters.size),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = accent.copy(alpha = 0.65f),
+                            color = mutedLabel,
                             maxLines = 1,
                         )
                     }
@@ -975,7 +988,7 @@ fun ReadingScrubber(
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                         contentDescription = null,
-                        tint = accent.copy(alpha = 0.65f),
+                        tint = mutedLabel,
                         modifier = Modifier.size(20.dp),
                     )
                     Text(
@@ -984,7 +997,7 @@ fun ReadingScrubber(
                             if (dragging) (value * 100).toInt().coerceIn(0, 100) else progress.percent,
                         ),
                         style = MaterialTheme.typography.titleSmall,
-                        color = accent.copy(alpha = 0.8f),
+                        color = percentLabel,
                     )
                 }
             }
@@ -1083,7 +1096,7 @@ fun ReadingScrubber(
                     Text(
                         text = stringResource(R.string.scrubber_release_to_jump),
                         style = MaterialTheme.typography.labelLarge,
-                        color = accent.copy(alpha = 0.6f),
+                        color = releaseLabel,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -1091,7 +1104,7 @@ fun ReadingScrubber(
                     Text(
                         text = stringResource(R.string.footer_page, previewPosition, progress.totalPositions),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = accent.copy(alpha = 0.65f),
+                        color = mutedLabel,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
@@ -1109,7 +1122,7 @@ fun ReadingScrubber(
                     FilledTonalButton(
                         onClick = { goTo(GoToOpening.PAGE) },
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = if (eInk) theme.background else lerp(panel, accent, 0.12f),
+                            containerColor = goToContainer,
                             contentColor = accent,
                         ),
                         border = if (eInk) BorderStroke(1.dp, accent) else null,
