@@ -641,12 +641,17 @@ class LiseurSyncTranslationsTest {
         connect()
         alias()
         val store = saved()
+        val sync = pass(store)
         server.enqueue(MockResponse(code = 405))
         server.enqueue(page(row(hashed("remote"), "translation")))
-        val outcome = pass(store).sync(peerFor(), book = null)
+        server.enqueue(page())
+        val outcome = sync.sync(peerFor(), book = null)
         assertEquals(null, outcome.failure)
         assertEquals(1, outcome.pulled)
-        assertEquals(2, server.requestCount)
+        assertEquals(null, sync.sync(peerFor(), book = null).failure)
+        assertEquals(3, server.requestCount)
+        assertEquals("/v1/translations", server.takeRequest().url.encodedPath)
+        repeat(2) { assertEquals("/v1/works/$WORK/translations", server.takeRequest().url.encodedPath) }
     }
 
     // -- Helpers -----------------------------------------------------------
