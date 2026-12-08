@@ -695,6 +695,11 @@
     <string name="remove_from_library">Odebrat z knihovny</string>
     <string name="book_actions_book_section">Kniha</string>
     <string name="book_actions_manage">Spravovat knihu</string>
+    <string name="book_actions_share_epub">Sdílet EPUB</string>
+    <string name="book_actions_save_copy">Uložit kopii</string>
+    <string name="book_file_share_failed">EPUB se nepodařilo sdílet.</string>
+    <string name="book_file_save_failed">EPUB se nepodařilo uložit.</string>
+    <string name="book_file_saved">EPUB byl uložen.</string>
     <string name="book_actions_manage_server">Server</string>
     <string name="remove_from_library_warning">„%1$s“ zmizí z knihovny. Soubor zůstane v zařízení a knihu můžeš vrátit přes Nastavení → Skryté knihy.</string>
     <string name="book_hidden">„%1$s“ byla odebrána z knihovny.</string>

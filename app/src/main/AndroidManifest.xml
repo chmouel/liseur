@@ -59,6 +59,16 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules">
 
+        <provider
+            android:name=".ui.library.BookShareProvider"
+            android:authorities="${applicationId}.book-share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/book_share_paths" />
+        </provider>
+
         <service
             android:name=".translate.WholeBookTranslationService"
             android:exported="false"

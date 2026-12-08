@@ -630,6 +630,11 @@
     <string name="remove_from_library">Retirer de la bibliothèque</string>
     <string name="book_actions_book_section">Livre</string>
     <string name="book_actions_manage">Gérer le livre</string>
+    <string name="book_actions_share_epub">Partager le fichier EPUB</string>
+    <string name="book_actions_save_copy">Enregistrer une copie</string>
+    <string name="book_file_share_failed">Impossible de partager le fichier EPUB.</string>
+    <string name="book_file_save_failed">Impossible d’enregistrer le fichier EPUB.</string>
+    <string name="book_file_saved">Fichier EPUB enregistré.</string>
     <string name="book_actions_manage_server">Serveur</string>
     <string name="remove_from_library_warning">« %1$s » sera retiré de votre bibliothèque. Le fichier reste sur cet appareil. Vous pouvez le rajouter depuis Paramètres → Livres masqués.</string>
     <string name="book_hidden">« %1$s » retiré de la bibliothèque.</string>

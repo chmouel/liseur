@@ -85,6 +85,7 @@ import com.chmouel.liseur.ui.library.ConfirmRemoveDownloadDialog
 import com.chmouel.liseur.ui.library.ConfirmRemoveFromLibraryDialog
 import com.chmouel.liseur.ui.library.ConfirmServerDeleteDialog
 import com.chmouel.liseur.ui.library.LibraryScreen
+import com.chmouel.liseur.ui.library.rememberBookFileActions
 import com.chmouel.liseur.ui.library.SeriesPickerSheet
 import com.chmouel.liseur.ui.library.SeriesScreen
 import com.chmouel.liseur.ui.library.LibraryViewModel
@@ -1551,6 +1552,7 @@ private fun LibraryRoute(
     browserDownloads.firstOrNull()?.let { BrowserDownloadDialog(it, viewModel::dismissBrowserDownload) }
 
     val snackbarHost = remember { SnackbarHostState() }
+    val bookFiles = rememberBookFileActions(snackbarHost)
     val downloadFailed by rememberUpdatedState(stringResource(R.string.download_failed_open))
     val sampleOpenFailed by rememberUpdatedState(stringResource(R.string.welcome_sample_failed))
     LaunchedEffect(viewModel, snackbarHost) {
@@ -1743,6 +1745,8 @@ private fun LibraryRoute(
                 onSetArchived = { viewModel.setArchived(book, it); seriesSheetBook = null },
                 onOpenStats = { onOpenBookStats(book); seriesSheetBook = null },
                 onOpenDetails = { onOpenBookDetails(book); seriesSheetBook = null },
+                onShareFile = { bookFiles.share(book); seriesSheetBook = null },
+                onSaveCopy = { bookFiles.save(book); seriesSheetBook = null },
                 onOpenTranslation = { seriesTranslationBook = book; seriesSheetBook = null },
                 // Refiling from inside a series is chiefly how a volume
                 // that landed on the wrong shelf gets off it, so it is
@@ -1927,6 +1931,8 @@ private fun LibraryRoute(
         onOpenVocabulary = onOpenVocabulary,
         onOpenBookStats = onOpenBookStats,
         onOpenBookDetails = onOpenBookDetails,
+        onShareBookFile = bookFiles.share,
+        onSaveBookCopy = bookFiles.save,
         onConnectServer = onConnectServer,
         onConnectEmptyLibrary = onConnectEmptyLibrary,
         onOpenSyncSettings = onOpenSyncSettings,

@@ -707,6 +707,11 @@
     <string name="remove_from_library">从书库移除</string>
     <string name="book_actions_book_section">图书</string>
     <string name="book_actions_manage">管理图书</string>
+    <string name="book_actions_share_epub">分享 EPUB</string>
+    <string name="book_actions_save_copy">保存副本</string>
+    <string name="book_file_share_failed">无法分享 EPUB。</string>
+    <string name="book_file_save_failed">无法保存 EPUB。</string>
+    <string name="book_file_saved">EPUB 已保存。</string>
     <string name="book_actions_manage_server">服务器</string>
     <string name="remove_from_library_warning">“%1$s”将从您的书库移除。文件仍保留在本设备上。您可以从“设置 → 隐藏的图书”中重新添加。</string>
     <string name="book_hidden">“%1$s”已从书库移除。</string>

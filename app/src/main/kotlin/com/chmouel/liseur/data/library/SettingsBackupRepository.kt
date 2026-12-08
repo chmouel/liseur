@@ -293,7 +293,6 @@ class SettingsBackupRepository internal constructor(
                 }
             }
         } catch (e: CancellationException) {
-            // Cancelled before the copy began, the picker's new document is still empty.
             if (!started) discardExport(target)
             throw e
         }
@@ -583,6 +582,7 @@ class SettingsBackupRepository internal constructor(
         target: Uri,
         onProgress: (SettingsBackupProgress) -> Unit,
     ): SettingsBackupExportResult {
+        val discardOnFailure = context.contentResolver.isEmptyDocument(target)
         var completed = false
         try {
             val booksJsonText = readBooksJsonFromPreparedZip(prepared.file)
@@ -667,7 +667,7 @@ class SettingsBackupRepository internal constructor(
             Log.w(TAG, "Settings export failed", e)
             return SettingsBackupExportResult.Failed(SettingsBackupFailure.FILE_ACCESS)
         } finally {
-            if (!completed) discardExport(target)
+            if (!completed && discardOnFailure) deleteIncompleteExport(target)
         }
     }
 
@@ -685,12 +685,13 @@ class SettingsBackupRepository internal constructor(
         }
     }
 
-    /** Removes a newly created ZIP document when its export was abandoned. */
     suspend fun discardExport(target: Uri) = withContext(NonCancellable + Dispatchers.IO) {
+        if (context.contentResolver.isEmptyDocument(target)) deleteIncompleteExport(target)
+    }
+
+    private suspend fun deleteIncompleteExport(target: Uri) = withContext(NonCancellable + Dispatchers.IO) {
         runCatching {
-            if (target.scheme == "content") {
-                DocumentsContract.deleteDocument(context.contentResolver, target)
-            }
+            DocumentsContract.deleteDocument(context.contentResolver, target)
         }.onFailure { Log.w(TAG, "Could not remove incomplete backup", it) }
         Unit
     }
