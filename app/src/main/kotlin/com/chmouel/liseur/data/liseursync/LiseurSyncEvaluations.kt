@@ -51,7 +51,8 @@ class LiseurSyncEvaluations(
         val heads = if (book == null && (aliases.isNotEmpty() || retainedBooks.isNotEmpty())) evaluationHeads(server) else null
         val needsPoll = book == null && (heads == null || retainedBooks.any { retained ->
             states[retained.bookUrl].orEmpty().firstOrNull()?.workId.isNullOrEmpty() &&
-                valuesByBook[retained.bookUrl].orEmpty().any { it.owed(null) }
+                (states[retained.bookUrl].orEmpty().isNotEmpty() ||
+                    valuesByBook[retained.bookUrl].orEmpty().any { it.owed(null) })
         })
         val previous = evaluations.poll(peer)
         val passAt = previous?.startedAt ?: maxOf(1, now(), evaluations.latestPoll(peer) + 1)
