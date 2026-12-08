@@ -1,5 +1,6 @@
 package com.chmouel.liseur.ui.library
 
+import android.app.Application
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -10,15 +11,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewModelScope
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.library.isEmptyDocument
@@ -32,6 +37,10 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -43,89 +52,126 @@ class BookShareProvider : FileProvider()
 internal data class BookFileActions(val share: (Book) -> Unit, val save: (Book) -> Unit)
 
 @Composable
-internal fun rememberBookFileActions(snackbar: SnackbarHostState): BookFileActions {
+internal fun rememberBookFileActions(
+    snackbar: SnackbarHostState,
+    model: BookFileTransferViewModel,
+): BookFileActions {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
-    val directory = File(context.cacheDir, "book-share")
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var pendingSave by rememberSaveable { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
 
-    fun transfer(error: Int, block: suspend () -> Int?) {
-        busy = true
-        scope.launch {
-            val message = try {
+    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(EPUB_MIME)) { uri ->
+        val name = pendingSave ?: return@rememberLauncherForActivityResult
+        pendingSave = null
+        model.finishSave(name, uri)
+    }
+
+    LaunchedEffect(model, lifecycle, resources) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            model.events.collect { event ->
+                if (event == null || !model.consume(event)) return@collect
+                when (event) {
+                    is BookFileEvent.Message -> launch {
+                        snackbar.showSnackbar(resources.getString(event.text))
+                    }
+
+                    is BookFileEvent.Ready -> try {
+                        when (event.action) {
+                            BookFileAction.Share -> shareBookFile(context, event)
+                            BookFileAction.Save -> {
+                                pendingSave = event.file.name
+                                if (!savePicker.launchPicker(context, event.displayName)) {
+                                    pendingSave = null
+                                    event.file.delete()
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        pendingSave = null
+                        event.file.delete()
+                        Log.w(TAG, "Could not open EPUB transfer", e)
+                        launch { snackbar.showSnackbar(resources.getString(event.action.error)) }
+                    }
+                }
+            }
+        }
+    }
+
+    return BookFileActions(
+        share = { if (pendingSave == null) model.prepare(it, BookFileAction.Share) },
+        save = { if (pendingSave == null) model.prepare(it, BookFileAction.Save) },
+    )
+}
+
+internal enum class BookFileAction(val error: Int) {
+    Share(R.string.book_file_share_failed),
+    Save(R.string.book_file_save_failed),
+}
+
+internal sealed interface BookFileEvent {
+    data class Ready(val file: File, val displayName: String, val action: BookFileAction) : BookFileEvent
+    data class Message(val text: Int) : BookFileEvent
+}
+
+internal class BookFileTransferViewModel(application: Application) : AndroidViewModel(application) {
+    private val directory = File(application.cacheDir, "book-share")
+    private val event = MutableStateFlow<BookFileEvent?>(null)
+    val events = event.asStateFlow()
+    private var operation: Job? = null
+
+    fun prepare(book: Book, action: BookFileAction) {
+        if (operation?.isActive == true || event.value != null) return
+        transfer(action.error) {
+            val name = bookExportFileName(book.displayTitle, book.displayAuthor)
+            val staged = stageBookFile(getApplication(), book, directory)
+            BookFileEvent.Ready(staged, name, action)
+        }
+    }
+
+    fun consume(value: BookFileEvent): Boolean = event.compareAndSet(value, null)
+
+    fun finishSave(name: String, target: Uri?) = transfer(BookFileAction.Save.error) {
+        withContext(Dispatchers.IO) {
+            val staged = File(directory, name)
+            try {
+                if (target != null) saveBookFile(getApplication(), staged, target)
+            } finally {
+                staged.delete()
+            }
+        }
+        target?.let { BookFileEvent.Message(R.string.book_file_saved) }
+    }
+
+    private fun transfer(error: Int, block: suspend () -> BookFileEvent?) {
+        operation = viewModelScope.launch {
+            event.value = try {
                 block()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Book file transfer failed", e)
-                error
-            } finally {
-                busy = false
+                BookFileEvent.Message(error)
             }
-            message?.let { snackbar.showSnackbar(resources.getString(it)) }
         }
     }
 
-    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(EPUB_MIME)) { uri ->
-        val staged = pendingSave?.let { File(directory, it) } ?: return@rememberLauncherForActivityResult
-        pendingSave = null
-        transfer(R.string.book_file_save_failed) {
-            withContext(Dispatchers.IO) {
-                try {
-                    if (uri != null) {
-                        saveBookFile(context, staged, uri)
-                    }
-                } finally {
-                    staged.delete()
-                }
-            }
-            R.string.book_file_saved.takeIf { uri != null }
-        }
+    override fun onCleared() {
+        (event.value as? BookFileEvent.Ready)?.file?.delete()
     }
+}
 
-    return BookFileActions(
-        share = { book ->
-            if (!busy && pendingSave == null) transfer(R.string.book_file_share_failed) {
-                val staged = stageBookFile(context, book, directory)
-                try {
-                    val shared = FileProvider.getUriForFile(
-                        context, "${context.packageName}.book-share", staged,
-                        bookExportFileName(book.displayTitle, book.displayAuthor),
-                    )
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = EPUB_MIME
-                        putExtra(Intent.EXTRA_STREAM, shared)
-                        clipData = ClipData.newRawUri(null, shared)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    context.startActivity(Intent.createChooser(send, null))
-                } catch (e: Exception) {
-                    staged.delete()
-                    throw e
-                }
-                null
-            }
-        },
-        save = { book ->
-            if (!busy && pendingSave == null) transfer(R.string.book_file_save_failed) {
-                val staged = stageBookFile(context, book, directory)
-                pendingSave = staged.name
-                try {
-                    if (!savePicker.launchPicker(context, bookExportFileName(book.displayTitle, book.displayAuthor))) {
-                        pendingSave = null
-                        staged.delete()
-                    }
-                } catch (e: Exception) {
-                    pendingSave = null
-                    staged.delete()
-                    throw e
-                }
-                null
-            }
-        },
+private fun shareBookFile(context: Context, event: BookFileEvent.Ready) {
+    val shared = FileProvider.getUriForFile(
+        context, "${context.packageName}.book-share", event.file, event.displayName,
     )
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = EPUB_MIME
+        putExtra(Intent.EXTRA_STREAM, shared)
+        clipData = ClipData.newRawUri(null, shared)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(send, null))
 }
 
 private fun saveBookFile(context: Context, staged: File, target: Uri) {
@@ -145,20 +191,23 @@ private fun saveBookFile(context: Context, staged: File, target: Uri) {
     }
 }
 
-private suspend fun stageBookFile(context: Context, book: Book, directory: File): File =
-    withContext(Dispatchers.IO) {
-        val source = book.openableUri()?.let(Uri::parse) ?: throw IOException("Book has no local file")
-        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
-        directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
-        directory.mkdirs()
-        val staged = File.createTempFile("book-", ".epub", directory)
-        try {
+private suspend fun stageBookFile(context: Context, book: Book, directory: File): File {
+    var staged: File? = null
+    try {
+        return withContext(Dispatchers.IO) {
+            val source = book.openableUri()?.let(Uri::parse) ?: throw IOException("Book has no local file")
+            val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
+            directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
+            directory.mkdirs()
+            val file = File.createTempFile("book-", ".epub", directory)
+            staged = file
             context.contentResolver.openInputStream(source)?.use { input ->
-                staged.outputStream().use { input.copyTo(it) }
+                file.outputStream().use { input.copyTo(it) }
             } ?: throw IOException("Could not read EPUB")
-            staged
-        } catch (e: Exception) {
-            staged.delete()
-            throw e
+            file
         }
+    } catch (e: Exception) {
+        withContext(NonCancellable + Dispatchers.IO) { staged?.delete() }
+        throw e
     }
+}
