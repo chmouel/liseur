@@ -1017,6 +1017,15 @@ class DrivePhase6CompactionAndResilienceTest {
                 positionRevision = 2L,
             ),
         )
+        // B previously agreed at 30%. Its newer echo still identifies A's published 50%.
+        devA.liseurDb.syncPeerStateDao().settle(
+            bookUrl = bookA.url,
+            peerId = "${DriveLibrarySync.accountPeerId(PERM_ID)}/dev-b",
+            ackedRevision = 0,
+            progression = 0.3,
+            status = ReadingStatus.READING.wireName,
+            now = clockA.get(),
+        )
         // A retry starts with an unpublished outgoing head and B's echo still pending.
         val pending = devA.driveSync.positionSync.collectDirtyRecords(PERM_ID, "dev-a") {
             devA.changeEngine.nextHlc(PERM_ID)

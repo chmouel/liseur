@@ -1655,7 +1655,7 @@ internal class DrivePositionSync(
             }
         }
 
-        val echoedBaseline = if (baseline == null && hadPositionDebt && hadDeliveryDebt) {
+        val echoedBaseline = if (hadPositionDebt && hadDeliveryDebt) {
             val published = recordStates.get(permissionId, DriveWireCodec.DOMAIN_POSITION, positionRecordKey(body.workKey, localDeviceId))
             published?.lastPublishedPosition()
                 ?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) }
@@ -1676,6 +1676,7 @@ internal class DrivePositionSync(
             null
         }
 
+        val agreedAnchor = if (echoedBaseline != null) echoedBaseline.locatorJson else peerState?.agreedLocatorJson
         val resetRevision = stored?.unreadResetRevision
         val resetOrigin = deliveryState?.driveImportedResetRevision
         val importedReset = resetRevision != null && resetOrigin != null &&
@@ -1683,12 +1684,12 @@ internal class DrivePositionSync(
         val decision = reconcileReadingState(
             local = localState,
             remote = remoteState,
-            baseline = baseline ?: echoedBaseline?.let { ReadingBaseline(it.totalProgression, remotePosStatus) },
+            baseline = echoedBaseline?.let { ReadingBaseline(it.totalProgression, remotePosStatus) } ?: baseline,
             localDirty = hadPositionDebt,
             localUnreadOverride = stored?.override == FinishedOverride.UNREAD && !importedReset,
             unreadResetUndelivered = stored?.hasPendingUnreadReset(deliveryState?.ackedRevision ?: 0L) == true && !importedReset,
-            localAtAgreedAnchor = ExactLocatorAnchor.agreement(stored?.locatorJson, peerState?.agreedLocatorJson ?: echoedBaseline?.locatorJson),
-            remoteAtAgreedAnchor = ExactLocatorAnchor.agreement(exactRemote, peerState?.agreedLocatorJson ?: echoedBaseline?.locatorJson),
+            localAtAgreedAnchor = ExactLocatorAnchor.agreement(stored?.locatorJson, agreedAnchor),
+            remoteAtAgreedAnchor = ExactLocatorAnchor.agreement(exactRemote, agreedAnchor),
             exactPositionAgreement = ExactLocatorAnchor.agreement(stored?.locatorJson, exactRemote),
         )
 
