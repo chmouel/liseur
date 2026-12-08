@@ -12,7 +12,7 @@ import org.json.JSONObject
 /** What became of a position we tried to save on the server. */
 sealed interface PushOutcome {
     /** The server took it. */
-    data object Accepted : PushOutcome
+    data class Accepted(val locator: JSONObject) : PushOutcome
 
     /**
      * The server already holds something at least as new.
@@ -90,14 +90,15 @@ class KomgaProgressionClient(private val http: KomgaHttp = KomgaHttp()) {
             // A locator with nowhere to point cannot be repaired by
             // asking the server where the pages are, so it never gets
             // as far as trying.
-            if (KomgaLocator.toKomga(locator) == null) {
+            val target = KomgaLocator.toKomga(locator)
+            if (target == null) {
                 PushOutcome.Unplaceable
             } else {
-                when (send(baseUrl, credentials, bookId, locator, modifiedAt, device)) {
+                when (send(baseUrl, credentials, bookId, target, modifiedAt, device)) {
                     CONFLICT -> PushOutcome.Stale
                     REJECTED ->
                         retryNearby(baseUrl, credentials, bookId, locator, modifiedAt, device)
-                    else -> PushOutcome.Accepted
+                    else -> PushOutcome.Accepted(target)
                 }
             }
         }
@@ -119,11 +120,12 @@ class KomgaProgressionClient(private val http: KomgaHttp = KomgaHttp()) {
         val nearest = KomgaLocator.snap(KomgaLocator.positionsOf(index), locator)
             ?: return PushOutcome.Unplaceable
 
+        val target = KomgaLocator.toKomga(nearest) ?: return PushOutcome.Unplaceable
         Log.i(TAG, "Position refused; moving to the nearest one the server knows")
-        return when (send(baseUrl, credentials, bookId, nearest, modifiedAt, device)) {
+        return when (send(baseUrl, credentials, bookId, target, modifiedAt, device)) {
             CONFLICT -> PushOutcome.Stale
             REJECTED -> PushOutcome.Unplaceable
-            else -> PushOutcome.Accepted
+            else -> PushOutcome.Accepted(target)
         }
     }
 
@@ -140,7 +142,7 @@ class KomgaProgressionClient(private val http: KomgaHttp = KomgaHttp()) {
                 "device",
                 JSONObject().put("id", device.id).put("name", device.name),
             )
-            .put("locator", KomgaLocator.toKomga(locator) ?: return REJECTED)
+            .put("locator", locator)
             .put("modified", KomgaTime.format(modifiedAt))
 
         return http.send(

@@ -1142,9 +1142,10 @@ with outcome `delete`) when it reaches those records:
     ?: reading_progress.updated_at`)
   - Optional `positionRevision` advances when the position moves and stays
     constant across status-only updates.
-  - Optional `adoptedPositionFp` identifies the source device, work, edition, revision and reading position this
-    reader last adopted for the book. Later reading moves retain it so a peer
-    can recover the shared baseline from a compacted snapshot.
+  - Optional `adoptedPositions` maps each writer device to the fingerprint of
+    its last agreed position. The fingerprint covers the device, work,
+    edition, revision and reading location. Peers can recover their own
+    shared baseline from a compacted snapshot.
   - `updatedAt`: `Long` (epoch ms)
 - **Merge / Conflict rule:**
   - **Exact anchors.** When the record's `editionSha` equals the local
@@ -1219,8 +1220,8 @@ with outcome `delete`) when it reaches those records:
       local choice the reader already changed opens this single prompt.
   - Intentional backward moves are preserved because `sync_peer_state.agreed_*`
     tracks the last agreed baseline.
-  - The account row tracks delivery acknowledgements and the fingerprint
-    of the position adopted from Drive. An upload settles delivery.
+  - The account row tracks delivery acknowledgements. Each writer row tracks
+    the position agreed with that writer. An upload settles delivery.
     Agreement with each writer remains in that writer's row. When a writer
     reports adopting this device's last published position, that publication
     is the shared baseline until a later agreement with that writer supersedes it.
@@ -1238,7 +1239,7 @@ with outcome `delete`) when it reaches those records:
     `status_revision`, `position_revision`, `unread_reset_revision`, `coverage`,
     `status_retired_revision`.
   - `sync_peer_state`, two kinds of row per book: the account row
-    `peer_id = drive:<permissionId>` (delivery revisions and `drive_adopted_position_fp`), and one row per other device
+    `peer_id = drive:<permissionId>` (delivery revisions), and one row per other device
     `peer_id = drive:<permissionId>/<deviceId>` (`acked_revision`,
     `acked_status_revision` as reconciled local revisions,
     `agreed_progression`, `agreed_status`, `agreed_status_choice`, `pending_progression`,

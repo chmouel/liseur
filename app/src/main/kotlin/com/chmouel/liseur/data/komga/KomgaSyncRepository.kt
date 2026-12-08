@@ -760,9 +760,10 @@ class KomgaSyncRepository(
             positions.push(server.baseUrl, credentials, id, locator, modifiedAt, device.current())
         }
 
+        var acceptedLocator: JSONObject? = null
         when (placed) {
             is RemoteResult.Failed -> return BookOutcome(failure = placed.reason, unreachable = placed.unreachable)
-            is RemoteResult.Ok -> when (placed.value) {
+            is RemoteResult.Ok -> when (val outcome = placed.value) {
                 // The server already holds something at least as new.
                 // Overwriting it would be wrong, so the row stays dirty
                 // and the next run pulls and reconciles instead.
@@ -777,7 +778,7 @@ class KomgaSyncRepository(
                     Log.i(TAG, "Komga would not place this position")
                     return BookOutcome(moved = SyncMove.UNRESOLVED)
                 }
-                PushOutcome.Accepted -> Unit
+                is PushOutcome.Accepted -> acceptedLocator = outcome.locator
             }
             null -> if (!finished && !unread) return BookOutcome()
         }
@@ -797,8 +798,8 @@ class KomgaSyncRepository(
             progressDao.ackPush(
                 bookUrl = bookUrl,
                 sentRevision = sent,
-                locatorJson = stored?.locatorJson,
-                progression = state.progression,
+                locatorJson = acceptedLocator?.toString(),
+                progression = acceptedLocator?.let(KomgaLocator::totalProgression) ?: state.progression,
                 status = state.status.wireName,
                 account = server.accountKey,
                 now = System.currentTimeMillis(),

@@ -105,13 +105,14 @@ class KomgaProgressionClientTest {
     fun `a saved position is sent the way komga wants it`() = runBlocking {
         server.enqueue(MockResponse(code = 204))
 
-        assertEquals(PushOutcome.Accepted, push().let { (it as RemoteResult.Ok).value })
+        val accepted = (push() as RemoteResult.Ok).value as PushOutcome.Accepted
 
         val request = server.takeRequest()
         assertEquals("PUT", request.method)
         assertEquals("/api/v1/books/$book/progression", request.target)
 
         val body = JSONObject(request.body!!.utf8())
+        assertEquals(body.getJSONObject("locator").toString(), accepted.locator.toString())
         assertEquals("device-1", body.getJSONObject("device").getString("id"))
         assertEquals("Test Phone", body.getJSONObject("device").getString("name"))
         assertEquals("OEBPS/Text/titl001.xhtml", body.getJSONObject("locator").getString("href"))
@@ -134,12 +135,13 @@ class KomgaProgressionClientTest {
         server.enqueue(MockResponse(body = POSITIONS))
         server.enqueue(MockResponse(code = 204))
 
-        assertEquals(PushOutcome.Accepted, (push() as RemoteResult.Ok).value)
+        val accepted = (push() as RemoteResult.Ok).value as PushOutcome.Accepted
 
         server.takeRequest()
         assertEquals("/api/v1/books/$book/positions", server.takeRequest().target)
 
         val retry = JSONObject(server.takeRequest().body!!.utf8()).getJSONObject("locator")
+        assertEquals(retry.toString(), accepted.locator.toString())
         assertEquals("OEBPS/Text/titl001.xhtml", retry.getString("href"))
         // 0.333... is the last page at or before where the reader is.
         assertEquals(0.33333334, retry.getJSONObject("locations").getDouble("progression"), 1e-7)
