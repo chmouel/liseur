@@ -1697,7 +1697,9 @@ internal class DrivePositionSync(
             null
         }
 
-        val agreedAnchor = if (publishedBaseline != null) publishedBaseline.locatorJson else peerState?.agreedLocatorJson
+        val adopted = body.adoptedPositions[localDeviceId]
+        val writerBaselineApplies = adopted == null || adopted == peerState?.driveAdoptedPositionFp
+        val agreedAnchor = publishedBaseline?.locatorJson ?: peerState?.agreedLocatorJson.takeIf { writerBaselineApplies }
         val resetRevision = stored?.unreadResetRevision
         val resetOrigin = deliveryState?.driveImportedResetRevision
         val importedReset = resetRevision != null && resetOrigin != null &&
@@ -1707,7 +1709,7 @@ internal class DrivePositionSync(
             remote = remoteState,
             baseline = publishedBaseline?.let {
                 ReadingBaseline(it.totalProgression, readingStatusFor(it.totalProgression, partialCoverage = it.coverage == NarrativeCoverage.PARTIAL.wireName))
-            } ?: baseline,
+            } ?: baseline.takeIf { writerBaselineApplies },
             localDirty = hadPositionDebt,
             localUnreadOverride = stored?.override == FinishedOverride.UNREAD && !importedReset,
             unreadResetUndelivered = stored?.hasPendingUnreadReset(deliveryState?.ackedRevision ?: 0L) == true && !importedReset,

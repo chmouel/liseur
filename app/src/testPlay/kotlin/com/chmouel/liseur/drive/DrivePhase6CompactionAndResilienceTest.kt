@@ -1185,7 +1185,8 @@ class DrivePhase6CompactionAndResilienceTest {
             statusRevision = previous.localRevision + 1,
         ))
         progressA.recordLocal(
-            bookUrl = book.url, locatorJson = previous.locatorJson, progression = previous.totalProgression,
+            bookUrl = book.url, locatorJson = """{"locations":{"totalProgression":0.70},"href":"chapter.xhtml"}""",
+            progression = previous.totalProgression,
             readingSecondsPerPosition = null, readingPaceSamples = null, readingPaceElapsedMs = null,
             readingPaceEvidence = null, status = previous.status, updatedAt = previous.updatedAt + 2,
         )
@@ -1237,6 +1238,20 @@ class DrivePhase6CompactionAndResilienceTest {
             assertTrue(b.changeEngine.sync().compacted)
             assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
             assertEquals(0.2, progressA.get(book.url)!!.totalProgression!!, 0.0001)
+
+            // A publishes its return to 30% before seeing B's independent reread from 70% to 20%.
+            read(a, book.url, 0.7)
+            assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
+            assertEquals(SyncOutcome.Success, b.changeEngine.sync().outcome)
+            read(b, stub, 0.2)
+            read(a, book.url, 0.3)
+            server.hideOtherDeviceDeltasFor("dev-a")
+            assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
+            server.hideOtherDeviceDeltasFor("dev-b")
+            assertEquals(SyncOutcome.Success, b.changeEngine.sync().outcome)
+            server.unhideAll()
+            assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
+            assertEquals(0.3, progressA.get(book.url)!!.totalProgression!!, 0.0001)
         }
     }
 
