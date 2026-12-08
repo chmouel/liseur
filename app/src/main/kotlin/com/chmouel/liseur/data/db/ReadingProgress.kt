@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.chmouel.liseur.data.CanonicalJson
 import com.chmouel.liseur.data.remote.OpenBooks
 import com.chmouel.liseur.domain.FinishedOverride
 import com.chmouel.liseur.domain.NarrativeCoverage
@@ -232,6 +233,12 @@ abstract class ReadingProgressDao {
      * For when the file at a path turns out to hold a different book, so
      * none of it describes anything that still exists.
      */
+    @Query("SELECT locator_json FROM reading_progress WHERE book_url = :bookUrl AND total_progression IS :progression")
+    protected abstract suspend fun storedLocator(bookUrl: String, progression: Double?): String?
+
+    private suspend fun comparisonLocator(bookUrl: String, incoming: String?, progression: Double?): String =
+        matchingLocator(storedLocator(bookUrl, progression), incoming ?: ReadingProgress.EMPTY_LOCATOR)
+
     @Query("DELETE FROM reading_progress WHERE book_url = :bookUrl")
     abstract suspend fun forget(bookUrl: String)
 
@@ -269,7 +276,7 @@ abstract class ReadingProgressDao {
             updated_at = :now,
             local_revision = local_revision + 1,
             last_move_revision = CASE
-                WHEN locator_json = :locatorJson AND total_progression IS :progression
+                WHEN locator_json = :comparisonLocator AND total_progression IS :progression
                 THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
             position_revision = position_revision + 1
         WHERE book_url = :bookUrl AND position_revision = :expectedRevision
@@ -283,6 +290,7 @@ abstract class ReadingProgressDao {
         locatorJson: String,
         progression: Double,
         now: Long,
+        comparisonLocator: String = matchingLocator(expectedLocator, locatorJson),
     ): Int
 
     @Query("SELECT * FROM reading_progress WHERE book_url = :bookUrl")
@@ -465,7 +473,7 @@ abstract class ReadingProgressDao {
                 THEN :peakCoverage ELSE peak_coverage END,
             local_revision = local_revision + 1,
             last_move_revision = CASE
-                WHEN locator_json = :locatorJson AND total_progression IS :progression
+                WHEN locator_json = :comparisonLocator AND total_progression IS :progression
                 THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
             position_revision = position_revision + 1
         WHERE book_url = :bookUrl
@@ -483,6 +491,7 @@ abstract class ReadingProgressDao {
         updatedAt: Long,
         readAt: Long,
         peakCoverage: String? = null,
+        comparisonLocator: String = locatorJson,
     ): Int
 
     @Query(
@@ -556,6 +565,7 @@ abstract class ReadingProgressDao {
         val updated =
             updateLocal(
                 bookUrl = bookUrl,
+                comparisonLocator = comparisonLocator(bookUrl, locatorJson, progression),
                 locatorJson = locatorJson,
                 progression = progression,
                 readingSecondsPerPosition = readingSecondsPerPosition,
@@ -719,6 +729,7 @@ abstract class ReadingProgressDao {
         val applied =
             applyPullIfUnchanged(
                 bookUrl = bookUrl,
+                comparisonLocator = comparisonLocator(bookUrl, locatorJson, progression),
                 expectedRevision = expectedRevision,
                 progression = progression,
                 status = status,
@@ -750,7 +761,7 @@ abstract class ReadingProgressDao {
             owner_account = :account,
             local_revision = local_revision + 1,
             last_move_revision = CASE
-                WHEN locator_json = COALESCE(:locatorJson, '{}') AND total_progression IS :progression
+                WHEN locator_json = :comparisonLocator AND total_progression IS :progression
                 THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
             position_revision = position_revision + 1,
             acked_revision = local_revision + 1
@@ -767,6 +778,7 @@ abstract class ReadingProgressDao {
         now: Long,
         readAt: Long,
         locatorJson: String?,
+        comparisonLocator: String,
     ): Int
 
     /**
@@ -1041,6 +1053,7 @@ abstract class ReadingProgressDao {
         startIfMissing(bookUrl, now)
         return applyPeerPullIfUnchanged(
             bookUrl = bookUrl,
+            comparisonLocator = comparisonLocator(bookUrl, locatorJson, progression),
             expectedRevision = expectedRevision,
             progression = progression,
             status = status,
@@ -1079,7 +1092,7 @@ abstract class ReadingProgressDao {
             remote_updated_at = :remoteUpdatedAt,
             local_revision = local_revision + 1,
             last_move_revision = CASE
-                WHEN locator_json = COALESCE(:locatorJson, '{}') AND total_progression IS :progression
+                WHEN locator_json = :comparisonLocator AND total_progression IS :progression
                 THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
             position_revision = position_revision + 1
         WHERE book_url = :bookUrl AND local_revision = :expectedRevision
@@ -1095,6 +1108,7 @@ abstract class ReadingProgressDao {
         locatorJson: String?,
         remoteUpdatedAt: Long?,
         coverage: String?,
+        comparisonLocator: String,
     ): Int
 
     /**
@@ -1148,7 +1162,7 @@ abstract class ReadingProgressDao {
             total_progression = CASE WHEN :resetPosition THEN 0.0 ELSE total_progression END,
             last_move_revision = CASE
                 WHEN NOT :resetPosition THEN last_move_revision
-                WHEN locator_json = '{}' AND total_progression IS 0.0 THEN COALESCE(last_move_revision, position_revision)
+                WHEN locator_json = :comparisonLocator AND total_progression IS 0.0 THEN COALESCE(last_move_revision, position_revision)
                 ELSE NULL END,
             position_revision = position_revision + CASE WHEN :resetPosition THEN 1 ELSE 0 END,
             unread_reset_revision = CASE
@@ -1169,6 +1183,7 @@ abstract class ReadingProgressDao {
         now: Long,
         resetPosition: Boolean,
         keepUnreadReset: Boolean,
+        comparisonLocator: String = ReadingProgress.EMPTY_LOCATOR,
     ): Int
 
     @Query(
@@ -1206,6 +1221,7 @@ abstract class ReadingProgressDao {
         val updated =
             updateFinishedOverride(
                 bookUrl = bookUrl,
+                comparisonLocator = if (resetPosition) comparisonLocator(bookUrl, null, 0.0) else ReadingProgress.EMPTY_LOCATOR,
                 override = override,
                 status = status,
                 now = now,
@@ -1435,3 +1451,8 @@ internal fun readAtFor(
     remoteUpdatedAt: Long?,
     now: Long,
 ): Long = remoteUpdatedAt?.takeIf { it > 0 }?.coerceAtMost(now) ?: now
+
+private fun matchingLocator(stored: String?, incoming: String): String =
+    if (stored != null && stored != incoming &&
+        CanonicalJson.canonicalizeJsonString(stored) == CanonicalJson.canonicalizeJsonString(incoming)
+    ) stored else incoming

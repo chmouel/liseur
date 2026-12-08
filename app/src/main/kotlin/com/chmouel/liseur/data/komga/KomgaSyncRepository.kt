@@ -656,8 +656,9 @@ class KomgaSyncRepository(
                     progressDao.settleAgreed(
                         bookUrl = bookUrl,
                         inspectedRevision = stored.localRevision,
-                        locatorJson = stored.locatorJson,
-                        progression = stored.totalProgression,
+                        locatorJson = remote?.locator?.let(KomgaLocator::toReadium)?.toString()
+                            ?: stored.agreedLocatorJson.takeIf { remote?.unchanged == true },
+                        progression = remote?.state?.progression ?: stored.totalProgression,
                         status = stored.statusOrDerived().wireName,
                         account = account,
                         now = now,
