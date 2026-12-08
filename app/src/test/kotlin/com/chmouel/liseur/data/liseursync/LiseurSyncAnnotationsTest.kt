@@ -98,6 +98,21 @@ class LiseurSyncAnnotationsTest {
     }
 
     @Test
+    fun `disconnect before the scoped response prevents the fallback request`() = runTest {
+        connect()
+        alias()
+        server.enqueue(MockResponse(code = 405))
+        emptyFeed()
+        whileInFlight("/v1/annotations/changes?since=0&limit=500") {
+            db.remoteServerDao().delete()
+        }
+
+        sync()
+
+        assertEquals("POST", requests().single().method)
+    }
+
+    @Test
     fun `an incoming highlight stays with the edition it was made against`() = runTest {
         connect()
         alias(editionSha = "downloaded")
