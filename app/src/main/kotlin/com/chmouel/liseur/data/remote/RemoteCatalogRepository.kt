@@ -5,6 +5,7 @@ import com.chmouel.liseur.data.NetworkAvailability
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.db.BookMetadataDao
+import com.chmouel.liseur.data.db.CatalogMatchCandidate
 import com.chmouel.liseur.data.db.DownloadState
 import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.db.RemoteServerDao
@@ -206,7 +207,7 @@ class RemoteCatalogRepository(
                 // personal layer the server has never been told about.
                 retryPendingSeriesClaims(server, credentials)
                 val changes = client.changes(catalogUrl, credentials, server.catalogCursor)
-                val candidates = if (changes == null) emptyList() else bookDao.catalogMatchCandidates()
+                val candidates = if (changes == null) emptyList() else matchCandidates(retryUnreadable = !changes.full)
                 val localDigest = if (candidates.isEmpty()) null else {
                     val digest = java.security.MessageDigest.getInstance("SHA-256")
                     candidates.forEach {
@@ -424,6 +425,20 @@ class RemoteCatalogRepository(
                 _status.value = CatalogStatus.Idle
             }
         }
+    }
+
+    private suspend fun matchCandidates(retryUnreadable: Boolean): List<CatalogMatchCandidate> {
+        val candidates = bookDao.catalogMatchCandidates()
+        if (!retryUnreadable || fingerprintOf == null) return candidates
+
+        val missing = candidates.filter { it.sha256 == null }.map { it.url }
+        var recovered = false
+        missing.chunkedForSql { urls ->
+            for (book in bookDao.getByUrls(urls)) {
+                if (fingerprintOf(book) != null) recovered = true
+            }
+        }
+        return if (recovered) bookDao.catalogMatchCandidates() else candidates
     }
 
     suspend fun search(query: String): List<RemoteBook> {
