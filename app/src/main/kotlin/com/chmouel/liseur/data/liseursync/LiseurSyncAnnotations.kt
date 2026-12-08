@@ -122,12 +122,12 @@ class LiseurSyncAnnotations(
         val progress = Progress()
         val aliases = identityDao.aliasesFor(peer.peerId).filter { it.usable }
         val openable = openableUrls().toSet()
-        val localAliases = aliases.filter { it.bookUrl in openable }
+        val works = aliases.filter { it.bookUrl in openable }.mapTo(mutableSetOf()) { it.workId }
 
         settle(peer, aliases, progress)
         if (progress.stopped) return progress.outcome()
 
-        if (localAliases.isNotEmpty()) pull(peer, localAliases, progress)
+        if (works.isNotEmpty()) pull(peer, aliases, openable, works, progress)
         if (progress.stopped) return progress.outcome()
 
         val annotated = if (book == null) annotationDao.annotatedBooks().toSet() else setOf(book)
@@ -138,7 +138,7 @@ class LiseurSyncAnnotations(
         val writable = candidates.filter { it.bookUrl in annotated }
         val speaking = withSomethingToSay(peer, writable, now())
         val scope = candidates.filter { it.bookUrl in openable || it.bookUrl in speaking }
-        val agreed = reconcile(peer, scope, aliases, localAliases, speaking, progress)
+        val agreed = reconcile(peer, scope, aliases, openable, speaking, progress)
         if (progress.stopped) return progress.outcome()
 
         push(peer, scope.filter { it.bookUrl in annotated }, aliases, agreed, progress)
@@ -198,8 +198,13 @@ class LiseurSyncAnnotations(
      * cursor that stepped over a page whose contents were lost has lost
      * them permanently.
      */
-    private suspend fun pull(peer: Peer, aliases: List<WorkAlias>, progress: Progress) {
-        val works = aliases.mapTo(mutableSetOf()) { it.workId }
+    private suspend fun pull(
+        peer: Peer,
+        aliases: List<WorkAlias>,
+        openable: Set<String>,
+        works: Set<String>,
+        progress: Progress,
+    ) {
         var cursor = peer.cursorSeq
         var guard = MAX_PAGES
         while (guard-- > 0) {
@@ -217,11 +222,11 @@ class LiseurSyncAnnotations(
             }
 
             val array = page.optJSONArray("annotations")
-            val records = AnnotationWire.records(array)
+            val records = AnnotationWire.records(array).filter { it.deleted || it.workId in works }
             val legacyNext = AnnotationWire.pageReach(array) ?: page.optLong("high_water", cursor)
             val next = page.optLong("next_since", legacyNext).coerceAtLeast(cursor)
 
-            landPage(peer, records, aliases, next, progress)
+            landPage(peer, records, aliases, openable, next, progress)
             cursor = next
 
             if (!page.optBoolean("has_more", false)) return
@@ -235,6 +240,7 @@ class LiseurSyncAnnotations(
         peer: Peer,
         records: List<AnnotationWire.Record>,
         aliases: List<WorkAlias>,
+        openable: Set<String>,
         cursor: Long,
         progress: Progress,
     ) {
@@ -248,17 +254,8 @@ class LiseurSyncAnnotations(
             // page can be the older of the two states.
             val newest = records.groupBy { it.id }
                 .mapNotNull { (_, all) -> all.maxByOrNull { it.seq } }
-            val books = aliases.mapTo(mutableSetOf()) { it.bookUrl }
-            val works = aliases.mapTo(mutableSetOf()) { it.workId }
             for (record in newest) {
-                // The unfiltered fallback also returns tombstones for books outside this scope.
-                if (record.deleted) {
-                    val row = syncDao.get(peer.peerId, record.id)
-                    if (row != null) {
-                        if (row.workId !in works) continue
-                    } else if (annotationDao.byId(record.id)?.bookId !in books) continue
-                } else if (record.workId !in works) continue
-                if (land(peer, record, aliases)) progress.pulled++
+                if (land(peer, record, aliases, openable)) progress.pulled++
             }
             serverDao.setAnnotationCursor(cursor)
         }
@@ -276,6 +273,7 @@ class LiseurSyncAnnotations(
         peer: Peer,
         record: AnnotationWire.Record,
         aliases: List<WorkAlias>,
+        eligibleBooks: Set<String>?,
     ): Boolean {
         val row = syncDao.get(peer.peerId, record.id)
         // Ordered by seq, not by rev. A rev counts writes to one mark
@@ -288,15 +286,17 @@ class LiseurSyncAnnotations(
         val local = annotationDao.byId(record.id)
         if (row != null && (row.pending || dirty(row, local, aliases))) return false
 
+        val knownBook = row?.bookId ?: local?.bookId
         if (record.deleted) {
-            if (local == null && row == null) return false
+            if (knownBook == null || (eligibleBooks != null && knownBook !in eligibleBooks)) return false
             annotationDao.deleteById(record.id)
             syncDao.deleteById(peer.peerId, record.id)
             return true
         }
 
         val workId = record.workId ?: return false
-        val home = home(peer, record, aliases, row?.bookId ?: local?.bookId) ?: return false
+        val home = home(peer, record, aliases, knownBook) ?: return false
+        if (eligibleBooks != null && home.bookUrl !in eligibleBooks) return false
 
         if (row == null && local != null) {
             // Both sides hold this id and nothing here records them ever
@@ -383,7 +383,7 @@ class LiseurSyncAnnotations(
         peer: Peer,
         scope: List<WorkAlias>,
         aliases: List<WorkAlias>,
-        localAliases: List<WorkAlias>,
+        openable: Set<String>,
         speaking: Set<String>,
         progress: Progress,
     ): Agreed {
@@ -438,9 +438,7 @@ class LiseurSyncAnnotations(
             val body = page.optJSONArray("annotations")
             val live = AnnotationWire.records(body)
             val present = AnnotationWire.ids(body)
-            val local = alias in localAliases
-            val homes = if (local) localAliases else aliases
-            reconcileWork(peer, alias, live, present, homes, asked, at, local, progress)
+            reconcileWork(peer, alias, live, present, aliases, asked, at, openable, progress)
             agreed += alias.workId
             seen += present
         }
@@ -512,14 +510,16 @@ class LiseurSyncAnnotations(
         aliases: List<WorkAlias>,
         asked: Map<String, Long?>,
         at: Long,
-        localBook: Boolean,
+        openable: Set<String>,
         progress: Progress,
     ) {
+        val localBook = alias.bookUrl in openable
+        val eligibleBooks = openable.takeIf { localBook }
         inTransaction {
             if (!stillOurs(peer)) return@inTransaction
             for (record in live) {
                 if (!localBook && record.id !in asked && annotationDao.byId(record.id) == null) continue
-                if (land(peer, record, aliases)) progress.pulled++
+                if (land(peer, record, aliases, eligibleBooks)) progress.pulled++
             }
 
             for (row in syncDao.forWork(peer.peerId, alias.workId)) {
