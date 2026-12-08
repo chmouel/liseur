@@ -60,6 +60,31 @@ class FinishedStateTest {
     private fun state() = FinishedState(db.bookDao(), db.readingProgressDao(), onFinished = { finished += it })
 
     @Test
+    fun `series finish actions use the reporter captured before any volume is written`() = runTest {
+        val second = "$BOOK-2"
+        for (url in listOf(BOOK, second)) {
+            db.bookDao().upsert(Book(url = url, title = "Book", author = null, coverPath = null, source = null, addedAt = 0, lastOpenedAt = null))
+        }
+        var reporting = false
+        var reports = 0
+        val state = FinishedState(db.bookDao(), db.readingProgressDao(), beginFinish = {
+            val enabledAtStart = reporting
+            val report: () -> Unit = { if (enabledAtStart) reports++ }
+            report
+        })
+        val finish = state.finishReporter()
+        val choice = state.finishReporter()
+        state.setFinished(BOOK, true, finish)
+        state.setReadingChoice(BOOK, ReadingStatusChoice.FINISHED, choice)
+        reporting = true
+        state.setFinished(second, true, finish)
+        state.setReadingChoice(second, ReadingStatusChoice.FINISHED, choice)
+        assertEquals(0, reports)
+        state.setFinished(second, true, state.finishReporter())
+        assertEquals(1, reports)
+    }
+
+    @Test
     fun `automatic completion leaves explicit and pending choices alone`() = runTest {
         db.bookDao().upsert(
             Book(url = BOOK, title = "Book", author = null, coverPath = null, source = null, addedAt = 0, lastOpenedAt = null),
