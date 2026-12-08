@@ -57,10 +57,12 @@ class ReadingPositionPublisher(
     private val latestSync: LatestPositionSync,
     private val scheduleClose: (String) -> Unit,
     private val onError: (String, Throwable) -> Unit,
+    private val beginCompletionReport: () -> () -> Unit = { {} },
+    private val markFinishedWithReport: (suspend (String, () -> Unit) -> Unit)? = null,
 ) {
     private sealed interface Event {
         data class Position(val update: PositionUpdate) : Event
-        data class Complete(val bookUrl: String) : Event
+        data class Complete(val bookUrl: String, val report: () -> Unit) : Event
         data class Close(val bookUrl: String) : Event
         data class Barrier(val action: suspend () -> Unit) : Event
         data class Flush(
@@ -96,7 +98,7 @@ class ReadingPositionPublisher(
                 for (event in events) {
                     when (event) {
                         is Event.Position -> store(event.update)
-                        is Event.Complete -> complete(event.bookUrl)
+                        is Event.Complete -> complete(event.bookUrl, event.report)
                         is Event.Close -> scheduleClose(event.bookUrl)
                         is Event.Barrier -> event.action()
                         is Event.Flush -> event.answer.complete(
@@ -137,7 +139,7 @@ class ReadingPositionPublisher(
      */
     fun completeBook(bookUrl: String): Boolean {
         lastReaderBook = bookUrl
-        return events.trySend(Event.Complete(bookUrl)).isSuccess
+        return events.trySend(Event.Complete(bookUrl, beginCompletionReport())).isSuccess
     }
 
     fun closeBook(bookUrl: String): Boolean {
@@ -234,13 +236,13 @@ class ReadingPositionPublisher(
         }
     }
 
-    private suspend fun complete(bookUrl: String) {
+    private suspend fun complete(bookUrl: String, report: () -> Unit) {
         var wrote = false
         val stored = retry {
             // Already finished is the same visit again: no new revision,
             // and nothing for the other devices to hear.
             if (overrideFor(bookUrl) == FinishedOverride.FINISHED) return@retry
-            markFinished(bookUrl)
+            if (markFinishedWithReport != null) markFinishedWithReport.invoke(bookUrl, report) else markFinished(bookUrl)
             wrote = true
         }
         if (!stored) {

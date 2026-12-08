@@ -22,6 +22,7 @@ class ReadingSessionManager(
     private val wallNow: () -> Long = System::currentTimeMillis,
     private val elapsedNow: () -> Long = SystemClock::elapsedRealtime,
     private val checkpointIntervalMs: Long = ReadingSessionRecorder.CHECKPOINT_INTERVAL_MS,
+    private val onStarted: () -> (Long) -> Unit = { {} },
 ) {
     private val recovery: Deferred<Unit> = scope.async {
         dao.closeInterruptedSessions()
@@ -36,6 +37,7 @@ class ReadingSessionManager(
         wallNow = wallNow,
         elapsedNow = elapsedNow,
         checkpointIntervalMs = checkpointIntervalMs,
+        onStarted = onStarted,
     )
 
     /** Local time recorded for one permanent book identity. */

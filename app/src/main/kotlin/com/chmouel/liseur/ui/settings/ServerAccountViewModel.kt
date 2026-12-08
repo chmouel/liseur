@@ -224,6 +224,7 @@ class ServerAccountViewModel(
     private val bookDao: BookDao,
     private val kosyncAccount: KosyncAccountRepository,
     private val localNetwork: LocalNetworkAccess,
+    private val beginConnection: () -> () -> Unit = { {} },
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ServerAccountUiState())
@@ -448,6 +449,7 @@ class ServerAccountViewModel(
      * whatever the form holds now.
      */
     private suspend fun runConnect(current: ServerAccountUiState, allowHttp: Boolean) {
+        val reportConnection = beginConnection()
         // A batch downloading against the account about to be left has
         // to be stopped before it is left, exactly as `disconnect()`
         // stops one. Publishing first would retire the account's books
@@ -468,7 +470,7 @@ class ServerAccountViewModel(
             if (current.switchesAccount()) downloads.cancelAll(BulkStopReason.ACCOUNT_CHANGED)
         }
         if (current.kind == ServerKind.CUSTOM) {
-            connectCustom(current, allowHttp, stopDownloads)
+            connectCustom(current, allowHttp, stopDownloads, reportConnection)
             return
         }
         val result = when (current.kind) {
@@ -509,6 +511,7 @@ class ServerAccountViewModel(
             )
         }
         if (result is SetupResult.Success) {
+            runCatching { reportConnection() }
             fetchCatalogAndPositions()
             appSettings.setAccountLostToRestore(false)
         }
@@ -835,6 +838,7 @@ class ServerAccountViewModel(
         current: ServerAccountUiState,
         allowHttp: Boolean,
         beforePublish: suspend () -> Unit,
+        reportConnection: () -> Unit,
     ) {
         val result = repository.connectCustom(
             beforePublish = beforePublish,
@@ -860,6 +864,7 @@ class ServerAccountViewModel(
                 ),
         )
         if (result.connected) {
+            runCatching { reportConnection() }
             _state.update {
                 it.copy(
                     connecting = false,
@@ -1009,6 +1014,11 @@ class ServerAccountViewModel(
                     bookDao = container.database.bookDao(),
                     kosyncAccount = container.kosyncAccount,
                     localNetwork = container.localNetwork,
+                    beginConnection = {
+                        val capture = container.usageReporting.beginSession()
+                        val report: () -> Unit = { capture(com.chmouel.liseur.insights.UsageEvent.LIBRARY_CONNECTED) }
+                        report
+                    },
                 )
             }
         }

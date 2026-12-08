@@ -6,6 +6,7 @@ import com.chmouel.liseur.data.library.ReadingSessionRecorder
 import com.chmouel.liseur.data.library.ReadingSessionManager
 import com.chmouel.liseur.domain.ReadingSessionClock
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -70,6 +71,35 @@ class ReadingSessionDaoTest {
         .sumOf { it.durationMs }
 
     private suspend fun totalAll(): Long = dao.observeAll().first().sumOf { it.durationMs }
+
+    @Test
+    fun `queued reading uses reporting state from the start event`() = runTest {
+        val recovery = CompletableDeferred<Unit>()
+        var reporting = false
+        var reports = 0
+        val recorder = ReadingSessionRecorder(
+            dao = dao, bookUrl = book, scope = backgroundScope,
+            awaitRecovery = { recovery.await() }, wallNow = { now }, elapsedNow = { now },
+            onStarted = {
+                val allowed = reporting
+                val report: (Long) -> Unit = { if (allowed) reports++ }
+                report
+            },
+        )
+        recorder.onReaderReady()
+        recorder.onResumed()
+        now = minute
+        recorder.onPaused()
+        reporting = true
+        recovery.complete(Unit)
+        recorder.awaitIdle()
+        assertEquals(0, reports)
+        recorder.onResumed()
+        now += minute
+        recorder.onPaused()
+        recorder.awaitIdle()
+        assertEquals(1, reports)
+    }
 
     @Test
     fun `support reading groups completed sittings by book and puts recent books first`() = runTest {

@@ -11,8 +11,8 @@ so no Android automatic capture integrations are installed. The license is
 shipped in Play assets and listed in About. Re-audit SDK queue and transport
 behavior when upgrading: SDK opt-out does not erase the queue, and close flushes.
 
-Only the fixed `UsageEvent` values, one fixed property (`server_type`, on
-`app_foregrounded` only) and sanitized JVM exceptions (with the
+Only the fixed `UsageEvent` values, fixed server and provider categories, and
+sanitized JVM exceptions (with the
 active screen tag and JVM heap used/max in megabytes) may enter the queue.
 Events omit `$geoip_disable` so ingestion can add a location. The before-send
 allowlist removes SDK context enrichment. A transport gate rejects all paths
@@ -94,6 +94,16 @@ undo attempts do not count. Imports do not emit collection events. All four
 use only the fixed `vocabulary` feature category, without word, passage,
 meaning, note or rating data. They follow the existing reporting opt-out;
 FOSS keeps the no-op reporter.
+
+Reader reports record a book being marked finished and a closed foreground
+reading session in one of four duration ranges: under 5, 5–15, 15–30 and
+30 or more minutes. Sessions do not include read-aloud playback. Position
+sync runs report success, continuation or a broad failure category, including
+partial failures. They contain no book identifier, position or error detail.
+Successful server connections, passage translation outcomes (including service
+tests), and read-aloud completion and broad failure categories are also
+reported. Page translation reports the first translated sentence and the first
+halt per run; whole-book runs report completion, partial completion or failure.
 
 Each project has a "Liseur usage" dashboard: daily and weekly active
 installations from `app_foregrounded`, total and unique counts for Reader,

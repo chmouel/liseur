@@ -22,6 +22,20 @@ object ReadAloudFeatureFactory {
         paused = container.pausedListening,
         connections = container.serverConnections,
         accounts = container.serviceAccounts,
+        beginOutcome = {
+            val capture = container.usageReporting.beginSession()
+            val report: (ReadAloudNotice?) -> Unit = { notice ->
+                val event = when (notice) {
+                    null -> com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_COMPLETED
+                    ReadAloudNotice.Network -> com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_NETWORK_FAILED
+                    ReadAloudNotice.InvalidKey -> com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_AUTH_FAILED
+                    ReadAloudNotice.Service, ReadAloudNotice.RateLimited, ReadAloudNotice.NoSpeech -> com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_SERVICE_FAILED
+                    else -> com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_OTHER_FAILED
+                }
+                capture(event)
+            }
+            report
+        },
     ) { control ->
         listOf(
             DeviceSpeechService(context, container.appSettings, control),

@@ -63,6 +63,9 @@ class PositionSyncCoordinator(
      */
     private val carryOn: () -> Unit = {},
     private val onSynced: suspend () -> Unit = {},
+    private val onStarted: () -> Unit = {},
+    private val onOutcome: (SyncOutcome) -> Unit = {},
+    private val onRun: () -> (SyncOutcome?) -> Unit = { {} },
 ) {
 
     /** Re-counts unsettled disagreements without starting a run. */
@@ -222,17 +225,22 @@ class PositionSyncCoordinator(
                     inFlight = Running(scope, System.currentTimeMillis(), slot)
                     if (!carryingOn) carriedOn = 0
                 }
+                runCatching { onStarted() }
+                val report = runCatching { onRun() }.getOrDefault({})
                 val outcome = try {
                     when (scope) {
                         SyncScope.Full -> sync.syncAll(snapshot, carryingOn)
                         is SyncScope.Book -> sync.syncBook(scope.bookUrl)
                     }
                 } catch (e: Throwable) {
+                    if (e !is CancellationException) runCatching { report(null) }
                     clearInFlight(slot)
                     slot.completeExceptionally(e)
                     return@withLock
                 }
                 clearInFlight(slot)
+                runCatching { onOutcome(outcome) }
+                runCatching { report(outcome) }
                 if (outcome == SyncOutcome.Success || outcome == SyncOutcome.Incomplete) {
                     try {
                         onSynced()

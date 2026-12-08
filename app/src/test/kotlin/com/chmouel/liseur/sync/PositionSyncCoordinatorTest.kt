@@ -33,6 +33,20 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class PositionSyncCoordinatorTest {
     @Test
+    fun `reports each sync outcome without letting reporting failures break sync`() = runTest {
+        val sync = FakeSync()
+        val observed = mutableListOf<SyncOutcome>()
+        val coordinator = PositionSyncCoordinator(sync, onOutcome = {
+            observed += it
+            throw IllegalStateException("reporting unavailable")
+        })
+        assertEquals(SyncOutcome.Success, coordinator.request(SyncScope.Full))
+        sync.outcome = SyncOutcome.Partial(SyncFailure.Offline)
+        assertEquals(sync.outcome, coordinator.request(SyncScope.Book("book")))
+        assertEquals(listOf(SyncOutcome.Success, sync.outcome), observed)
+    }
+
+    @Test
     fun `stats refresh failure does not strand sync callers or prevent subsequent sync`() = runTest {
         val sync = FakeSync()
         val coordinator = PositionSyncCoordinator(sync, onSynced = {
@@ -512,7 +526,8 @@ class PositionSyncCoordinatorTest {
         val gate = CompletableDeferred<Unit>()
         sync.gate = gate
         sync.thrown = IllegalStateException("boom")
-        val coordinator = PositionSyncCoordinator(sync)
+        val outcomes = mutableListOf<SyncOutcome?>()
+        val coordinator = PositionSyncCoordinator(sync, onRun = { { outcome -> outcomes += outcome } })
 
         val first = async { runCatching { coordinator.request(SyncScope.Full, requestedAt = 0) } }
         advanceUntilIdle()
@@ -523,6 +538,11 @@ class PositionSyncCoordinatorTest {
         assertTrue(first.await().isFailure)
         assertTrue(joined.await().isFailure)
         assertEquals(1, sync.started.size)
+        assertEquals(listOf(null), outcomes)
+        sync.thrown = null
+        sync.gate = null
+        assertEquals(SyncOutcome.Success, coordinator.request(SyncScope.Full, requestedAt = 0))
+        assertEquals(listOf(null, SyncOutcome.Success), outcomes)
     }
 
     @Test

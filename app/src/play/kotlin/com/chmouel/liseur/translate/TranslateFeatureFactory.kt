@@ -18,6 +18,20 @@ object TranslateFeatureFactory {
         accountClears = container.accountTranslationClears,
         requestFullSync = container::requestFullSync,
         offersSetup = true,
+        beginPassage = {
+            val capture = container.usageReporting.beginSession()
+            val report: (TranslationError?) -> Unit = { error ->
+                val event = when (error) {
+                    null -> com.chmouel.liseur.insights.UsageEvent.PASSAGE_TRANSLATION_SUCCEEDED
+                    is TranslationError.Network, is TranslationError.LocalNetworkBlocked -> com.chmouel.liseur.insights.UsageEvent.PASSAGE_TRANSLATION_NETWORK_FAILED
+                    is TranslationError.InvalidKey -> com.chmouel.liseur.insights.UsageEvent.PASSAGE_TRANSLATION_AUTH_FAILED
+                    is TranslationError.Service, is TranslationError.RateLimited, is TranslationError.Malformed -> com.chmouel.liseur.insights.UsageEvent.PASSAGE_TRANSLATION_SERVICE_FAILED
+                    else -> com.chmouel.liseur.insights.UsageEvent.PASSAGE_TRANSLATION_OTHER_FAILED
+                }
+                capture(event)
+            }
+            report
+        },
         services = listOf(
             DeviceTranslationService(context.applicationContext),
             MlKitTranslationService(context.applicationContext),

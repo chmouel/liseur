@@ -33,6 +33,7 @@ class FinishedState(
     private val hasPendingStatus: suspend (String) -> Boolean = { false },
     /** Told of every status written here by choice or by reaching the end, never of one a partner sent. */
     private val onStatusChosen: suspend (String) -> Unit = {},
+    private val beginFinish: () -> () -> Unit = { {} },
 ) {
 
     /**
@@ -45,15 +46,23 @@ class FinishedState(
      * it.
      */
     suspend fun setFinished(bookUrl: String, finished: Boolean) {
+        val report = beginFinish()
         val override = if (finished) FinishedOverride.FINISHED else FinishedOverride.UNREAD
         inWriteOrder { writeStatus(bookUrl, override, null) }
-        if (finished) onFinished(bookUrl)
+        if (finished) {
+            onFinished(bookUrl)
+            runCatching { report() }
+        }
         onStatusChosen(bookUrl)
     }
 
     suspend fun setReadingChoice(bookUrl: String, choice: ReadingStatusChoice) {
+        val report = beginFinish()
         inWriteOrder { writeStatus(bookUrl, choice.override, null, keepUnreadReset = choice != ReadingStatusChoice.UNREAD) }
-        if (choice == ReadingStatusChoice.FINISHED) onFinished(bookUrl)
+        if (choice == ReadingStatusChoice.FINISHED) {
+            onFinished(bookUrl)
+            runCatching { report() }
+        }
         onStatusChosen(bookUrl)
     }
 
@@ -63,7 +72,7 @@ class FinishedState(
      * from within it would wait for ever. The finish is reported here for
      * the same reason it is reported by [setFinished].
      */
-    suspend fun recordFinished(bookUrl: String) {
+    suspend fun recordFinished(bookUrl: String, report: () -> Unit = beginFinish()) {
         var written = false
         inTransaction {
             val override = progressDao.get(bookUrl)?.override
@@ -76,6 +85,7 @@ class FinishedState(
         }
         if (written) {
             onFinished(bookUrl)
+            runCatching { report() }
             onStatusChosen(bookUrl)
         }
     }

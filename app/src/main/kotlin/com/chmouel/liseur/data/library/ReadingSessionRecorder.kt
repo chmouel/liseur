@@ -29,9 +29,10 @@ class ReadingSessionRecorder(
     private val wallNow: () -> Long = System::currentTimeMillis,
     private val elapsedNow: () -> Long = SystemClock::elapsedRealtime,
     private val checkpointIntervalMs: Long = CHECKPOINT_INTERVAL_MS,
+    private val onStarted: () -> (Long) -> Unit = { {} },
 ) {
 
-    private data class Moment(val wall: Long, val elapsed: Long)
+    private data class Moment(val wall: Long, val elapsed: Long, val report: (Long) -> Unit)
 
     private sealed interface Event {
         val at: Moment
@@ -65,6 +66,7 @@ class ReadingSessionRecorder(
     private var listening = false
     private var peeking = false
     private var sessionId: Long? = null
+    private var reportFinished: (Long) -> Unit = {}
 
     /**
      * Where the reader was last seen, for the events that turned no
@@ -176,7 +178,7 @@ class ReadingSessionRecorder(
         reached.await()
     }
 
-    private fun moment() = Moment(wall = wallNow(), elapsed = elapsedNow())
+    private fun moment() = Moment(wall = wallNow(), elapsed = elapsedNow(), report = onStarted())
 
     private fun enqueue(event: Event) {
         if (accepting.get()) events.trySend(event)
@@ -244,6 +246,7 @@ class ReadingSessionRecorder(
     /** Starts only when both Android and publication opening agree it is readable. */
     private suspend fun startIfNeeded(at: Moment) {
         if (!ready || !foreground || listening || peeking || sessionId != null) return
+        reportFinished = at.report
         clock.resume(at.elapsed)
         sessionId = dao.insert(
             ReadingSession(
@@ -267,13 +270,15 @@ class ReadingSessionRecorder(
 
     private suspend fun finish(at: Moment) {
         val id = sessionId ?: return
+        val duration = clock.pause(at.elapsed)
         dao.finish(
             id = id,
-            totalMs = clock.pause(at.elapsed),
+            totalMs = duration,
             atMillis = at.wall,
             progression = latestProgression,
         )
         sessionId = null
+        if (duration > 0) runCatching { reportFinished(duration) }
     }
 
     companion object {
