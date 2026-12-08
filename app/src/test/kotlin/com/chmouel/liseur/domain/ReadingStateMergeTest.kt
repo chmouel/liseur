@@ -133,6 +133,40 @@ class ReadingStateMergeTest {
                 baseline = baseline(0.5),
                 localDirty = true,
                 exactPositionAgreement = false,
+                remoteAtAgreedAnchor = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `an independent remote anchor at the baseline percentage competes with a local reread`() {
+        val remote = state(0.5)
+        assertEquals(
+            SyncDecision.Pull(remote),
+            reconcileReadingState(
+                local = state(0.2),
+                remote = remote,
+                baseline = baseline(0.5),
+                localDirty = true,
+                exactPositionAgreement = false,
+                localAtAgreedAnchor = false,
+                remoteAtAgreedAnchor = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a remote reread wins over an unchanged local anchor with a dirty revision`() {
+        val remote = state(0.2)
+        assertEquals(
+            SyncDecision.Pull(remote),
+            reconcileReadingState(
+                local = state(0.5),
+                remote = remote,
+                baseline = baseline(0.5),
+                localDirty = true,
+                exactPositionAgreement = false,
+                localAtAgreedAnchor = true,
             ),
         )
     }

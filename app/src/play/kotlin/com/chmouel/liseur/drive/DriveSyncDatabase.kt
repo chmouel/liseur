@@ -31,7 +31,8 @@ import org.json.JSONObject
         DriveSessionAck::class,
         DriveUpload::class,
     ],
-    version = 7,
+    version = 8,
+    autoMigrations = [androidx.room.AutoMigration(from = 7, to = 8)],
     exportSchema = true,
 )
 abstract class DriveSyncDatabase : RoomDatabase() {

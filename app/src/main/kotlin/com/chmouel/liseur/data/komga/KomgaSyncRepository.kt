@@ -486,6 +486,7 @@ class KomgaSyncRepository(
             ?.let(KomgaLocator::toReadium)
             ?.toString()
             ?.takeIf(ExactLocatorAnchor::isExactJson)
+        val agreedAnchor = stored?.takeIf { it.agreedAccount == account }?.agreedLocatorJson
         val decision = reconcileReadingState(
             local = stored?.asReadingState(),
             remote = remote?.state,
@@ -493,6 +494,8 @@ class KomgaSyncRepository(
             localDirty = dirty,
             localUnreadOverride = stored?.override == FinishedOverride.UNREAD,
             unreadResetUndelivered = stored?.hasPendingUnreadReset() == true,
+            localAtAgreedAnchor = ExactLocatorAnchor.agreement(stored?.locatorJson, agreedAnchor),
+            remoteAtAgreedAnchor = ExactLocatorAnchor.agreement(exactRemote, agreedAnchor),
             exactPositionAgreement = ExactLocatorAnchor.agreement(
                 stored?.locatorJson,
                 exactRemote,
@@ -649,6 +652,7 @@ class KomgaSyncRepository(
                     progressDao.settleAgreed(
                         bookUrl = bookUrl,
                         inspectedRevision = stored.localRevision,
+                        locatorJson = stored.locatorJson,
                         progression = stored.totalProgression,
                         status = stored.statusOrDerived().wireName,
                         account = account,
@@ -789,6 +793,7 @@ class KomgaSyncRepository(
             progressDao.ackPush(
                 bookUrl = bookUrl,
                 sentRevision = sent,
+                locatorJson = stored?.locatorJson,
                 progression = state.progression,
                 status = state.status.wireName,
                 account = server.accountKey,

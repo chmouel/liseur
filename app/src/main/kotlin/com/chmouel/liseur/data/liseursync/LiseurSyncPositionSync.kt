@@ -579,6 +579,7 @@ class LiseurSyncPositionSync(
                     bookUrl = bookUrl,
                     peerId = account.peerId,
                     ackedRevision = atRevision + 1,
+                    locatorJson = locator,
                     progression = progression,
                     status = status.wireName,
                     now = now(),
@@ -1701,12 +1702,15 @@ class LiseurSyncPositionSync(
         // this one comparison is about the place only: a choice rides in
         // its own slot above, so letting one colour the statuses here
         // would make a clean position look like a move.
+        val agreedAnchor = state?.agreedLocatorJson
         val decision = reconcileReadingState(
             local = stored?.asReadingState(),
             remote = state?.pendingState(),
             baseline = state?.baseline(),
             localDirty = dirty,
             unreadResetUndelivered = stored?.hasPendingUnreadReset(state?.ackedRevision ?: 0) == true,
+            localAtAgreedAnchor = ExactLocatorAnchor.agreement(stored?.locatorJson, agreedAnchor),
+            remoteAtAgreedAnchor = ExactLocatorAnchor.agreement(exactRemote, agreedAnchor),
             exactPositionAgreement = ExactLocatorAnchor.agreement(
                 stored?.locatorJson,
                 exactRemote,
@@ -1748,6 +1752,7 @@ class LiseurSyncPositionSync(
                         bookUrl = book.url,
                         peerId = account.peerId,
                         ackedRevision = stored?.localRevision ?: 0,
+                        locatorJson = stored?.locatorJson,
                         progression = stored?.totalProgression,
                         status = stored?.positionStatus()?.wireName,
                         now = at,
@@ -1778,6 +1783,7 @@ class LiseurSyncPositionSync(
                             bookUrl = book.url,
                             peerId = account.peerId,
                             ackedRevision = expected + 1,
+                            locatorJson = restorableRemote,
                             progression = progression,
                             status = decision.state.status.wireName,
                             now = at,
@@ -2048,6 +2054,7 @@ class LiseurSyncPositionSync(
                                 bookUrl = item.bookUrl,
                                 peerId = account.peerId,
                                 ackedRevision = item.revision,
+                                locatorJson = item.op.locatorJson,
                                 progression = item.op.progression,
                                 // The agreed status must be the one this
                                 // position resolves to, coverage included:

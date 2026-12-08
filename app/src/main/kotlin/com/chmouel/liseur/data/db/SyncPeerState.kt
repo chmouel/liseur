@@ -46,6 +46,7 @@ data class SyncPeerState(
      */
     @ColumnInfo(name = "acked_status_revision", defaultValue = "0")
     val ackedStatusRevision: Long = 0,
+    @ColumnInfo(name = "agreed_locator_json") val agreedLocatorJson: String? = null,
     @ColumnInfo(name = "agreed_progression") val agreedProgression: Double? = null,
     @ColumnInfo(name = "agreed_status") val agreedStatus: String? = null,
     /** Reported by the partner and not yet settled. */
@@ -485,6 +486,7 @@ abstract class SyncPeerStateDao {
         UPDATE sync_peer_state SET
             acked_revision = :ackedRevision,
             agreed_progression = :progression,
+            agreed_locator_json = :locatorJson,
             agreed_status = :status,
             pending_progression = NULL,
             pending_locator_json = NULL,
@@ -504,15 +506,16 @@ abstract class SyncPeerStateDao {
         progression: Double?,
         status: String?,
         now: Long,
+        locatorJson: String? = null,
     ): Int
 
     @Query(
         """
         INSERT OR IGNORE INTO sync_peer_state (
             book_url, peer_id, acked_revision,
-            agreed_progression, agreed_status, has_pending, synced_at
+            agreed_progression, agreed_status, agreed_locator_json, has_pending, synced_at
         )
-        VALUES (:bookUrl, :peerId, :ackedRevision, :progression, :status, 0, :now)
+        VALUES (:bookUrl, :peerId, :ackedRevision, :progression, :status, :locatorJson, 0, :now)
         """,
     )
     abstract suspend fun insertSettled(
@@ -522,6 +525,7 @@ abstract class SyncPeerStateDao {
         progression: Double?,
         status: String?,
         now: Long,
+        locatorJson: String? = null,
     )
 
     @Transaction
@@ -532,6 +536,7 @@ abstract class SyncPeerStateDao {
         progression: Double?,
         status: String?,
         now: Long,
+        locatorJson: String? = null,
     ) {
         val updated = updateSettled(
             bookUrl = bookUrl,
@@ -540,6 +545,7 @@ abstract class SyncPeerStateDao {
             progression = progression,
             status = status,
             now = now,
+            locatorJson = locatorJson,
         )
         if (updated == 0) {
             insertSettled(
@@ -549,6 +555,7 @@ abstract class SyncPeerStateDao {
                 progression = progression,
                 status = status,
                 now = now,
+                locatorJson = locatorJson,
             )
         }
     }

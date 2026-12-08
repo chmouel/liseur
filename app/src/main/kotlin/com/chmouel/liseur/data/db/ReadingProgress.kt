@@ -79,6 +79,7 @@ data class ReadingProgress(
     val localRevision: Long = 0,
     @ColumnInfo(name = "acked_revision", defaultValue = "0")
     val ackedRevision: Long = 0,
+    @ColumnInfo(name = "agreed_locator_json") val agreedLocatorJson: String? = null,
     @ColumnInfo(name = "agreed_progression") val agreedProgression: Double? = null,
     @ColumnInfo(name = "agreed_status") val agreedStatus: String? = null,
     /** Which account the baseline was agreed with. */
@@ -735,6 +736,7 @@ abstract class ReadingProgressDao {
             synced_at = :now,
             remote_updated_at = :remoteUpdatedAt,
             agreed_progression = :progression,
+            agreed_locator_json = :locatorJson,
             agreed_status = :status,
             agreed_account = :account,
             owner_account = :account,
@@ -774,8 +776,9 @@ abstract class ReadingProgressDao {
         status: String,
         account: String,
         now: Long,
+        locatorJson: String? = null,
     ) {
-        setBaseline(bookUrl, progression, status, account, now)
+        setBaseline(bookUrl, progression, status, account, now, locatorJson)
         ackRevision(bookUrl, sentRevision)
         clearPending(bookUrl)
     }
@@ -784,6 +787,7 @@ abstract class ReadingProgressDao {
         """
         UPDATE reading_progress SET
             agreed_progression = :progression,
+            agreed_locator_json = :locatorJson,
             agreed_status = :status,
             agreed_account = :account,
             owner_account = :account,
@@ -797,6 +801,7 @@ abstract class ReadingProgressDao {
         status: String,
         account: String,
         now: Long,
+        locatorJson: String? = null,
     )
 
     /**
@@ -830,8 +835,9 @@ abstract class ReadingProgressDao {
         status: String,
         account: String,
         now: Long,
+        locatorJson: String? = null,
     ) {
-        setBaseline(bookUrl, progression, status, account, now)
+        setBaseline(bookUrl, progression, status, account, now, locatorJson)
         // Only the revision that was actually compared can be called
         // settled. A page turned since then was never weighed against
         // the server, so the row stays dirty and is sent next time.
@@ -1324,7 +1330,7 @@ abstract class ReadingProgressDao {
     @Query(
         """
         UPDATE reading_progress SET
-            agreed_progression = NULL, agreed_status = NULL, agreed_account = NULL,
+            agreed_locator_json = NULL, agreed_progression = NULL, agreed_status = NULL, agreed_account = NULL,
             pending_progression = NULL, pending_locator_json = NULL, pending_status = NULL,
             pending_updated_at = NULL, pending_account = NULL,
             synced_at = NULL,

@@ -182,6 +182,7 @@ data class DriveRecordState(
      * catalog gives the work a book, and clears the flag.
      */
     @ColumnInfo(name = "held", defaultValue = "0") val held: Boolean = false,
+    @ColumnInfo(name = "published_position_json") val publishedPositionJson: String? = null,
 ) {
     /** Authoring HLC for [versionFp], falling back to [lastHlc] only when unrecovered. */
     val authoringHlc: String get() = versionHlc?.ifBlank { null } ?: lastHlc
