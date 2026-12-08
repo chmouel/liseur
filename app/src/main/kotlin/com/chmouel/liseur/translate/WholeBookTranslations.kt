@@ -394,7 +394,7 @@ internal class WholeBookTranslations(
             }
         }.also { invalidatePreparation(preview.bookUrl) }
 
-    private fun store(
+    internal fun store(
         bookUrl: String,
         generation: Long? = null,
         sourceFingerprint: String? = null,

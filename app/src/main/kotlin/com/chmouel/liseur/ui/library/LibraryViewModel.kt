@@ -1695,15 +1695,17 @@ class LibraryViewModel(
         book: Book,
         finished: Boolean,
     ) {
+        val report = finishedState.finishReporter()
         viewModelScope.launch {
-            finishedState.setFinished(book.url, finished)
+            finishedState.setFinished(book.url, finished, report)
             positionSync.request(SyncScope.Book(book.url), System.currentTimeMillis())
         }
     }
 
     fun setReadingChoice(book: Book, choice: ReadingStatusChoice) {
+        val report = finishedState.finishReporter()
         viewModelScope.launch {
-            finishedState.setReadingChoice(book.url, choice)
+            finishedState.setReadingChoice(book.url, choice, report)
             positionSync.request(SyncScope.Book(book.url), System.currentTimeMillis())
         }
     }
@@ -1766,10 +1768,11 @@ class LibraryViewModel(
         shelf: SeriesShelf,
         finished: Boolean,
     ) {
+        val report = finishedState.finishReporter()
         viewModelScope.launch {
             val changed = shelf.volumes.filter { it.finished != finished }
             changed
-                .forEach { finishedState.setFinished(it.book.url, finished) }
+                .forEach { finishedState.setFinished(it.book.url, finished, report) }
             if (changed.isNotEmpty()) {
                 positionSync.request(SyncScope.Full, System.currentTimeMillis())
             }
@@ -1777,9 +1780,10 @@ class LibraryViewModel(
     }
 
     fun setSeriesReadingChoice(shelf: SeriesShelf, choice: ReadingStatusChoice) {
+        val report = finishedState.finishReporter()
         viewModelScope.launch {
             shelf.volumes.forEach {
-                finishedState.setReadingChoice(it.book.url, choice)
+                finishedState.setReadingChoice(it.book.url, choice, report)
             }
             positionSync.request(SyncScope.Full, System.currentTimeMillis())
         }

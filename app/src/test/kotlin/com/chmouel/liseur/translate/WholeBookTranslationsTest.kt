@@ -7,6 +7,7 @@ import androidx.work.WorkManager
 import com.chmouel.liseur.AppContainer
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.settings.ServerConnection
+import com.chmouel.liseur.insights.UsageEvent
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,62 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = android.app.Application::class)
 @RunWith(RobolectricTestRunner::class)
 class WholeBookTranslationsTest {
+    @Test
+    fun `whole-book outcomes follow persisted completion and reporter failure cannot undo it`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val container = AppContainer(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            for (index in 0..3) {
+                container.database.bookDao().upsert(Book(url = "file:///outcome-$index.epub", title = "Book", author = null,
+                    coverPath = null, source = null, addedAt = 0, lastOpenedAt = null))
+            }
+            val coordinator = WholeBookTranslations(context, container, scope)
+            coordinator.records.first()
+            val saved = container.savedTranslations
+            val events = mutableListOf<UsageEvent>()
+            for ((index, failed) in listOf(0, 1, 0).withIndex()) {
+                val book = "file:///outcome-$index.epub"
+                val record = saved.begin(book, "en", "fr", "identity", 1)
+                val store = coordinator.store(book, generation = record.generation, total = 1, report = {
+                    events += it
+                    if (index == 2) error("reporter unavailable")
+                })
+                store.commit("key-$index", if (failed == 0) "translated" else null, 1 - failed, failed)
+                store.finish(1 - failed, failed)
+                assertEquals("done", saved.getKept(book)?.state)
+            }
+            assertEquals(listOf(UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED, UsageEvent.WHOLE_BOOK_TRANSLATION_PARTIAL,
+                UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED), events)
+            val book = "file:///outcome-3.epub"
+            val record = saved.begin(book, "en", "fr", "identity", 1)
+            val store = coordinator.store(book, generation = record.generation, total = 1, report = { events += it })
+            store.commit("invalidated", "translated", 1, 0)
+            saved.remove(book)
+            val error = runCatching { store.finish(1, 0) }.exceptionOrNull()
+            assertTrue(error is kotlinx.coroutines.CancellationException)
+            assertEquals(3, events.size)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `whole-book setup failure reports a failure`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val container = AppContainer(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val coordinator = WholeBookTranslations(context, container, scope)
+        val events = mutableListOf<UsageEvent>()
+        try {
+            val preview = WholeBookPreview("file:///missing.epub", "Missing", "en", "fr", "identity", 1, 0, 0, 0, null, null, "fingerprint")
+            val error = runCatching { coordinator.execute(preview, { events += it }) { _, _ -> } }.exceptionOrNull()
+            assertTrue(error is java.io.IOException)
+            assertEquals(listOf(UsageEvent.WHOLE_BOOK_TRANSLATION_FAILED), events)
+        } finally {
+            scope.cancel()
+        }
+    }
     @Test
     fun `completed preview validity checks configuration file and retained translation changes`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
@@ -151,11 +208,13 @@ class WholeBookTranslationsTest {
                 shadowOf(context).nextStartedService
                 val run = checkNotNull(coordinator.takePending())
                 assertEquals(preview, run.preview)
-                val worker = launch { coordinator.execute(preview) { _, _ -> error("No work expected") } }
+                val events = mutableListOf<UsageEvent>()
+                val worker = launch { coordinator.execute(preview, { events += it }) { _, _ -> error("No work expected") } }
                 coordinator.attachCancellation(run) { worker.cancel() }
                 withTimeout(10_000) { opening.await() }
                 coordinator.pause(book)
                 worker.join()
+                assertTrue(events.isEmpty())
                 coordinator.release(run)
                 coordinator.resumeInterrupted()
                 assertEquals("paused", saved.getKept(book)?.reason)

@@ -45,8 +45,9 @@ class FinishedState(
      * first, and one accepted after it lands after it rather than under
      * it.
      */
-    suspend fun setFinished(bookUrl: String, finished: Boolean) {
-        val report = beginFinish()
+    fun finishReporter(): () -> Unit = beginFinish()
+
+    suspend fun setFinished(bookUrl: String, finished: Boolean, report: () -> Unit = beginFinish()) {
         val override = if (finished) FinishedOverride.FINISHED else FinishedOverride.UNREAD
         inWriteOrder { writeStatus(bookUrl, override, null) }
         if (finished) {
@@ -56,8 +57,7 @@ class FinishedState(
         onStatusChosen(bookUrl)
     }
 
-    suspend fun setReadingChoice(bookUrl: String, choice: ReadingStatusChoice) {
-        val report = beginFinish()
+    suspend fun setReadingChoice(bookUrl: String, choice: ReadingStatusChoice, report: () -> Unit = beginFinish()) {
         inWriteOrder { writeStatus(bookUrl, choice.override, null, keepUnreadReset = choice != ReadingStatusChoice.UNREAD) }
         if (choice == ReadingStatusChoice.FINISHED) {
             onFinished(bookUrl)
