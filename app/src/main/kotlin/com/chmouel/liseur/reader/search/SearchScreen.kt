@@ -244,7 +244,11 @@ private fun CodexPill(theme: ReaderTheme, onClick: () -> Unit) {
     val eInk = LocalEInk.current
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = theme.chromeForeground.copy(alpha = if (eInk) 0f else 0.08f),
+        color = when {
+            eInk -> Color.Transparent
+            theme is ReaderTheme.Custom -> MaterialTheme.colorScheme.surfaceContainer
+            else -> theme.chromeForeground.copy(alpha = 0.08f)
+        },
         contentColor = theme.chromeForeground,
         border = BorderStroke(1.dp, theme.chromeForeground.copy(alpha = if (eInk) 0.5f else 0.2f)),
         modifier = Modifier

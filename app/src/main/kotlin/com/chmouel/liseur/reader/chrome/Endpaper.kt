@@ -262,8 +262,7 @@ fun Endpaper(
                             finishedVolume = finishedVolume,
                             missingVolume = missingLabel,
                             nextVolume = next?.volume,
-                            color = theme.chromeForeground,
-                            background = theme.background,
+                            theme = theme,
                         )
                     } else if (missingLabel != null) {
                         Spacer(Modifier.height(16.dp))
@@ -298,7 +297,7 @@ fun Endpaper(
                 Spacer(Modifier.height(12.dp))
                 EndpaperNextOffer(
                     next = next,
-                    color = theme.chromeForeground,
+                    theme = theme,
                     revealed = revealNext,
                     onOpenNext = onOpenNext,
                     modifier = Modifier.graphicsLayer {
@@ -309,9 +308,11 @@ fun Endpaper(
             }
             EndpaperAction(
                 text = stringResource(R.string.endpaper_library),
-                color = theme.chromeForeground.copy(
-                    alpha = if (next != null || missingLabel != null) 0.55f else 1f,
-                ),
+                color = if (next != null || missingLabel != null) {
+                    theme.faded(0.55f)
+                } else {
+                    theme.chromeForeground
+                },
                 onClick = onLibrary,
             )
         }
@@ -321,7 +322,7 @@ fun Endpaper(
 @Composable
 private fun EndpaperNextOffer(
     next: NextUp,
-    color: Color,
+    theme: ReaderTheme,
     revealed: Boolean,
     onOpenNext: () -> Unit,
     modifier: Modifier = Modifier,
@@ -334,6 +335,24 @@ private fun EndpaperNextOffer(
         is NextVolumeAvailability.Downloading,
         -> true
         NextVolumeAvailability.Unavailable -> false
+    }
+    val color = theme.chromeForeground
+    val isCustom = theme is ReaderTheme.Custom
+    val cardBackground = if (isCustom) {
+        MaterialTheme.colorScheme.surfaceContainer
+    } else {
+        color.copy(alpha = 0.07f)
+    }
+    val kickerColor = if (isCustom) MaterialTheme.colorScheme.onSurfaceVariant else color.copy(alpha = 0.55f)
+    val titleColor = if (isCustom) {
+        if (clickable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        color.copy(alpha = if (clickable) 1f else 0.7f)
+    }
+    val actionColor = if (isCustom) {
+        if (clickable) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        color.copy(alpha = if (clickable) 0.9f else 0.55f)
     }
     val eInk = LocalEInk.current
     val shape = RoundedCornerShape(14.dp)
@@ -354,7 +373,7 @@ private fun EndpaperNextOffer(
                     Modifier.border(1.dp, color.copy(alpha = 0.4f), shape)
                 } else {
                     Modifier
-                        .background(color.copy(alpha = 0.07f), shape)
+                        .background(cardBackground, shape)
                         .border(1.dp, color.copy(alpha = 0.12f), shape)
                 },
             )
@@ -390,14 +409,14 @@ private fun EndpaperNextOffer(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 1.4.sp,
-                color = color.copy(alpha = 0.55f),
+                color = kickerColor,
                 maxLines = 1,
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = color.copy(alpha = if (clickable) 1f else 0.7f),
+                color = titleColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -406,7 +425,7 @@ private fun EndpaperNextOffer(
                 text = action,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = color.copy(alpha = if (clickable) 0.9f else 0.55f),
+                color = actionColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -431,20 +450,19 @@ private fun EndpaperSeriesWindow(
     finishedVolume: String,
     missingVolume: String?,
     nextVolume: String?,
-    color: Color,
-    background: Color,
+    theme: ReaderTheme,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EndpaperVolumeChip(finishedVolume, EndpaperVolumeState.FINISHED, color, background)
+            EndpaperVolumeChip(finishedVolume, EndpaperVolumeState.FINISHED, theme)
             if (missingVolume != null) {
-                EndpaperVolumeChip(missingVolume, EndpaperVolumeState.MISSING, color, background)
+                EndpaperVolumeChip(missingVolume, EndpaperVolumeState.MISSING, theme)
             }
             if (nextVolume != null) {
-                EndpaperVolumeChip(nextVolume, EndpaperVolumeState.NEXT, color, background)
+                EndpaperVolumeChip(nextVolume, EndpaperVolumeState.NEXT, theme)
             }
         }
         if (missingVolume != null) {
@@ -452,7 +470,7 @@ private fun EndpaperSeriesWindow(
             Text(
                 text = stringResource(R.string.series_missing_volume, missingVolume),
                 style = MaterialTheme.typography.bodyMedium,
-                color = color.copy(alpha = 0.7f),
+                color = theme.faded(0.7f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
@@ -466,9 +484,10 @@ private enum class EndpaperVolumeState { FINISHED, MISSING, NEXT }
 private fun EndpaperVolumeChip(
     volume: String,
     state: EndpaperVolumeState,
-    color: Color,
-    pageBackground: Color,
+    theme: ReaderTheme,
 ) {
+    val color = theme.chromeForeground
+    val pageBackground = theme.background
     val eInk = LocalEInk.current
     val background = if (state == EndpaperVolumeState.FINISHED) color else Color.Transparent
     val borderAlpha = when (state) {
@@ -479,7 +498,7 @@ private fun EndpaperVolumeChip(
     val content = if (state == EndpaperVolumeState.FINISHED) {
         pageBackground
     } else {
-        color.copy(alpha = if (state == EndpaperVolumeState.MISSING) 0.55f else 0.9f)
+        theme.faded(if (state == EndpaperVolumeState.MISSING) 0.55f else 0.9f)
     }
     Box(
         contentAlignment = Alignment.Center,

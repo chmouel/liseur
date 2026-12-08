@@ -369,4 +369,16 @@ class ReaderPreferencesRepositoryTest {
         repo.setCustomTheme(null)
         assertNull(repo.prefs.first().customTheme)
     }
+
+    @Test
+    fun `clearing customTheme while a custom theme is active reads back null`() = runTest {
+        val repo = ReaderPreferencesRepository(store())
+        val custom = ReaderTheme.Custom(0x002B36, 0xA8B5B5)
+
+        repo.setTheme(ReaderThemeChoice.Custom(custom))
+        repo.setCustomTheme(null)
+
+        assertEquals(ReaderThemeChoice.Custom(custom), repo.prefs.first().themeChoice)
+        assertNull(repo.prefs.first().customTheme)
+    }
 }

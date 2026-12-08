@@ -109,7 +109,6 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
     val prefs: Flow<ReaderPrefs> = store.data.map { p ->
         val themeChoice = ReaderThemeChoice.fromId(p[Keys.THEME])
         val customTheme = ReaderTheme.Custom.parsePair(p[Keys.CUSTOM_THEME])
-            ?: (themeChoice as? ReaderThemeChoice.Custom)?.theme
         ReaderPrefs(
             font = ReadingFont.fromId(p[Keys.FONT]),
             fontSize = p[Keys.FONT_SIZE] ?: ReaderPrefs.DEFAULT_FONT_SIZE,

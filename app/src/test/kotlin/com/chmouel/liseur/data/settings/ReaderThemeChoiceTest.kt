@@ -160,4 +160,13 @@ class ReaderThemeChoiceTest {
             assertEquals(null, ReaderTheme.Custom.fromId(raw))
         }
     }
+
+    @Test
+    fun `hex input normalization preserves overlong and malformed input for validation`() {
+        assertEquals("FF002B36", com.chmouel.liseur.ui.reading.sanitizeHexInput(" #ff002b36 "))
+        assertEquals(null, parseHexColor(com.chmouel.liseur.ui.reading.sanitizeHexInput("#FF002B36")))
+        assertEquals("002B3G", com.chmouel.liseur.ui.reading.sanitizeHexInput("#002b3g"))
+        assertEquals(null, parseHexColor(com.chmouel.liseur.ui.reading.sanitizeHexInput("#002b3g")))
+        assertEquals("002B36", com.chmouel.liseur.ui.reading.sanitizeHexInput(" #002b36 "))
+    }
 }

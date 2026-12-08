@@ -42,7 +42,7 @@ fun TranslatedPageMark(
         TranslationLanguages.name(target, ui),
     )
     // Electronic paper has no faint grey worth the name.
-    val alpha = if (LocalEInk.current || theme.isDim) 1f else 0.45f
+    val tint = if (LocalEInk.current) theme.chromeForeground else theme.faded(0.45f)
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = modifier
@@ -53,7 +53,7 @@ fun TranslatedPageMark(
         Icon(
             Icons.Outlined.Translate,
             contentDescription = null,
-            tint = theme.chromeForeground.copy(alpha = alpha),
+            tint = tint,
             modifier = Modifier.padding(top = 10.dp).size(16.dp),
         )
     }

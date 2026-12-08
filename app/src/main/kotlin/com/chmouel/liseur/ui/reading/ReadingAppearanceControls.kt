@@ -507,8 +507,6 @@ private fun HexColorField(
 internal fun sanitizeHexInput(raw: String): String =
     raw.trim()
         .removePrefix("#")
-        .filter { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
-        .take(6)
         .uppercase(java.util.Locale.ROOT)
 
 /**
