@@ -2,6 +2,7 @@ package com.chmouel.liseur.data.quotes
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.chmouel.liseur.domain.HeadingTableOfContents
 import com.chmouel.liseur.translate.TranslationError
 import com.chmouel.liseur.translate.TranslationPublicationOpener
 import kotlinx.coroutines.runBlocking
@@ -19,6 +20,7 @@ import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.http.DefaultHttpClient
 import org.readium.r2.shared.util.toUrl
+import org.readium.r2.shared.util.use
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
 import org.robolectric.RobolectricTestRunner
@@ -98,7 +100,15 @@ class QuoteScannerTest {
     @Test
     fun `an oversized compressed chapter prevents automatic quote extraction`() = runBlocking {
         val epub = File(folder.root, "large.epub")
-        writeEpub(epub, secondChapter = page("a".repeat(600 * 1024)), extraChapters = 8)
+        writeEpub(epub, secondChapter = page("a".repeat(600 * 1024)), extraChapters = 20)
+        openPublication(epub).use { publication ->
+            assertTrue(
+                HeadingTableOfContents.isClearlyTooSmall(
+                    publication.readingOrder.map { it.url().toString() },
+                    publication.tableOfContents.map { it.url().toString() },
+                ),
+            )
+        }
 
         val opener = TranslationPublicationOpener(ApplicationProvider.getApplicationContext<Application>())
         try {
