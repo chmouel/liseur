@@ -45,6 +45,8 @@ enum class DownloadState {
     indices = [
         Index(value = ["url"], unique = true),
         Index(value = ["series_name"]),
+        Index(value = ["remote_uuid", "browse_server_id"]),
+        Index(value = ["catalog_missing_since"]),
     ],
 )
 data class Book(
@@ -409,6 +411,15 @@ interface BookDao {
      */
     @Query("SELECT * FROM books WHERE remote_uuid IS NOT NULL AND browse_server_id IS NULL ORDER BY url")
     suspend fun allRemote(): List<Book>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM books WHERE catalog_missing_since IS NOT NULL AND browse_server_id IS NULL)")
+    suspend fun hasSuspectedCatalogRemovals(): Boolean
+
+    @Query("""SELECT b.id, b.url, b.file_modified_at AS modifiedAt, f.sha256
+        FROM books b LEFT JOIN book_fingerprint f ON f.book_url = b.url AND f.file_modified_at IS b.file_modified_at
+        WHERE b.remote_uuid IS NULL AND b.browse_server_id IS NULL AND b.hidden_at IS NULL
+        AND (b.local_uri IS NOT NULL OR b.download_state = 'DOWNLOADED') ORDER BY b.id""")
+    suspend fun catalogMatchCandidates(): List<CatalogMatchCandidate>
 
     @Query("SELECT * FROM books WHERE browse_server_id = :serverId ORDER BY title COLLATE NOCASE")
     suspend fun fromBrowseServer(serverId: Long): List<Book>
@@ -1446,3 +1457,5 @@ interface LibraryFolderDao {
     @Query("DELETE FROM library_folders WHERE url = :url")
     suspend fun delete(url: String)
 }
+
+data class CatalogMatchCandidate(val id: Long, val url: String, val modifiedAt: Long?, val sha256: String?)

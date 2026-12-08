@@ -57,7 +57,7 @@ data class BookFingerprintRow(
  * it, or a book confirmed today would wait for the other device to
  * happen to push again.
  */
-@Entity(tableName = "work_alias", primaryKeys = ["book_url", "peer_id"])
+@Entity(tableName = "work_alias", primaryKeys = ["book_url", "peer_id"], indices = [androidx.room.Index("peer_id", "work_id")])
 data class WorkAlias(
     @ColumnInfo(name = "book_url") val bookUrl: String,
     @ColumnInfo(name = "peer_id") val peerId: String,
@@ -241,6 +241,17 @@ interface WorkIdentityDao {
 
     @Query("SELECT * FROM work_alias WHERE peer_id = :peerId")
     suspend fun aliasesFor(peerId: String): List<WorkAlias>
+
+    @Query("SELECT a.* FROM work_alias a JOIN books b ON b.url = a.book_url WHERE a.peer_id = :peerId")
+    suspend fun catalogAliasesFor(peerId: String): List<WorkAlias>
+
+    @Query("""SELECT a.* FROM work_alias a JOIN books b ON b.url = a.book_url
+        WHERE a.peer_id = :peerId AND a.work_id IN (:workIds)""")
+    suspend fun catalogAliasesForWorks(peerId: String, workIds: List<String>): List<WorkAlias>
+
+    @Query("""SELECT DISTINCT work_id FROM work_alias
+        WHERE peer_id = :peerId AND book_url IN (:urls)""")
+    suspend fun worksForBooks(peerId: String, urls: List<String>): List<String>
 
     @Query("SELECT * FROM work_alias")
     fun observeAliases(): Flow<List<WorkAlias>>

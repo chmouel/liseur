@@ -122,6 +122,35 @@ class LiseurSyncMetadataOverridesTest {
     }
 
     @Test
+    fun `unchanged library skips work reads and a remote clear is pulled once`() = runTest {
+        db.withTransaction {
+            val template = db.bookDao().getByUrl("book")!!
+            (1 until 10_000).chunked(500).forEach { ids ->
+                db.bookDao().upsertAll(ids.map { template.copy(id = 0, url = "local-$it") })
+            }
+            db.openHelper.writableDatabase.execSQL(
+                """INSERT INTO work_alias (book_url, peer_id, work_id, confidence, confirmed, resolved_at)
+                   SELECT url, ?, url, 'high', 0, 1 FROM books WHERE url != 'book'""",
+                arrayOf(account.accountKey),
+            )
+        }
+        remote.heads = JSONObject()
+        sync.sync(account, null)
+        assertEquals(0, remote.metadataGets)
+        remote.fields["title"] = "New"
+        remote.heads!!.put("work", JSONObject().put("title", "write-1"))
+        sync.sync(account, null)
+        sync.sync(account, null)
+        assertEquals(1, remote.metadataGets)
+        assertEquals("New", db.bookDao().getByUrl("book")!!.userTitle)
+        remote.fields.clear()
+        remote.heads!!.put("work", JSONObject().put("title", "write-2"))
+        sync.sync(account, null)
+        assertEquals(2, remote.metadataGets)
+        assertNull(db.bookDao().getByUrl("book")!!.userTitle)
+    }
+
+    @Test
     fun `push sends owed text overrides with empty vs null and cover put then delete`() = runTest {
         repository.applyTextEdits(
             bookUrl = "book",
@@ -433,6 +462,8 @@ class LiseurSyncMetadataOverridesTest {
         var coverUpdatedAt: Long = 0
         var coverBytes: ByteArray? = null
         var coverGetCode: Int? = null
+        var heads: JSONObject? = null
+        var metadataGets = 0
         var coverGets = 0
         var metadataPostCode: Int? = null
         var onMetadataPost: (suspend () -> Unit)? = null
@@ -442,6 +473,9 @@ class LiseurSyncMetadataOverridesTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.target.substringBefore('?')
                 return when {
+                    path == "/v1/metadata" -> heads?.let {
+                        MockResponse(body = JSONObject().put("heads", it).toString())
+                    } ?: MockResponse(code = 404, body = "404 page not found")
                     path.endsWith("/metadata") && request.method == "POST" -> {
                         val body = JSONObject(request.body!!.utf8())
                         metadataPosts += body
@@ -456,6 +490,7 @@ class LiseurSyncMetadataOverridesTest {
                         }
                     }
                     path.endsWith("/metadata") && request.method == "GET" -> {
+                        metadataGets++
                         beforeMetadataGet?.let { runBlocking { it() } }
                         val remoteFields = JSONArray()
                         for ((field, value) in fields) {

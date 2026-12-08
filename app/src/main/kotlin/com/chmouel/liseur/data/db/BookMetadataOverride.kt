@@ -42,6 +42,7 @@ data class MetadataOverrideSync(
     @ColumnInfo(name = "polled_at", defaultValue = "0") val polledAt: Long = 0,
     @ColumnInfo(name = "remote_cover_sha256") val remoteCoverSha256: String? = null,
     @ColumnInfo(name = "remote_cover_updated_at", defaultValue = "0") val remoteCoverUpdatedAt: Long = 0,
+    @ColumnInfo(name = "remote_head") val remoteHead: String? = null,
     /** This device took its value for [field] from the server, and not from the reader. */
     @ColumnInfo(name = "adopted", defaultValue = "0") val adopted: Boolean = false,
 )
@@ -116,6 +117,19 @@ interface BookMetadataOverrideDao {
         """,
     )
     suspend fun outstandingSyncCountForBook(bookUrl: String, currentPeerId: String?): Int
+
+    @Query("""SELECT r.book_url FROM metadata_override_revision r
+        LEFT JOIN metadata_override_sync s ON s.book_url = r.book_url AND s.field = r.field AND s.peer_id = :peerId
+        WHERE r.revision > MAX(r.retired_revision, COALESCE(s.acked_revision, 0))
+        UNION SELECT book_url FROM metadata_override_sync WHERE peer_id = :peerId
+        AND (sent_json IS NOT NULL OR remote_head IS NOT NULL OR adopted = 1)""")
+    suspend fun trackedBooks(peerId: String): List<String>
+
+    @Query("SELECT * FROM metadata_override_sync WHERE peer_id = :peerId AND book_url IN (:urls)")
+    suspend fun statesForBooks(peerId: String, urls: List<String>): List<MetadataOverrideSync>
+
+    @Query("SELECT * FROM metadata_override_revision WHERE book_url IN (:urls)")
+    suspend fun revisionsForBooks(urls: List<String>): List<MetadataOverrideRevision>
 
     @Upsert
     suspend fun upsertPoll(poll: MetadataOverridePoll)

@@ -205,6 +205,38 @@ class RemoteCatalogRepository(
                 // reach the server first, or the pull it races would merge against a
                 // personal layer the server has never been told about.
                 retryPendingSeriesClaims(server, credentials)
+                val changes = client.changes(catalogUrl, credentials, server.catalogCursor)
+                val candidates = if (changes == null) emptyList() else bookDao.catalogMatchCandidates()
+                val localDigest = if (candidates.isEmpty()) null else {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    candidates.forEach {
+                        val row = org.json.JSONArray(listOf(it.id, it.url, it.modifiedAt, it.sha256)).toString()
+                        digest.update(row.toByteArray(Charsets.UTF_8))
+                    }
+                    android.util.Base64.encodeToString(digest.digest(), android.util.Base64.NO_WRAP)
+                }
+                val changedShas = changes?.books.orEmpty().mapNotNull { it.sha256?.lowercase() }.toSet()
+                val mightMatch = candidates.any { it.sha256?.lowercase() in changedShas }
+                if (changes != null && !changes.full && !bookDao.hasSuspectedCatalogRemovals() &&
+                    localDigest == server.catalogLocalDigest?.removePrefix("overlap:") &&
+                    (changes.books.isEmpty() && changes.removed.isEmpty() ||
+                        !mightMatch && server.catalogLocalDigest?.startsWith("overlap:") != true)) {
+                    val browseIds = serverDao.browseServers().filter {
+                        it.kind == server.kind && it.accountKey == server.accountKey
+                    }.mapTo(mutableSetOf()) { it.id }
+                    forAccount(server) {
+                        val ids = changes.books.map { it.remoteId }
+                        val known = bookDao.byRemoteUuidsWithin(ids, browseIds.toList()) +
+                            bookDao.getByUrls(ids.map(server.kind::remoteUrl))
+                        store(KnownBooks(known.distinctBy { it.url }.sortedBy { it.browseServerId == null }),
+                            server.kind, catalogUrl, changes.books, browseIds)
+                        val removed = bookDao.byRemoteUuids(changes.removed)
+                        removeConfirmed(removed, server.accountKey)
+                        serverDao.finishCatalog(System.currentTimeMillis(), changes.cursor, server.catalogLocalDigest)
+                    }
+                    _status.value = CatalogStatus.Idle
+                    return CatalogRefresh(completed = true, accountKey = server.accountKey, snapshot = null)
+                }
                 val seen = mutableSetOf<String>()
                 // What is already known, read once. Doing it per book was
                 // a query each against an unindexed column, so the cost of
@@ -347,7 +379,9 @@ class RemoteCatalogRepository(
                 // the dead, so the whole answer is dropped instead.
                 forAccount(server) {
                     if (server.shelfLimit == null) reconcileVanished(seen, server.accountKey)
-                    serverDao.setCatalogSyncedAt(System.currentTimeMillis())
+                    val overlap = candidates.any { it.sha256?.lowercase() in remoteIdsBySha256 }
+                    val savedDigest = if (overlap && localDigest != null) "overlap:$localDigest" else localDigest
+                    serverDao.finishCatalog(System.currentTimeMillis(), changes?.cursor, savedDigest)
                 }
                 _status.value = CatalogStatus.Idle
                 CatalogRefresh(
@@ -850,6 +884,21 @@ class RemoteCatalogRepository(
         val remote = bookDao.allRemote()
         val gone = remote.filter { it.remoteUuid !in seenUuids }
         val (confirmed, suspected) = gone.partition { it.catalogMissingSince != null }
+        removeConfirmed(confirmed, accountKey)
+        val now = System.currentTimeMillis()
+        suspected.map { it.url }.chunkedForSql { bookDao.markCatalogMissing(it, now) }
+        // Storing a page already clears the mark on everything it names,
+        // so this ought to find nothing. It stays because the invariant
+        // it keeps -- named means unmarked -- is what stops a single
+        // absence being fatal, and it should not depend on one write in
+        // another file continuing to be unconditional.
+        remote
+            .filter { it.remoteUuid in seenUuids && it.catalogMissingSince != null }
+            .map { it.url }
+            .chunkedForSql { bookDao.clearCatalogMissing(it) }
+    }
+
+    private suspend fun removeConfirmed(confirmed: List<Book>, accountKey: String) {
         // Only rows the catalog itself introduced are the catalog's to
         // delete. A book of the reader's own that was uploaded and
         // linked is not one: its file is its URL rather than a
@@ -869,17 +918,6 @@ class RemoteCatalogRepository(
         // its link: syncing it would keep asking the server about an id it
         // has forgotten, and be told no every time.
         onDevice.map { it.url }.chunkedForSql { bookDao.unlinkFromRemote(it) }
-        val now = System.currentTimeMillis()
-        suspected.map { it.url }.chunkedForSql { bookDao.markCatalogMissing(it, now) }
-        // Storing a page already clears the mark on everything it names,
-        // so this ought to find nothing. It stays because the invariant
-        // it keeps -- named means unmarked -- is what stops a single
-        // absence being fatal, and it should not depend on one write in
-        // another file continuing to be unconditional.
-        remote
-            .filter { it.remoteUuid in seenUuids && it.catalogMissingSince != null }
-            .map { it.url }
-            .chunkedForSql { bookDao.clearCatalogMissing(it) }
     }
 
     /**

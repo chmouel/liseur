@@ -315,7 +315,7 @@ class BookOrbitSessionTest {
         override suspend fun nextBrowseId(): Long = 2
         override suspend fun upsert(server: RemoteServer) { row = server }
         override suspend fun setKoboTokenCipher(cipher: String?, id: Long) = Unit
-        override suspend fun setCatalogSyncedAt(at: Long, id: Long) = Unit
+        override suspend fun finishCatalog(at: Long, cursor: String?, digest: String?) = Unit
         override suspend fun setPositionSyncedAt(at: Long, id: Long) = Unit
         override suspend fun setSyncToken(token: String?, id: Long) = Unit
         override suspend fun setCanDownload(allowed: Boolean, id: Long) = Unit

@@ -33,6 +33,8 @@ class LiseurSyncMetadataOverrides(
 ) {
     private val unsupported = mutableSetOf<String>()
 
+    private val unsupportedHeads = mutableSetOf<String>()
+
     private data class Target(val alias: WorkAlias, val book: Book)
 
     private data class RemoteCover(val sha256: String?, val updatedAt: Long)
@@ -40,9 +42,17 @@ class LiseurSyncMetadataOverrides(
     suspend fun sync(server: RemoteServer, book: String?): Boolean {
         if (server.baseUrl in unsupported) return false
         val peer = server.accountKey
-        val states = overrides.states(peer).groupBy { it.bookUrl }
-        val revisionsByBook = if (book == null) overrides.allRevisions().groupBy { it.bookUrl } else emptyMap()
-        val aliases = identities.aliasesFor(peer).filter { it.usable }
+        val heads = if (book == null) metadataHeads(server) else null
+        val aliases = if (book == null && heads == null) {
+            identities.catalogAliasesFor(peer)
+        } else {
+            val urls = book?.let(::listOf) ?: overrides.trackedBooks(peer)
+            val works = urls.chunked(500).flatMap { identities.worksForBooks(peer, it) }.toSet() + heads.orEmpty().keys
+            works.chunked(500).flatMap { identities.catalogAliasesForWorks(peer, it) }
+        }.filter { it.usable }
+        val chunks = aliases.map { it.bookUrl }.chunked(500)
+        val states = chunks.flatMap { overrides.statesForBooks(peer, it) }.groupBy { it.bookUrl }
+        val revisionsByBook = chunks.flatMap { overrides.revisionsForBooks(it) }.groupBy { it.bookUrl }
         val requestedWorks = aliases.filter { it.bookUrl == book }.mapTo(mutableSetOf()) { it.workId }
 
         var passAt = 0L
@@ -54,47 +64,43 @@ class LiseurSyncMetadataOverrides(
         }
         if (passAt == 0L) return false
 
-        val targets = mutableListOf<Target>()
-        for (alias in aliases.filter { book == null || it.bookUrl == book || it.workId in requestedWorks }) {
-            books.getByUrl(alias.bookUrl)?.let { targets += Target(alias, it) }
+        fun pending(alias: WorkAlias): Boolean {
+            val saved = states[alias.bookUrl].orEmpty()
+            return saved.any { it.sentJson != null } || revisionsByBook[alias.bookUrl].orEmpty().any { rev ->
+                rev.owed(saved.find { it.field == rev.field })
+            }
         }
 
-        val eligible = targets.groupBy { it.alias.workId }.values.filter { copies ->
-            if (book != null) {
-                copies.any { it.alias.bookUrl == book }
-            } else {
-                copies.any { target ->
-                    val saved = states[target.alias.bookUrl].orEmpty()
-                    val marker = saved.find { it.field == MetadataOverrideFields.TITLE }
-                    marker == null || marker.workId != target.alias.workId || marker.polledAt < passAt ||
-                        saved.any { it.sentJson != null } ||
-                        revisionsByBook[target.alias.bookUrl].orEmpty().any { rev ->
-                            rev.owed(saved.find { it.field == rev.field })
-                        }
+        val eligible = aliases.groupBy { it.workId }.filter { (work, copies) ->
+            if (book != null) return@filter work in requestedWorks
+            copies.any { alias ->
+                val saved = states[alias.bookUrl].orEmpty()
+                val marker = saved.find { it.field == MetadataOverrideFields.TITLE }
+                pending(alias) || if (heads == null) {
+                    marker == null || marker.workId != work || marker.polledAt < passAt
+                } else {
+                    val head = heads[work]
+                    val needsPull = marker?.remoteHead != head ||
+                        (head != null && marker?.workId != work) ||
+                        (head == null && saved.any { it.adopted })
+                    needsPull && marker?.polledAt != passAt
                 }
             }
-        }.sortedWith(
-            compareBy<List<Target>> { copies ->
-                !copies.any { target ->
-                    val saved = states[target.alias.bookUrl].orEmpty()
-                    saved.any { it.sentJson != null } ||
-                        revisionsByBook[target.alias.bookUrl].orEmpty().any { rev ->
-                            rev.owed(saved.find { it.field == rev.field })
-                        }
-                }
-            }.thenBy { copies ->
-                copies.minOf { target ->
-                    states[target.alias.bookUrl].orEmpty()
-                        .find { it.field == MetadataOverrideFields.TITLE }?.polledAt ?: 0L
-                }
-            },
-        )
+        }.values.sortedWith(compareBy<List<WorkAlias>> { copies -> copies.none(::pending) }
+            .thenBy { copies -> copies.minOf { alias ->
+                states[alias.bookUrl]?.find { it.field == MetadataOverrideFields.TITLE }?.polledAt ?: 0L
+            } })
 
         val more = book == null && eligible.size > maxWorksPerPass
-        for (copies in if (book == null) eligible.take(maxWorksPerPass) else eligible) {
+        val selected = if (book == null) eligible.take(maxWorksPerPass) else eligible
+        val byUrl = selected.flatten().map { it.bookUrl }.chunked(500)
+            .flatMap { books.getByUrls(it) }.associateBy { it.url }
+        for (aliasesForWork in selected) {
+            val copies = aliasesForWork.mapNotNull { alias -> byUrl[alias.bookUrl]?.let { Target(alias, it) } }
+            if (copies.isEmpty()) continue
             if (!stillOurs(server)) return false
             try {
-                syncWork(server, copies, passAt)
+                syncWork(server, copies, passAt, heads?.get(copies.first().alias.workId))
             } catch (e: LiseurSyncRejection) {
                 if (e.code == LiseurSyncHttp.NOT_FOUND &&
                     e.rawBody.trim().let { it.isEmpty() || it == "404 page not found" }
@@ -129,7 +135,25 @@ class LiseurSyncMetadataOverrides(
         return more
     }
 
-    private suspend fun syncWork(server: RemoteServer, copies: List<Target>, passAt: Long) {
+    private suspend fun metadataHeads(server: RemoteServer): Map<String, String>? {
+        if (server.baseUrl in unsupportedHeads) return null
+        val heads = try {
+            http.get(LiseurSyncApi.url(server.baseUrl, "/v1/metadata"), server.credentials, expected = setOf(404, 405))
+                .getJSONObject("heads")
+        } catch (e: LiseurSyncRejection) {
+            if (e.code != 404 && e.code != 405) throw e
+            unsupportedHeads += server.baseUrl
+            return null
+        }
+        return heads.keys().asSequence().associateWith { work ->
+            headToken(heads.getJSONObject(work))
+        }
+    }
+
+    private fun headToken(fields: JSONObject): String =
+        org.json.JSONArray(fields.keys().asSequence().sorted().map { listOf(it, fields.getString(it)) }.toList()).toString()
+
+    private suspend fun syncWork(server: RemoteServer, copies: List<Target>, passAt: Long, head: String?) {
         val peer = server.accountKey
         val workId = copies.first().alias.workId
         val credentials = server.credentials ?: return
@@ -249,6 +273,12 @@ class LiseurSyncMetadataOverrides(
             credentials,
             expected = setOf(LiseurSyncHttp.NOT_FOUND),
         )
+        val responseHeads = response.optJSONObject("heads")
+        val appliedHead = when {
+            responseHeads == null -> head
+            responseHeads.length() == 0 -> null
+            else -> headToken(responseHeads)
+        }
         val remoteFields = parseRemoteFields(response)
         val remoteCover = parseRemoteCover(response)
 
@@ -311,7 +341,7 @@ class LiseurSyncMetadataOverrides(
                             writeTextOverride(bookUrl, field, remoteValue)
                         }
                         if (st != null && !st.adopted) overrides.upsertState(st.copy(adopted = true))
-                    } else if (st?.adopted == true && overriddenValue(current, field) != null) {
+                    } else if (st?.adopted == true) {
                         // Adopted from here in the first place, and now gone:
                         // another device reset it, and this one follows.
                         writeTextOverride(bookUrl, field, null)
@@ -364,7 +394,9 @@ class LiseurSyncMetadataOverrides(
 
                 val titleState = overrides.state(peer, bookUrl, MetadataOverrideFields.TITLE)
                 if (titleState != null) {
-                    overrides.upsertState(titleState.copy(polledAt = passAt))
+                    val coverPending = remoteCover?.sha256 != null && !removedHere &&
+                        current.userCoverSha256 != remoteCover.sha256 && !coverWritten
+                    overrides.upsertState(titleState.copy(polledAt = passAt, remoteHead = if (coverPending) null else appliedHead))
                 }
             }
             oldCoverToDelete?.let { File(it).delete() }

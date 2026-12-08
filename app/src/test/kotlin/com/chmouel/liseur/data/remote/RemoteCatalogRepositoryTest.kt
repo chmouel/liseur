@@ -265,6 +265,39 @@ class RemoteCatalogRepositoryTest {
         ),
     )
 
+    @Test
+    fun `incremental refresh checks an unchanged shelf and applies one edit among ten thousand books`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        insertUnlinkedLocalBook()
+        val rows = (1..10_000).map { book(it.toString()).copy(sha256 = "remote-$it") }
+        var change = CatalogChanges("first", true, emptyList(), emptyList())
+        val catalog = object : CatalogSource by FakeCatalog(walk = { page -> rows.chunked(200).forEach { page(it) } }) {
+            override suspend fun changes(baseUrl: String, credentials: RemoteCredentials, cursor: String?) = change
+        }
+        val dao = CountingBookDao(db.bookDao())
+        val repo = repository(catalog, dao)
+        assertTrue(repo.refresh().completed)
+        val fullStart = System.nanoTime()
+        assertTrue(repo.refresh().completed)
+        val fullMs = (System.nanoTime() - fullStart) / 1_000_000
+        change = CatalogChanges("first", false, emptyList(), emptyList())
+        val cleanStart = System.nanoTime()
+        assertTrue(repo.refresh().completed)
+        val cleanMs = (System.nanoTime() - cleanStart) / 1_000_000
+        change = change.copy(cursor = "second", books = listOf(rows.last().copy(title = "Edited")))
+        val editStart = System.nanoTime()
+        assertTrue(repo.refresh().completed)
+        val editMs = (System.nanoTime() - editStart) / 1_000_000
+        println("10,000-book catalog refresh: full ${fullMs}ms, unchanged ${cleanMs}ms, one edit ${editMs}ms")
+        assertEquals(2, dao.listedEverything)
+        assertEquals("Edited", dao.byRemoteUuids(listOf("10000")).single().title)
+        change = change.copy(cursor = "third", books = emptyList(), removed = listOf("10000"))
+        assertTrue(repo.refresh().completed)
+        assertTrue(dao.byRemoteUuids(listOf("10000")).isEmpty())
+        assertEquals(9999, db.bookDao().allRemote().size)
+        assertEquals("third", db.remoteServerDao().get()!!.catalogCursor)
+    }
+
     private fun failing(e: Throwable) = FakeCatalog { throw e }
 
     private fun book(id: String) = RemoteBook(

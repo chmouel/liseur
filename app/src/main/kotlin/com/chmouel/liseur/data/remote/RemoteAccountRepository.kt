@@ -251,6 +251,8 @@ class RemoteAccountRepository(
                 val previous = dao.get()
                 retireForAccountSwitch()
                 if (server == null) dao.delete() else dao.upsert(server.copy(
+                    catalogCursor = null,
+                    catalogLocalDigest = null,
                     addedAt = nextConnectionStamp(previous?.addedAt ?: 0),
                     orbitEpoch = nextConnectionStamp(previous?.orbitEpoch ?: 0),
                 ))
@@ -836,6 +838,8 @@ class RemoteAccountRepository(
                     existing?.addedAt ?: System.currentTimeMillis()
                 },
                 catalogSyncedAt = existing?.catalogSyncedAt,
+                catalogCursor = existing?.catalogCursor,
+                catalogLocalDigest = existing?.catalogLocalDigest,
                 positionSyncedAt = existing?.positionSyncedAt,
                 syncToken = existing?.syncToken,
                 liseurTokenCipher = RemoteServer.seal(capabilities.liseurToken)
