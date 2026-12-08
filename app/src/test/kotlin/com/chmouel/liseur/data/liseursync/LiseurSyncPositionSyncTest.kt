@@ -8,8 +8,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.chmouel.liseur.data.calibre.CredentialCipher
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.LiseurDatabase
+import com.chmouel.liseur.data.db.ReadingProgress
 import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.db.SessionTransmission
+import com.chmouel.liseur.data.db.SyncPeerState
 import com.chmouel.liseur.data.db.recordLocal
 import com.chmouel.liseur.data.remote.ServerKind
 import com.chmouel.liseur.data.remote.RemoteHttp
@@ -3221,6 +3223,26 @@ class LiseurSyncPositionSyncTest {
         assertFalse(db.workIdentityDao().alias(LOCAL, peer())!!.seeded)
         assertEquals(1, server.requestCount)
         assertTrue(requests().single().target.startsWith("/v1/changes"))
+    }
+
+    @Test
+    fun `position candidates keep pending remote acts and local work with no matching peer`() = runTest {
+        val progress = db.readingProgressDao()
+        val peers = db.syncPeerStateDao()
+        fun reading(url: String) = ReadingProgress(bookUrl = url, locatorJson = "{}", totalProgression = null, updatedAt = NOW)
+        progress.upsert(reading("clean").copy(localRevision = 1))
+        peers.upsert(SyncPeerState(bookUrl = "clean", peerId = peer(), ackedRevision = 1))
+        progress.upsert(reading("dirty").copy(localRevision = 1))
+        peers.upsert(SyncPeerState(bookUrl = "dirty", peerId = "other", ackedRevision = 1))
+        progress.upsert(reading("retired").copy(statusRevision = 1, statusRetiredRevision = 1))
+        progress.upsert(reading("status").copy(statusRevision = 1))
+        progress.upsert(reading("peak").copy(totalProgression = 0.1, peakProgression = 0.4, peakRevision = 1, peakAt = NOW))
+        peers.upsert(SyncPeerState(bookUrl = "remote-position", peerId = peer(), hasPending = true))
+        peers.upsert(SyncPeerState(bookUrl = "remote-status", peerId = peer(), hasPendingStatus = true))
+        peers.upsert(SyncPeerState(bookUrl = "other-remote", peerId = "other", hasPending = true))
+
+        assertEquals(setOf("dirty", "status", "peak", "remote-position", "remote-status"),
+            progress.positionSyncCandidates(peer()).toSet())
     }
 
     @Test

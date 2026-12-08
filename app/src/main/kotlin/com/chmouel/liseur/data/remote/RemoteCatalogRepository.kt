@@ -218,10 +218,15 @@ class RemoteCatalogRepository(
                 }
                 val changedShas = changes?.books.orEmpty().mapNotNull { it.sha256?.lowercase() }.toSet()
                 val mightMatch = candidates.any { it.sha256?.lowercase() in changedShas }
+                val hadOverlap = server.catalogLocalDigest?.startsWith("overlap:") == true
+                // Liseur-sync replaces the catalog ID when the bytes change. A changed
+                // row with a different SHA cannot break a previous match, but a removal can.
+                val preservesMatches = changes != null && changes.removed.isEmpty() &&
+                    (changes.books.isEmpty() || server.kind == ServerKind.LISEUR_SYNC &&
+                        changes.books.none { it.sha256.isNullOrBlank() })
                 if (changes != null && !changes.full && !bookDao.hasSuspectedCatalogRemovals() &&
                     localDigest == server.catalogLocalDigest?.removePrefix("overlap:") &&
-                    (changes.books.isEmpty() && changes.removed.isEmpty() ||
-                        !mightMatch && server.catalogLocalDigest?.startsWith("overlap:") != true)) {
+                    !mightMatch && (!hadOverlap || preservesMatches)) {
                     val browseIds = serverDao.browseServers().filter {
                         it.kind == server.kind && it.accountKey == server.accountKey
                     }.mapTo(mutableSetOf()) { it.id }

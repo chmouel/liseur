@@ -285,6 +285,21 @@ abstract class ReadingProgressDao {
     @Query("SELECT * FROM reading_progress")
     abstract suspend fun getAll(): List<ReadingProgress>
 
+    @Query(
+        """
+        SELECT p.book_url FROM reading_progress p
+        LEFT JOIN sync_peer_state s ON s.book_url = p.book_url AND s.peer_id = :peerId
+        WHERE p.local_revision > COALESCE(s.acked_revision, 0)
+           OR (p.status_revision > p.status_retired_revision AND p.status_revision > COALESCE(s.acked_status_revision, 0))
+           OR (p.total_progression IS NOT NULL AND p.peak_revision IS NOT NULL
+               AND p.peak_progression IS NOT NULL AND p.peak_at IS NOT NULL)
+        UNION
+        SELECT book_url FROM sync_peer_state
+        WHERE peer_id = :peerId AND (has_pending = 1 OR has_pending_status = 1)
+        """,
+    )
+    abstract suspend fun positionSyncCandidates(peerId: String): List<String>
+
     @Query("SELECT * FROM reading_progress ORDER BY book_url LIMIT 32")
     abstract suspend fun firstBackupPage(): List<ReadingProgress>
 

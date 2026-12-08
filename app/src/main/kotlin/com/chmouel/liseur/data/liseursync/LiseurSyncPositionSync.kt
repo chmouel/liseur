@@ -168,7 +168,10 @@ class LiseurSyncPositionSync(
             } else {
                 identityDao.aliasesFor(account.peerId).filter { it.usable }
             }
+            val candidates = if (aliases.isEmpty()) emptySet()
+                else progressDao.positionSyncCandidates(account.peerId).toSet()
             for (alias in aliases) {
+                if (alias.seeded && alias.bookUrl !in candidates) continue
                 val book = bookDao.getByUrl(alias.bookUrl) ?: continue
                 // An alias can be confirmed after an earlier page skipped it.
                 // Leave that seed to a book run instead of hashing or naming here.
@@ -775,8 +778,10 @@ class LiseurSyncPositionSync(
         var pulled = 0
         val pushes = mutableListOf<PendingPush>()
         // A later page may carry an own echo superseding the pending remote position
-        if (caughtUp) {
+        if (caughtUp && aliases.isNotEmpty()) {
+            val candidates = if (book == null) progressDao.positionSyncCandidates(account.peerId).toSet() else setOf(book)
             for (candidate in aliases) {
+                if (candidate.first.url !in candidates) continue
                 when (val outcome = reconcile(account, candidate)) {
                     is Reconciled.Pulled -> {
                         pulled++
