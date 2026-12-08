@@ -240,6 +240,13 @@ class SyncableSettingsTest {
 
         assertTrue(theme.write("custom:002B36:A8B5B5"))
         assertEquals("custom:002B36:A8B5B5", theme.read())
+        assertEquals(
+            "writing reader.theme should not overwrite an unset reader.custom_theme",
+            SETTING_UNSET,
+            custom.read(),
+        )
+
+        assertTrue(custom.write("002B36:A8B5B5"))
         assertEquals("002B36:A8B5B5", custom.read())
 
         assertTrue(theme.write("sepia"))

@@ -146,10 +146,10 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
         store.edit { it[Keys.FONT_SIZE] = TypographyRange.FONT_SIZE.require(size) }
     }
 
-    suspend fun setTheme(theme: ReaderThemeChoice) {
+    suspend fun setTheme(theme: ReaderThemeChoice, rememberCustom: Boolean = true) {
         store.edit {
             it[Keys.THEME] = theme.id
-            if (theme is ReaderThemeChoice.Custom) {
+            if (rememberCustom && theme is ReaderThemeChoice.Custom) {
                 it[Keys.CUSTOM_THEME] = theme.theme.pairId
             }
         }
