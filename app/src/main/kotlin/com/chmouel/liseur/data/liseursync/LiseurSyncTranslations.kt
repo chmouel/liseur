@@ -139,7 +139,7 @@ class LiseurSyncTranslations(
         val states = saved().syncStates(peer.peerId)
         val pending = saved().booksToPush(peer.peerId)
         val works = localAliases.mapTo(mutableSetOf()) { it.workId }
-        val heads = if (book == null && works.isNotEmpty() && !progress.stopped && stillOurs(peer)) {
+        val heads = if (book == null && works.isNotEmpty() && !progress.stopped) {
             try {
                 translationHeads(peer, works)
             } catch (e: IOException) {
@@ -194,7 +194,8 @@ class LiseurSyncTranslations(
             http.readForWorks(
                 LiseurSyncApi.allTranslations(peer.baseUrl), peer.credentials, works,
                 expected = setOf(LiseurSyncHttp.NOT_FOUND, LiseurSyncHttp.METHOD_NOT_ALLOWED),
-            )
+                stillCurrent = { stillOurs(peer) },
+            ) ?: return null
         } catch (e: LiseurSyncRejection) {
             if (isMissingRoute(e) || e.code == LiseurSyncHttp.METHOD_NOT_ALLOWED) {
                 unsupportedHeads.add(peer.baseUrl)

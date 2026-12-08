@@ -142,9 +142,11 @@ class LiseurSyncHttp(private val http: RemoteHttp = RemoteHttp()) {
         credentials: RemoteCredentials,
         workIds: Set<String>,
         expected: Set<Int> = emptySet(),
-    ): JSONObject {
+        stillCurrent: suspend () -> Boolean,
+    ): JSONObject? {
         val route = url.substringBefore('?')
         if (route !in unscopedReadRoutes && workIds.size <= 20_000) {
+            if (!stillCurrent()) return null
             try {
                 return post(
                     url, credentials, JSONObject().put("work_ids", JSONArray(workIds)),
@@ -160,6 +162,7 @@ class LiseurSyncHttp(private val http: RemoteHttp = RemoteHttp()) {
                 }
             }
         }
+        if (!stillCurrent()) return null
         return get(url, credentials, expected)
     }
 

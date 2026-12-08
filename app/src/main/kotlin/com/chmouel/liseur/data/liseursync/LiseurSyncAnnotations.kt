@@ -208,13 +208,13 @@ class LiseurSyncAnnotations(
         var cursor = peer.cursorSeq
         var guard = MAX_PAGES
         while (guard-- > 0) {
-            if (!stillOurs(peer)) return
             val page = try {
                 http.readForWorks(
                     LiseurSyncApi.annotationChanges(peer.baseUrl, since = cursor, limit = PAGE),
                     peer.credentials,
                     works,
-                )
+                    stillCurrent = { stillOurs(peer) },
+                ) ?: return
             } catch (e: IOException) {
                 Log.i(TAG, "Could not read what annotations changed", e)
                 progress.failed(e, reasonFor(e))
