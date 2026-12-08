@@ -862,6 +862,7 @@ class AppContainer(
             annotationDao = database.annotationDao(),
             syncDao = database.annotationSyncDao(),
             identityDao = database.workIdentityDao(),
+            openableUrls = database.bookDao()::openableUrls,
             inTransaction = { work -> database.withTransaction { work() } },
         )
 
@@ -880,6 +881,7 @@ class AppContainer(
         LiseurSyncTranslations(
             serverDao = database.remoteServerDao(),
             identityDao = database.workIdentityDao(),
+            openableUrls = database.bookDao()::openableUrls,
             // Reached lazily: the pass opens the store on its first run,
             // which is the point on a phone that has translated nothing —
             // the pull fills the cache before the reader asks a service.

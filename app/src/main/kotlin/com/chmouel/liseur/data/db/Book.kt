@@ -489,6 +489,9 @@ interface BookDao {
     )
     suspend fun allOpenable(): List<Book>
 
+    @Query("SELECT url FROM books WHERE local_uri IS NOT NULL OR download_state = 'DOWNLOADED'")
+    suspend fun openableUrls(): List<String>
+
     /** Remote-only books that will disappear when their account does. */
     @Query(
         "SELECT url FROM books WHERE remote_uuid IS NOT NULL AND browse_server_id IS NULL AND local_uri IS NULL " +

@@ -42,6 +42,7 @@ import org.json.JSONObject
 class LiseurSyncTranslations(
     private val serverDao: RemoteServerDao,
     private val identityDao: WorkIdentityDao,
+    private val openableUrls: suspend () -> List<String>,
     /**
      * The store, reached lazily: the pass opens it on its first run,
      * which for a phone that has never translated anything is the
@@ -114,15 +115,6 @@ class LiseurSyncTranslations(
     private val unsupported = mutableSetOf<String>()
     private val unsupportedHeads = mutableSetOf<String>()
 
-    /**
-     * Runs one translation pass.
-     *
-     * [book] narrows the run to one book, for the runs that fire from
-     * the reader; a full run offers every book the account has a
-     * usable name for. A book with no name yet is skipped rather than
-     * resolved here: naming is the position sync's job, and the next
-     * run finds the book once it has one.
-     */
     suspend fun sync(peer: Peer, book: String?): Outcome {
         // The bookkeeping of peers the connected account is not goes
         // before anything else this pass does, and from the account
@@ -141,25 +133,28 @@ class LiseurSyncTranslations(
         // Drain it before returning so the queue does not wait for a restart.
         if (peer.baseUrl in unsupported) return progress.outcome()
         val aliases = identityDao.aliasesFor(peer.peerId).filter { it.usable }
-        val scope = if (book == null) aliases else aliases.filter { it.bookUrl == book }
-        val heads = if (book == null && scope.isNotEmpty() && !progress.stopped && stillOurs(peer)) {
+        val openable = openableUrls().toSet()
+        val candidates = if (book == null) aliases else aliases.filter { it.bookUrl == book }
+        val localAliases = candidates.filter { it.bookUrl in openable }
+        val states = saved().syncStates(peer.peerId)
+        val pending = saved().booksToPush(peer.peerId)
+        val works = localAliases.mapTo(mutableSetOf()) { it.workId }
+        val heads = if (book == null && works.isNotEmpty() && !progress.stopped && stillOurs(peer)) {
             try {
-                translationHeads(peer)
+                translationHeads(peer, works)
             } catch (e: IOException) {
                 progress.failed(e, reasonFor(e))
                 return progress.outcome()
             }
         } else null
-        val states = if (heads != null) saved().syncStates(peer.peerId) else emptyMap()
-        val pending = if (heads != null) saved().booksToPush(peer.peerId) else emptySet()
-        for (alias in scope) {
+        for (alias in candidates) {
             if (progress.stopped) break
+            val local = alias.bookUrl in openable
             val head = heads?.get(alias.workId)
             val previous = states[alias.bookUrl]
             val rebound = previous != null && previous.workId != alias.workId
-            if (heads != null && !rebound && alias.bookUrl !in pending && (head == null || head == previous?.pullCursor)) {
-                continue
-            }
+            val pullNeeded = local && (heads == null || (head != null && (rebound || head != previous?.pullCursor)))
+            if (!pullNeeded && !rebound && alias.bookUrl !in pending) continue
             if (!stillOurs(peer)) break
             // A work whose clear could not be sent is left alone until it
             // is: its old rows must not land here again, and what is
@@ -169,7 +164,7 @@ class LiseurSyncTranslations(
             // work was re-resolved starts over from nothing (see
             // [SavedTranslations.ensureWork]).
             val state = saved().ensureWork(peer.peerId, alias.bookUrl, alias.workId)
-            if (heads == null || (head != null && head != state.pullCursor)) {
+            if (pullNeeded) {
                 pull(peer, alias.bookUrl, alias.workId, state.pullCursor, progress)
             }
             // A server with no translation routes has none to push to
@@ -193,11 +188,11 @@ class LiseurSyncTranslations(
         return progress.outcome()
     }
 
-    private suspend fun translationHeads(peer: Peer): Map<String, String>? {
+    private suspend fun translationHeads(peer: Peer, works: Set<String>): Map<String, String>? {
         if (peer.baseUrl in unsupportedHeads) return null
         val response = try {
-            http.get(
-                LiseurSyncApi.allTranslations(peer.baseUrl), peer.credentials,
+            http.readForWorks(
+                LiseurSyncApi.allTranslations(peer.baseUrl), peer.credentials, works,
                 expected = setOf(LiseurSyncHttp.NOT_FOUND, LiseurSyncHttp.METHOD_NOT_ALLOWED),
             )
         } catch (e: LiseurSyncRejection) {

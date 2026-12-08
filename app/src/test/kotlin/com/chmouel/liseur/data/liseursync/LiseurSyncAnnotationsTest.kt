@@ -50,6 +50,7 @@ class LiseurSyncAnnotationsTest {
     private lateinit var server: MockWebServer
     private lateinit var db: LiseurDatabase
     private var clock = NOW
+    private var openable: List<String>? = null
 
     @Before
     fun open() {
@@ -70,6 +71,46 @@ class LiseurSyncAnnotationsTest {
         server.close()
         db.close()
         CredentialCipher.keyForTesting = null
+    }
+
+    @Test
+    fun `a newly downloaded book gets marks that fell behind the feed cursor`() = runTest {
+        connect()
+        alias()
+        alias(OTHER_BOOK, "w-2")
+        reconciled()
+        openable = listOf(BOOK)
+        server.enqueue(json("""{"annotations":[${record(seq = 9)}],"high_water":20,"next_since":20}"""))
+
+        sync()
+
+        val initial = requests().single()
+        assertEquals("POST", initial.method)
+        assertEquals(WORK, JSONObject(initial.body!!.utf8()).getJSONArray("work_ids").getString(0))
+        assertEquals(20, db.remoteServerDao().get()!!.annotationCursorSeq)
+
+        openable = listOf(BOOK, OTHER_BOOK)
+        server.enqueue(json("""{"annotations":[],"high_water":20}"""))
+        liveSet(record(id = "older-mark", seq = 5, workId = "w-2"))
+        sync(book = OTHER_BOOK)
+
+        assertEquals(OTHER_BOOK, db.annotationDao().byId("older-mark")!!.bookId)
+    }
+
+    @Test
+    fun `a book without its file still uploads local edits`() = runTest {
+        connect()
+        alias()
+        openable = emptyList()
+        db.annotationDao().upsert(bookNote())
+        liveSet(bookNoteRecord(id = "unrelated", seq = 4))
+        server.enqueue(results("""{"id":"book-note","status":"applied","rev":1,"seq":7}"""))
+
+        val outcome = sync()
+
+        assertEquals(1, outcome.pushed)
+        assertNull(db.annotationDao().byId("unrelated"))
+        assertEquals(listOf("/v1/works/$WORK/annotations", "/v1/annotations"), requests().map { it.target })
     }
 
     // -- Creating and repeating -------------------------------------------
@@ -1334,6 +1375,7 @@ class LiseurSyncAnnotationsTest {
             annotationDao = db.annotationDao(),
             syncDao = db.annotationSyncDao(),
             identityDao = db.workIdentityDao(),
+            openableUrls = { openable ?: db.workIdentityDao().aliasesFor(peer()).map { it.bookUrl } },
             now = { clock },
         ).sync(
             LiseurSyncAnnotations.Peer(

@@ -115,6 +115,9 @@ interface BookAnnotationDao {
     @Query("SELECT * FROM annotations WHERE book_id = :bookId ORDER BY created_at")
     suspend fun forBook(bookId: String): List<BookAnnotation>
 
+    @Query("SELECT DISTINCT book_id FROM annotations")
+    suspend fun annotatedBooks(): List<String>
+
     @Upsert
     suspend fun upsert(annotation: BookAnnotation)
 

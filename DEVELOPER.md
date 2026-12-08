@@ -1256,8 +1256,11 @@ changing reader behavior.
   `edition_sha`); the pending fingerprint identifies the request so an
   answer cannot overwrite a newer local edit.
 - Freshness is server `seq`, never `rev` (recreation restarts `rev`).
-- Order: settle, pull, reconcile, push, deletes. Pending set and cursor
-  are account-wide even in a book-scoped run. Conflicts are server-wins.
+- Order: settle, pull, reconcile, push, deletes. Pending requests and the
+  cursor belong to the account. Pull changes for books with local files.
+  Downloading a book invalidates its reconciliation stamp so its next
+  sync fetches the live set, including marks behind the cursor. Local edits
+  and deletions still sync after their file is removed. Conflicts are server-wins.
 - Reconcile a work before pushing, push only marks in that pass's live
   set, with the same `offerable()` predicate for both. Compare conflicts
   with the sent content, not a newer row.

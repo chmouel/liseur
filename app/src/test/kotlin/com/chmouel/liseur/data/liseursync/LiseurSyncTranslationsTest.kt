@@ -49,6 +49,7 @@ class LiseurSyncTranslationsTest {
     private lateinit var db: LiseurDatabase
     private lateinit var cache: TranslationCacheDatabase
     private var clock = NOW
+    private var openable: List<String>? = null
 
     @Before
     fun open() {
@@ -606,17 +607,21 @@ class LiseurSyncTranslationsTest {
     }
 
     @Test
-    fun `full sync checks every work once and only pulls changed translations`() = runTest {
+    fun `full sync checks local books and only pulls changed translations`() = runTest {
         connect()
         alias()
         repeat(100) { alias("book-$it", "work-$it") }
+        openable = listOf(BOOK)
         val store = saved()
         repeat(2) { run ->
             server.enqueue(json(JSONObject().put("heads", JSONObject().put(WORK, CURSOR)).toString()))
             if (run == 0) server.enqueue(page(row(hashed("remote"), "translation")))
             val outcome = pass(store).sync(peerFor(), book = null)
             assertEquals(null, outcome.failure)
-            assertEquals("/v1/translations", server.takeRequest().url.encodedPath)
+            val heads = server.takeRequest()
+            assertEquals("POST", heads.method)
+            assertEquals("/v1/translations", heads.url.encodedPath)
+            assertEquals("""["$WORK"]""", JSONObject(heads.body!!.utf8()).getJSONArray("work_ids").toString())
             if (run == 0) assertEquals("/v1/works/$WORK/translations", server.takeRequest().url.encodedPath)
         }
         assertEquals(3, server.requestCount)
@@ -637,20 +642,39 @@ class LiseurSyncTranslationsTest {
     }
 
     @Test
+    fun `a book without its file pushes saved translations without fetching remote rows`() = runTest {
+        connect()
+        alias()
+        openable = emptyList()
+        val store = saved()
+        store.forBook(BOOK).keep("new", "nouveau")
+        server.enqueue(ok())
+
+        val outcome = pass(store).sync(peerFor(), book = null)
+
+        assertEquals(1, outcome.pushed)
+        assertEquals(0, outcome.pulled)
+        assertEquals(1, server.requestCount)
+        val push = server.takeRequest()
+        assertEquals("POST", push.method)
+        assertEquals("/v1/works/$WORK/translations", push.url.encodedPath)
+    }
+
+    @Test
     fun `full sync still pulls translations from a server without account heads`() = runTest {
         connect()
         alias()
         val store = saved()
         val sync = pass(store)
-        server.enqueue(MockResponse(code = 405))
+        repeat(2) { server.enqueue(MockResponse(code = 405)) }
         server.enqueue(page(row(hashed("remote"), "translation")))
         server.enqueue(page())
         val outcome = sync.sync(peerFor(), book = null)
         assertEquals(null, outcome.failure)
         assertEquals(1, outcome.pulled)
         assertEquals(null, sync.sync(peerFor(), book = null).failure)
-        assertEquals(3, server.requestCount)
-        assertEquals("/v1/translations", server.takeRequest().url.encodedPath)
+        assertEquals(4, server.requestCount)
+        repeat(2) { assertEquals("/v1/translations", server.takeRequest().url.encodedPath) }
         repeat(2) { assertEquals("/v1/works/$WORK/translations", server.takeRequest().url.encodedPath) }
     }
 
@@ -684,6 +708,7 @@ class LiseurSyncTranslationsTest {
         pass ?: LiseurSyncTranslations(
             serverDao = db.remoteServerDao(),
             identityDao = db.workIdentityDao(),
+            openableUrls = { openable ?: db.workIdentityDao().aliasesFor(peer()).map { it.bookUrl } },
             saved = { store },
             now = { clock },
         ).also { pass = it }

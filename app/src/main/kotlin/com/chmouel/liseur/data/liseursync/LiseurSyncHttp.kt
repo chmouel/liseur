@@ -13,6 +13,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -133,6 +134,34 @@ class LiseurSyncHttp(private val http: RemoteHttp = RemoteHttp()) {
         credentials,
         expected,
     )
+
+    private val unscopedReadRoutes = mutableSetOf<String>()
+
+    suspend fun readForWorks(
+        url: String,
+        credentials: RemoteCredentials,
+        workIds: Set<String>,
+        expected: Set<Int> = emptySet(),
+    ): JSONObject {
+        val route = url.substringBefore('?')
+        if (route !in unscopedReadRoutes && workIds.size <= 20_000) {
+            try {
+                return post(
+                    url, credentials, JSONObject().put("work_ids", JSONArray(workIds)),
+                    expected = setOf(NOT_FOUND, METHOD_NOT_ALLOWED, TOO_LARGE),
+                )
+            } catch (e: LiseurSyncRejection) {
+                when {
+                    e.code == METHOD_NOT_ALLOWED ||
+                        (e.code == NOT_FOUND && e.rawBody.trim() == "404 page not found") ->
+                        unscopedReadRoutes += route
+                    e.code == TOO_LARGE -> Unit
+                    else -> throw e
+                }
+            }
+        }
+        return get(url, credentials, expected)
+    }
 
     suspend fun put(
         url: String,
