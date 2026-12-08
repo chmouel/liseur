@@ -559,7 +559,21 @@ class RemoteCatalogRepository(
             // was uploaded and linked — keeps its own URL, which is what
             // reading positions hang off; the catalog's spelling of the
             // identity belongs to rows the catalog itself introduced.
-            val rowUrl = existing?.takeIf { it.id != 0L }?.url ?: url
+            // If the canonical URL is already held by a row linked to a
+            // different remote id (e.g. an adopted old-id row), pick a
+            // non-colliding remote URL so we never overwrite the adopted row.
+            val rowUrl = existing?.takeIf { it.id != 0L }?.url
+                ?: if (known.isUrlOccupiedByOther(url, remote.remoteId)) {
+                    var suffix = 1
+                    var candidate = "$url#catalog"
+                    while (known.hasUrl(candidate) || candidate in inserts || bookDao.getByUrl(candidate) != null) {
+                        suffix++
+                        candidate = "$url#catalog-$suffix"
+                    }
+                    candidate
+                } else {
+                    url
+                }
             val browseServerId = existing?.browseServerId?.takeIf { it in promotableBrowseIds }
             val catalogEntry = mergeCatalogEntry(remote, existing, rowUrl, baseUrl, now, kind)
             val merged = if (browseServerId != null) {
@@ -694,50 +708,40 @@ class RemoteCatalogRepository(
         uniqueRemoteShas: Set<String>,
         conflictingRemoteIds: Set<String>,
     ) {
-        // Batch the library-wide uniqueness snapshot once for all candidates
-        // instead of rescanning the full library per duplicate; each
-        // per-candidate transaction then revalidates via O(1) primary-key reads.
-        val snapshotBooks = bookDao.allOnce()
-        val snapshotFingerprints = identityDao?.freshFingerprints().orEmpty()
-            .associate { it.bookUrl to it.sha256.lowercase() }
-        val uniqueLocalBySha = uniqueUnlinkedLocalBySha(snapshotBooks, snapshotFingerprints)
-        val ownersByRemoteUuid = snapshotBooks
-            .filter { it.browseServerId == null && it.remoteUuid != null }
-            .groupBy { it.remoteUuid!! }
+        val eligibleCandidates = candidates.filter { remote ->
+            if (remote.remoteId in conflictingRemoteIds) return@filter false
+            val sha = remote.sha256?.takeIf { it.isNotBlank() }?.lowercase() ?: return@filter false
+            sha in uniqueRemoteShas
+        }
+        if (eligibleCandidates.isEmpty()) return
 
-        candidates.forEach { remote ->
-            if (remote.remoteId in conflictingRemoteIds) return@forEach
-            val sha = remote.sha256?.takeIf { it.isNotBlank() }?.lowercase() ?: return@forEach
-            if (sha !in uniqueRemoteShas) return@forEach
-            val stubUrl = server.kind.remoteUrl(remote.remoteId)
-            val snapshotLocal = uniqueLocalBySha[sha] ?: return@forEach
-            if (ownersByRemoteUuid[remote.remoteId]?.singleOrNull()?.url != stubUrl) return@forEach
-            var adopted: Book? = null
-            try {
-                bookRemoval.together {
-                    val current = serverDao.get()
-                    if (current?.accountKey != server.accountKey || current.addedAt != server.addedAt) {
-                        throw AccountChanged()
-                    }
-                    val liveLocal = bookDao.getByUrl(snapshotLocal.url) ?: return@together
-                    if (
-                        liveLocal.browseServerId != null ||
-                            liveLocal.remoteUuid != null ||
-                            liveLocal.openableUrl == null ||
-                            liveLocal.hidden
-                    ) {
-                        return@together
-                    }
-                    val liveFp = identityDao?.fingerprint(liveLocal.url) ?: return@together
-                    if (
-                        liveFp.fileModifiedAt != liveLocal.fileModifiedAt ||
-                            !liveFp.sha256.equals(sha, ignoreCase = true)
-                    ) {
-                        return@together
-                    }
-                    val liveStub = bookDao.getByUrl(stubUrl) ?: return@together
-                    if (liveStub.remoteUuid != remote.remoteId || liveStub.browseServerId != null) {
-                        return@together
+        // Enclose uniqueness validation, stub deletion, and local adoption in
+        // one top-level BookRemoval transaction so a second local copy with
+        // the same SHA cannot arrive between uniqueness check and adoption,
+        // while still doing only a single O(N) scan for the entire batch.
+        val committedUpdates = mutableListOf<Triple<String, String, Book>>()
+        try {
+            bookRemoval.together {
+                val current = serverDao.get()
+                if (current?.accountKey != server.accountKey || current.addedAt != server.addedAt) {
+                    throw AccountChanged()
+                }
+                val liveBooks = bookDao.allOnce()
+                val liveFingerprints = identityDao?.freshFingerprints().orEmpty()
+                    .associate { it.bookUrl to it.sha256.lowercase() }
+                val uniqueLocalBySha = uniqueUnlinkedLocalBySha(liveBooks, liveFingerprints)
+                    .toMutableMap()
+                val ownersByRemoteUuid = liveBooks
+                    .filter { it.browseServerId == null && it.remoteUuid != null }
+                    .groupBy { it.remoteUuid!! }
+
+                val now = System.currentTimeMillis()
+                eligibleCandidates.forEach { remote ->
+                    val sha = remote.sha256!!.lowercase()
+                    val stubUrl = server.kind.remoteUrl(remote.remoteId)
+                    val local = uniqueLocalBySha[sha] ?: return@forEach
+                    if (ownersByRemoteUuid[remote.remoteId]?.singleOrNull()?.url != stubUrl) {
+                        return@forEach
                     }
                     if (!bookRemoval.dropCatalogStubForShaAdoption(
                             stubUrl = stubUrl,
@@ -745,19 +749,20 @@ class RemoteCatalogRepository(
                             currentPeerId = server.accountKey,
                         )
                     ) {
-                        return@together
+                        return@forEach
                     }
-                    val now = System.currentTimeMillis()
-                    adopted = adoptLocalRow(liveLocal, remote, server.kind, catalogUrl, now)
+                    val merged = adoptLocalRow(local, remote, server.kind, catalogUrl, now)
                         ?: throw AdoptionAborted()
+                    uniqueLocalBySha.remove(sha)
+                    committedUpdates += Triple(stubUrl, remote.remoteId, merged)
                 }
-            } catch (_: AdoptionAborted) {
-                adopted = null
             }
-            adopted?.let { merged ->
-                known.forget(stubUrl, remote.remoteId)
-                known.remember(merged)
-            }
+        } catch (_: AdoptionAborted) {
+            committedUpdates.clear()
+        }
+        committedUpdates.forEach { (stubUrl, remoteId, merged) ->
+            known.forget(stubUrl, remoteId)
+            known.remember(merged)
         }
     }
 
@@ -1000,7 +1005,15 @@ private class KnownBooks(
         .filterValues { it.size == 1 }
         .mapValuesTo(mutableMapOf()) { it.value.single() }
 
-    fun findExact(remoteId: String, url: String): Book? = byUuid[remoteId] ?: byUrl[url]
+    fun findExact(remoteId: String, url: String): Book? =
+        byUuid[remoteId] ?: byUrl[url]?.takeIf { it.remoteUuid == null || it.remoteUuid == remoteId }
+
+    fun hasUrl(url: String): Boolean = url in byUrl
+
+    fun isUrlOccupiedByOther(url: String, remoteId: String): Boolean {
+        val holder = byUrl[url] ?: return false
+        return holder.remoteUuid != null && holder.remoteUuid != remoteId
+    }
 
     /** Which remote books are already here, so a walk can skip them. */
     fun remoteIds(): Set<String> = byUuid.keys.toSet()
