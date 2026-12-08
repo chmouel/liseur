@@ -1140,7 +1140,9 @@ with outcome `delete`) when it reaches those records:
     > sync_peer_state.acked_revision`, else `null`)
   - `readAt`: `Long?` (epoch ms when reading occurred; `reading_progress.read_at
     ?: reading_progress.updated_at`)
-  - Optional `adoptedPositionFp` identifies the source device, work, edition and reading position this
+  - Optional `positionRevision` advances when the position moves and stays
+    constant across status-only updates.
+  - Optional `adoptedPositionFp` identifies the source device, work, edition, revision and reading position this
     reader last adopted for the book. Later reading moves retain it so a peer
     can recover the shared baseline from a compacted snapshot.
   - `updatedAt`: `Long` (epoch ms)
