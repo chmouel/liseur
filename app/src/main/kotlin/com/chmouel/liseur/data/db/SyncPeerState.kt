@@ -46,6 +46,7 @@ data class SyncPeerState(
      */
     @ColumnInfo(name = "acked_status_revision", defaultValue = "0")
     val ackedStatusRevision: Long = 0,
+    @ColumnInfo(name = "drive_adopted_position_fp") val driveAdoptedPositionFp: String? = null,
     @ColumnInfo(name = "agreed_locator_json") val agreedLocatorJson: String? = null,
     @ColumnInfo(name = "agreed_progression") val agreedProgression: Double? = null,
     @ColumnInfo(name = "agreed_status") val agreedStatus: String? = null,
@@ -418,6 +419,9 @@ abstract class SyncPeerStateDao {
         peerId: String,
         revision: Long,
     )
+
+    @Query("UPDATE sync_peer_state SET drive_adopted_position_fp = :fp WHERE book_url = :bookUrl AND peer_id = :peerId")
+    abstract suspend fun setDriveAdoptedPosition(bookUrl: String, peerId: String, fp: String)
 
     @Transaction
     open suspend fun settlePositionRevision(bookUrl: String, peerId: String, revision: Long) {

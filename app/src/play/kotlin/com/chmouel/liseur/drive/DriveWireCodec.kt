@@ -195,6 +195,7 @@ internal data class DrivePositionBody(
     val unreadResetAt: Long?,
     val readAt: Long?,
     val updatedAt: Long,
+    val adoptedPositionFp: String? = null,
 )
 
 internal sealed interface DriveFurthestBody {
@@ -865,7 +866,7 @@ internal object DriveWireCodec {
         body.totalProgression?.let { prog ->
             require(prog.isFinite() && prog in 0.0..1.0) { "Invalid totalProgression: $prog" }
         }
-        return mapOf(
+        return mutableMapOf(
             "workKey" to body.workKey,
             "deviceId" to body.deviceId,
             "editionSha" to body.editionSha,
@@ -877,7 +878,7 @@ internal object DriveWireCodec {
             "unreadResetAt" to body.unreadResetAt,
             "readAt" to body.readAt,
             "updatedAt" to body.updatedAt,
-        )
+        ).apply { body.adoptedPositionFp?.let { put("adoptedPositionFp", it) } }
     }
 
     fun decodePositionBody(json: JSONObject): DrivePositionBody? {
@@ -900,6 +901,7 @@ internal object DriveWireCodec {
             unreadResetAt = json.optNullableLong("unreadResetAt"),
             readAt = json.optNullableLong("readAt"),
             updatedAt = json.optLong("updatedAt", 0L),
+            adoptedPositionFp = json.optNullableString("adoptedPositionFp"),
         )
     }
 

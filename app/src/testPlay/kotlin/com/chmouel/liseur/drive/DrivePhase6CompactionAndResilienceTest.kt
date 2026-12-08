@@ -966,9 +966,17 @@ class DrivePhase6CompactionAndResilienceTest {
 
     @Test
     fun `clock skew preserves intentional backward move and furthest-position reset drops stale peaks`() = runTest {
+        verifyClockSkewReread(3_600_000L)
+    }
+
+    @Test
+    fun `a clamped read time on the receiving device preserves the publishers reread`() = runTest {
+        verifyClockSkewReread(-3_600_000L)
+    }
+
+    private suspend fun verifyClockSkewReread(clockOffset: Long) {
         val clockA = AtomicLong(1_745_700_000_000L)
-        // Device B's wall clock is skewed +1 hour ahead of A!
-        val clockB = AtomicLong(1_745_703_600_000L)
+        val clockB = AtomicLong(clockA.get() + clockOffset)
         val devA = createDevice(deviceId = "dev-a", clock = { clockA.getAndIncrement() })
         val devB = createDevice(deviceId = "dev-b", clock = { clockB.getAndIncrement() })
         devA.connect()
@@ -1006,7 +1014,7 @@ class DrivePhase6CompactionAndResilienceTest {
             devB.liseurDb.furthestPositionDao().forWork(DriveLibrarySync.accountPeerId(PERM_ID), "isbn:9780060850524").size,
         )
 
-        // 2. Device A intentionally moves BACKWARD from agreed 50% -> 20% while B (with +1h skewed clock) is untouched.
+        // 2. Device A intentionally moves BACKWARD from agreed 50% -> 20% while B is untouched.
         devA.liseurDb.readingProgressDao().upsert(
             devA.liseurDb.readingProgressDao().get(bookA.url)!!.copy(
                 locatorJson = """{"href":"ch02.xhtml","locations":{"totalProgression":0.2}}""",
@@ -1034,7 +1042,7 @@ class DrivePhase6CompactionAndResilienceTest {
         assertEquals(SyncOutcome.Success, devA.changeEngine.sync().outcome)
         assertEquals(SyncOutcome.Success, devB.changeEngine.sync().outcome)
 
-        // B MUST pull the intentional backward move to 20% despite B's skewed future clock!
+        // B MUST pull the intentional backward move to 20% despite B's skewed clock.
         assertEquals(0.2, devB.liseurDb.readingProgressDao().get(stubB)!!.totalProgression!!, 0.0001)
 
         // 3. Device A triggers explicit furthest-position reset -> deletes peaks <= floor on B!
@@ -1106,6 +1114,44 @@ class DrivePhase6CompactionAndResilienceTest {
         val afterFresh = devB.liseurDb.furthestPositionDao().forWork(DriveLibrarySync.accountPeerId(PERM_ID), "isbn:9780060850524")
         assertEquals(1, afterFresh.size)
         assertEquals(0.35, afterFresh.single().progression, 0.0001)
+    }
+
+    @Test
+    fun `a compacted reread carries the position the offline publisher last sent`() = runTest {
+        val a = createDevice(deviceId = "dev-a")
+        val b = createDevice(deviceId = "dev-b", compactionDeltaThreshold = 1)
+        a.connect()
+        b.connect()
+        val book = seedBook(a, "reread.epub", "9780060850524", "Brave New World", "Aldous Huxley")
+        val stub = "drive:isbn:9780060850524"
+        suspend fun read(device: Phase6Device, url: String, progression: Double) {
+            val dao = device.liseurDb.readingProgressDao()
+            val old = dao.get(url) ?: ReadingProgress(bookUrl = url, locatorJson = "{}", totalProgression = null, updatedAt = 0)
+            dao.upsert(old.copy(
+                locatorJson = """{"href":"chapter.xhtml","locations":{"totalProgression":$progression}}""",
+                totalProgression = progression,
+                localRevision = old.localRevision + 1,
+                positionRevision = old.localRevision + 1,
+                updatedAt = old.updatedAt + 1,
+                readAt = old.updatedAt + 1,
+                status = ReadingStatus.READING.wireName,
+            ))
+        }
+
+        read(a, book.url, 0.3)
+        assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
+        assertEquals(SyncOutcome.Success, b.changeEngine.sync().outcome)
+        assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
+        read(a, book.url, 0.7)
+        assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
+        assertEquals(SyncOutcome.Success, b.changeEngine.sync().outcome)
+        assertEquals(0.7, b.liseurDb.readingProgressDao().get(stub)!!.totalProgression!!, 0.0001)
+        read(b, stub, 0.2)
+        val compacted = b.changeEngine.sync()
+        assertTrue(compacted.compacted)
+        assertTrue(compacted.prunedDeltaCount > 0)
+        assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
+        assertEquals(0.2, a.liseurDb.readingProgressDao().get(book.url)!!.totalProgression!!, 0.0001)
     }
 
     @Test

@@ -542,6 +542,15 @@ class KomgaSyncRepositoryTest {
         val row = requireNotNull(db.readingProgressDao().get(bookUrl))
         assertFalse(row.isDirty)
         assertEquals(0.8, row.agreedProgression!!, 1e-9)
+
+        val progress = db.readingProgressDao()
+        progress.recordLocal(bookUrl, locatorJson("/OEBPS/ch2.xhtml", 0.1, 0.2), 0.2, null, "Reading", 6_000)
+        server.enqueue(json(bookJson(page = 320, completed = false, readDate = "2024-06-01T10:00:00Z")))
+        server.enqueue(json(progressionJson(locator.toString())))
+        server.enqueue(MockResponse(code = 204))
+        assertEquals(SyncOutcome.Success, sync.syncBook(bookUrl))
+        assertEquals("PUT", requests().last().method)
+        assertEquals(0.2, requireNotNull(progress.get(bookUrl)).agreedProgression!!, 1e-9)
     }
 
     @Test
