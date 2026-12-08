@@ -32,6 +32,7 @@ data class EvaluationSync(
     @ColumnInfo(name = "acked_revision") val ackedRevision: Long = 0,
     @ColumnInfo(name = "sent_json") val sentJson: String? = null,
     @ColumnInfo(name = "sent_revision") val sentRevision: Long? = null,
+    @ColumnInfo(name = "applied_write_id") val appliedWriteId: String? = null,
     @ColumnInfo(name = "polled_at", defaultValue = "0") val polledAt: Long = 0,
 )
 
@@ -77,7 +78,10 @@ interface BookEvaluationDao {
     @Upsert
     suspend fun upsertState(row: EvaluationSync)
 
-    @Query("UPDATE evaluation_sync SET work_id = '' WHERE peer_id = :peerId AND book_url = :bookUrl AND work_id = :workId")
+    @Query("UPDATE evaluation_sync SET applied_write_id = NULL WHERE book_url = :bookUrl AND field = :field AND applied_write_id IS NOT NULL")
+    suspend fun invalidateAppliedField(bookUrl: String, field: String)
+
+    @Query("UPDATE evaluation_sync SET work_id = '', applied_write_id = NULL WHERE peer_id = :peerId AND book_url = :bookUrl AND work_id = :workId")
     suspend fun invalidateWork(peerId: String, bookUrl: String, workId: String)
 
     @Query("SELECT * FROM retained_evaluation ORDER BY book_url")
@@ -166,6 +170,7 @@ interface BookEvaluationDao {
         require(PersonalEvaluation.valid(field, value))
         val current = get(bookUrl, field)
         if (current?.value == value && current != null) return
+        invalidateAppliedField(bookUrl, field)
         upsert(BookEvaluation(bookUrl, field, value, title, author, nextRevision(), current?.retiredRevision ?: 0, now))
     }
 }

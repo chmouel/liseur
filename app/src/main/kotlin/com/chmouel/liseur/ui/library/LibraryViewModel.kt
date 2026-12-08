@@ -889,13 +889,24 @@ class LibraryViewModel(
     // and the shelves the reader chose are still there on the Library tab.
     private val _seriesView = savedState.getMutableStateFlow(SERIES_VIEW_KEY, false)
 
+    private suspend fun <T> timedRefresh(stage: String, work: suspend () -> T): T {
+        if (!com.chmouel.liseur.BuildConfig.DEBUG) return work()
+        val start = android.os.SystemClock.elapsedRealtime()
+        android.util.Log.i("LiseurRefresh", "$stage started")
+        try {
+            return work()
+        } finally {
+            android.util.Log.i("LiseurRefresh", "$stage ended after ${android.os.SystemClock.elapsedRealtime() - start} ms")
+        }
+    }
+
     private val refresher =
         LibraryRefresh(
             scope = viewModelScope,
-            scanFolders = { library.rescanAll() },
-            refreshCatalog = { catalog.refresh() },
+            scanFolders = { timedRefresh("folders") { library.rescanAll() } },
+            refreshCatalog = { timedRefresh("catalog") { catalog.refresh() } },
             syncPositions = { requestedAt, snapshot ->
-                positionSync.request(SyncScope.Full, requestedAt, snapshot)
+                timedRefresh("position sync") { positionSync.request(SyncScope.Full, requestedAt, snapshot) }
             },
         )
 

@@ -65,7 +65,7 @@ import com.chmouel.liseur.vocabulary.VocabularyWord
         VocabularyStagedReview::class,
         BookOrbitAnnotationAgreement::class,
     ],
-    version = 87,
+    version = 88,
     autoMigrations = [AutoMigration(from = 80, to = 81)],
     exportSchema = true,
 )
@@ -2451,6 +2451,12 @@ abstract class LiseurDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_87_88 = object : Migration(87, 88) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL("ALTER TABLE evaluation_sync ADD COLUMN applied_write_id TEXT")
+            }
+        }
+
         val MIGRATION_86_87 = object : Migration(86, 87) {
             override fun migrate(connection: SQLiteConnection) {
                 connection.execSQL(
@@ -2569,6 +2575,7 @@ abstract class LiseurDatabase : RoomDatabase() {
             MIGRATION_84_85,
             MIGRATION_85_86,
             MIGRATION_86_87,
+            MIGRATION_87_88,
         )
     }
 }
