@@ -16,6 +16,8 @@ class CharacterPageTest {
         )
         assertEquals(1, latestRecapNote(facts) { listOf(old, recent) }?.unit)
         assertEquals(0, latestRecapNote(facts) { listOf(old, recent.copy(text = "Changed.", hash = PassageText.hash("Changed."))) }?.unit)
+        val mixed = listOf(1 to RecapFact("Left Tobin.", listOf(Recaps.stored(recent), "missing#stale")))
+        assertNull(latestRecapNote(mixed) { listOf(recent) })
         assertNull(latestRecapNote<Int>(facts) { emptyList() })
     }
 
