@@ -108,6 +108,8 @@ data class ReadingProgress(
     /** Changes only when the saved passage changes, not when status changes. */
     @ColumnInfo(name = "position_revision", defaultValue = "0")
     val positionRevision: Long = 0,
+    /** Revision of the last move when subsequent checkpoints saved the same position. */
+    @ColumnInfo(name = "last_move_revision") val lastMoveRevision: Long? = null,
     @ColumnInfo(name = "peak_progression") val peakProgression: Double? = null,
     @ColumnInfo(name = "peak_locator") val peakLocator: String? = null,
     @ColumnInfo(name = "peak_revision") val peakRevision: Long? = null,
@@ -266,6 +268,9 @@ abstract class ReadingProgressDao {
             coverage = NULL,
             updated_at = :now,
             local_revision = local_revision + 1,
+            last_move_revision = CASE
+                WHEN locator_json = :locatorJson AND total_progression IS :progression
+                THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
             position_revision = position_revision + 1
         WHERE book_url = :bookUrl AND position_revision = :expectedRevision
             AND locator_json = :expectedLocator
@@ -459,6 +464,9 @@ abstract class ReadingProgressDao {
                 (peak_progression IS NULL OR :progression > peak_progression)
                 THEN :peakCoverage ELSE peak_coverage END,
             local_revision = local_revision + 1,
+            last_move_revision = CASE
+                WHEN locator_json = :locatorJson AND total_progression IS :progression
+                THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
             position_revision = position_revision + 1
         WHERE book_url = :bookUrl
         """,
@@ -741,6 +749,9 @@ abstract class ReadingProgressDao {
             agreed_account = :account,
             owner_account = :account,
             local_revision = local_revision + 1,
+            last_move_revision = CASE
+                WHEN locator_json = COALESCE(:locatorJson, '{}') AND total_progression IS :progression
+                THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
             position_revision = position_revision + 1,
             acked_revision = local_revision + 1
         WHERE book_url = :bookUrl AND local_revision = :expectedRevision
@@ -1067,6 +1078,9 @@ abstract class ReadingProgressDao {
             synced_at = :now,
             remote_updated_at = :remoteUpdatedAt,
             local_revision = local_revision + 1,
+            last_move_revision = CASE
+                WHEN locator_json = COALESCE(:locatorJson, '{}') AND total_progression IS :progression
+                THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
             position_revision = position_revision + 1
         WHERE book_url = :bookUrl AND local_revision = :expectedRevision
         """,
@@ -1132,6 +1146,10 @@ abstract class ReadingProgressDao {
             status_revision = status_revision + 1,
             locator_json = CASE WHEN :resetPosition THEN '{}' ELSE locator_json END,
             total_progression = CASE WHEN :resetPosition THEN 0.0 ELSE total_progression END,
+            last_move_revision = CASE
+                WHEN NOT :resetPosition THEN last_move_revision
+                WHEN locator_json = '{}' AND total_progression IS 0.0 THEN COALESCE(last_move_revision, position_revision)
+                ELSE NULL END,
             position_revision = position_revision + CASE WHEN :resetPosition THEN 1 ELSE 0 END,
             unread_reset_revision = CASE
                 WHEN :resetPosition THEN local_revision + 1
