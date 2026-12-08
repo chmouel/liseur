@@ -486,7 +486,11 @@ class KomgaSyncRepository(
             ?.let(KomgaLocator::toReadium)
             ?.toString()
             ?.takeIf(ExactLocatorAnchor::isExactJson)
-        val agreedAnchor = stored?.takeIf { it.agreedAccount == account }?.agreedLocatorJson
+        fun komgaAnchor(json: String?): String? = json?.let {
+            runCatching { KomgaLocator.toKomga(JSONObject(it))?.toString() }.getOrNull()
+        }
+        val localAnchor = komgaAnchor(stored?.locatorJson)
+        val agreedAnchor = komgaAnchor(stored?.takeIf { it.agreedAccount == account }?.agreedLocatorJson)
         val decision = reconcileReadingState(
             local = stored?.asReadingState(),
             remote = remote?.state,
@@ -494,10 +498,10 @@ class KomgaSyncRepository(
             localDirty = dirty,
             localUnreadOverride = stored?.override == FinishedOverride.UNREAD,
             unreadResetUndelivered = stored?.hasPendingUnreadReset() == true,
-            localAtAgreedAnchor = ExactLocatorAnchor.agreement(stored?.locatorJson, agreedAnchor),
+            localAtAgreedAnchor = ExactLocatorAnchor.agreement(localAnchor, agreedAnchor),
             remoteAtAgreedAnchor = ExactLocatorAnchor.agreement(exactRemote, agreedAnchor),
             exactPositionAgreement = ExactLocatorAnchor.agreement(
-                stored?.locatorJson,
+                localAnchor,
                 exactRemote,
             ),
         )
