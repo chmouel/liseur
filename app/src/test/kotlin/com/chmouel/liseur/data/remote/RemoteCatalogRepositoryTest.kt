@@ -2598,6 +2598,37 @@ class RemoteCatalogRepositoryTest {
     }
 
     @Test
+    fun `incremental refresh retries an unreadable local book after access returns`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val localUrl = "file:///books/recovered.epub"
+        val sha = "a".repeat(64)
+        insertUnlinkedLocalBook(url = localUrl, sha256 = sha, fingerprintModifiedAt = 0)
+        var readable = false
+        var walks = 0
+        val catalog = object : CatalogSource by FakeCatalog(walk = { page ->
+            walks++
+            page(listOf(book("match").copy(sha256 = sha)))
+        }) {
+            override suspend fun changes(baseUrl: String, credentials: RemoteCredentials, cursor: String?) =
+                CatalogChanges("checkpoint", cursor == null, emptyList(), emptyList())
+        }
+        val repo = shaRepository(catalog, fingerprintOf = { book ->
+            if (!readable) null else {
+                val row = BookFingerprintRow(book.url, sha, "md5", 123, book.fileModifiedAt, 100)
+                db.workIdentityDao().upsert(row)
+                row.fingerprint
+            }
+        })
+        assertTrue(repo.refresh().completed)
+        assertTrue(repo.refresh().completed)
+        assertEquals(1, walks)
+        readable = true
+        assertTrue(repo.refresh().completed)
+        assertEquals(2, walks)
+        assertEquals("match", db.bookDao().getByUrl(localUrl)!!.remoteUuid)
+    }
+
+    @Test
     fun `second local copy arriving before cleanup makes sha ambiguous and preserves stub`() = runTest {
         connect(ServerKind.LISEUR_SYNC)
         val sha = "1010101010101010101010101010101010101010101010101010101010101010"
