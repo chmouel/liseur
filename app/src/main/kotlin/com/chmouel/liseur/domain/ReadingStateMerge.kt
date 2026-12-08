@@ -271,9 +271,16 @@ fun reconcileReadingState(
     // the two places equal is precisely the position loss exact sync avoids.
     // Competing moves keep the furthest position without comparing clocks
     if (exactPositionAgreement == false) {
+        // Older agreements have only a percentage. Use it when exactly one side moved.
+        val percentageOnly = baseline?.progression != null && localAtAgreedAnchor == null && remoteAtAgreedAnchor == null
         return when {
             !localDirty || localAtAgreedAnchor == true -> SyncDecision.Pull(remote)
             remoteAtAgreedAnchor == true -> SyncDecision.Push(local)
+            percentageOnly && local.progression != remote.progression -> when (baseline?.progression) {
+                remote.progression -> SyncDecision.Push(local)
+                local.progression -> SyncDecision.Pull(remote)
+                else -> furthestPosition(local, remote)
+            }
             else -> furthestPosition(local, remote)
         }
     }

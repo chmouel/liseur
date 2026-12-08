@@ -139,6 +139,21 @@ class ReadingStateMergeTest {
     }
 
     @Test
+    fun `an agreement from before locator storage preserves a local reread`() {
+        val local = state(0.2)
+        assertEquals(
+            SyncDecision.Push(local),
+            reconcileReadingState(
+                local = local,
+                remote = state(0.5),
+                baseline = baseline(0.5),
+                localDirty = true,
+                exactPositionAgreement = false,
+            ),
+        )
+    }
+
+    @Test
     fun `an independent remote anchor at the baseline percentage competes with a local reread`() {
         val remote = state(0.5)
         assertEquals(
