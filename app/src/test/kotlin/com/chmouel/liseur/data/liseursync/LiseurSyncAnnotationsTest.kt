@@ -98,6 +98,23 @@ class LiseurSyncAnnotationsTest {
     }
 
     @Test
+    fun `an incoming highlight stays with the edition it was made against`() = runTest {
+        connect()
+        alias(editionSha = "downloaded")
+        alias(OTHER_BOOK, editionSha = "unavailable")
+        openable = listOf(BOOK)
+        val local = record(id = "local-edition", seq = 4, editionSha = "downloaded")
+        val remote = record(id = "remote-edition", seq = 5, editionSha = "unavailable")
+        server.enqueue(json("""{"annotations":[$local,$remote],"high_water":5}"""))
+        liveSet(local, remote)
+
+        sync()
+
+        assertEquals(BOOK, db.annotationDao().byId("local-edition")!!.bookId)
+        assertNull(db.annotationDao().byId("remote-edition"))
+    }
+
+    @Test
     fun `a book without its file still uploads local edits`() = runTest {
         connect()
         alias()

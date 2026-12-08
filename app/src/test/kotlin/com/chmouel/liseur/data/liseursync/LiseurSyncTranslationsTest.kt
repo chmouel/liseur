@@ -437,6 +437,24 @@ class LiseurSyncTranslationsTest {
     }
 
     @Test
+    fun `an unavailable translation upload route leaves the saved rows owed`() = runTest {
+        connect()
+        alias()
+        openable = emptyList()
+        val store = saved()
+        store.forBook(BOOK).keep("one", "un")
+        server.enqueue(MockResponse(code = 404, body = "404 page not found\n"))
+
+        val outcome = sync(store)
+
+        assertNull(outcome.failure)
+        assertEquals(0, outcome.pushed)
+        assertEquals(setOf(BOOK), store.booksToPush(peer()))
+        assertNull(sync(store).failure)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `a clear queued after a server is known unsupported is settled`() = runTest {
         connect()
         alias()

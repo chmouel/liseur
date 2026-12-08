@@ -148,7 +148,7 @@ class BookDownloadWorker(
                 AbsoluteUrl(localUri)?.let { fileUrl ->
                     container.libraryRepository.indexDownloadedFile(fileUrl, bookUrl, downloadedAt)
                 }
-                if (container.remoteAccount.current()?.kind == ServerKind.LISEUR_SYNC) {
+                if (container.remoteRouter.maySyncBrowseBook()) {
                     container.requestBookSync(bookUrl)
                 }
                 Result.success()

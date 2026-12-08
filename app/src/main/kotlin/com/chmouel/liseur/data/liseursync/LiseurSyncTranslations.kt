@@ -148,7 +148,7 @@ class LiseurSyncTranslations(
             }
         } else null
         for (alias in candidates) {
-            if (progress.stopped) break
+            if (progress.stopped || peer.baseUrl in unsupported) break
             val local = alias.bookUrl in openable
             val head = heads?.get(alias.workId)
             val previous = states[alias.bookUrl]
@@ -380,11 +380,16 @@ class LiseurSyncTranslations(
                 LiseurSyncApi.pushWorkTranslations(peer.baseUrl, workId),
                 peer.credentials,
                 body,
-                expected = setOf(LiseurSyncHttp.BAD_REQUEST, LiseurSyncHttp.TOO_LARGE),
+                expected = setOf(LiseurSyncHttp.BAD_REQUEST, LiseurSyncHttp.TOO_LARGE, LiseurSyncHttp.NOT_FOUND),
             )
             batch.size
         } catch (refused: LiseurSyncRejection) {
             when {
+                isMissingRoute(refused) -> {
+                    unsupported += peer.baseUrl
+                    -1
+                }
+
                 refused.isUnknownWork -> {
                     // The name is stale, not the sentences. The position
                     // sync re-resolves the book and the next run offers
@@ -395,7 +400,7 @@ class LiseurSyncTranslations(
                     -1
                 }
 
-                batch.size > 1 -> {
+                batch.size > 1 && refused.code != LiseurSyncHttp.NOT_FOUND -> {
                     Log.i(TAG, "The server would not take the batch; halving it: ${refused.error}")
                     val half = batch.size / 2
                     val first = post(peer, bookUrl, workId, batch.take(half), progress)
