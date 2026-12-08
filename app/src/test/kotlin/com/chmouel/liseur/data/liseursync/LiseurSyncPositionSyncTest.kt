@@ -4179,6 +4179,7 @@ class LiseurSyncPositionSyncTest {
                 annotationDao = database.annotationDao(),
                 syncDao = database.annotationSyncDao(),
                 identityDao = database.workIdentityDao(),
+                openableUrls = database.bookDao()::openableUrls,
                 now = { NOW },
             ) else null,
             now = { NOW },

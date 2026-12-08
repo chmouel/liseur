@@ -284,9 +284,13 @@ interface WorkIdentityDao {
         """
         UPDATE work_alias SET annotations_reconciled_at = :at
         WHERE book_url = :bookUrl AND peer_id = :peerId
+          AND NOT EXISTS (SELECT 1 FROM books WHERE url = :bookUrl AND downloaded_at > :at)
         """,
     )
     suspend fun markAnnotationsReconciled(bookUrl: String, peerId: String, at: Long)
+
+    @Query("UPDATE work_alias SET annotations_reconciled_at = 0 WHERE book_url = :bookUrl")
+    suspend fun forgetBookAnnotationReconciliation(bookUrl: String)
 
     /**
      * Raises the forgotten-furthest floor for every book under this

@@ -101,6 +101,13 @@ interface AnnotationSyncDao {
     @Query("SELECT * FROM annotation_sync WHERE peer_id = :peerId AND pending_kind IS NOT NULL")
     suspend fun pendingFor(peerId: String): List<AnnotationSync>
 
+    @Query("""
+        SELECT s.* FROM annotation_sync s
+        WHERE s.peer_id = :peerId AND s.pending_kind IS NULL
+          AND NOT EXISTS (SELECT 1 FROM annotations a WHERE a.id = s.id)
+    """)
+    suspend fun missingForPeer(peerId: String): List<AnnotationSync>
+
     @Query("SELECT * FROM annotation_sync WHERE peer_id = :peerId AND book_id = :bookId")
     suspend fun forBook(peerId: String, bookId: String): List<AnnotationSync>
 
