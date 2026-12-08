@@ -111,6 +111,7 @@ class LiseurSyncTranslations(
      * but not the book.
      */
     private val unsupported = mutableSetOf<String>()
+    private val unsupportedHeads = mutableSetOf<String>()
 
     /**
      * Runs one translation pass.
@@ -189,13 +190,17 @@ class LiseurSyncTranslations(
     }
 
     private suspend fun translationHeads(peer: Peer): Map<String, String>? {
+        if (peer.baseUrl in unsupportedHeads) return null
         val response = try {
             http.get(
                 LiseurSyncApi.allTranslations(peer.baseUrl), peer.credentials,
                 expected = setOf(LiseurSyncHttp.NOT_FOUND, LiseurSyncHttp.METHOD_NOT_ALLOWED),
             )
         } catch (e: LiseurSyncRejection) {
-            if (isMissingRoute(e) || e.code == LiseurSyncHttp.METHOD_NOT_ALLOWED) return null
+            if (isMissingRoute(e) || e.code == LiseurSyncHttp.METHOD_NOT_ALLOWED) {
+                unsupportedHeads.add(peer.baseUrl)
+                return null
+            }
             throw e
         }
         val heads = response.optJSONObject("heads") ?: throw RemoteHttpFailure(SyncFailure.Malformed)
