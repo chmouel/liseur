@@ -12,6 +12,8 @@ import okhttp3.Request
  * rather than sitting empty until the last page lands.
  */
 interface CatalogSource {
+    suspend fun changes(baseUrl: String, credentials: RemoteCredentials, cursor: String?): CatalogChanges? = null
+
     suspend fun allBooks(
         baseUrl: String,
         credentials: RemoteCredentials,
@@ -24,6 +26,13 @@ interface CatalogSource {
         query: String,
     ): List<RemoteBook>
 }
+
+data class CatalogChanges(
+    val cursor: String,
+    val full: Boolean,
+    val books: List<RemoteBook>,
+    val removed: List<String>,
+)
 
 /** One feed recorded by persisted starter catalog progress. */
 data class CatalogStep(

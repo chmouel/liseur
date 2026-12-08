@@ -84,6 +84,8 @@ data class RemoteServer(
      */
     @ColumnInfo(name = "preferred_format") val preferredFormat: String? = null,
     @ColumnInfo(name = "added_at") val addedAt: Long,
+    @ColumnInfo(name = "catalog_local_digest") val catalogLocalDigest: String? = null,
+    @ColumnInfo(name = "catalog_cursor") val catalogCursor: String? = null,
     @ColumnInfo(name = "catalog_synced_at") val catalogSyncedAt: Long?,
     @ColumnInfo(name = "position_synced_at") val positionSyncedAt: Long?,
     @ColumnInfo(name = "sync_token") val syncToken: String?,
@@ -379,8 +381,8 @@ interface RemoteServerDao {
      * credentials the run started with, which is how a password changed
      * in the meantime gets quietly replaced by the old one.
      */
-    @Query("UPDATE remote_server SET catalog_synced_at = :at WHERE id = :id")
-    suspend fun setCatalogSyncedAt(at: Long, id: Long = RemoteServer.SINGLE_ID)
+    @Query("UPDATE remote_server SET catalog_synced_at = :at, catalog_cursor = :cursor, catalog_local_digest = :digest WHERE id = 1")
+    suspend fun finishCatalog(at: Long, cursor: String?, digest: String?)
 
     @Query("UPDATE remote_server SET position_synced_at = :at WHERE id = :id")
     suspend fun setPositionSyncedAt(at: Long, id: Long = RemoteServer.SINGLE_ID)

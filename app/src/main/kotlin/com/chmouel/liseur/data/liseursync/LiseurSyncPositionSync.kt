@@ -133,6 +133,15 @@ class LiseurSyncPositionSync(
     override suspend fun dialledAddress(): String? =
         server()?.takeIf { it.credentials != null }?.baseUrl
 
+    private inline fun <T> timedStage(name: String, work: () -> T): T {
+        val start = android.os.SystemClock.elapsedRealtime()
+        try {
+            return work()
+        } finally {
+            Log.i("LiseurRefresh", "$name ended after ${android.os.SystemClock.elapsedRealtime() - start} ms")
+        }
+    }
+
     override suspend fun syncAll(snapshot: SyncSnapshot?): SyncOutcome = run(book = null)
 
     override suspend fun syncBook(bookUrl: String): SyncOutcome = run(book = bookUrl)
@@ -820,7 +829,7 @@ class LiseurSyncPositionSync(
         var moreEvaluations = false
         if (trouble.unreachable == null) {
             try {
-                moreEvaluations = evaluations?.sync(server, book) == true
+                moreEvaluations = timedStage("evaluations") { evaluations?.sync(server, book) == true }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
@@ -833,7 +842,7 @@ class LiseurSyncPositionSync(
         var moreMetadataOverrides = false
         if (trouble.unreachable == null) {
             try {
-                moreMetadataOverrides = metadataOverrides?.sync(server, book) == true
+                moreMetadataOverrides = timedStage("metadata") { metadataOverrides?.sync(server, book) == true }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
@@ -860,7 +869,7 @@ class LiseurSyncPositionSync(
         // sentence can wait a run like a mark can, and it asks nothing of
         // the names the stages above fixed — it only uses them.
         val translated = if (trouble.unreachable == null) {
-            syncTranslations(account, book, trouble)
+            timedStage("translations") { syncTranslations(account, book, trouble) }
         } else {
             0
         }

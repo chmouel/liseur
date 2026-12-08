@@ -1,6 +1,7 @@
 package com.chmouel.liseur.data.liseursync
 
 import android.util.Log
+import com.chmouel.liseur.data.remote.CatalogChanges
 import com.chmouel.liseur.data.remote.CatalogSource
 import com.chmouel.liseur.data.remote.CatalogWalk
 import com.chmouel.liseur.data.remote.RemoteBook
@@ -27,6 +28,26 @@ import org.json.JSONObject
 class LiseurSyncCatalogClient(
     private val http: LiseurSyncHttp = LiseurSyncHttp(),
 ) : CatalogSource {
+
+    override suspend fun changes(baseUrl: String, credentials: RemoteCredentials, cursor: String?): CatalogChanges? {
+        val path = "/v1/catalog/changes" + (cursor?.let { "?cursor=" + android.net.Uri.encode(it) } ?: "")
+        val reply = try {
+            http.get(LiseurSyncApi.url(baseUrl, path), credentials, expected = setOf(404, 405))
+        } catch (e: LiseurSyncRejection) {
+            if (e.code == 404 || e.code == 405) return null
+            throw e
+        }
+        try {
+            val removed = reply.getJSONArray("removed")
+            val rows = reply.getJSONArray("books")
+            val mapped = books(rows)
+            if (rows.length() != mapped.size) throw java.io.IOException("Invalid catalog change")
+            return CatalogChanges(reply.getString("cursor"), reply.getBoolean("full"), mapped,
+                (0 until removed.length()).map { removed.getString(it) })
+        } catch (e: org.json.JSONException) {
+            throw java.io.IOException("Invalid catalog changes", e)
+        }
+    }
 
     /** Folder names for a browser; the ordinary catalog walk only needs ids. */
     suspend fun browseFolders(baseUrl: String, credentials: RemoteCredentials): List<BrowseCategory> {
