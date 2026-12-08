@@ -196,6 +196,7 @@ class BookRemoval(
 
     private suspend fun forgetFile(bookUrl: String) {
         identityDao.forgetFingerprints(listOf(bookUrl))
+        identityDao.forgetBookAnnotationReconciliation(bookUrl)
         metadataDao?.delete(bookUrl, MetadataSource.FILE.key)
         bookDao.setFileMetadataChecked(bookUrl, false)
     }
@@ -209,7 +210,6 @@ class BookRemoval(
     suspend fun downloadArrived(bookUrl: String, localUri: String, downloadedAt: Long, fileModifiedAt: Long?) {
         transaction {
             bookDao.markDownloaded(bookUrl, localUri, downloadedAt, fileModifiedAt?.takeIf { it > 0 })
-            identityDao.forgetBookAnnotationReconciliation(bookUrl)
             forgetFile(bookUrl)
         }
     }
