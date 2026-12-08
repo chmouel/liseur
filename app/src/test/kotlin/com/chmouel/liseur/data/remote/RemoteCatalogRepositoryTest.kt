@@ -2563,4 +2563,68 @@ class RemoteCatalogRepositoryTest {
         assertEquals(localUrl, all.single().url)
         assertEquals("r-scanned", all.single().remoteUuid)
     }
+
+    @Test
+    fun `second local copy arriving before cleanup makes sha ambiguous and preserves stub`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "1010101010101010101010101010101010101010101010101010101010101010"
+        insertUnlinkedLocalBook(url = "file:///books/first.epub", sha256 = sha)
+        val stubUrl = insertDuplicateRemoteStub(remoteId = "r-ambig")
+
+        val remote = book("r-ambig").copy(sha256 = sha)
+        shaRepository(
+            FakeCatalog { onPage ->
+                onPage(listOf(remote))
+                // A second local copy with the same SHA arrives before cleanup runs.
+                insertUnlinkedLocalBook(url = "file:///books/second.epub", sha256 = sha)
+            },
+        ).refresh()
+
+        assertNotNull(db.bookDao().getByUrl(stubUrl))
+        assertNull(db.bookDao().getByUrl("file:///books/first.epub")?.remoteUuid)
+        assertNull(db.bookDao().getByUrl("file:///books/second.epub")?.remoteUuid)
+    }
+
+    @Test
+    fun `later refresh with old and new ids does not overwrite or relink adopted old-url row`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val sha = "2020202020202020202020202020202020202020202020202020202020202020"
+        val oldUrl = ServerKind.LISEUR_SYNC.remoteUrl("old-id")
+        insertUnlinkedLocalBook(
+            url = oldUrl,
+            localUri = "file:///downloads/old-id.epub",
+            sha256 = sha,
+        )
+        db.readingProgressDao().upsert(
+            ReadingProgress(
+                bookUrl = oldUrl,
+                locatorJson = "{}",
+                totalProgression = 0.45,
+                updatedAt = 50L,
+                localRevision = 2L,
+            ),
+        )
+
+        val newRemote = book("new-id").copy(title = "Adopted Book", sha256 = sha)
+        shaRepository(FakeCatalog { onPage -> onPage(listOf(newRemote)) }).refresh()
+        assertEquals("new-id", db.bookDao().getByUrl(oldUrl)?.remoteUuid)
+
+        // Subsequent refresh contains both old-id (different book) and new-id.
+        val oldRemote = book("old-id").copy(
+            title = "Different Book At Old Id",
+            sha256 = "3030303030303030303030303030303030303030303030303030303030303030",
+        )
+        shaRepository(FakeCatalog { onPage -> onPage(listOf(oldRemote, newRemote)) }).refresh()
+
+        val adopted = db.bookDao().getByUrl(oldUrl)!!
+        assertEquals("new-id", adopted.remoteUuid)
+        assertEquals("Adopted Book", adopted.title)
+        assertEquals("file:///downloads/old-id.epub", adopted.localUri)
+        assertEquals(0.45, db.readingProgressDao().get(oldUrl)?.totalProgression ?: 0.0, 1e-6)
+
+        val oldIdOwners = db.bookDao().byRemoteUuids(listOf("old-id"))
+        assertEquals(1, oldIdOwners.size)
+        assertEquals("Different Book At Old Id", oldIdOwners.single().title)
+        assertTrue(oldIdOwners.single().url != oldUrl)
+    }
 }
