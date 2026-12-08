@@ -11,6 +11,7 @@ import com.chmouel.liseur.data.db.DownloadState
 import com.chmouel.liseur.data.db.LibraryFolder
 import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.db.ReadingProgress
+import com.chmouel.liseur.data.db.WorkAlias
 import com.chmouel.liseur.domain.BookAccessibility
 import com.chmouel.liseur.domain.Contributor
 import com.chmouel.liseur.domain.Identifier
@@ -141,7 +142,7 @@ class FileMetadataIndexTest {
     }
 
     @Test
-    fun `removing a download or the folder behind it forgets the file's metadata`() = runTest {
+    fun `removing a file forgets its metadata and annotation reconciliation`() = runTest {
         val downloaded = "calibre:1"
         val folderUrl = "content://tree/books"
         val viaFolder = "content://tree/books/document/a.epub"
@@ -151,6 +152,9 @@ class FileMetadataIndexTest {
         for (url in listOf(downloaded, viaFolder)) {
             removal.fileMetadataRead(url, BookMetadata.of(url, MetadataSource.FILE, MetadataSnapshot(subtitle = "S")), null)
             db.bookMetadataDao().upsert(BookMetadata.of(url, MetadataSource.CATALOG, MetadataSnapshot(subtitle = "C")))
+            db.workIdentityDao().upsert(
+                WorkAlias(url, "peer", "work", WorkAlias.HIGH, annotationsReconciledAt = 1, resolvedAt = 1),
+            )
         }
 
         removal.downloadRemoved(downloaded)
@@ -159,6 +163,9 @@ class FileMetadataIndexTest {
         for (url in listOf(downloaded, viaFolder)) {
             assertFalse(db.bookDao().getByUrl(url)!!.fileMetadataChecked)
             assertEquals(listOf("catalog"), db.bookMetadataDao().forBook(url).map { it.source })
+            // A reconciliation that started while the file was here cannot restore its stamp.
+            db.workIdentityDao().markAnnotationsReconciled(url, "peer", at = 2)
+            assertEquals(0L, db.workIdentityDao().alias(url, "peer")!!.annotationsReconciledAt)
         }
     }
 
