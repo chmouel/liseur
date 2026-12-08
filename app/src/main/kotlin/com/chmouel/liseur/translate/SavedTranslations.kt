@@ -127,6 +127,14 @@ interface TranslatedSentenceDao {
     )
     suspend fun unsynced(bookUrl: String, at: Long, rowId: Long, limit: Int): List<SavedTranslationForPush>
 
+    @Query(
+        "SELECT DISTINCT t.book_url FROM translated_sentences t " +
+            "LEFT JOIN translation_sync_state s ON s.book_url = t.book_url AND s.peer_id = :peerId " +
+            "WHERE t.saved_at > 0 AND (s.book_url IS NULL OR t.saved_at > s.pushed_saved_at " +
+            "OR (t.saved_at = s.pushed_saved_at AND t.rowid > s.pushed_rowid))",
+    )
+    suspend fun booksToPush(peerId: String): List<String>
+
     /** The book's last save in push order, the watermark that has nothing left to send. */
     @Query(
         "SELECT rowid AS rowId, `key` AS `key`, translation, saved_at AS savedAt FROM translated_sentences " +
@@ -997,6 +1005,11 @@ class SavedTranslations(
         PullTicket(cleared.get(), epochs.computeIfAbsent(bookUrl) { 0L })
 
     /** Where a peer stands with a book: its push watermark and pull cursor, or nothing yet. */
+    suspend fun booksToPush(peerId: String): Set<String> = dao.booksToPush(peerId).toSet()
+
+    suspend fun syncStates(peerId: String): Map<String, TranslationSyncState> =
+        sync.forPeer(peerId).associateBy { it.bookUrl }
+
     suspend fun syncState(peerId: String, bookUrl: String): TranslationSyncState? = sync.get(peerId, bookUrl)
 
     /**
