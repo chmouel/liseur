@@ -2465,4 +2465,5 @@
     <string name="book_metadata_no_series">None</string>
     <string name="evaluation_review_public">Review</string>
     <string name="view_cover">View cover</string>
+    <string name="companion_as_of">As of %1$s</string>
 </resources>

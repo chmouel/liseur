@@ -372,14 +372,26 @@ class CompanionViewModel(
     }
 
     /** For each pair of names, what [saved], this book's [recaps], say last before [asked] links them; writes and sends nothing. */
-    suspend fun pairNotes(pairs: List<Pair<String, String>>, asked: AskingScope, saved: List<SavedRecap>): Map<Pair<String, String>, String> {
+    suspend fun pairNotes(pairs: List<Pair<String, String>>, asked: AskingScope, saved: List<SavedRecap>): Map<Pair<String, String>, RecapNote<Locator>> {
         if (server.current() == null) return emptyMap()
-        // Decoding the recaps and matching every pair run off the main thread: the sheet calls this while it draws.
+        val claims = withContext(Dispatchers.Default) {
+            val chapters = byChapter(saved)
+            pairs.associateWith { pair -> recapClaims(chapters, asked, pair.first, pair.second) }
+        }
+        if (claims.values.all { it.isEmpty() }) return emptyMap()
         return withContext(Dispatchers.Default) {
-            val chapters = byChapter(saved).takeIf { it.isNotEmpty() } ?: return@withContext emptyMap()
-            // The latest chapter's word on them, as the one nearest the place.
-            pairs.mapNotNull { pair -> recapClaims(chapters, asked, pair.first, pair.second).lastOrNull()?.let { pair to it.second.text } }
-                .toMap()
+            val opened = sources.await()
+            val passages = mutableMapOf<Int, List<Passage<Locator>>>()
+            claims.mapNotNull { (pair, facts) ->
+                // Passage reads suspend, so fill only chapters needed until evidence survives.
+                var note: RecapNote<Locator>? = null
+                for ((unit, fact) in facts.asReversed()) {
+                    val evidence = passages[unit] ?: quietly { opened.passagesOf(unit) }.orEmpty().also { passages[unit] = it }
+                    note = latestRecapNote(listOf(unit to fact)) { evidence }
+                    if (note != null) break
+                }
+                note?.let { pair to it }
+            }.toMap()
         }
     }
 

@@ -118,3 +118,11 @@ fun <P> recapSources(fact: RecapFact, passages: List<Passage<P>>): List<Passage<
     val byStored = passages.associateBy(Recaps::stored)
     return fact.refs.mapNotNull { byStored[it] }.distinctBy { it.ref }
 }
+
+internal fun <P> latestRecapNote(
+    facts: List<Pair<Int, RecapFact>>,
+    passages: (Int) -> List<Passage<P>>,
+): RecapNote<P>? = facts.asReversed().firstNotNullOfOrNull { (unit, fact) ->
+    val evidence = recapSources(fact, passages(unit))
+    evidence.takeIf { it.isNotEmpty() }?.let { RecapNote(unit, fact.text, it, fact.with) }
+}
