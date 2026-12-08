@@ -124,5 +124,5 @@ internal fun <P> latestRecapNote(
     passages: (Int) -> List<Passage<P>>,
 ): RecapNote<P>? = facts.asReversed().firstNotNullOfOrNull { (unit, fact) ->
     val evidence = recapSources(fact, passages(unit))
-    evidence.takeIf { it.isNotEmpty() }?.let { RecapNote(unit, fact.text, it, fact.with) }
+    evidence.takeIf { it.isNotEmpty() && fact.refs.distinct().size == it.size }?.let { RecapNote(unit, fact.text, it, fact.with) }
 }
