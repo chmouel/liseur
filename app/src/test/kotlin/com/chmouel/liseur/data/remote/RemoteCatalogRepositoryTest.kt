@@ -298,6 +298,41 @@ class RemoteCatalogRepositoryTest {
         assertEquals("third", db.remoteServerDao().get()!!.catalogCursor)
     }
 
+    @Test
+    fun `a sideload overlap keeps unrelated additions incremental but rechecks removals`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val localUrl = "file:///books/copy.epub"
+        val sharedSha = "a".repeat(64)
+        insertUnlinkedLocalBook(url = localUrl, sha256 = sharedSha)
+        val first = book("first").copy(sha256 = sharedSha)
+        val second = book("second").copy(sha256 = sharedSha)
+        val unrelated = book("unrelated").copy(sha256 = "b".repeat(64))
+        var rows = listOf(first, second)
+        var change = CatalogChanges("first", true, emptyList(), emptyList())
+        var walks = 0
+        val catalog = object : CatalogSource by FakeCatalog(walk = { page ->
+            walks++
+            page(rows)
+        }) {
+            override suspend fun changes(baseUrl: String, credentials: RemoteCredentials, cursor: String?) = change
+        }
+        val repo = shaRepository(catalog)
+        assertTrue(repo.refresh().completed)
+        assertTrue(db.remoteServerDao().get()!!.catalogLocalDigest!!.startsWith("overlap:"))
+
+        rows = listOf(first, second, unrelated)
+        change = CatalogChanges("added", false, listOf(unrelated), emptyList())
+        assertTrue(repo.refresh().completed)
+        assertEquals(1, walks)
+        assertNotNull(db.bookDao().getByUrl(ServerKind.LISEUR_SYNC.remoteUrl("unrelated")))
+        assertNull(db.bookDao().getByUrl(localUrl)!!.remoteUuid)
+
+        rows = listOf(first, unrelated)
+        change = CatalogChanges("removed", false, emptyList(), listOf("second"))
+        assertTrue(repo.refresh().completed)
+        assertEquals(2, walks)
+    }
+
     private fun failing(e: Throwable) = FakeCatalog { throw e }
 
     private fun book(id: String) = RemoteBook(

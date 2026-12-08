@@ -159,6 +159,10 @@ interface WorkIdentityDao {
     }
 
     @Transaction
+    suspend fun saveResolutions(resolutions: List<Pair<Book, WorkAlias>>): List<WorkAlias> =
+        resolutions.mapNotNull { (book, alias) -> alias.takeIf { saveResolution(book, alias) } }
+
+    @Transaction
     suspend fun saveAmbiguity(book: Book, ambiguity: WorkAmbiguity): Boolean {
         val current = resolvedBook(book.url) ?: return false
         if (!current.sameGeneration(book)) return false
