@@ -1141,6 +1141,7 @@ class DrivePhase6CompactionAndResilienceTest {
                 totalProgression = progression,
                 localRevision = old.localRevision + 1,
                 positionRevision = old.localRevision + 1,
+                lastMoveRevision = null,
                 updatedAt = old.updatedAt + 1,
                 readAt = old.updatedAt + 1,
                 status = ReadingStatus.READING.wireName,
@@ -1183,6 +1184,14 @@ class DrivePhase6CompactionAndResilienceTest {
             localRevision = previous.localRevision + 1,
             statusRevision = previous.localRevision + 1,
         ))
+        progressA.recordLocal(
+            bookUrl = book.url, locatorJson = previous.locatorJson, progression = previous.totalProgression,
+            readingSecondsPerPosition = null, readingPaceSamples = null, readingPaceElapsedMs = null,
+            readingPaceEvidence = null, status = previous.status, updatedAt = previous.updatedAt + 2,
+        )
+        val checkpoint = progressA.get(book.url)!!
+        assertTrue(checkpoint.positionRevision > previous.positionRevision)
+        assertEquals(previous.positionRevision, checkpoint.lastMoveRevision)
         server.hideOtherDeviceDeltasFor("dev-a")
         assertEquals(SyncOutcome.Success, a.changeEngine.sync().outcome)
         server.unhideAll()

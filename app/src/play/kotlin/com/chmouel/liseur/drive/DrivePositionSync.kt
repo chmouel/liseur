@@ -871,7 +871,7 @@ internal class DrivePositionSync(
                 coverage = progress.coverage,
                 unreadResetAt = if (pendingUnread) progress.updatedAt else null,
                 adoptedPositions = peerStateDao.drivePositionAgreements(book.url, drivePeerId).associate { it.writer to it.fingerprint },
-                positionRevision = progress.positionRevision,
+                positionRevision = progress.lastMoveRevision ?: progress.positionRevision,
                 readAt = progress.readAt ?: progress.updatedAt,
                 updatedAt = progress.updatedAt,
             )

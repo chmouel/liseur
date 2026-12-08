@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 90,
-    "identityHash": "048e2e5c52df0b67d3e37aa06ddd1c4a",
+    "identityHash": "28a047f8f156c53d0bdc8a92ef4075cb",
     "entities": [
       {
         "tableName": "reading_progress",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`book_url` TEXT NOT NULL, `locator_json` TEXT NOT NULL, `total_progression` REAL, `reading_speed` REAL, `reading_seconds_per_position` REAL, `reading_pace_samples` INTEGER NOT NULL DEFAULT 0, `reading_pace_elapsed_ms` INTEGER NOT NULL DEFAULT 0, `reading_pace_evidence` REAL NOT NULL DEFAULT 0, `updated_at` INTEGER NOT NULL, `read_at` INTEGER, `status` TEXT, `synced_at` INTEGER, `local_revision` INTEGER NOT NULL DEFAULT 0, `acked_revision` INTEGER NOT NULL DEFAULT 0, `agreed_locator_json` TEXT, `agreed_progression` REAL, `agreed_status` TEXT, `agreed_account` TEXT, `pending_progression` REAL, `pending_locator_json` TEXT, `pending_status` TEXT, `pending_updated_at` INTEGER, `pending_account` TEXT, `owner_account` TEXT, `remote_updated_at` INTEGER, `finished_override` INTEGER NOT NULL DEFAULT 0, `status_revision` INTEGER NOT NULL DEFAULT 0, `position_revision` INTEGER NOT NULL DEFAULT 0, `peak_progression` REAL, `peak_locator` TEXT, `peak_revision` INTEGER, `peak_at` INTEGER, `peak_edition` TEXT, `unread_reset_revision` INTEGER, `coverage` TEXT, `peak_coverage` TEXT, `status_retired_revision` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`book_url`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`book_url` TEXT NOT NULL, `locator_json` TEXT NOT NULL, `total_progression` REAL, `reading_speed` REAL, `reading_seconds_per_position` REAL, `reading_pace_samples` INTEGER NOT NULL DEFAULT 0, `reading_pace_elapsed_ms` INTEGER NOT NULL DEFAULT 0, `reading_pace_evidence` REAL NOT NULL DEFAULT 0, `updated_at` INTEGER NOT NULL, `read_at` INTEGER, `status` TEXT, `synced_at` INTEGER, `local_revision` INTEGER NOT NULL DEFAULT 0, `acked_revision` INTEGER NOT NULL DEFAULT 0, `agreed_locator_json` TEXT, `agreed_progression` REAL, `agreed_status` TEXT, `agreed_account` TEXT, `pending_progression` REAL, `pending_locator_json` TEXT, `pending_status` TEXT, `pending_updated_at` INTEGER, `pending_account` TEXT, `owner_account` TEXT, `remote_updated_at` INTEGER, `finished_override` INTEGER NOT NULL DEFAULT 0, `status_revision` INTEGER NOT NULL DEFAULT 0, `position_revision` INTEGER NOT NULL DEFAULT 0, `last_move_revision` INTEGER, `peak_progression` REAL, `peak_locator` TEXT, `peak_revision` INTEGER, `peak_at` INTEGER, `peak_edition` TEXT, `unread_reset_revision` INTEGER, `coverage` TEXT, `peak_coverage` TEXT, `status_retired_revision` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`book_url`))",
         "fields": [
           {
             "fieldPath": "bookUrl",
@@ -166,6 +166,11 @@
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
+          },
+          {
+            "fieldPath": "lastMoveRevision",
+            "columnName": "last_move_revision",
+            "affinity": "INTEGER"
           },
           {
             "fieldPath": "peakProgression",
@@ -4236,7 +4241,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '048e2e5c52df0b67d3e37aa06ddd1c4a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '28a047f8f156c53d0bdc8a92ef4075cb')"
     ]
   }
 }
