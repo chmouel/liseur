@@ -1244,7 +1244,7 @@ internal class DrivePositionSync(
         if (previousHead == null || remotePositionOrder.compare(incoming, previousHead) > 0) {
             for (alias in matchingAliases) {
                 migrateLegacyPending(drivePeerId, alias, previousPositions, supersedingWriter = body.deviceId)
-                reconcileIncomingPositionForBook(drivePeerId, alias, body, now, handleStatus, record.hlc)
+                reconcileIncomingPositionForBook(permissionId, localDeviceId, drivePeerId, alias, body, now, handleStatus, record.hlc)
             }
         }
 
@@ -1303,7 +1303,7 @@ internal class DrivePositionSync(
                 val writerPeerId = "$drivePeerId/${position.body.deviceId}"
                 val pending = peerStateDao.get(alias.bookUrl, writerPeerId)
                 if (pending?.hasPending == true && (pending.pendingHlc == null || pending.pendingHlc >= position.lastHlc)) continue
-                reconcileIncomingPositionForBook(drivePeerId, alias, position.body, now, index == positions.lastIndex, position.lastHlc)
+                reconcileIncomingPositionForBook(permissionId, localDeviceId, drivePeerId, alias, position.body, now, index == positions.lastIndex, position.lastHlc)
             }
             identities.markSeeded(alias.bookUrl, drivePeerId)
         }
@@ -1451,6 +1451,8 @@ internal class DrivePositionSync(
     }
 
     private suspend fun reconcileIncomingPositionForBook(
+        permissionId: String,
+        localDeviceId: String,
         drivePeerId: String,
         alias: WorkAlias,
         body: DrivePositionBody,
@@ -1645,6 +1647,15 @@ internal class DrivePositionSync(
             }
         }
 
+        val echoedBaseline = if (baseline == null && hadPositionDebt && hadDeliveryDebt) {
+            val published = recordStates.get(permissionId, DriveWireCodec.DOMAIN_POSITION, positionRecordKey(body.workKey, localDeviceId))
+            published?.takeIf { it.publishedFp == it.versionFp }?.bodyJson
+                ?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) }
+                ?.takeIf { it.totalProgression == body.totalProgression && it.readAt == body.readAt &&
+                    (ExactLocatorAnchor.agreement(it.locatorJson, body.locatorJson) ?: true) }
+                ?.let { ReadingBaseline(it.totalProgression, remotePosStatus) }
+        } else null
+
         val exactRemote = if (sameEdition && ExactLocatorAnchor.isExactJson(body.locatorJson)) {
             body.locatorJson
         } else {
@@ -1663,7 +1674,7 @@ internal class DrivePositionSync(
         val decision = reconcileReadingState(
             local = localState,
             remote = remoteState,
-            baseline = baseline,
+            baseline = baseline ?: echoedBaseline,
             localDirty = hadPositionDebt,
             localUnreadOverride = stored?.override == FinishedOverride.UNREAD && !importedReset,
             unreadResetUndelivered = stored?.hasPendingUnreadReset(deliveryState?.ackedRevision ?: 0L) == true && !importedReset,

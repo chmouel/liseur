@@ -269,10 +269,11 @@ fun reconcileReadingState(
     // the two places equal is precisely the position loss exact sync avoids.
     // Competing moves keep the furthest position without comparing clocks
     if (exactPositionAgreement == false) {
-        return if (localDirty) {
-            furthestPosition(local, remote)
-        } else {
-            SyncDecision.Pull(remote)
+        return when {
+            !localDirty -> SyncDecision.Pull(remote)
+            baseline?.progression == remote.progression && baseline.status == remote.status &&
+                local.progression != remote.progression -> SyncDecision.Push(local)
+            else -> furthestPosition(local, remote)
         }
     }
 

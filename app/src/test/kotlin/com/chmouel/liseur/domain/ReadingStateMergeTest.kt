@@ -123,6 +123,21 @@ class ReadingStateMergeTest {
     }
 
     @Test
+    fun `a local exact reread wins when the remote position did not move`() {
+        val local = state(0.2)
+        assertEquals(
+            SyncDecision.Push(local),
+            reconcileReadingState(
+                local = local,
+                remote = state(0.5),
+                baseline = baseline(0.5),
+                localDirty = true,
+                exactPositionAgreement = false,
+            ),
+        )
+    }
+
+    @Test
     fun `different exact anchors keep the further local position inside percentage tolerance`() {
         val local = state(0.074)
         assertEquals(
