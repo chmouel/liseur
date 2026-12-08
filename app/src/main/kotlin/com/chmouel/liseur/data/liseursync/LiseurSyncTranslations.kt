@@ -77,6 +77,7 @@ class LiseurSyncTranslations(
     )
 
     private class Progress {
+        var pullRequests = 0
         var pulled = 0
         var pushed = 0
         var failure: SyncFailure? = null
@@ -185,6 +186,9 @@ class LiseurSyncTranslations(
         // watermark, a book's fresh state — as the only trace of a peer
         // that is gone. Its numbers are nobody's now, so they go; the
         // sentences stay, as they do when one account goes.
+        if (book == null && com.chmouel.liseur.BuildConfig.DEBUG) {
+            Log.i(TAG, "Full translation sync: account heads=${heads != null}, per-book reads=${progress.pullRequests}")
+        }
         if (!stillOurs(peer)) saved().forgetPeer(peer.peerId)
         return progress.outcome()
     }
@@ -234,6 +238,7 @@ class LiseurSyncTranslations(
         while (guard-- > 0) {
             if (!stillOurs(peer)) return
             val page = try {
+                progress.pullRequests++
                 http.get(
                     LiseurSyncApi.workTranslations(peer.baseUrl, workId, PAGE, cursor),
                     peer.credentials,

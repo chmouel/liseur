@@ -51,6 +51,7 @@ class LiseurSyncEvaluationsTest {
     private val posts = mutableListOf<String>()
     private val reads = mutableListOf<String>()
     private val queries = Collections.synchronizedList(mutableListOf<Pair<String, List<Any?>>>())
+    private var serveHeads = false
     private var failNextWrite = false
     private var rejectBeforeAcceptance = false
     private var failNextRead = false
@@ -67,6 +68,14 @@ class LiseurSyncEvaluationsTest {
                 if (path == "/v1/works/resolve") {
                     resolutions += JSONObject(request.body!!.utf8())
                     return MockResponse(body = JSONObject().put("work_id", resolvedWork).put("confidence", resolutionConfidence).toString())
+                }
+                if (path == "/v1/evaluations") {
+                    if (!serveHeads) return MockResponse(code = 405)
+                    val summary = JSONObject()
+                    workHeads.filterKeys { it !in missingWorks }.forEach { (id, fields) ->
+                        summary.put(id, JSONObject(fields.mapValues { it.value.getString("write_id") }))
+                    }
+                    return MockResponse(body = JSONObject().put("heads", summary).toString())
                 }
                 val work = path.split('/')[3]
                 if (work in missingWorks) return MockResponse(code = 404, body = "{\"error\":\"work not found\"}")
@@ -128,6 +137,33 @@ class LiseurSyncEvaluationsTest {
             WorkResolver(db.workIdentityDao(), BookFingerprintStore(ApplicationProvider.getApplicationContext(), db.workIdentityDao())),
             writerId = { evaluationWriter },
         )
+    }
+
+    @Test
+    fun fullRefreshReadsOnlyChangedReviewsIncludingClears() = runTest {
+        serveHeads = true
+        heads["review"] = JSONObject().put("field", "review").put("value", "From tablet")
+            .put("write_id", "one").put("updated_at", "2026-11-16T10:00:00Z")
+        sync.sync(account, null)
+        sync.sync(account, null)
+        assertEquals(listOf("work"), reads)
+        heads.getValue("review").put("value", JSONObject.NULL).put("write_id", "two")
+        sync.sync(account, null)
+        assertEquals(listOf("work", "work"), reads)
+        assertNull(db.bookEvaluationDao().get("book", "review")!!.value)
+    }
+
+    @Test
+    fun fullRefreshPushesLocalEditsWhenTheAccountSummaryIsEmpty() = runTest {
+        serveHeads = true
+        sync.sync(account, null)
+        assertTrue(reads.isEmpty())
+        db.bookEvaluationDao().edit("book", "rating", "8", "Title", "Author", 1)
+        sync.sync(account, null)
+        assertEquals(8, heads.getValue("rating").getInt("value"))
+        val requests = http.requestCount
+        sync.sync(account, null)
+        assertEquals(requests + 1, http.requestCount)
     }
 
     @After
@@ -272,6 +308,7 @@ class LiseurSyncEvaluationsTest {
 
     @Test
     fun `an acknowledged value cannot overwrite a newer choice after a work merge`() = runTest {
+        serveHeads = true
         val dao = db.bookEvaluationDao()
         dao.edit("book", "review", "Older choice", "Title", "Author", 1)
         sync.sync(account, null)

@@ -30,6 +30,7 @@ class LiseurSyncEvaluations(
     private val maxWorksPerPass: Int = 20,
 ) {
     private val unsupported = mutableSetOf<String>()
+    private val unsupportedHeads = mutableSetOf<String>()
     private val fields = listOf(PersonalEvaluation.RATING, PersonalEvaluation.REVIEW)
 
     private data class Target(val alias: WorkAlias, val retained: RetainedEvaluation? = null, val book: Book? = null)
@@ -46,14 +47,17 @@ class LiseurSyncEvaluations(
         if (book != null) retainedBooks.filter { it.originalUrl == book }.forEach { retained ->
             states[retained.bookUrl].orEmpty().mapNotNullTo(requestedWorks) { it.workId.takeIf(String::isNotEmpty) }
         }
-        var passAt = 0L
-        inTransaction {
-            if (!stillOurs(server)) return@inTransaction
-            val previous = evaluations.poll(peer)
-            passAt = previous?.startedAt ?: maxOf(1, now(), evaluations.latestPoll(peer) + 1)
-            if (book == null && previous == null) evaluations.upsertPoll(EvaluationPoll(peer, passAt))
+        if (!stillOurs(server)) return false
+        val heads = if (book == null && (aliases.isNotEmpty() || retainedBooks.isNotEmpty())) evaluationHeads(server) else null
+        val needsPoll = book == null && (heads == null || retainedBooks.any { retained ->
+            states[retained.bookUrl].orEmpty().firstOrNull()?.workId.isNullOrEmpty() &&
+                valuesByBook[retained.bookUrl].orEmpty().any { it.owed(null) }
+        })
+        val previous = evaluations.poll(peer)
+        val passAt = previous?.startedAt ?: maxOf(1, now(), evaluations.latestPoll(peer) + 1)
+        if (needsPoll && previous == null) inTransaction {
+            if (stillOurs(server)) evaluations.upsertPoll(EvaluationPoll(peer, passAt))
         }
-        if (passAt == 0L) return false
         var resolutions = 0
         var more = false
         for (retained in retainedBooks.sortedBy { if (it.originalUrl == book) 0 else 1 }) {
@@ -111,8 +115,9 @@ class LiseurSyncEvaluations(
             if (book != null && retained.originalUrl == book) requestedWorks += alias.workId
             targets += Target(alias, retained)
         }
+        val shelf = if (book == null) books.allOnce().associateBy { it.url } else emptyMap()
         for (alias in aliases.filter { book == null || it.bookUrl == book || it.workId in requestedWorks }) {
-            books.getByUrl(alias.bookUrl)?.let { targets += Target(alias, book = it) }
+            (if (book == null) shelf[alias.bookUrl] else books.getByUrl(alias.bookUrl))?.let { targets += Target(alias, book = it) }
         }
         val eligible = targets.groupBy { it.alias.workId }.values.filter { copies ->
             if (book != null) {
@@ -121,7 +126,18 @@ class LiseurSyncEvaluations(
                 copies.any { target ->
                     val saved = states[target.alias.bookUrl].orEmpty()
                     val rating = saved.find { it.field == PersonalEvaluation.RATING }
-                    rating == null || rating.workId != target.alias.workId || rating.polledAt < passAt ||
+                    val work = target.alias.workId
+                    val needsRead = if (heads == null) {
+                        rating == null || rating.workId != work || rating.polledAt < passAt
+                    } else {
+                        val remote = heads.optJSONObject(work)
+                        fields.any { field ->
+                            val applied = saved.find { it.field == field && it.workId == work }?.appliedWriteId
+                            val latest = remote?.optString(field)?.takeIf { it.isNotEmpty() }
+                            latest != applied
+                        }
+                    }
+                    needsRead ||
                         saved.any { it.sentJson != null } || valuesByBook[target.alias.bookUrl].orEmpty().any { value ->
                             value.owed(saved.find { it.field == value.field })
                         }
@@ -161,10 +177,21 @@ class LiseurSyncEvaluations(
                 throw e
             }
         }
-        if (book == null && !more) inTransaction {
+        if (book == null && !more && (previous != null || needsPoll)) inTransaction {
             if (stillOurs(server) && evaluations.poll(peer)?.startedAt == passAt) evaluations.deletePoll(peer)
         }
         return more
+    }
+
+    private suspend fun evaluationHeads(server: RemoteServer): JSONObject? {
+        if (server.baseUrl in unsupportedHeads) return null
+        return try {
+            http.get(LiseurSyncApi.url(server.baseUrl, "/v1/evaluations"), server.credentials, expected = setOf(404, 405)).getJSONObject("heads")
+        } catch (e: LiseurSyncRejection) {
+            if (e.code != 405 && !(e.code == 404 && e.rawBody.trim() in setOf("", "404 page not found"))) throw e
+            unsupportedHeads += server.baseUrl
+            null
+        }
     }
 
     private suspend fun syncWork(server: RemoteServer, targets: List<Target>, passAt: Long) {
@@ -241,14 +268,18 @@ class LiseurSyncEvaluations(
                 if (!stillBound(target)) continue
                 val bookUrl = target.alias.bookUrl
                 val metadata = books.getByUrl(bookUrl)
+                val received = mutableSetOf<String>()
                 for (index in 0 until remoteFields.length()) {
                     val remote = remoteFields.getJSONObject(index)
                     val field = remote.getString("field")
+                    received += field
                     val value = if (remote.isNull("value")) null else remote.get("value").toString()
                     require(PersonalEvaluation.valid(field, value))
                     val current = evaluations.get(bookUrl, field)
                     val agreement = evaluations.state(peer, bookUrl, field)
                     if (agreement?.workId == workId && (current == null || !current.owed(agreement))) {
+                        evaluations.invalidateAppliedField(bookUrl, field)
+                        evaluations.upsertState(agreement.copy(appliedWriteId = remote.getString("write_id")))
                         evaluations.upsert(BookEvaluation(
                             bookUrl, field, value,
                             metadata?.title ?: current?.title.orEmpty(),
@@ -257,6 +288,10 @@ class LiseurSyncEvaluations(
                             java.time.Instant.parse(remote.getString("updated_at")).toEpochMilli(),
                         ))
                     }
+                }
+                for (field in fields - received) {
+                    val agreement = evaluations.state(peer, bookUrl, field)
+                    if (agreement?.appliedWriteId != null) evaluations.upsertState(agreement.copy(appliedWriteId = null))
                 }
                 evaluations.state(peer, bookUrl, PersonalEvaluation.RATING)?.let {
                     evaluations.upsertState(it.copy(polledAt = passAt))
