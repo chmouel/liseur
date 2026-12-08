@@ -149,7 +149,7 @@ internal fun CharacterProfile(
                         if (index > 0) CardDivider()
                         ClaimItem(
                             key = "recap:$index:${note.unit}",
-                            heading = note.with,
+                            heading = listOfNotNull(note.with, stringResource(R.string.companion_as_of, chapterLabel(ChapterRange(note.unit, note.unit)))).joinToString(" · "),
                             text = note.text,
                             sources = note.sources,
                             onSource = onSource,

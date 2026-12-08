@@ -86,6 +86,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -116,7 +118,7 @@ internal class CharacterProfiles(
     /** What [recaps] already say of a name, or of a pair; read on the phone. */
     val notes: suspend (name: String, other: String?, recaps: List<SavedRecap>) -> List<RecapNote<Locator>>,
     /** For pairs of names, what [recaps] last say links each. */
-    val pairs: suspend (List<Pair<String, String>>, recaps: List<SavedRecap>) -> Map<Pair<String, String>, String>,
+    val pairs: suspend (List<Pair<String, String>>, recaps: List<SavedRecap>) -> Map<Pair<String, String>, RecapNote<Locator>>,
     val retry: () -> Unit,
     val cancel: () -> Unit,
     val choose: (Candidate<Locator>) -> Unit,
@@ -255,7 +257,7 @@ internal fun CodexSheet(
                 val entries = remember(panel.entries, needle) { panel.entries.filter { PassageText.fold(it.name).contains(needle) } }
                 val graph = panel.graph
                 val linked = graph?.let { graph.edges.map { graph.nodes[it.a].name to graph.nodes[it.b].name } }.orEmpty()
-                val relations by produceState(emptyMap<Pair<String, String>, String>(), connections, linked, panel.scope, profiles?.available, profiles?.recaps) {
+                val relations by produceState(emptyMap<Pair<String, String>, RecapNote<Locator>>(), connections, linked, panel.scope, profiles?.available, profiles?.recaps) {
                     value = profiles?.takeIf { connections && it.available && linked.isNotEmpty() }?.let { it.pairs(linked, it.recaps) }.orEmpty()
                 }
                 var mapOpen by rememberSaveable { mutableStateOf(false) }
@@ -316,10 +318,28 @@ internal fun CodexSheet(
                             ListItem(
                                 headlineContent = { Text(stringResource(R.string.codex_pair, a, b)) },
                                 supportingContent = {
-                                    Column {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(stringResource(R.string.codex_shared, edge.weight))
                                         relations[a to b]?.let { relation ->
-                                            Text(relation, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                                            Text(relation.text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                                            Text(
+                                                stringResource(R.string.companion_as_of, chapterLabel(ChapterRange(relation.unit, relation.unit), panel.titles)),
+                                                style = MaterialTheme.typography.labelSmall,
+                                            )
+                                            relation.sources.forEach { source ->
+                                                Row(
+                                                    Modifier.fillMaxWidth().clickable(
+                                                        onClickLabel = stringResource(R.string.companion_source_open),
+                                                        role = Role.Button,
+                                                    ) { onSource(source) }.padding(vertical = 4.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                ) {
+                                                    Text(source.text, modifier = Modifier.weight(1f), maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
+                                                        fontStyle = FontStyle.Italic)
+                                                    Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                }
+                                            }
                                         }
                                     }
                                 },

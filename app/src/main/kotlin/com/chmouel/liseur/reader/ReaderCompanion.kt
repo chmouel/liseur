@@ -32,7 +32,7 @@ class ReaderCompanion(
     /** What [recaps] already say of a name, or of a pair, before a scope; writes and sends nothing. */
     val notes: suspend (name: String, other: String?, scope: AskingScope, saved: List<SavedRecap>) -> List<RecapNote<Locator>>,
     /** For the pairs on the relationships map, what [recaps] last say links each; writes and sends nothing. */
-    val pairNotes: suspend (pairs: List<Pair<String, String>>, scope: AskingScope, saved: List<SavedRecap>) -> Map<Pair<String, String>, String>,
+    val pairNotes: suspend (pairs: List<Pair<String, String>>, scope: AskingScope, saved: List<SavedRecap>) -> Map<Pair<String, String>, RecapNote<Locator>>,
     val retry: () -> Unit,
     val cancel: () -> Unit,
     val choose: (Candidate<Locator>) -> Unit,

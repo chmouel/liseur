@@ -7,6 +7,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CharacterPageTest {
+    @Test fun `pair notes use the latest unchanged evidence and omit unsupported claims`() {
+        val old = Passage("r0", PassageText.hash("Mira helped Tobin."), 0, "Mira helped Tobin.", ChapterRange(0, 0), 0)
+        val recent = Passage("r1", PassageText.hash("Mira left Tobin."), 1, "Mira left Tobin.", ChapterRange(1, 1), 0)
+        val facts = listOf(
+            0 to RecapFact("Helped Tobin.", listOf(Recaps.stored(old))),
+            1 to RecapFact("Left Tobin.", listOf(Recaps.stored(recent))),
+        )
+        assertEquals(1, latestRecapNote(facts) { listOf(old, recent) }?.unit)
+        assertEquals(0, latestRecapNote(facts) { listOf(old, recent.copy(text = "Changed.", hash = PassageText.hash("Changed."))) }?.unit)
+        assertNull(latestRecapNote<Int>(facts) { emptyList() })
+    }
+
     private fun profile(vararg names: String) = CompanionAnswer.Profile<Int>(
         name = "Mira",
         aliases = emptyList(),

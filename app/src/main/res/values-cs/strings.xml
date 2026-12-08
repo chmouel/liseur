@@ -2590,4 +2590,5 @@
     <string name="book_metadata_no_series">Žádná</string>
     <string name="evaluation_review_public">Recenze</string>
     <string name="view_cover">Zobrazit obálku</string>
+    <string name="companion_as_of">Stav k %1$s</string>
 </resources>
