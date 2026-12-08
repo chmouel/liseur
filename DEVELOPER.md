@@ -1345,6 +1345,10 @@ changing reader behavior.
   loading indicator keeps the app accent (`loadingAccentOn()`) while it
   holds 3:1 against the page, else the page's; both `ReaderLoadingScreen()`
   call sites get the same value, and its tone still follows the page.
+  Custom hex themes (`ReaderTheme.Custom`,
+  [ADR 0078](docs/adr/0078-custom-reading-theme-colors.md)) send raw
+  `foreground` to Readium and previews while routing reader chrome
+  through contrast-safe `chromeForeground`.
 - `PageTurnStyle` has three values; e-ink and system-motion overrides live
   only in `pageTurnStyleOnScreen`. A dragged lift turn photographs the
   publication view, restores the exact locator, and abandons on lifecycle

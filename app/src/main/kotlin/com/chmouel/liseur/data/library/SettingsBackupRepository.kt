@@ -1644,7 +1644,6 @@ class SettingsBackupRepository internal constructor(
         }
         validateIds(reader, mapOf(
             "font" to com.chmouel.liseur.data.settings.ReaderFont.entries.map { it.id }.toSet(),
-            "theme" to com.chmouel.liseur.data.settings.ReaderThemeChoice.entries.map { it.id }.toSet(),
             "page_turn_style" to com.chmouel.liseur.data.settings.PageTurnStyle.entries.map { it.id }.toSet(),
             "footer_mode" to com.chmouel.liseur.data.settings.FooterMode.entries.map { it.id }.toSet(),
             "footer_left" to com.chmouel.liseur.data.settings.FooterField.entries.map { it.id }.toSet(),
@@ -1653,6 +1652,18 @@ class SettingsBackupRepository internal constructor(
             "text_align" to com.chmouel.liseur.data.settings.ReaderTextAlign.entries.map { it.id }.toSet(),
             "font_weight" to com.chmouel.liseur.data.settings.ReaderFontWeight.entries.map { it.id }.toSet(),
         ))
+        if (reader.has("theme")) {
+            val theme = reader.getString("theme")
+            if (com.chmouel.liseur.data.settings.ReaderThemeChoice.fromId(theme).id != theme) {
+                throw IllegalArgumentException("Unsupported setting value: theme")
+            }
+        }
+        if (
+            reader.has("custom_theme") &&
+            com.chmouel.liseur.data.settings.ReaderTheme.Custom.parsePair(reader.getString("custom_theme")) == null
+        ) {
+            throw IllegalArgumentException("Unsupported setting value: custom_theme")
+        }
         validateReaderNumbers(reader)
     }
 
@@ -1726,7 +1737,9 @@ class SettingsBackupRepository internal constructor(
         allowed.forEach { (key, values) ->
             val value = json.optString(key)
             val validImportedFont = key == "font" && UserFont.digestOf(value) != null
-            if (json.has(key) && value !in values && !validImportedFont) {
+            val validCustomTheme =
+                key == "theme" && com.chmouel.liseur.data.settings.ReaderTheme.Custom.fromId(value) != null
+            if (json.has(key) && value !in values && !validImportedFont && !validCustomTheme) {
                 throw IllegalArgumentException("Unsupported setting value: $key")
             }
         }

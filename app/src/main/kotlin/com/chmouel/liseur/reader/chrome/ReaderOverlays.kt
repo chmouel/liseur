@@ -503,9 +503,9 @@ internal fun ReaderTopBarOverlay(
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = theme.background,
-                    titleContentColor = theme.foreground,
-                    navigationIconContentColor = theme.foreground,
-                    actionIconContentColor = theme.foreground,
+                    titleContentColor = theme.chromeForeground,
+                    navigationIconContentColor = theme.chromeForeground,
+                    actionIconContentColor = theme.chromeForeground,
                 ),
             )
             ChromeEdgeFade(theme = theme, solidAtTop = true)

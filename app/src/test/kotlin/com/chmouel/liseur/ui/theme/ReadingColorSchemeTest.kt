@@ -214,8 +214,18 @@ class ReadingColorSchemeTest {
         "surfaceContainerHighest" to s.surfaceContainerHighest,
     )
 
+    private val customPages = listOf(
+        ReaderTheme.Custom(0x002B36, 0xA8B5B5),
+        ReaderTheme.Custom(0xFBF1C7, 0x3C3836),
+        ReaderTheme.Custom(0x808080, 0x000000),
+        ReaderTheme.Custom(0x0B3D91, 0xFFD60A),
+        ReaderTheme.Custom(0xA8B5B5, 0x002B36),
+        ReaderTheme.Custom(0x000000, 0x000000),
+        ReaderTheme.Custom(0xFFFFFF, 0xFFFFFF),
+    )
+
     private fun eachScheme(body: (String, ColorScheme) -> Unit) {
-        for (page in ReaderTheme.entries) {
+        for (page in ReaderTheme.entries + customPages) {
             for ((name, palette) in palettes) {
                 for (eInk in listOf(false, true)) {
                     body("$page/$name/eInk=$eInk", scheme(page, palette, eInk))
@@ -280,6 +290,31 @@ class ReadingColorSchemeTest {
         eachScheme { where, s ->
             assertContrast("$where primary on surface", s.primary, s.surface, TEXT)
             assertContrast("$where error on surface", s.error, s.surface, TEXT)
+        }
+    }
+
+    @Test
+    fun `custom-theme accents stay readable on every raised container`() {
+        // Custom pages can replace primary/error with fallback ink when the
+        // palette accents disappear into the page; the replacements still have
+        // to hold contrast inside every raised layer.
+        for (page in customPages) {
+            for ((name, palette) in palettes) {
+                for (eInk in listOf(false, true)) {
+                    val where = "$page/$name/eInk=$eInk"
+                    val s = scheme(page, palette, eInk)
+                    val raised = listOf(
+                        "surfaceContainerLow" to s.surfaceContainerLow,
+                        "surfaceContainer" to s.surfaceContainer,
+                        "surfaceContainerHigh" to s.surfaceContainerHigh,
+                        "surfaceContainerHighest" to s.surfaceContainerHighest,
+                    )
+                    for ((surfaceName, surface) in raised) {
+                        assertContrast("$where primary on $surfaceName", s.primary, surface, TEXT)
+                        assertContrast("$where error on $surfaceName", s.error, surface, TEXT)
+                    }
+                }
+            }
         }
     }
 

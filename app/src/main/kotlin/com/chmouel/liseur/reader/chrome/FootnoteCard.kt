@@ -140,11 +140,12 @@ fun FootnoteCard(
             contentWidthCap(windowWidth())
         }
 
+        val ink = theme.chromeForeground
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = theme.background,
-            contentColor = theme.foreground,
-            border = BorderStroke(1.dp, theme.foreground.copy(alpha = 0.25f)),
+            contentColor = ink,
+            border = BorderStroke(1.dp, ink.copy(alpha = 0.25f)),
             shadowElevation = if (eInk) 0.dp else 12.dp,
             modifier = Modifier
                 .align(
@@ -188,7 +189,7 @@ fun FootnoteCard(
                 Text(
                     text = text,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = theme.foreground,
+                    color = ink,
                     modifier = Modifier
                         .padding(top = 8.dp)
                         .heightIn(max = 300.dp)
@@ -208,7 +209,7 @@ fun FootnoteCard(
                     TextButton(onClick = onDismiss) {
                         Text(
                             text = stringResource(R.string.reader_footnote_dismiss),
-                            color = theme.foreground,
+                            color = ink,
                         )
                     }
                 }

@@ -799,6 +799,17 @@
     <string name="reader_theme_amber">Âmbar</string>
     <string name="reader_theme_night_red">Vermelho noturno</string>
     <string name="reader_theme_charcoal">Carvão</string>
+    <string name="reader_theme_custom">Personalizado</string>
+    <string name="reader_theme_custom_title">Tema personalizado</string>
+    <string name="reader_theme_custom_edit">Editar</string>
+    <string name="reader_theme_custom_summary">%1$s em %2$s</string>
+    <string name="reader_theme_custom_text">Texto</string>
+    <string name="reader_theme_custom_page">Página</string>
+    <string name="reader_theme_custom_swap">Inverter cores do texto e da página</string>
+    <string name="reader_theme_custom_contrast_aaa">%1$.1f:1 · AAA</string>
+    <string name="reader_theme_custom_contrast_aa">%1$.1f:1 · AA</string>
+    <string name="reader_theme_custom_contrast_low">%1$.1f:1 · Baixo contraste</string>
+    <string name="reader_theme_custom_apply">Aplicar</string>
     <string name="reader_low_light">Pouca luz</string>
     <string name="reader_low_light_hint">Páginas com tons quentes e menos luz azul para ler à noite.</string>
     <string name="reader_low_light_sample">A luz da lâmpada era fraca, e a página brilhava suavemente no quarto silencioso.</string>

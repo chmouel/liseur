@@ -138,6 +138,21 @@ class ReaderPreferencesMapperTest {
         assertNotEquals(dark.backgroundColor, black.backgroundColor)
     }
 
+    @Test
+    fun `a custom theme maps to Readium light or dark with its exact colours`() {
+        val solarized = ReaderTheme.Custom(0x002B36, 0xA8B5B5)
+        val darkPrefs = ReaderPrefs().toEpubPreferences(solarized)
+        assertEquals(Theme.DARK, darkPrefs.theme)
+        assertEquals(org.readium.r2.navigator.preferences.Color(0xFF002B36.toInt()), darkPrefs.backgroundColor)
+        assertEquals(org.readium.r2.navigator.preferences.Color(0xFFA8B5B5.toInt()), darkPrefs.textColor)
+
+        val gruvboxLight = ReaderTheme.Custom(0xFBF1C7, 0x3C3836)
+        val lightPrefs = ReaderPrefs().toEpubPreferences(gruvboxLight)
+        assertEquals(Theme.LIGHT, lightPrefs.theme)
+        assertEquals(org.readium.r2.navigator.preferences.Color(0xFFFBF1C7.toInt()), lightPrefs.backgroundColor)
+        assertEquals(org.readium.r2.navigator.preferences.Color(0xFF3C3836.toInt()), lightPrefs.textColor)
+    }
+
     /** What a book's stylesheet says about a set of preferences. */
     private fun ReaderPrefs.advancedIn(css: ReadingCss) =
         toEpubPreferences(theme, css = css).publisherStyles

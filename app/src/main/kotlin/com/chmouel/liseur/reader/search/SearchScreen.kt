@@ -158,7 +158,7 @@ fun SearchScreen(
                                     Icon(
                                         Icons.Outlined.Search,
                                         contentDescription = stringResource(R.string.reader_search),
-                                        tint = theme.foreground,
+                                        tint = theme.chromeForeground,
                                     )
                                 }
                             },
@@ -167,8 +167,8 @@ fun SearchScreen(
                                 unfocusedContainerColor = Color.Transparent,
                                 focusedIndicatorColor = Color.Transparent,
                                 unfocusedIndicatorColor = Color.Transparent,
-                                focusedTextColor = theme.foreground,
-                                unfocusedTextColor = theme.foreground,
+                                focusedTextColor = theme.chromeForeground,
+                                unfocusedTextColor = theme.chromeForeground,
                             ),
                         )
                     },
@@ -187,7 +187,7 @@ fun SearchScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = theme.background,
-                        navigationIconContentColor = theme.foreground,
+                        navigationIconContentColor = theme.chromeForeground,
                     ),
                 )
                 if (currentState is SearchState.Running) {
@@ -244,9 +244,9 @@ private fun CodexPill(theme: ReaderTheme, onClick: () -> Unit) {
     val eInk = LocalEInk.current
     Surface(
         shape = RoundedCornerShape(999.dp),
-        color = theme.foreground.copy(alpha = if (eInk) 0f else 0.08f),
-        contentColor = theme.foreground,
-        border = BorderStroke(1.dp, theme.foreground.copy(alpha = if (eInk) 0.5f else 0.2f)),
+        color = theme.chromeForeground.copy(alpha = if (eInk) 0f else 0.08f),
+        contentColor = theme.chromeForeground,
+        border = BorderStroke(1.dp, theme.chromeForeground.copy(alpha = if (eInk) 0.5f else 0.2f)),
         modifier = Modifier
             .padding(end = 12.dp)
             .clip(RoundedCornerShape(999.dp))
@@ -296,7 +296,7 @@ private fun HitList(
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp + bottomInset)) {
             items(hits, key = { it.hitKey() }) { hit ->
                 SearchHitRow(hit, theme) { onHitSelected(hit) }
-                HorizontalDivider(color = theme.foreground.copy(alpha = 0.08f))
+                HorizontalDivider(color = theme.chromeForeground.copy(alpha = 0.08f))
             }
         }
     }
@@ -329,7 +329,7 @@ private fun SearchHitRow(hit: Locator, theme: ReaderTheme, onClick: () -> Unit) 
                 append(hit.text.after.orEmpty().head(AFTER_CHARS))
             },
             style = MaterialTheme.typography.bodyMedium,
-            color = theme.foreground,
+            color = theme.chromeForeground,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )

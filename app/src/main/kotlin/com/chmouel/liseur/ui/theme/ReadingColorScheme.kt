@@ -67,6 +67,70 @@ fun readingColorScheme(
     eInk: Boolean,
 ): ColorScheme {
     val paper = page.background
+    if (page is ReaderTheme.Custom) {
+        val ink = page.chromeForeground
+        val stepTarget = if (contrastRatio(ink, lerp(paper, ink, CONTAINER_HIGHEST)) >= BODY_TEXT) {
+            ink
+        } else if (ink.luminance() > paper.luminance()) {
+            Color.Black
+        } else {
+            Color.White
+        }
+        val surfaceMix = { amount: Float -> lerp(paper, stepTarget, amount) }
+        val inkMix = { amount: Float -> lerp(paper, ink, amount) }
+        val surfaceContainerHighest = surfaceMix(CONTAINER_HIGHEST)
+        val quietInk = inkMix(QUIET_INK)
+        val onSurfaceVariant = if (
+            !eInk &&
+            !page.isDim &&
+            contrastRatio(quietInk, surfaceContainerHighest) >= BODY_TEXT &&
+            contrastRatio(quietInk, paper) >= BODY_TEXT
+        ) {
+            quietInk
+        } else {
+            ink
+        }
+        val rawOutline = inkMix(OUTLINE)
+        val outline = if (
+            !page.isDim &&
+            contrastRatio(rawOutline, surfaceContainerHighest) >= BODY_TEXT &&
+            contrastRatio(rawOutline, paper) >= BODY_TEXT
+        ) {
+            rawOutline
+        } else {
+            ink
+        }
+        val base = if (page.isDarkPage) dark else light
+        val primarySafe = contrastRatio(base.primary, surfaceContainerHighest) >= BODY_TEXT &&
+            contrastRatio(base.primary, paper) >= BODY_TEXT
+        val errorSafe = contrastRatio(base.error, surfaceContainerHighest) >= BODY_TEXT &&
+            contrastRatio(base.error, paper) >= BODY_TEXT
+        return base.copy(
+            primary = if (primarySafe) base.primary else ink,
+            onPrimary = if (primarySafe) base.onPrimary else paper,
+            error = if (errorSafe) base.error else ink,
+            onError = if (errorSafe) base.onError else paper,
+            background = paper,
+            onBackground = ink,
+            surface = paper,
+            onSurface = ink,
+            surfaceBright = paper,
+            surfaceDim = surfaceMix(DIM),
+            surfaceContainerLowest = paper,
+            surfaceContainerLow = surfaceMix(CONTAINER_LOW),
+            surfaceContainer = surfaceMix(CONTAINER),
+            surfaceContainerHigh = surfaceMix(CONTAINER_HIGH),
+            surfaceContainerHighest = surfaceContainerHighest,
+            surfaceVariant = surfaceMix(CONTAINER),
+            onSurfaceVariant = onSurfaceVariant,
+            outline = outline,
+            outlineVariant = inkMix(OUTLINE_VARIANT),
+            inverseSurface = ink,
+            inverseOnSurface = paper,
+            scrim = Color.Black,
+            surfaceTint = Color.Transparent,
+        )
+    }
     val ink = page.foreground
     val mix = { amount: Float -> lerp(paper, ink, amount) }
 
@@ -168,6 +232,7 @@ internal fun loadingAccentOn(page: ReaderTheme, appAccent: Color, fallback: Colo
  * text, as it is in the definition sheet. An indicator carries no glyphs,
  * so 1.4.11 Non-text Contrast is the rule it has to meet.
  */
+private const val BODY_TEXT = 4.5
 private const val CONTROL = 3.0
 
 /**
@@ -179,7 +244,7 @@ private const val CONTROL = 3.0
  * comes from a [ColorScheme] or a [ReaderTheme], and those are opaque by
  * construction.
  */
-internal fun contrastRatio(a: Color, b: Color): Double {
+fun contrastRatio(a: Color, b: Color): Double {
     val la = a.luminance().toDouble()
     val lb = b.luminance().toDouble()
     return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)

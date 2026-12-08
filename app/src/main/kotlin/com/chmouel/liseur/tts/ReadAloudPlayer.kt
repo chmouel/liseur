@@ -308,7 +308,7 @@ private fun ChapterButton(forward: Boolean, onClick: () -> Unit) {
 @Composable
 private fun PlayButton(feature: SpeechReadAloud, here: ReadAloudUi?, waitShown: Boolean, theme: ReaderTheme, away: Boolean) {
     val colors = IconButtonDefaults.filledIconButtonColors(
-        containerColor = theme.foreground,
+        containerColor = theme.chromeForeground,
         contentColor = theme.background,
     )
     val eInk = LocalEInk.current
@@ -320,7 +320,7 @@ private fun PlayButton(feature: SpeechReadAloud, here: ReadAloudUi?, waitShown: 
             modifier = Modifier
                 .size(PLAY_SIZE)
                 .clip(CircleShape)
-                .background(theme.foreground)
+                .background(theme.chromeForeground)
                 .clickable(role = Role.Button, onClickLabel = stringResource(R.string.cancel), onClick = feature::stop)
                 .semantics {
                     contentDescription = preparing

@@ -347,4 +347,26 @@ class ReaderPreferencesRepositoryTest {
         assertEquals(32.0, prefs.topMargin!!, 0.0)
         assertEquals(32.0, prefs.bottomMargin!!, 0.0)
     }
+
+    @Test
+    fun `choosing a custom theme remembers the swatch when switching back to a preset`() = runTest {
+        val data = store()
+        val repo = ReaderPreferencesRepository(data)
+        val custom = ReaderTheme.Custom(0x002B36, 0xA8B5B5)
+
+        repo.setTheme(ReaderThemeChoice.Custom(custom))
+        assertEquals(ReaderThemeChoice.Custom(custom), repo.prefs.first().themeChoice)
+        assertEquals(custom, repo.prefs.first().customTheme)
+        assertEquals("custom:002B36:A8B5B5", data.data.first()[stringPreferencesKey("theme")])
+        assertEquals("002B36:A8B5B5", data.data.first()[stringPreferencesKey("custom_theme")])
+
+        repo.setTheme(ReaderThemeChoice.SEPIA)
+        assertEquals(ReaderThemeChoice.SEPIA, repo.prefs.first().themeChoice)
+        assertEquals(custom, repo.prefs.first().customTheme)
+        assertEquals("sepia", data.data.first()[stringPreferencesKey("theme")])
+        assertEquals("002B36:A8B5B5", data.data.first()[stringPreferencesKey("custom_theme")])
+
+        repo.setCustomTheme(null)
+        assertNull(repo.prefs.first().customTheme)
+    }
 }

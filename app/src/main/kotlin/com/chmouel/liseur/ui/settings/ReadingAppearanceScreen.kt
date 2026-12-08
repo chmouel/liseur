@@ -145,6 +145,7 @@ fun ReadingAppearanceScreen(
                             ReadingThemeRow(
                                 selected = prefs.themeChoice,
                                 resolved = resolved,
+                                customTheme = prefs.customTheme,
                                 onSelected = onTheme,
                             )
                         }

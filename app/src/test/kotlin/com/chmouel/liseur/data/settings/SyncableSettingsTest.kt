@@ -102,6 +102,7 @@ class SyncableSettingsTest {
                 "reader.font",
                 "reader.font_size",
                 "reader.theme",
+                "reader.custom_theme",
                 "reader.line_height",
                 "reader.page_margins",
                 "reader.top_margin",
@@ -230,6 +231,37 @@ class SyncableSettingsTest {
         assertEquals("1.5", registry.getValue("reader.font_size").read())
     }
 
+    @Test
+    fun `reader theme and custom swatch values round-trip independently`() = runTest {
+        val r = reader()
+        val registry = syncableSettings(app(), r).associateBy { it.key }
+        val theme = registry.getValue("reader.theme")
+        val custom = registry.getValue("reader.custom_theme")
+
+        assertTrue(theme.write("custom:002B36:A8B5B5"))
+        assertEquals("custom:002B36:A8B5B5", theme.read())
+        assertEquals("002B36:A8B5B5", custom.read())
+
+        assertTrue(theme.write("sepia"))
+        assertEquals("sepia", theme.read())
+        assertEquals(
+            "switching away from custom should keep the swatch",
+            "002B36:A8B5B5",
+            custom.read(),
+        )
+
+        assertTrue(custom.write("A8B5B5:002B36"))
+        assertEquals("A8B5B5:002B36", custom.read())
+        assertEquals(
+            "writing reader.custom_theme should not force reader.theme",
+            "sepia",
+            theme.read(),
+        )
+
+        assertTrue(custom.write(SETTING_UNSET))
+        assertEquals(SETTING_UNSET, custom.read())
+    }
+
     // -- Values that must be refused ---------------------------------------
 
     @Test
@@ -295,6 +327,34 @@ class SyncableSettingsTest {
             }
             assertEquals("${setting.key} changed despite refusing", before, setting.read())
         }
+    }
+
+    @Test
+    fun `malformed custom theme values are rejected`() = runTest {
+        val r = reader()
+        val registry = syncableSettings(app(), r).associateBy { it.key }
+        val theme = registry.getValue("reader.theme")
+        val custom = registry.getValue("reader.custom_theme")
+
+        assertTrue(theme.write("custom:002B36:A8B5B5"))
+        assertTrue(custom.write("002B36:A8B5B5"))
+
+        for (raw in listOf(
+            "custom:002B36",
+            "custom:002B36:FFF",
+            "custom:FF002B36:A8B5B5",
+            "custom:002B36:FFA8B5B5",
+            "custom:002B36:A8B5BG",
+            "custom:002b36:a8b5b5",
+        )) {
+            assertFalse(theme.write(raw))
+        }
+        for (raw in listOf("002B36", "002B36:FFF", "FF002B36:A8B5B5", "002B36:FFA8B5B5", "002B36:A8B5BG")) {
+            assertFalse(custom.write(raw))
+        }
+
+        assertEquals("custom:002B36:A8B5B5", theme.read())
+        assertEquals("002B36:A8B5B5", custom.read())
     }
 
     @Test
@@ -402,12 +462,15 @@ class SyncableSettingsTest {
     fun `every setting that relays out the page says so`() = runTest {
         val entries = syncableSettings(app(), reader()).associateBy { it.key }
 
-        // Typography is the obvious half, and the prefix carries it.
+        // Typography is the obvious half, and the prefix carries it,
+        // except for the saved custom swatch palette, which does not
+        // change the open book unless reader.theme also selects it.
         for ((key, entry) in entries) {
-            if (key.startsWith("reader.")) {
+            if (key.startsWith("reader.") && key != "reader.custom_theme") {
                 assertTrue("$key should be held back under an open book", entry.affectsOpenBook)
             }
         }
+        assertFalse(entries.getValue("reader.custom_theme").affectsOpenBook)
 
         // Scrolling is not typography and is not named like it, but
         // turning it on rebuilds the page under the reader all the same.
@@ -422,6 +485,7 @@ class SyncableSettingsTest {
 
     private suspend fun configure(a: AppSettingsRepository, r: ReaderPreferencesRepository) {
         r.setFontSize(1.5)
+        r.setCustomTheme(ReaderTheme.Custom(0x002B36, 0xA8B5B5))
         r.setLineHeight(1.6)
         r.setPageMargins(1.3)
         r.setHyphens(true)

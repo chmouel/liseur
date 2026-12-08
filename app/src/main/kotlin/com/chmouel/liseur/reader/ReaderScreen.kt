@@ -4835,9 +4835,9 @@ internal fun ReaderScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = readingTheme.background,
-                        titleContentColor = readingTheme.foreground,
-                        navigationIconContentColor = readingTheme.foreground,
-                        actionIconContentColor = readingTheme.foreground,
+                        titleContentColor = readingTheme.chromeForeground,
+                        navigationIconContentColor = readingTheme.chromeForeground,
+                        actionIconContentColor = readingTheme.chromeForeground,
                     ),
                 )
                 ChromeEdgeFade(theme = readingTheme, solidAtTop = true)

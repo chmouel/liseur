@@ -903,7 +903,7 @@ fun ReadingScrubber(
     }
     val value = drag.value(progress.totalProgression)
     val previewPosition = positionAtProgression(value)
-    val accent = theme.foreground
+    val accent = theme.chromeForeground
     // A single named chapter is still somewhere to step to: its start,
     // from an untitled cover before it or from further in.
     val stepping = chapters.isNotEmpty()
@@ -913,7 +913,7 @@ fun ReadingScrubber(
     val previewNumber = chapterNumberAt(chapters, previewPosition)
 
     val eInk = LocalEInk.current
-    val panel = if (eInk) theme.background else lerp(theme.background, theme.foreground, 0.05f)
+    val panel = if (eInk) theme.background else lerp(theme.background, accent, 0.05f)
     val dragging = drag.dragging
     val sliderColors = SliderDefaults.colors(
         thumbColor = accent,
@@ -1275,9 +1275,10 @@ internal fun ChromePill(
     content: @Composable () -> Unit,
 ) {
     val eInk = LocalEInk.current
+    val ink = theme.chromeForeground
     Surface(
         shape = RoundedCornerShape(50),
-        color = if (eInk) theme.foreground else theme.foreground.copy(alpha = 0.92f),
+        color = if (eInk || theme is ReaderTheme.Custom) ink else ink.copy(alpha = 0.92f),
         contentColor = theme.background,
         shadowElevation = if (eInk) 0.dp else 6.dp,
         // The column this sits in no longer takes the navigation bar's
@@ -1308,11 +1309,16 @@ internal fun ChromeCard(
     content: @Composable () -> Unit,
 ) {
     val eInk = LocalEInk.current
+    val ink = theme.chromeForeground
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = if (eInk) theme.background else lerp(theme.background, theme.foreground, 0.07f),
-        contentColor = theme.foreground,
-        border = BorderStroke(1.dp, if (eInk) theme.foreground else theme.foreground.copy(alpha = 0.14f)),
+        color = when {
+            eInk -> theme.background
+            theme is ReaderTheme.Custom -> MaterialTheme.colorScheme.surfaceContainer
+            else -> lerp(theme.background, ink, 0.07f)
+        },
+        contentColor = ink,
+        border = BorderStroke(1.dp, if (eInk) ink else ink.copy(alpha = 0.14f)),
         shadowElevation = if (eInk) 0.dp else 3.dp,
         modifier = modifier
             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))

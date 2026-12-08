@@ -58,7 +58,7 @@ fun FontSizeHud(size: Double, theme: ReaderTheme) {
     HudPill(theme) {
         Text(
             text = stringResource(R.string.reader_pinch_sample),
-            color = theme.foreground,
+            color = theme.chromeForeground,
             fontSize = (SAMPLE_BASE_SP * size).sp,
             modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
         )
@@ -82,7 +82,7 @@ fun FixedLayoutPinchHud(theme: ReaderTheme) {
     HudPill(theme) {
         Text(
             text = stringResource(R.string.reader_typography_fixed_layout),
-            color = theme.foreground,
+            color = theme.chromeForeground,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
@@ -96,17 +96,18 @@ fun FixedLayoutPinchHud(theme: ReaderTheme) {
  */
 @Composable
 fun BrightnessHud(brightness: Float, theme: ReaderTheme) {
+    val ink = theme.chromeForeground
     HudPill(theme) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Outlined.BrightnessMedium,
                 contentDescription = null,
-                tint = theme.foreground,
+                tint = ink,
             )
             Spacer(Modifier.width(12.dp))
             Text(
                 text = stringResource(R.string.reader_brightness_level, (brightness * 100).roundToInt()),
-                color = theme.foreground,
+                color = ink,
                 style = MaterialTheme.typography.titleMedium,
             )
         }
@@ -116,12 +117,13 @@ fun BrightnessHud(brightness: Float, theme: ReaderTheme) {
 @Composable
 private fun HudPill(theme: ReaderTheme, content: @Composable () -> Unit) {
     val eInk = LocalEInk.current
+    val ink = theme.chromeForeground
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = theme.background,
-            contentColor = theme.foreground,
-            border = BorderStroke(1.dp, theme.foreground.copy(alpha = 0.25f)),
+            contentColor = ink,
+            border = BorderStroke(1.dp, ink.copy(alpha = 0.25f)),
             shadowElevation = if (eInk) 0.dp else 12.dp,
             modifier = Modifier.widthIn(max = 320.dp),
         ) {

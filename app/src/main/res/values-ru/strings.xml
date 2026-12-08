@@ -825,6 +825,17 @@
     <string name="reader_theme_amber">Янтарная</string>
     <string name="reader_theme_night_red">Ночная красная</string>
     <string name="reader_theme_charcoal">Угольная</string>
+    <string name="reader_theme_custom">Своя</string>
+    <string name="reader_theme_custom_title">Своя тема</string>
+    <string name="reader_theme_custom_edit">Изменить</string>
+    <string name="reader_theme_custom_summary">%1$s на %2$s</string>
+    <string name="reader_theme_custom_text">Текст</string>
+    <string name="reader_theme_custom_page">Страница</string>
+    <string name="reader_theme_custom_swap">Поменять цвета текста и страницы</string>
+    <string name="reader_theme_custom_contrast_aaa">%1$.1f:1 · AAA</string>
+    <string name="reader_theme_custom_contrast_aa">%1$.1f:1 · AA</string>
+    <string name="reader_theme_custom_contrast_low">%1$.1f:1 · Низкий контраст</string>
+    <string name="reader_theme_custom_apply">Применить</string>
     <string name="reader_low_light">Слабый свет</string>
     <string name="reader_low_light_hint">Тёплые страницы с меньшим количеством синего света для чтения ночью.</string>
     <string name="reader_low_light_sample">Лампа горела тускло, и страница мягко светилась в тихой комнате.</string>

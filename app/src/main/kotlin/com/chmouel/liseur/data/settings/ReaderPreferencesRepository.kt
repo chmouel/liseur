@@ -21,7 +21,8 @@ private val Context.readerPrefsStore: DataStore<Preferences> by preferencesDataS
 
 internal val READER_BACKUP_TYPES = mapOf(
     "font" to BackupValueType.STRING, "font_size" to BackupValueType.DOUBLE,
-    "theme" to BackupValueType.STRING, "line_height" to BackupValueType.DOUBLE,
+    "theme" to BackupValueType.STRING, "custom_theme" to BackupValueType.STRING,
+    "line_height" to BackupValueType.DOUBLE,
     "page_margins" to BackupValueType.DOUBLE, "top_margin" to BackupValueType.DOUBLE,
     "bottom_margin" to BackupValueType.DOUBLE, "sync_vertical_margins" to BackupValueType.BOOLEAN,
     "brightness" to BackupValueType.FLOAT,
@@ -72,6 +73,7 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
         val FONT = stringPreferencesKey("font")
         val FONT_SIZE = doublePreferencesKey("font_size")
         val THEME = stringPreferencesKey("theme")
+        val CUSTOM_THEME = stringPreferencesKey("custom_theme")
         val LINE_HEIGHT = doublePreferencesKey("line_height")
         val PAGE_MARGINS = doublePreferencesKey("page_margins")
         val TOP_MARGIN = doublePreferencesKey("top_margin")
@@ -105,10 +107,14 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
      * crash in `EpubPreferences` rather than a wrong page.
      */
     val prefs: Flow<ReaderPrefs> = store.data.map { p ->
+        val themeChoice = ReaderThemeChoice.fromId(p[Keys.THEME])
+        val customTheme = ReaderTheme.Custom.parsePair(p[Keys.CUSTOM_THEME])
+            ?: (themeChoice as? ReaderThemeChoice.Custom)?.theme
         ReaderPrefs(
             font = ReadingFont.fromId(p[Keys.FONT]),
             fontSize = p[Keys.FONT_SIZE] ?: ReaderPrefs.DEFAULT_FONT_SIZE,
-            themeChoice = ReaderThemeChoice.fromId(p[Keys.THEME]),
+            themeChoice = themeChoice,
+            customTheme = customTheme,
             lineHeight = p[Keys.LINE_HEIGHT],
             pageMargins = p[Keys.PAGE_MARGINS],
             topMargin = p[Keys.TOP_MARGIN],
@@ -142,7 +148,18 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
     }
 
     suspend fun setTheme(theme: ReaderThemeChoice) {
-        store.edit { it[Keys.THEME] = theme.id }
+        store.edit {
+            it[Keys.THEME] = theme.id
+            if (theme is ReaderThemeChoice.Custom) {
+                it[Keys.CUSTOM_THEME] = theme.theme.pairId
+            }
+        }
+    }
+
+    suspend fun setCustomTheme(custom: ReaderTheme.Custom?) {
+        store.edit {
+            if (custom == null) it.remove(Keys.CUSTOM_THEME) else it[Keys.CUSTOM_THEME] = custom.pairId
+        }
     }
 
     suspend fun setLineHeight(value: Double?) {

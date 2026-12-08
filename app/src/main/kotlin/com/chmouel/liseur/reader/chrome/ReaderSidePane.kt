@@ -103,7 +103,7 @@ private fun ReaderSupportingSidePane(
                 .width(paneWidthDp.dp)
                 .fillMaxHeight(),
             color = theme.background,
-            contentColor = theme.foreground,
+            contentColor = theme.chromeForeground,
             shadowElevation = if (eInk) 0.dp else 8.dp,
         ) {
             Box(Modifier.fillMaxSize()) {
@@ -119,7 +119,7 @@ private fun ReaderSupportingSidePane(
                         .align(Alignment.CenterStart)
                         .width(1.dp)
                         .fillMaxHeight()
-                        .background(theme.foreground.copy(alpha = 0.18f)),
+                        .background(theme.chromeForeground.copy(alpha = 0.18f)),
                 )
             }
         }
