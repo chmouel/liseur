@@ -17,9 +17,7 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +36,11 @@ internal class PlayUsageReporting(
     context: Context,
     private val token: String = if (BuildConfig.BUILD_TYPE == "release") BuildConfig.REPORTING_PROJECT_TOKEN else BuildConfig.REPORTING_TEST_TOKEN,
     private val host: String = "https://eu.i.posthog.com",
+    private val beforeAdmission: () -> Unit = {},
+    private val beforeDispatch: () -> Unit = {},
+    private val beforeCrashDispatch: () -> Unit = {},
+    private val afterCrashDispatch: () -> Unit = {},
+    private val loadProviders: Boolean = true,
 ) : UsageReporting {
     private val preference = ReportingPreference(context.noBackupFilesDir)
     @Volatile private var choice = preference.read()
@@ -50,21 +53,20 @@ internal class PlayUsageReporting(
     private val queues = mutableListOf<Pair<PostHogQueueInterface<PostHogEvent>, ExecutorService>>()
     private var previousHandler: Thread.UncaughtExceptionHandler? = null
     private var crashHandler: Thread.UncaughtExceptionHandler? = null
-    private val crashing = AtomicBoolean(false)
     @Volatile private var currentScreen: String? = null
 
-    @Volatile private var providers: Map<String, String> = emptyMap()
-    private val providerNamesRead = AtomicBoolean(false)
-    private val held = ConcurrentLinkedQueue<Pair<UsageEvent, Map<String, String>>>()
-    private val heldCount = AtomicInteger()
+    private data class Generation(val token: Any, val gate: AtomicBoolean, val client: PostHogInterface, val installation: String)
+    private data class Pending(val generation: Generation, val event: UsageEvent, val properties: Map<String, String>)
+    private var providers: Map<String, String> = emptyMap()
+    private var providerNamesRead = false
+    private val held = ArrayDeque<Pending>()
     private val epochLock = Any()
-    @Volatile private var epoch: Any? = null
+    @Volatile private var epoch: Generation? = null
 
     init {
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        if (loadProviders) CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             AppSettingsRepository(context.applicationContext).settings.collect { settings ->
-                providers = ReportedProviders.of(settings)
-                if (providerNamesRead.compareAndSet(false, true)) releaseHeld()
+                providersReady(ReportedProviders.of(settings))
             }
         }
         if (choice.enabled && token.isNotBlank()) startSafely() else directory.deleteRecursively()
@@ -75,54 +77,62 @@ internal class PlayUsageReporting(
     }
 
     override fun beginSession(): (UsageEvent) -> Unit {
-        val started = epoch ?: return {}
+        val token = epoch?.token ?: return {}
         return { event ->
-            synchronized(epochLock) {
-                if (epoch === started) capture(event)
+            val current = epoch
+            if (current?.token === token) admit(current, event, emptyMap())
+        }
+    }
+
+    override fun capture(event: UsageEvent, properties: Map<String, String>) {
+        val started = epoch ?: return
+        beforeAdmission()
+        admit(started, event, properties)
+    }
+
+    private fun admit(started: Generation, event: UsageEvent, properties: Map<String, String>) {
+        val pending = synchronized(epochLock) {
+            if (epoch !== started || !started.gate.get()) return
+            val item = Pending(started, event, properties)
+            if (!providerNamesRead) {
+                if (held.size < HELD_LIMIT) {
+                    held.addLast(item)
+                    null
+                } else item
+            } else item.copy(properties = providers + properties)
+        }
+        if (pending != null) dispatch(pending)
+    }
+
+    private fun dispatch(pending: Pending) {
+        beforeDispatch()
+        val generation = pending.generation
+        if (generation.gate.get()) {
+            runCatching {
+                generation.client.capture(pending.event.wireName, distinctId = generation.installation, properties = pending.properties)
             }
         }
     }
 
-    // Lock-free: opt-out holds the monitor while it drains queues, and
-    // captures come from the main thread. The SDK's beforeSend and the
-    // transport recheck the gate, so a capture racing opt-out is dropped.
-    override fun capture(event: UsageEvent, properties: Map<String, String>) {
-        // Settings arrive off the main thread, so the first report after a
-        // cold start can come first. Hold it instead of sending it without
-        // its provider names, but only while reports are wanted: activity
-        // from a disabled period must never be replayed under the identity
-        // a re-enable creates.
-        if (gate.get() && !providerNamesRead.get() && heldCount.get() < HELD_LIMIT) {
-            held += event to properties
-            heldCount.incrementAndGet()
-            // The release may have run between the check above and here.
-            if (providerNamesRead.get()) releaseHeld()
-            return
+    internal fun providersReady(values: Map<String, String>) {
+        val pending = synchronized(epochLock) {
+            providers = values
+            providerNamesRead = true
+            held.map { it.copy(properties = values + it.properties) }.also { held.clear() }
         }
-        send(event, properties)
-    }
-
-    private fun send(event: UsageEvent, properties: Map<String, String>) {
-        val sending = gate
-        val target = client
-        val installation = choice.installation
-        if (sending.get()) target?.capture(event.wireName, distinctId = installation, properties = providers + properties)
-    }
-
-    private fun releaseHeld() {
-        while (true) {
-            val (event, properties) = held.poll() ?: return
-            heldCount.decrementAndGet()
-            send(event, properties)
-        }
+        pending.forEach(::dispatch)
     }
 
     override suspend fun setEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
         synchronized(this@PlayUsageReporting) {
             if (choice.enabled == enabled) return@synchronized
             if (!enabled) {
-                synchronized(epochLock) { epoch = null }
-                gate.set(false)
+                synchronized(epochLock) {
+                    epoch = null
+                    gate.set(false)
+                    held.clear()
+                }
+                transport?.dispatcher?.cancelAll()
             }
             val next = ReportingChoice(enabled, UUID.randomUUID().toString())
             try {
@@ -148,9 +158,11 @@ internal class PlayUsageReporting(
     private fun start() {
         // Each identity queues in its own folder, so a write that outlived a
         // previous opt-out can never be sent under the new identity.
-        val storage = File(directory, choice.installation)
+        val installation = choice.installation
+        val storage = File(directory, installation)
         directory.listFiles()?.filter { it != storage }?.forEach { it.deleteRecursively() }
         val sending = AtomicBoolean(true)
+        val crashing = AtomicBoolean(false)
         gate = sending
         val http = OkHttpClient.Builder()
             .callTimeout(5, TimeUnit.SECONDS)
@@ -196,20 +208,22 @@ internal class PlayUsageReporting(
                         crashContext,
                         event.properties ?: emptyMap(),
                     )?.let {
-                        PostHogEvent(event.event, choice.installation, it.toMutableMap(), event.timestamp, event.uuid)
+                        PostHogEvent(event.event, installation, it.toMutableMap(), event.timestamp, event.uuid)
                     }
                 }
             }
         }
-        client = client?.also { it.setup(config); it.optIn() } ?: PostHog.with(config)
-        synchronized(epochLock) { epoch = Any() }
-        previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        val target = PostHog.with(config)
+        client = target
+        synchronized(epochLock) { epoch = Generation(Any(), sending, target, installation) }
+        val priorHandler = Thread.getDefaultUncaughtExceptionHandler()
+        previousHandler = priorHandler
         crashHandler = Thread.UncaughtExceptionHandler { thread, error ->
             try {
                 if (sending.get() && crashing.compareAndSet(false, true)) {
                     // Uploads share the executor that saves the crash; the
                     // interrupted batch stays on disk for the next launch.
-                    transport?.dispatcher?.cancelAll()
+                    http.dispatcher.cancelAll()
                     val runtime = Runtime.getRuntime()
                     val usedMb = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L)
                     val maxMb = runtime.maxMemory() / (1024L * 1024L)
@@ -220,9 +234,11 @@ internal class PlayUsageReporting(
                     )
                     val worker = Thread({
                         try {
-                            client?.capture(
+                            beforeCrashDispatch()
+                            if (!sending.get()) return@Thread
+                            target.capture(
                                 "\$exception",
-                                distinctId = choice.installation,
+                                distinctId = installation,
                                 properties = ReportingPayload.properties(
                                     "\$exception",
                                     BuildConfig.VERSION_NAME,
@@ -231,6 +247,8 @@ internal class PlayUsageReporting(
                                 ),
                             )
                         } catch (_: Throwable) {
+                        } finally {
+                            afterCrashDispatch()
                         }
                     }, "usage-crash-persistence").apply { isDaemon = true }
                     worker.start()
@@ -238,7 +256,7 @@ internal class PlayUsageReporting(
                 }
             } catch (_: Throwable) {
             } finally {
-                previousHandler?.uncaughtException(thread, error)
+                priorHandler?.uncaughtException(thread, error)
             }
         }.also(Thread::setDefaultUncaughtExceptionHandler)
     }
@@ -249,30 +267,33 @@ internal class PlayUsageReporting(
 
     @Synchronized
     internal fun stop() {
-        synchronized(epochLock) { epoch = null }
-        gate.set(false)
-        held.clear()
-        heldCount.set(0)
+        synchronized(epochLock) {
+            epoch = null
+            gate.set(false)
+            held.clear()
+        }
         transport?.dispatcher?.cancelAll()
         if (Thread.getDefaultUncaughtExceptionHandler() === crashHandler) {
             Thread.setDefaultUncaughtExceptionHandler(previousHandler)
         }
+        crashHandler = null
+        previousHandler = null
         client?.optOut()
         client?.close()
+        client = null
         queues.forEach { (queue, executor) ->
             try {
                 queue.clear()
                 executor.submit {}.get(5, TimeUnit.SECONDS)
+                executor.shutdown()
+                if (!executor.awaitTermination(5, TimeUnit.SECONDS)) executor.shutdownNow()
             } catch (_: Exception) {
                 executor.shutdownNow()
-                // The SDK would reuse this dead executor on re-enable.
-                client = null
             }
         }
         queues.clear()
         directory.deleteRecursively()
         transport?.connectionPool?.evictAll()
         transport = null
-        crashing.set(false)
     }
 }

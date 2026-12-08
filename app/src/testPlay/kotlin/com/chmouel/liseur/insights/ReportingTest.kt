@@ -7,6 +7,8 @@ import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
@@ -23,6 +25,164 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 class ReportingTest {
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
+
+    private fun assertOnlyEvent(server: MockWebServer, reports: PlayUsageReporting, expected: String, capture: Boolean = true) {
+        server.enqueue(MockResponse(code = 200, body = "{}"))
+        if (capture) reports.capture(UsageEvent.BOOK_FINISHED)
+        var request: mockwebserver3.RecordedRequest? = null
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (request == null && System.nanoTime() < deadline) {
+            reports.flush()
+            request = server.takeRequest(250, TimeUnit.MILLISECONDS)
+        }
+        val batch = JSONObject(checkNotNull(request).body!!.utf8()).getJSONArray("batch")
+        assertEquals(1, batch.length())
+        assertEquals(expected, batch.getJSONObject(0).getString("event"))
+    }
+
+    private fun cycleWhilePaused(reports: PlayUsageReporting, resume: CountDownLatch) {
+        val done = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>()
+        val worker = Thread {
+            try {
+                runBlocking { reports.setEnabled(false); reports.setEnabled(true) }
+            } catch (error: Throwable) {
+                failure.set(error)
+            } finally {
+                done.countDown()
+            }
+        }.apply { start() }
+        try {
+            assertTrue("Reporting toggle blocked", done.await(5, TimeUnit.SECONDS))
+            failure.get()?.let { throw it }
+        } finally {
+            resume.countDown()
+            worker.join(10_000)
+        }
+        assertFalse(worker.isAlive)
+    }
+
+    @Test fun queuedEventCannotBeAdmittedAfterOptOut() = runBlocking {
+        val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
+        val entered = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val first = AtomicBoolean(true)
+        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(),
+            beforeAdmission = { if (first.getAndSet(false)) { entered.countDown(); resume.await() } }, loadProviders = false)
+        try {
+            val old = Thread { reports.capture(UsageEvent.BOOK_OPENED) }.apply { start() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            cycleWhilePaused(reports, resume)
+            old.join(5_000)
+            assertFalse(old.isAlive)
+            reports.providersReady(emptyMap())
+            assertOnlyEvent(server, reports, "book_finished")
+        } finally {
+            resume.countDown()
+            reports.stop()
+            server.close()
+        }
+    }
+
+    @Test fun dequeuedEventCannotBeSentAfterOptOut() = runBlocking {
+        val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
+        val entered = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val first = AtomicBoolean(true)
+        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(),
+            beforeDispatch = { if (first.getAndSet(false)) { entered.countDown(); resume.await() } }, loadProviders = false)
+        try {
+            reports.capture(UsageEvent.BOOK_OPENED)
+            val release = Thread { reports.providersReady(emptyMap()) }.apply { start() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            cycleWhilePaused(reports, resume)
+            release.join(5_000)
+            assertFalse(release.isAlive)
+            assertOnlyEvent(server, reports, "book_finished")
+        } finally {
+            resume.countDown()
+            reports.stop()
+            server.close()
+        }
+    }
+
+    @Test fun delayedCrashCannotCrossOptOut() = runBlocking {
+        val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
+        val entered = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val workerFinished = CountDownLatch(1)
+        val original = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, _ -> }
+        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(),
+            beforeCrashDispatch = { entered.countDown(); resume.await() },
+            afterCrashDispatch = { workerFinished.countDown() }, loadProviders = false)
+        try {
+            reports.providersReady(emptyMap())
+            val oldHandler = checkNotNull(Thread.getDefaultUncaughtExceptionHandler())
+            val crash = Thread { oldHandler.uncaughtException(Thread.currentThread(), IllegalStateException("private")) }
+            crash.start()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            cycleWhilePaused(reports, resume)
+            crash.join(5_000)
+            assertFalse(crash.isAlive)
+            assertTrue(workerFinished.await(5, TimeUnit.SECONDS))
+            assertOnlyEvent(server, reports, "book_finished")
+        } finally {
+            resume.countDown()
+            reports.stop()
+            Thread.setDefaultUncaughtExceptionHandler(original)
+            server.close()
+        }
+    }
+
+    @Test fun bufferedEventsReceiveProviderSettings() = runBlocking {
+        val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
+        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
+        try {
+            reports.capture(UsageEvent.TRANSLATION_REQUESTED)
+            server.enqueue(MockResponse(code = 200, body = "{}"))
+            reports.providersReady(mapOf("translation_provider" to "gemini"))
+            reports.flush()
+            val batch = JSONObject(checkNotNull(server.takeRequest(10, TimeUnit.SECONDS)).body!!.utf8()).getJSONArray("batch")
+            assertEquals(1, batch.length())
+            assertEquals("gemini", batch.getJSONObject(0).getJSONObject("properties").getString("translation_provider"))
+        } finally {
+            reports.stop()
+            server.close()
+        }
+    }
+
+    @Test fun optOutClearsUndeliveredBufferedEvents() = runBlocking {
+        val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
+        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
+        try {
+            repeat(64) { reports.capture(UsageEvent.BOOK_OPENED) }
+            reports.setEnabled(false)
+            reports.setEnabled(true)
+            reports.capture(UsageEvent.BOOK_FINISHED)
+            reports.providersReady(emptyMap())
+            assertOnlyEvent(server, reports, "book_finished", capture = false)
+        } finally {
+            reports.stop()
+            server.close()
+        }
+    }
+
+    @Test fun startupOverflowIsSentWithoutProviderSettings() = runBlocking {
+        val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
+        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
+        try {
+            server.enqueue(MockResponse(code = 200, body = "{}"))
+            repeat(65) { reports.capture(UsageEvent.TRANSLATION_REQUESTED) }
+            reports.flush()
+            val batch = JSONObject(checkNotNull(server.takeRequest(10, TimeUnit.SECONDS)).body!!.utf8()).getJSONArray("batch")
+            assertEquals(1, batch.length())
+            assertFalse(batch.getJSONObject(0).getJSONObject("properties").has("translation_provider"))
+        } finally {
+            reports.stop()
+            server.close()
+        }
+    }
 
     @Test fun providersOnlyExposeFixedCategoriesOnRelevantEvents() {
         assertEquals("gradium", ReportedProviders.provider("openai", "https://eu.api.gradium.ai/api"))
