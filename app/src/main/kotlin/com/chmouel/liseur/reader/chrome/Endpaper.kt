@@ -186,14 +186,14 @@ fun Endpaper(
                         .heightIn(min = maxHeight)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    EndRule(color = theme.foreground.copy(alpha = 0.35f))
+                    EndRule(color = theme.chromeForeground.copy(alpha = 0.35f))
                     Spacer(Modifier.height(18.dp))
                     Text(
                         text = stringResource(R.string.the_end),
                         style = MaterialTheme.typography.displaySmall,
                         fontStyle = FontStyle.Italic,
                         letterSpacing = 1.4.sp,
-                        color = theme.foreground,
+                        color = theme.chromeForeground,
                         textAlign = TextAlign.Center,
                     )
                     if (finished != null) {
@@ -210,7 +210,7 @@ fun Endpaper(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleLarge,
-                            color = theme.foreground,
+                            color = theme.chromeForeground,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -241,7 +241,7 @@ fun Endpaper(
                         )
                     }
                     Spacer(Modifier.height(18.dp))
-                    EndRule(color = theme.foreground.copy(alpha = 0.35f))
+                    EndRule(color = theme.chromeForeground.copy(alpha = 0.35f))
 
                     if (timeSpentMs != null) {
                         Spacer(Modifier.height(14.dp))
@@ -262,7 +262,7 @@ fun Endpaper(
                             finishedVolume = finishedVolume,
                             missingVolume = missingLabel,
                             nextVolume = next?.volume,
-                            color = theme.foreground,
+                            color = theme.chromeForeground,
                             background = theme.background,
                         )
                     } else if (missingLabel != null) {
@@ -298,7 +298,7 @@ fun Endpaper(
                 Spacer(Modifier.height(12.dp))
                 EndpaperNextOffer(
                     next = next,
-                    color = theme.foreground,
+                    color = theme.chromeForeground,
                     revealed = revealNext,
                     onOpenNext = onOpenNext,
                     modifier = Modifier.graphicsLayer {
@@ -309,7 +309,7 @@ fun Endpaper(
             }
             EndpaperAction(
                 text = stringResource(R.string.endpaper_library),
-                color = theme.foreground.copy(
+                color = theme.chromeForeground.copy(
                     alpha = if (next != null || missingLabel != null) 0.55f else 1f,
                 ),
                 onClick = onLibrary,

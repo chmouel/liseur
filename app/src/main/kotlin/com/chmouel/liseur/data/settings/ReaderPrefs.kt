@@ -1,7 +1,12 @@
 package com.chmouel.liseur.data.settings
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import com.chmouel.liseur.data.settings.fonts.UserFont
+import com.chmouel.liseur.ui.theme.contrastRatio
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -97,77 +102,202 @@ sealed interface ReadingFont {
     }
 }
 
+private const val RGB_MASK = 0xFFFFFF
+private const val OPAQUE_ALPHA = -0x1000000
+private const val DARK_PAGE_LUMINANCE_THRESHOLD = 0.179f
+private const val DIM_CONTRAST_THRESHOLD = 6.0
+private const val CHROME_MIN_CONTRAST = 4.5
+private val HEX_COLOR_REGEX = Regex("^[0-9A-Fa-f]{6}$")
+private val HEX_PAIR_REGEX = Regex("^[0-9A-Fa-f]{6}:[0-9A-Fa-f]{6}$")
+
+/**
+ * Parses a strict 6-digit `#RRGGBB` or `RRGGBB` hex string into an opaque [Color].
+ *
+ * 3-digit shorthand and 8-digit alpha strings are rejected so stored theme ids
+ * and user inputs have a single canonical representation.
+ */
+fun parseHexColor(input: String): Color? {
+    val hex = input.trim().removePrefix("#")
+    if (!HEX_COLOR_REGEX.matches(hex)) return null
+    return Color(hex.toInt(16) or OPAQUE_ALPHA)
+}
+
+/** Formats the RGB channels of [color] as uppercase `#RRGGBB`. */
+fun formatHex(color: Color): String =
+    "#%06X".format(Locale.ROOT, color.toArgb() and RGB_MASK)
+
 /** Reading color themes, Kindle-style: independent from the app theme. */
-enum class ReaderTheme(
-    val id: String,
-    val displayName: String,
-    val background: Color,
-    val foreground: Color,
-) {
-    LIGHT("light", "Light", Color(0xFFFFFFFF), Color(0xFF1A1A1A)),
-    SEPIA("sepia", "Sepia", Color(0xFFF6EFDF), Color(0xFF3D3229)),
-    DARK("dark", "Dark", Color(0xFF1F1F1F), Color(0xFFCECECE)),
-    BLACK("black", "Black", Color(0xFF000000), Color(0xFFB8B8B8)),
-
-    /*
-     * Warm night pages: the hue is in the paper and the ink themselves,
-     * so nothing is laid over the page and pictures keep their colours.
-     * See docs/adr/0069-warm-night-reading-themes.md.
-     */
-    AMBER("amber", "Amber", Color(0xFF18120C), Color(0xFFD4A373)),
-    NIGHT_RED("night_red", "Night red", Color(0xFF000000), Color(0xFFC8605A)),
-    CHARCOAL("charcoal", "Charcoal", Color(0xFF211E1A), Color(0xFFC9BEAD)),
-    ;
-
-    /**
-     * Whether this is a night page.
-     *
-     * Written out rather than measured off [background], because the
-     * chrome painted on the page picks a whole accent palette from this
-     * answer and a luminance threshold is a guess that lands differently
-     * for sepia than a person would. Exhaustive on purpose: a fifth
-     * reading theme does not compile until somebody says which side of
-     * this it is on.
-     */
+sealed interface ReaderTheme {
+    val id: String
+    val displayName: String
+    val background: Color
+    val foreground: Color
+    val chromeForeground: Color
     val isDarkPage: Boolean
-        get() = when (this) {
-            LIGHT, SEPIA -> false
-            DARK, BLACK, AMBER, NIGHT_RED, CHARCOAL -> true
-        }
-
-    /**
-     * Whether the page's colour is the point of it.
-     *
-     * Electronic paper renders these as one more grey, so there they are
-     * not offered and a page already set in one falls back to [BLACK].
-     */
     val isHued: Boolean
-        get() = when (this) {
-            LIGHT, SEPIA, DARK, BLACK -> false
-            AMBER, NIGHT_RED, CHARCOAL -> true
-        }
-
-    /**
-     * Whether the ink is kept dim on purpose.
-     *
-     * Red cannot be bright without turning orange, so the Night red ink
-     * sits close to the body-text contrast minimum. Chrome on it uses the
-     * full ink where other pages use a softened step of it, or secondary
-     * text and outlines would fall below what can be read.
-     */
     val isDim: Boolean
-        get() = this == NIGHT_RED
 
     /**
-     * The ink softened for secondary text and icons, or the full ink on
+     * The ink softened for secondary text and icons, or the full chrome ink on
      * a [isDim] page, which has no contrast to give away.
      */
-    fun faded(alpha: Float): Color = if (isDim) foreground else foreground.copy(alpha = alpha)
+    fun faded(alpha: Float): Color =
+        if (isDim) chromeForeground else chromeForeground.copy(alpha = alpha)
+
+    enum class Preset(
+        override val id: String,
+        override val displayName: String,
+        override val background: Color,
+        override val foreground: Color,
+    ) : ReaderTheme {
+        LIGHT("light", "Light", Color(0xFFFFFFFF), Color(0xFF1A1A1A)),
+        SEPIA("sepia", "Sepia", Color(0xFFF6EFDF), Color(0xFF3D3229)),
+        DARK("dark", "Dark", Color(0xFF1F1F1F), Color(0xFFCECECE)),
+        BLACK("black", "Black", Color(0xFF000000), Color(0xFFB8B8B8)),
+
+        /*
+         * Warm night pages: the hue is in the paper and the ink themselves,
+         * so nothing is laid over the page and pictures keep their colours.
+         * See docs/adr/0069-warm-night-reading-themes.md.
+         */
+        AMBER("amber", "Amber", Color(0xFF18120C), Color(0xFFD4A373)),
+        NIGHT_RED("night_red", "Night red", Color(0xFF000000), Color(0xFFC8605A)),
+        CHARCOAL("charcoal", "Charcoal", Color(0xFF211E1A), Color(0xFFC9BEAD)),
+        ;
+
+        override val chromeForeground: Color
+            get() = foreground
+
+        /**
+         * Whether this is a night page.
+         *
+         * Written out rather than measured off [background], because the
+         * chrome painted on the page picks a whole accent palette from this
+         * answer and a luminance threshold is a guess that lands differently
+         * for sepia than a person would. Exhaustive on purpose: a new preset
+         * reading theme does not compile until somebody says which side of
+         * this it is on.
+         */
+        override val isDarkPage: Boolean
+            get() = when (this) {
+                LIGHT, SEPIA -> false
+                DARK, BLACK, AMBER, NIGHT_RED, CHARCOAL -> true
+            }
+
+        /**
+         * Whether the page's colour is the point of it.
+         *
+         * Electronic paper renders these as one more grey, so there they are
+         * not offered and a page already set in one falls back to [BLACK].
+         */
+        override val isHued: Boolean
+            get() = when (this) {
+                LIGHT, SEPIA, DARK, BLACK -> false
+                AMBER, NIGHT_RED, CHARCOAL -> true
+            }
+
+        /**
+         * Whether the ink is kept dim on purpose.
+         *
+         * Red cannot be bright without turning orange, so the Night red ink
+         * sits close to the body-text contrast minimum. Chrome on it uses the
+         * full ink where other pages use a softened step of it, or secondary
+         * text and outlines would fall below what can be read.
+         */
+        override val isDim: Boolean
+            get() = this == NIGHT_RED
+    }
+
+    /**
+     * A user-defined reading palette specified by 6-digit hex page and text colours.
+     *
+     * [foreground] is sent to Readium verbatim, while [chromeForeground] falls back
+     * to white or black when [foreground] has less than 4.5:1 contrast against
+     * [background], so the reader's own controls remain visible even if an
+     * unreadable pair is chosen.
+     */
+    data class Custom(
+        val backgroundRgb: Int,
+        val foregroundRgb: Int,
+    ) : ReaderTheme {
+        constructor(background: Color, foreground: Color) : this(
+            backgroundRgb = background.toArgb() and RGB_MASK,
+            foregroundRgb = foreground.toArgb() and RGB_MASK,
+        )
+
+        override val background: Color = Color((backgroundRgb and RGB_MASK) or OPAQUE_ALPHA)
+        override val foreground: Color = Color((foregroundRgb and RGB_MASK) or OPAQUE_ALPHA)
+        val pairId: String = "%06X:%06X".format(
+            Locale.ROOT,
+            backgroundRgb and RGB_MASK,
+            foregroundRgb and RGB_MASK,
+        )
+        override val id: String = "$ID_PREFIX$pairId"
+        override val displayName: String = "Custom"
+        override val isDarkPage: Boolean = background.luminance() < DARK_PAGE_LUMINANCE_THRESHOLD
+        override val isHued: Boolean = true
+        override val isDim: Boolean = contrastRatio(foreground, background) < DIM_CONTRAST_THRESHOLD
+        override val chromeForeground: Color = when {
+            contrastRatio(foreground, background) >= CHROME_MIN_CONTRAST -> foreground
+            contrastRatio(Color.White, background) >= contrastRatio(Color.Black, background) -> Color.White
+            else -> Color.Black
+        }
+
+        override fun faded(alpha: Float): Color {
+            if (isDim) return chromeForeground
+            val candidate = chromeForeground.copy(alpha = alpha)
+            val composited = candidate.compositeOver(background)
+            return if (contrastRatio(composited, background) >= CHROME_MIN_CONTRAST) {
+                candidate
+            } else {
+                chromeForeground
+            }
+        }
+
+        override fun equals(other: Any?): Boolean =
+            other is Custom && background == other.background && foreground == other.foreground
+
+        override fun hashCode(): Int = 31 * background.hashCode() + foreground.hashCode()
+
+        companion object {
+            const val ID_PREFIX = "custom:"
+
+            fun parsePair(raw: String?): Custom? {
+                if (raw == null || !HEX_PAIR_REGEX.matches(raw)) return null
+                val sep = raw.indexOf(':')
+                val bg = raw.substring(0, sep).toInt(16)
+                val fg = raw.substring(sep + 1).toInt(16)
+                return Custom(bg, fg)
+            }
+
+            fun fromId(id: String?): Custom? {
+                if (id == null || !id.startsWith(ID_PREFIX)) return null
+                return parsePair(id.removePrefix(ID_PREFIX))
+            }
+        }
+    }
 
     companion object {
-        val Default = LIGHT
+        val LIGHT = Preset.LIGHT
+        val SEPIA = Preset.SEPIA
+        val DARK = Preset.DARK
+        val BLACK = Preset.BLACK
+        val AMBER = Preset.AMBER
+        val NIGHT_RED = Preset.NIGHT_RED
+        val CHARCOAL = Preset.CHARCOAL
 
-        fun fromId(id: String?): ReaderTheme = entries.firstOrNull { it.id == id } ?: Default
+        val entries: List<Preset> = Preset.entries
+
+        val Default: ReaderTheme = LIGHT
+
+        fun fromId(id: String?): ReaderTheme =
+            entries.firstOrNull { it.id == id } ?: Custom.fromId(id) ?: Default
+
+        fun parseHexColor(input: String): Color? =
+            com.chmouel.liseur.data.settings.parseHexColor(input)
+
+        fun formatHex(color: Color): String =
+            com.chmouel.liseur.data.settings.formatHex(color)
     }
 }
 
@@ -176,8 +306,8 @@ enum class ReaderTheme(
  *
  * [ReaderTheme] answers "what colour is the page"; every piece of
  * reading chrome asks it that. This answers "what was asked for", and
- * the two differ in exactly one case: [FOLLOW_APP], which has no
- * colours of its own and takes them from how the app is drawn.
+ * the two differ in [FOLLOW_APP], which has no colours of its own and
+ * takes them from how the app is drawn.
  *
  * That case is the point of the type. Reading themes used to be
  * unreachable from Settings and to default to [ReaderTheme.LIGHT]
@@ -189,16 +319,35 @@ enum class ReaderTheme(
  * never chose one — who has no stored id at all — lands on
  * [FOLLOW_APP].
  */
-enum class ReaderThemeChoice(val id: String, val palette: ReaderTheme?) {
-    FOLLOW_APP("follow_app", null),
-    LIGHT("light", ReaderTheme.LIGHT),
-    SEPIA("sepia", ReaderTheme.SEPIA),
-    DARK("dark", ReaderTheme.DARK),
-    BLACK("black", ReaderTheme.BLACK),
-    AMBER("amber", ReaderTheme.AMBER),
-    NIGHT_RED("night_red", ReaderTheme.NIGHT_RED),
-    CHARCOAL("charcoal", ReaderTheme.CHARCOAL),
-    ;
+sealed interface ReaderThemeChoice {
+    val id: String
+    val palette: ReaderTheme?
+
+    enum class Preset(
+        override val id: String,
+        override val palette: ReaderTheme?,
+    ) : ReaderThemeChoice {
+        FOLLOW_APP("follow_app", null),
+        LIGHT("light", ReaderTheme.LIGHT),
+        SEPIA("sepia", ReaderTheme.SEPIA),
+        DARK("dark", ReaderTheme.DARK),
+        BLACK("black", ReaderTheme.BLACK),
+        AMBER("amber", ReaderTheme.AMBER),
+        NIGHT_RED("night_red", ReaderTheme.NIGHT_RED),
+        CHARCOAL("charcoal", ReaderTheme.CHARCOAL),
+    }
+
+    data class Custom(val theme: ReaderTheme.Custom) : ReaderThemeChoice {
+        constructor(backgroundRgb: Int, foregroundRgb: Int) : this(
+            ReaderTheme.Custom(backgroundRgb, foregroundRgb),
+        )
+        constructor(background: Color, foreground: Color) : this(
+            ReaderTheme.Custom(background, foreground),
+        )
+
+        override val id: String get() = theme.id
+        override val palette: ReaderTheme.Custom get() = theme
+    }
 
     /**
      * The page this choice comes to, given how the app is drawn.
@@ -208,27 +357,43 @@ enum class ReaderThemeChoice(val id: String, val palette: ReaderTheme?) {
      * taste, dark is a lighting condition, and only the second is
      * something asking the app for a dark theme can be read as wanting.
      */
-    fun resolve(appIsDark: Boolean, eInk: Boolean = false): ReaderTheme = when {
-        palette == null -> if (appIsDark) ReaderTheme.DARK else ReaderTheme.LIGHT
-        eInk && palette.isHued -> ReaderTheme.BLACK
-        else -> palette
+    fun resolve(appIsDark: Boolean, eInk: Boolean = false): ReaderTheme {
+        val chosen = palette ?: return if (appIsDark) ReaderTheme.DARK else ReaderTheme.LIGHT
+        if (eInk && chosen is ReaderTheme.Custom) {
+            return if (chosen.isDarkPage) ReaderTheme.BLACK else ReaderTheme.LIGHT
+        }
+        if (eInk && chosen.isHued) return ReaderTheme.BLACK
+        return chosen
     }
 
     /** Whether the picker offers this choice on the current screen. */
     fun offeredOn(eInk: Boolean): Boolean = !(eInk && palette?.isHued == true)
 
     /** A warm night palette, offered behind the theme row's "Low light" swatch. */
-    val isLowLight: Boolean get() = palette?.isHued == true
+    val isLowLight: Boolean get() = this is Preset && palette?.isHued == true
 
     companion object {
-        val Default = FOLLOW_APP
+        val FOLLOW_APP = Preset.FOLLOW_APP
+        val LIGHT = Preset.LIGHT
+        val SEPIA = Preset.SEPIA
+        val DARK = Preset.DARK
+        val BLACK = Preset.BLACK
+        val AMBER = Preset.AMBER
+        val NIGHT_RED = Preset.NIGHT_RED
+        val CHARCOAL = Preset.CHARCOAL
+
+        val Default: ReaderThemeChoice = FOLLOW_APP
+
+        val entries: List<Preset> = Preset.entries
 
         val everyday: List<ReaderThemeChoice> = entries.filterNot { it.isLowLight }
 
         val lowLight: List<ReaderThemeChoice> = entries.filter { it.isLowLight }
 
         fun fromId(id: String?): ReaderThemeChoice =
-            entries.firstOrNull { it.id == id } ?: Default
+            entries.firstOrNull { it.id == id }
+                ?: ReaderTheme.Custom.fromId(id)?.let(::Custom)
+                ?: Default
     }
 }
 
@@ -914,6 +1079,7 @@ data class ReaderPrefs(
     val font: ReadingFont = ReadingFont.Default,
     val fontSize: Double = DEFAULT_FONT_SIZE,
     val themeChoice: ReaderThemeChoice = ReaderThemeChoice.Default,
+    val customTheme: ReaderTheme.Custom? = null,
     val lineHeight: Double? = null,
     val pageMargins: Double? = null,
     val topMargin: Double? = null,

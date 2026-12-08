@@ -973,6 +973,83 @@ class SettingsBackupRepositoryTest {
     }
 
     @Test
+    fun `restore accepts custom theme ids and custom swatches`() = runTest {
+        val fonts = UserFontRepository(context, this, loadCheck = { true })
+        fonts.awaitReady()
+        val app = AppSettingsRepository(store("custom-theme-app.preferences_pb"))
+        val reader = ReaderPreferencesRepository(store("custom-theme-reader.preferences_pb"))
+        val payload = JSONObject()
+            .put("app", JSONObject().put("theme_mode", "dark"))
+            .put(
+                "reader",
+                JSONObject()
+                    .put("theme", "custom:002B36:A8B5B5")
+                    .put("custom_theme", "002B36:A8B5B5"),
+            )
+        val backup = archive("custom-theme.zip", payload)
+
+        assertEquals(
+            SettingsBackupRestoreResult.Restored(0, 0, 0),
+            restore(repository(app, reader, fonts), Uri.fromFile(backup)),
+        )
+        assertEquals(
+            "custom:002B36:A8B5B5",
+            reader.prefs.first().themeChoice.id,
+        )
+        assertEquals("002B36:A8B5B5", reader.prefs.first().customTheme?.pairId)
+    }
+
+    @Test
+    fun `restore rejects malformed custom reader theme values`() = runTest {
+        val fonts = UserFontRepository(context, this, loadCheck = { true })
+        fonts.awaitReady()
+        val app = AppSettingsRepository(store("invalid-custom-theme-app.preferences_pb"))
+        val reader = ReaderPreferencesRepository(store("invalid-custom-theme-reader.preferences_pb"))
+        val invalidReaderSettings = listOf(
+            JSONObject().put("theme", "custom:002B36"),
+            JSONObject().put("theme", "custom:002B36:FFF"),
+            JSONObject().put("theme", "custom:FF002B36:A8B5B5"),
+            JSONObject().put("theme", "custom:002B36:FFA8B5B5"),
+            JSONObject().put("custom_theme", "002B36"),
+            JSONObject().put("custom_theme", "002B36:FFF"),
+            JSONObject().put("custom_theme", "FF002B36:A8B5B5"),
+            JSONObject().put("custom_theme", "002B36:FFA8B5B5"),
+        )
+
+        invalidReaderSettings.forEachIndexed { index, readerSettings ->
+            val payload = JSONObject()
+                .put("app", JSONObject().put("theme_mode", "dark"))
+                .put("reader", readerSettings)
+            val backup = archive("invalid-custom-theme-$index.zip", payload)
+            assertEquals(
+                SettingsBackupRestoreResult.Failed(SettingsBackupFailure.INVALID_ARCHIVE),
+                restore(repository(app, reader, fonts), Uri.fromFile(backup)),
+            )
+        }
+    }
+
+    @Test
+    fun `export leaves custom_theme absent when unset`() = runTest {
+        val fonts = UserFontRepository(context, this, loadCheck = { true })
+        fonts.awaitReady()
+        val app = AppSettingsRepository(store("unset-custom-theme-app.preferences_pb"))
+        val reader = ReaderPreferencesRepository(store("unset-custom-theme-reader.preferences_pb"))
+        reader.setTheme(com.chmouel.liseur.data.settings.ReaderThemeChoice.SEPIA)
+        reader.setCustomTheme(null)
+
+        val backup = File(folder.root, "unset-custom-theme.zip")
+        assertEquals(
+            SettingsBackupExportResult.Exported(0),
+            repository(app, reader, fonts).exportTo(Uri.fromFile(backup)),
+        )
+
+        ZipFile(backup).use { zip ->
+            val settings = JSONObject(zip.getInputStream(zip.getEntry("settings.json")).bufferedReader().readText())
+            assertFalse(settings.getJSONObject("reader").has("custom_theme"))
+        }
+    }
+
+    @Test
     fun `restore accepts a page margin between the slider notches`() = runTest {
         val fonts = UserFontRepository(context, this, loadCheck = { true })
         fonts.awaitReady()

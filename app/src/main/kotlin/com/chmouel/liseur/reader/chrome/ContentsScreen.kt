@@ -235,9 +235,9 @@ fun ContentsScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = theme.background,
-                        titleContentColor = theme.foreground,
-                        navigationIconContentColor = theme.foreground,
-                        actionIconContentColor = theme.foreground,
+                        titleContentColor = theme.chromeForeground,
+                        navigationIconContentColor = theme.chromeForeground,
+                        actionIconContentColor = theme.chromeForeground,
                     ),
                 )
                 val tabs: @Composable () -> Unit = {
@@ -245,7 +245,7 @@ fun ContentsScreen(
                         Tab(
                             selected = tab == entry,
                             onClick = { tab = entry },
-                            selectedContentColor = theme.foreground,
+                            selectedContentColor = theme.chromeForeground,
                             unselectedContentColor = theme.faded(0.6f),
                             text = {
                                 Text(
@@ -266,7 +266,7 @@ fun ContentsScreen(
                     TabRow(
                         selectedTabIndex = tab.ordinal,
                         containerColor = theme.background,
-                        contentColor = theme.foreground,
+                        contentColor = theme.chromeForeground,
                     ) {
                         tabs()
                     }
@@ -274,7 +274,7 @@ fun ContentsScreen(
                     ScrollableTabRow(
                         selectedTabIndex = tab.ordinal,
                         containerColor = theme.background,
-                        contentColor = theme.foreground,
+                        contentColor = theme.chromeForeground,
                         edgePadding = 0.dp,
                     ) {
                         tabs()
@@ -351,13 +351,13 @@ fun ContentsScreen(
                                 trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null) },
                                 colors = ListItemDefaults.colors(
                                     containerColor = Color.Transparent,
-                                    headlineColor = theme.foreground,
+                                    headlineColor = theme.chromeForeground,
                                     supportingColor = theme.faded(0.65f),
                                     trailingIconColor = theme.faded(0.65f),
                                 ),
                                 modifier = Modifier.clickable(onClick = onOpenVocabulary),
                             )
-                            HorizontalDivider(color = theme.foreground.copy(alpha = 0.08f))
+                            HorizontalDivider(color = theme.chromeForeground.copy(alpha = 0.08f))
                         },
                         onSelected = onAnnotationSelected,
                         onToggleExpanded = toggleExpanded,
@@ -417,7 +417,7 @@ private fun ContentsList(
                 current = index == currentIndex,
                 onClick = { onEntrySelected(entry.link) },
             )
-            HorizontalDivider(color = theme.foreground.copy(alpha = 0.08f))
+            HorizontalDivider(color = theme.chromeForeground.copy(alpha = 0.08f))
         }
     }
 }
@@ -457,7 +457,7 @@ private fun AnnotationList(
                 onToggleExpanded = { onToggleExpanded(annotation) },
                 onDelete = { onDeleted(annotation) },
             )
-            HorizontalDivider(color = theme.foreground.copy(alpha = 0.08f))
+            HorizontalDivider(color = theme.chromeForeground.copy(alpha = 0.08f))
         }
     }
 }
@@ -548,7 +548,7 @@ private fun AnnotationRow(
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = theme.foreground,
+                    color = theme.chromeForeground,
                     maxLines = if (expanded) Int.MAX_VALUE else 4,
                     overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                     onTextLayout = { layout ->
@@ -568,7 +568,7 @@ private fun AnnotationRow(
                     },
                     fontStyle = if (bookNote) FontStyle.Normal else FontStyle.Italic,
                     color = if (bookNote) {
-                        theme.foreground
+                        theme.chromeForeground
                     } else {
                         theme.faded(0.75f)
                     },
@@ -662,7 +662,7 @@ private fun ContentsRow(
                 .width(3.dp)
                 .height(20.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (current) theme.foreground else Color.Transparent),
+                .background(if (current) theme.chromeForeground else Color.Transparent),
         )
         Column(Modifier.weight(1f)) {
             Text(
@@ -675,7 +675,7 @@ private fun ContentsRow(
                     MaterialTheme.typography.bodyMedium
                 },
                 fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (entry.depth == 0) theme.foreground else theme.faded(0.82f),
+                color = if (entry.depth == 0) theme.chromeForeground else theme.faded(0.82f),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )

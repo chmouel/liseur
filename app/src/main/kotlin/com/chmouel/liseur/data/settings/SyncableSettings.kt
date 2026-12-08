@@ -93,6 +93,25 @@ fun syncableSettings(
         },
     ),
     SyncableSetting(
+        key = "reader.custom_theme",
+        read = { reader.prefs.first().customTheme?.pairId ?: SETTING_UNSET },
+        write = { raw ->
+            if (raw == SETTING_UNSET) {
+                reader.setCustomTheme(null)
+                true
+            } else {
+                val custom = ReaderTheme.Custom.parsePair(raw)
+                if (custom == null || custom.pairId != raw) {
+                    false
+                } else {
+                    reader.setCustomTheme(custom)
+                    true
+                }
+            }
+        },
+        affectsOpenBook = false,
+    ),
+    SyncableSetting(
         key = "reader.line_height",
         read = { reader.prefs.first().lineHeight.orUnset() },
         write = { raw ->

@@ -847,6 +847,17 @@
     <string name="reader_theme_amber">琥珀</string>
     <string name="reader_theme_night_red">夜间红</string>
     <string name="reader_theme_charcoal">炭灰</string>
+    <string name="reader_theme_custom">自定义</string>
+    <string name="reader_theme_custom_title">自定义主题</string>
+    <string name="reader_theme_custom_edit">编辑</string>
+    <string name="reader_theme_custom_summary">%1$s 于 %2$s</string>
+    <string name="reader_theme_custom_text">文字</string>
+    <string name="reader_theme_custom_page">页面</string>
+    <string name="reader_theme_custom_swap">交换文字与页面颜色</string>
+    <string name="reader_theme_custom_contrast_aaa">%1$.1f:1 · AAA</string>
+    <string name="reader_theme_custom_contrast_aa">%1$.1f:1 · AA</string>
+    <string name="reader_theme_custom_contrast_low">%1$.1f:1 · 低对比度</string>
+    <string name="reader_theme_custom_apply">应用</string>
     <string name="reader_low_light">弱光</string>
     <string name="reader_low_light_hint">暖色页面，蓝光更少，适合夜间阅读。</string>
     <string name="reader_low_light_sample">灯光微弱，书页在安静的房间里柔和地发着光。</string>

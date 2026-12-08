@@ -53,7 +53,7 @@ fun TranslatedPageMark(
         Icon(
             Icons.Outlined.Translate,
             contentDescription = null,
-            tint = theme.foreground.copy(alpha = alpha),
+            tint = theme.chromeForeground.copy(alpha = alpha),
             modifier = Modifier.padding(top = 10.dp).size(16.dp),
         )
     }

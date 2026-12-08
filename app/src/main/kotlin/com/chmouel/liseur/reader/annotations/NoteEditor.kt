@@ -109,7 +109,7 @@ fun NoteEditor(
     canClear: Boolean = true,
 ) {
     val eInk = LocalEInk.current
-    val ink = theme.foreground
+    val ink = theme.chromeForeground
     val paper = theme.background
     // A wash under half ink dithers to grey on electronic paper.
     val quiet = if (eInk) ink else theme.faded(0.6f)

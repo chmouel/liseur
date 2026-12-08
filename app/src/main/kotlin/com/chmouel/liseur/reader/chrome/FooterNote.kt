@@ -107,7 +107,7 @@ fun FooterNote(
                 .background(theme.background)
                 .border(
                     width = 1.dp,
-                    color = theme.foreground.copy(alpha = 0.15f),
+                    color = theme.chromeForeground.copy(alpha = 0.15f),
                     shape = RoundedCornerShape(FOOTER_NOTE_RADIUS),
                 )
                 .padding(horizontal = 12.dp, vertical = 6.dp)

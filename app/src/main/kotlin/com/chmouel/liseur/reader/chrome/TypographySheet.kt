@@ -88,6 +88,7 @@ fun TypographySheet(
             ReadingThemeRow(
                 selected = prefs.themeChoice,
                 resolved = readingTheme,
+                customTheme = prefs.customTheme,
                 onSelected = onThemeSelected,
             )
             ReadingFontSizeSlider(

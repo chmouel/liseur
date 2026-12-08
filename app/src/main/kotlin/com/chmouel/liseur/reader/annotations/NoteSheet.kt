@@ -82,7 +82,7 @@ fun NoteSheet(
     onDismiss: () -> Unit,
 ) {
     val eInk = LocalEInk.current
-    val ink = theme.foreground
+    val ink = theme.chromeForeground
     // A wash under half ink dithers to grey on electronic paper; there the
     // quieter text is simply the ink.
     val quiet = if (eInk) ink else theme.faded(0.7f)

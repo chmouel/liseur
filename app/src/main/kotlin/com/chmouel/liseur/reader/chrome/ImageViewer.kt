@@ -157,7 +157,7 @@ fun ImageViewer(image: ViewedImage, theme: ReaderTheme, onDismiss: () -> Unit) {
     val onPaper = LocalEInk.current
     // The scrim, and the one colour everything drawn over it is in.
     val backdrop = if (onPaper) theme.background else Color.Black
-    val ink = if (onPaper) theme.foreground else Color.White
+    val ink = if (onPaper) theme.chromeForeground else Color.White
     // Deliberately not a state object: the whole point of accumulating a
     // gesture is that no frame of it recomposes anything.
     val pending = remember(image) { PendingGesture() }

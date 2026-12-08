@@ -805,6 +805,17 @@
     <string name="reader_theme_amber">Amber</string>
     <string name="reader_theme_night_red">Night red</string>
     <string name="reader_theme_charcoal">Charcoal</string>
+    <string name="reader_theme_custom">Custom</string>
+    <string name="reader_theme_custom_title">Custom theme</string>
+    <string name="reader_theme_custom_edit">Edit</string>
+    <string name="reader_theme_custom_summary">%1$s on %2$s</string>
+    <string name="reader_theme_custom_text">Text</string>
+    <string name="reader_theme_custom_page">Page</string>
+    <string name="reader_theme_custom_swap">Swap text and page colours</string>
+    <string name="reader_theme_custom_contrast_aaa">%1$.1f:1 · AAA</string>
+    <string name="reader_theme_custom_contrast_aa">%1$.1f:1 · AA</string>
+    <string name="reader_theme_custom_contrast_low">%1$.1f:1 · Low contrast</string>
+    <string name="reader_theme_custom_apply">Apply</string>
     <string name="reader_low_light">Low light</string>
     <string name="reader_low_light_hint">Warm pages with less blue light, for reading at night.</string>
     <string name="reader_low_light_sample">The lamp burned low, and the page glowed softly in the quiet room.</string>
