@@ -120,6 +120,33 @@ class QuoteScannerTest {
         }
     }
 
+    @Test
+    fun `quote extraction stops at the retained character limit`() = runBlocking {
+        val epub = File(folder.root, "long.epub")
+        val paragraph = "a".repeat(10_000)
+        writeEpub(epub, extraChapters = 4, extraChapter = page(*Array(30) { paragraph }))
+
+        openPublication(epub).use { publication ->
+            val blocks = requireNotNull(QuoteScanner.extract(publication, 1.0)).blocks
+            assertTrue(blocks.any { it.text == early })
+            val retained = blocks.sumOf { it.text.length }
+            assertTrue(retained <= 1024 * 1024)
+            assertTrue(retained + paragraph.length > 1024 * 1024)
+        }
+    }
+
+    @Test
+    fun `quote extraction stops at the retained block limit`() = runBlocking {
+        val epub = File(folder.root, "many-paragraphs.epub")
+        writeEpub(epub, extraChapters = 24, extraChapter = page(*Array(400) { "A short paragraph." }))
+
+        openPublication(epub).use { publication ->
+            val blocks = requireNotNull(QuoteScanner.extract(publication, 1.0)).blocks
+            assertTrue(blocks.any { it.text == early })
+            assertEquals(8192, blocks.size)
+        }
+    }
+
     private suspend fun openPublication(epub: File): Publication {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val http = DefaultHttpClient()
@@ -142,7 +169,12 @@ class QuoteScannerTest {
         *Array(12) { "Tobin carried the sacks in from the cart and set them by the door again." },
     )
 
-    private fun writeEpub(target: File, secondChapter: String = chapter(late), extraChapters: Int = 0) {
+    private fun writeEpub(
+        target: File,
+        secondChapter: String = chapter(late),
+        extraChapters: Int = 0,
+        extraChapter: String = chapter(late),
+    ) {
         val extra = (1..extraChapters).map { "extra$it" }
         ZipOutputStream(target.outputStream()).use { zip ->
             val mimetype = "application/epub+zip".toByteArray()
@@ -203,7 +235,7 @@ class QuoteScannerTest {
             )
             put("OEBPS/one.xhtml", chapter(early))
             put("OEBPS/two.xhtml", secondChapter)
-            for (id in extra) put("OEBPS/$id.xhtml", chapter(late))
+            for (id in extra) put("OEBPS/$id.xhtml", extraChapter)
         }
     }
 }
