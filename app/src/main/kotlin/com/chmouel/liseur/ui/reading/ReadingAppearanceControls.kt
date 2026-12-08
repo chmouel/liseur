@@ -267,7 +267,7 @@ fun ReadingThemeRow(
         } else if (selected is ReaderThemeChoice.Custom && !eInk) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -279,6 +279,7 @@ fun ReadingThemeRow(
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = { customDialogOpen = true }) {
                     Text(text = stringResource(R.string.reader_theme_custom_edit))

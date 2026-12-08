@@ -89,7 +89,9 @@ fun syncableSettings(
         key = "reader.theme",
         read = { reader.prefs.first().themeChoice.id },
         write = { raw ->
-            writeById(raw, ReaderThemeChoice::fromId, { it.id }) { reader.setTheme(it) }
+            writeById(raw, ReaderThemeChoice::fromId, { it.id }) {
+                reader.setTheme(it, rememberCustom = false)
+            }
         },
     ),
     SyncableSetting(
