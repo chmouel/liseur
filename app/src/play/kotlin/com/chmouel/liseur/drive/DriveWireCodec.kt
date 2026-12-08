@@ -195,7 +195,7 @@ internal data class DrivePositionBody(
     val unreadResetAt: Long?,
     val readAt: Long?,
     val updatedAt: Long,
-    val adoptedPositionFp: String? = null,
+    val adoptedPositions: Map<String, String> = emptyMap(),
     val positionRevision: Long? = null,
 )
 
@@ -867,7 +867,7 @@ internal object DriveWireCodec {
         body.totalProgression?.let { prog ->
             require(prog.isFinite() && prog in 0.0..1.0) { "Invalid totalProgression: $prog" }
         }
-        return mutableMapOf(
+        return mutableMapOf<String, Any?>(
             "workKey" to body.workKey,
             "deviceId" to body.deviceId,
             "editionSha" to body.editionSha,
@@ -880,7 +880,7 @@ internal object DriveWireCodec {
             "readAt" to body.readAt,
             "updatedAt" to body.updatedAt,
         ).apply {
-            body.adoptedPositionFp?.let { put("adoptedPositionFp", it) }
+            if (body.adoptedPositions.isNotEmpty()) put("adoptedPositions", body.adoptedPositions)
             body.positionRevision?.let { put("positionRevision", it) }
         }
     }
@@ -905,7 +905,9 @@ internal object DriveWireCodec {
             unreadResetAt = json.optNullableLong("unreadResetAt"),
             readAt = json.optNullableLong("readAt"),
             updatedAt = json.optLong("updatedAt", 0L),
-            adoptedPositionFp = json.optNullableString("adoptedPositionFp"),
+            adoptedPositions = json.optJSONObject("adoptedPositions")?.let { positions ->
+                positions.keys().asSequence().associateWith { positions.optString(it) }
+            }.orEmpty(),
             positionRevision = json.optNullableLong("positionRevision"),
         )
     }

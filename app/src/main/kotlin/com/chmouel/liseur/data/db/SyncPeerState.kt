@@ -47,6 +47,7 @@ data class SyncPeerState(
     @ColumnInfo(name = "acked_status_revision", defaultValue = "0")
     val ackedStatusRevision: Long = 0,
     @ColumnInfo(name = "pending_drive_position_json") val pendingDrivePositionJson: String? = null,
+    @ColumnInfo(name = "drive_agreed_position_fp") val driveAgreedPositionFp: String? = null,
     @ColumnInfo(name = "drive_adopted_position_fp") val driveAdoptedPositionFp: String? = null,
     @ColumnInfo(name = "agreed_locator_json") val agreedLocatorJson: String? = null,
     @ColumnInfo(name = "agreed_progression") val agreedProgression: Double? = null,
@@ -101,6 +102,8 @@ data class SyncPeerState(
     /** Whether a partner's pending status act still needs this device's answer. */
     val hasPendingStatusAct: Boolean get() = hasPendingStatus && pendingChoice() != null
 }
+
+data class DrivePositionAgreement(val writer: String, val fingerprint: String)
 
 @Dao
 abstract class SyncPeerStateDao {
@@ -426,8 +429,14 @@ abstract class SyncPeerStateDao {
         revision: Long,
     )
 
-    @Query("UPDATE sync_peer_state SET drive_adopted_position_fp = :fp WHERE book_url = :bookUrl AND peer_id = :peerId")
-    abstract suspend fun setDriveAdoptedPosition(bookUrl: String, peerId: String, fp: String?)
+    @Query(
+        """
+        SELECT substr(peer_id, length(:account) + 2) AS writer, drive_agreed_position_fp AS fingerprint
+        FROM sync_peer_state WHERE book_url = :bookUrl AND drive_agreed_position_fp IS NOT NULL
+          AND substr(peer_id, 1, length(:account) + 1) = :account || '/'
+        """,
+    )
+    abstract suspend fun drivePositionAgreements(bookUrl: String, account: String): List<DrivePositionAgreement>
 
     @Transaction
     open suspend fun settlePositionRevision(bookUrl: String, peerId: String, revision: Long) {
@@ -497,7 +506,7 @@ abstract class SyncPeerStateDao {
             acked_revision = :ackedRevision,
             agreed_progression = :progression,
             agreed_locator_json = :locatorJson,
-            drive_adopted_position_fp = :adoptedPositionFp, pending_drive_position_json = NULL,
+            drive_adopted_position_fp = :adoptedPositionFp, drive_agreed_position_fp = :agreedPositionFp, pending_drive_position_json = NULL,
             agreed_status = :status,
             pending_progression = NULL,
             pending_locator_json = NULL,
@@ -519,15 +528,16 @@ abstract class SyncPeerStateDao {
         now: Long,
         locatorJson: String? = null,
         adoptedPositionFp: String? = null,
+        agreedPositionFp: String? = null,
     ): Int
 
     @Query(
         """
         INSERT OR IGNORE INTO sync_peer_state (
             book_url, peer_id, acked_revision,
-            agreed_progression, agreed_status, agreed_locator_json, drive_adopted_position_fp, has_pending, synced_at
+            agreed_progression, agreed_status, agreed_locator_json, drive_adopted_position_fp, drive_agreed_position_fp, has_pending, synced_at
         )
-        VALUES (:bookUrl, :peerId, :ackedRevision, :progression, :status, :locatorJson, :adoptedPositionFp, 0, :now)
+        VALUES (:bookUrl, :peerId, :ackedRevision, :progression, :status, :locatorJson, :adoptedPositionFp, :agreedPositionFp, 0, :now)
         """,
     )
     abstract suspend fun insertSettled(
@@ -539,6 +549,7 @@ abstract class SyncPeerStateDao {
         now: Long,
         locatorJson: String? = null,
         adoptedPositionFp: String? = null,
+        agreedPositionFp: String? = null,
     )
 
     @Transaction
@@ -551,6 +562,7 @@ abstract class SyncPeerStateDao {
         now: Long,
         locatorJson: String? = null,
         adoptedPositionFp: String? = null,
+        agreedPositionFp: String? = null,
     ) {
         val updated = updateSettled(
             bookUrl = bookUrl,
@@ -561,6 +573,7 @@ abstract class SyncPeerStateDao {
             now = now,
             locatorJson = locatorJson,
             adoptedPositionFp = adoptedPositionFp,
+            agreedPositionFp = agreedPositionFp,
         )
         if (updated == 0) {
             insertSettled(
@@ -572,6 +585,7 @@ abstract class SyncPeerStateDao {
                 now = now,
                 locatorJson = locatorJson,
                 adoptedPositionFp = adoptedPositionFp,
+                agreedPositionFp = agreedPositionFp,
             )
         }
     }

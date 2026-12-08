@@ -1169,6 +1169,13 @@ class DrivePhase6CompactionAndResilienceTest {
             progressB.openBooks.leave(stub)
         }
         assertEquals(0.7, progressB.get(stub)!!.totalProgression!!, 0.0001)
+        // A third reader agrees at the same place before B's next publication.
+        val c = createDevice(deviceId = "dev-c")
+        c.connect()
+        assertEquals(SyncOutcome.Success, c.changeEngine.sync().outcome)
+        assertEquals(SyncOutcome.Success, b.changeEngine.sync().outcome)
+        val agreements = b.liseurDb.syncPeerStateDao().drivePositionAgreements(stub, DriveLibrarySync.accountPeerId(PERM_ID))
+        assertEquals(setOf("dev-a", "dev-c"), agreements.map { it.writer }.toSet())
         val progressA = a.liseurDb.readingProgressDao()
         val previous = progressA.get(book.url)!!
         progressA.upsert(previous.copy(
