@@ -167,6 +167,7 @@ internal class DrivePositionSync(
                     bookUrl = bookUrl,
                     peerId = state.peerId,
                     ackedRevision = progress.localRevision,
+                    locatorJson = progress.locatorJson,
                     progression = progress.totalProgression,
                     status = status.wireName,
                     now = now,
@@ -303,6 +304,7 @@ internal class DrivePositionSync(
                         bookUrl = bookUrl,
                         peerId = state.peerId,
                         ackedRevision = atRevision + 1L,
+                        locatorJson = locator,
                         progression = progression,
                         status = status.wireName,
                         now = now,
@@ -780,6 +782,9 @@ internal class DrivePositionSync(
             progress.hasPendingUnreadReset(peerState.ackedRevision)
     }
 
+    private fun DriveRecordState.lastPublishedPosition(): String? =
+        publishedPositionJson ?: bodyJson.takeIf { publishedFp == versionFp }
+
     /** Collects dirty `position` and `furthest` (peaks + resets) records for publication. */
     suspend fun collectDirtyRecords(
         permissionId: String,
@@ -871,6 +876,7 @@ internal class DrivePositionSync(
                         versionFp = record.fp,
                         versionOp = DriveRecordState.OP_PUT,
                         publishedFp = existing?.publishedFp,
+                        publishedPositionJson = existing?.lastPublishedPosition(),
                         contentFp = contentFp,
                         ancestorsJson = DriveCanonicalJson.encode(anc),
                         resRefsJson = "[]",
@@ -1202,7 +1208,9 @@ internal class DrivePositionSync(
             for (record in records) {
                 if (record.d != DriveWireCodec.DOMAIN_POSITION && record.d != DriveWireCodec.DOMAIN_FURTHEST) continue
                 val existing = recordStates.get(permissionId, record.d, record.k) ?: continue
-                if (existing.versionFp == record.fp) {
+                if (record.d == DriveWireCodec.DOMAIN_POSITION) {
+                    recordStates.upsert(existing.copy(publishedFp = record.fp, publishedPositionJson = record.body?.toString()))
+                } else if (existing.versionFp == record.fp) {
                     recordStates.upsert(existing.copy(publishedFp = record.fp))
                 }
             }
@@ -1649,11 +1657,12 @@ internal class DrivePositionSync(
 
         val echoedBaseline = if (baseline == null && hadPositionDebt && hadDeliveryDebt) {
             val published = recordStates.get(permissionId, DriveWireCodec.DOMAIN_POSITION, positionRecordKey(body.workKey, localDeviceId))
-            published?.takeIf { it.publishedFp == it.versionFp }?.bodyJson
+            published?.lastPublishedPosition()
                 ?.let { DriveWireCodec.decodePositionBody(JSONObject(it)) }
-                ?.takeIf { it.totalProgression == body.totalProgression && it.readAt == body.readAt &&
-                    (ExactLocatorAnchor.agreement(it.locatorJson, body.locatorJson) ?: true) }
-                ?.let { ReadingBaseline(it.totalProgression, remotePosStatus) }
+                ?.takeIf { snapshot ->
+                    snapshot.totalProgression == body.totalProgression && snapshot.readAt == body.readAt &&
+                        ExactLocatorAnchor.agreement(snapshot.locatorJson, body.locatorJson) != false
+                }
         } else null
 
         val exactRemote = if (sameEdition && ExactLocatorAnchor.isExactJson(body.locatorJson)) {
@@ -1674,10 +1683,12 @@ internal class DrivePositionSync(
         val decision = reconcileReadingState(
             local = localState,
             remote = remoteState,
-            baseline = baseline ?: echoedBaseline,
+            baseline = baseline ?: echoedBaseline?.let { ReadingBaseline(it.totalProgression, remotePosStatus) },
             localDirty = hadPositionDebt,
             localUnreadOverride = stored?.override == FinishedOverride.UNREAD && !importedReset,
             unreadResetUndelivered = stored?.hasPendingUnreadReset(deliveryState?.ackedRevision ?: 0L) == true && !importedReset,
+            localAtAgreedAnchor = ExactLocatorAnchor.agreement(stored?.locatorJson, peerState?.agreedLocatorJson ?: echoedBaseline?.locatorJson),
+            remoteAtAgreedAnchor = ExactLocatorAnchor.agreement(exactRemote, peerState?.agreedLocatorJson ?: echoedBaseline?.locatorJson),
             exactPositionAgreement = ExactLocatorAnchor.agreement(stored?.locatorJson, exactRemote),
         )
 
@@ -1687,6 +1698,7 @@ internal class DrivePositionSync(
                     bookUrl = bookUrl,
                     peerId = writerPeerId,
                     ackedRevision = stored?.localRevision ?: 0L,
+                    locatorJson = exactRemote,
                     progression = stored?.totalProgression,
                     status = localState?.status?.wireName,
                     now = now,
@@ -1727,6 +1739,7 @@ internal class DrivePositionSync(
                             bookUrl = bookUrl,
                             peerId = writerPeerId,
                             ackedRevision = expected + 1L,
+                            locatorJson = exactRemote,
                             progression = progression,
                             status = decision.state.status.wireName,
                             now = now,

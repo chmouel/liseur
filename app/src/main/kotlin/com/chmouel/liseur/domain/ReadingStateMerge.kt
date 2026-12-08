@@ -234,6 +234,8 @@ fun reconcileReadingState(
     localUnreadOverride: Boolean = false,
     unreadResetUndelivered: Boolean = false,
     exactPositionAgreement: Boolean? = null,
+    localAtAgreedAnchor: Boolean? = null,
+    remoteAtAgreedAnchor: Boolean? = null,
 ): SyncDecision {
     if (local == null && remote == null) return SyncDecision.InSync
     if (local == null) return SyncDecision.Pull(checkNotNull(remote))
@@ -270,9 +272,8 @@ fun reconcileReadingState(
     // Competing moves keep the furthest position without comparing clocks
     if (exactPositionAgreement == false) {
         return when {
-            !localDirty -> SyncDecision.Pull(remote)
-            baseline?.progression == remote.progression && baseline.status == remote.status &&
-                local.progression != remote.progression -> SyncDecision.Push(local)
+            !localDirty || localAtAgreedAnchor == true -> SyncDecision.Pull(remote)
+            remoteAtAgreedAnchor == true -> SyncDecision.Push(local)
             else -> furthestPosition(local, remote)
         }
     }

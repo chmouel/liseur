@@ -1017,6 +1017,11 @@ class DrivePhase6CompactionAndResilienceTest {
                 positionRevision = 2L,
             ),
         )
+        // A retry starts with an unpublished outgoing head and B's echo still pending.
+        val pending = devA.driveSync.positionSync.collectDirtyRecords(PERM_ID, "dev-a") {
+            "001745700005000-0001-dev-a"
+        }
+        assertTrue(pending.records.any { it.d == DriveWireCodec.DOMAIN_POSITION })
         assertEquals(SyncOutcome.Success, devA.changeEngine.sync().outcome)
         assertEquals(SyncOutcome.Success, devB.changeEngine.sync().outcome)
 
