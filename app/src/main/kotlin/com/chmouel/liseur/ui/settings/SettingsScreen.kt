@@ -74,7 +74,6 @@ import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.remote.PositionSyncStatus
 import com.chmouel.liseur.data.remote.ServerKind
 import com.chmouel.liseur.data.remote.SyncFailure
-import com.chmouel.liseur.data.remote.SyncReport
 import com.chmouel.liseur.data.settings.AppSettings
 import com.chmouel.liseur.data.settings.ReaderThemeChoice
 import com.chmouel.liseur.data.settings.ThemeMode
@@ -133,7 +132,6 @@ fun SettingsScreen(
     /** Rows for the AI features and the services they use: translation, the reading companion, servers and keys. */
     intelligenceRows: @Composable () -> Unit = {},
     serverSyncStatus: Flow<PositionSyncStatus> = flowOf(PositionSyncStatus.Idle),
-    serverSyncReport: Flow<SyncReport> = flowOf(SyncReport()),
     kosyncPeer: Flow<KosyncPeer?> = flowOf(null),
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -348,13 +346,11 @@ fun SettingsScreen(
                     RowDivider()
                     val catalog by server.collectAsStateWithLifecycle(null)
                     val syncStatus by serverSyncStatus.collectAsStateWithLifecycle(PositionSyncStatus.Idle)
-                    val syncReport by serverSyncReport.collectAsStateWithLifecycle(SyncReport())
                     val peer by kosyncPeer.collectAsStateWithLifecycle(null)
                     val paired = peer != null && catalog?.kind?.hostsKosyncPeer == true
                     val rowState = resolveBookServerRowState(
                         server = catalog,
                         syncStatus = syncStatus,
-                        syncReport = syncReport,
                         paired = paired,
                     )
                     val serverSummary = catalog?.let { current ->
@@ -362,7 +358,7 @@ fun SettingsScreen(
                         ConnectedProviderSummary(
                             choice = ServerProviderChoice.Remote(current.kind),
                             title = stringResource(current.kind.labelRes()),
-                            detailSubtitle = bookServerRowSubtitle(current, rowState, syncStatus, syncReport, paired),
+                            detailSubtitle = bookServerRowSubtitle(current, rowState, syncStatus, paired),
                             badge = ProviderStatusBadge(
                                 label = stringResource(labelRes),
                                 tone = tone,
@@ -531,13 +527,12 @@ internal fun BackupActionRow(
 internal fun resolveBookServerRowState(
     server: RemoteServer?,
     syncStatus: PositionSyncStatus,
-    syncReport: SyncReport,
     paired: Boolean,
 ): ServerUiConnectionState {
     if (server == null) return ServerUiConnectionState.DISCONNECTED
     if (server.needsLiseurSyncPairing) return ServerUiConnectionState.PAUSED
     if (syncStatus == PositionSyncStatus.Syncing) return ServerUiConnectionState.SYNCING
-    if (syncStatus is PositionSyncStatus.Failed || syncReport.unresolved > 0) return ServerUiConnectionState.ERROR
+    if (syncStatus is PositionSyncStatus.Failed) return ServerUiConnectionState.ERROR
     if (server.kind == ServerKind.CUSTOM && !paired) return ServerUiConnectionState.PAUSED
     return resolveServerUiConnectionState(
         server = server,
@@ -552,7 +547,6 @@ private fun bookServerRowSubtitle(
     server: RemoteServer?,
     state: ServerUiConnectionState,
     syncStatus: PositionSyncStatus,
-    syncReport: SyncReport,
     paired: Boolean,
 ): String {
     if (server == null) return stringResource(R.string.settings_account_detail)
@@ -566,13 +560,6 @@ private fun bookServerRowSubtitle(
         return when {
             failed == SyncFailure.LocalNetworkBlocked ->
                 stringResource(R.string.server_row_local_network, kindLabel)
-            syncReport.unresolved > 0 ->
-                pluralStringResource(
-                    R.plurals.server_row_needs_review,
-                    syncReport.unresolved,
-                    kindLabel,
-                    syncReport.unresolved,
-                )
             else -> stringResource(R.string.server_row_sync_failed, kindLabel)
         }
     }

@@ -198,10 +198,8 @@ sealed interface SyncDecision {
     /** The two sides agree closely enough to leave alone. */
     data object InSync : SyncDecision
 
-    /** The server moved and this device did not: adopt its position. */
     data class Pull(val state: ReadingState) : SyncDecision
 
-    /** This device moved and the server did not: send it. */
     data class Push(val state: ReadingState) : SyncDecision
 
     /**
@@ -211,19 +209,6 @@ sealed interface SyncDecision {
      * stands.
      */
     data class AdoptStatus(val status: ReadingStatus) : SyncDecision
-
-    /**
-     * Both sides moved since they last agreed. Preserve both, choose
-     * neither — here.
-     *
-     * The merge cannot pick a winner soundly: taking the newer position
-     * would trust two clocks that cannot be compared. The remote state
-     * stays on disk until the book is next opened, where the reader
-     * takes the further of the two and is offered the way back — a
-     * deliberate reread is one tap from being restored, rather than a
-     * question to answer before every book.
-     */
-    data class Conflict(val local: ReadingState, val remote: ReadingState) : SyncDecision
 }
 
 /**
@@ -282,12 +267,10 @@ fun reconcileReadingState(
     // Percentage-only partners need a tolerance for rounding and layout.
     // An exact same-edition anchor does not: if it differs, silently calling
     // the two places equal is precisely the position loss exact sync avoids.
-    // A clean local side can take it immediately. If this device also moved,
-    // preserve both sides as a conflict rather than guessing which action was
-    // intentional.
+    // Competing moves keep the furthest position without comparing clocks
     if (exactPositionAgreement == false) {
         return if (localDirty) {
-            SyncDecision.Conflict(local, remote)
+            furthestPosition(local, remote)
         } else {
             SyncDecision.Pull(remote)
         }
@@ -304,10 +287,17 @@ fun reconcileReadingState(
     return when {
         !localMoved && remoteMoved -> SyncDecision.Pull(remote)
         localMoved && !remoteMoved -> SyncDecision.Push(local)
-        localMoved && remoteMoved -> SyncDecision.Conflict(local, remote)
+        localMoved && remoteMoved -> furthestPosition(local, remote)
         else -> SyncDecision.InSync
     }
 }
+
+private fun furthestPosition(local: ReadingState, remote: ReadingState): SyncDecision =
+    if (local.progression == null || checkNotNull(remote.progression) > local.progression) {
+        SyncDecision.Pull(remote)
+    } else {
+        SyncDecision.Push(local)
+    }
 
 /** Whether a side has genuinely left the place both sides agreed on. */
 private fun movedFrom(

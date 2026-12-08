@@ -492,10 +492,6 @@
         <item quantity="one">Última sincronización: %1$d posición de lectura enviada</item>
         <item quantity="other">Última sincronización: %1$d posiciones de lectura enviadas</item>
     </plurals>
-    <plurals name="server_sync_unresolved">
-        <item quantity="one">%1$d libro espera a que elijas una posición. Se te preguntará al abrirlo.</item>
-        <item quantity="other">%1$d libros esperan a que elijas una posición. Se te preguntará al abrirlos.</item>
-    </plurals>
     <plurals name="server_sync_stranded">
         <item quantity="one">%1$d libro guarda lectura de otro inicio de sesión. Esa posición se queda aquí y no se enviará.</item>
         <item quantity="other">%1$d libros guardan lectura de otro inicio de sesión. Esas posiciones se quedan aquí y no se enviarán.</item>
@@ -1049,11 +1045,6 @@
     <string name="server_row_re_pair" formatted="true">%1$s · Inicia sesión de nuevo para sincronizar</string>
     <string name="server_row_local_network" formatted="true">%1$s · Se necesita acceso a la red local</string>
     <string name="server_row_sync_failed" formatted="true">%1$s · No se pudo sincronizar el progreso</string>
-    <plurals name="server_row_needs_review">
-        <item quantity="one">%1$s · %2$d libro requiere revisión</item>
-        <item quantity="many">%1$s · %2$d de libros requieren revisión</item>
-        <item quantity="other">%1$s · %2$d libros requieren revisión</item>
-    </plurals>
     <string name="settings_search">Buscar en los ajustes</string>
     <string name="settings_search_prompt">Escribe una palabra del nombre o la descripción de un ajuste.</string>
     <string name="settings_search_no_results">Ningún ajuste coincide con «%1$s».</string>

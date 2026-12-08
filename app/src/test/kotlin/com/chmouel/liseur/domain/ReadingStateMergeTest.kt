@@ -110,7 +110,7 @@ class ReadingStateMergeTest {
     }
 
     @Test
-    fun `different exact anchors preserve two locally changed positions`() {
+    fun `different exact anchors keep the further remote position`() {
         val decision = reconcileReadingState(
             local = state(0.072),
             remote = state(0.074),
@@ -119,7 +119,51 @@ class ReadingStateMergeTest {
             exactPositionAgreement = false,
         )
 
-        assertTrue(decision is SyncDecision.Conflict)
+        assertEquals(0.074, (decision as SyncDecision.Pull).state.progression)
+    }
+
+    @Test
+    fun `different exact anchors keep the further local position inside percentage tolerance`() {
+        val local = state(0.074)
+        assertEquals(
+            SyncDecision.Push(local),
+            reconcileReadingState(
+                local = local,
+                remote = state(0.072),
+                baseline = baseline(0.071),
+                localDirty = true,
+                exactPositionAgreement = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `different exact anchors at equal progression keep the local position`() {
+        val local = state(0.074)
+        assertEquals(
+            SyncDecision.Push(local),
+            reconcileReadingState(
+                local = local,
+                remote = state(0.074),
+                baseline = baseline(0.071),
+                localDirty = true,
+                exactPositionAgreement = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `a missing local position takes the remote start of the book`() {
+        val remote = state(0.0)
+        assertEquals(
+            SyncDecision.Pull(remote),
+            reconcileReadingState(
+                local = state(null),
+                remote = remote,
+                baseline = null,
+                localDirty = true,
+            ),
+        )
     }
 
     @Test
@@ -175,16 +219,14 @@ class ReadingStateMergeTest {
     }
 
     @Test
-    fun `both sides moved, so neither is chosen`() {
+    fun `both sides moved so the further remote position wins`() {
         val decision = reconcileReadingState(
             local = state(0.6),
             remote = state(0.8),
             baseline = baseline(0.3),
             localDirty = true,
         )
-        val conflict = (decision as SyncDecision.Conflict)
-        assertEquals(0.6, conflict.local.progression)
-        assertEquals(0.8, conflict.remote.progression)
+        assertEquals(0.8, (decision as SyncDecision.Pull).state.progression)
     }
 
     @Test
@@ -199,22 +241,22 @@ class ReadingStateMergeTest {
             localDirty = true,
         )
 
-        (decision as SyncDecision.Conflict)
+        assertEquals(0.58635, (decision as SyncDecision.Push).state.progression)
     }
 
     @Test
-    fun `the further position does not win a conflict on its own`() {
+    fun `the further position wins a conflict`() {
         val decision = reconcileReadingState(
             local = state(0.1),
             remote = state(0.95),
             baseline = baseline(0.05),
             localDirty = true,
         )
-        (decision as SyncDecision.Conflict)
+        assertEquals(0.95, (decision as SyncDecision.Pull).state.progression)
     }
 
     @Test
-    fun `a newer clock does not win a conflict either`() {
+    fun `a newer server clock does not prevent taking its further position`() {
         // calibre-web stamps its own time and ignores ours, so the two
         // timestamps are not on the same scale and cannot be compared.
         val decision = reconcileReadingState(
@@ -223,11 +265,11 @@ class ReadingStateMergeTest {
             baseline = baseline(0.3),
             localDirty = true,
         )
-        (decision as SyncDecision.Conflict)
+        assertEquals(0.8, (decision as SyncDecision.Pull).state.progression)
     }
 
     @Test
-    fun `an older clock does not lose a conflict either`() {
+    fun `an older server clock does not prevent taking its further position`() {
         // The same skew the other way round. A server whose clock lags
         // ours must not make its position look stale enough to discard.
         val decision = reconcileReadingState(
@@ -236,18 +278,18 @@ class ReadingStateMergeTest {
             baseline = baseline(0.3),
             localDirty = true,
         )
-        (decision as SyncDecision.Conflict)
+        assertEquals(0.8, (decision as SyncDecision.Pull).state.progression)
     }
 
     @Test
-    fun `no baseline and a divergent server is a conflict, not a guess`() {
+    fun `no baseline and a divergent server keeps the further position`() {
         val decision = reconcileReadingState(
             local = state(0.6),
             remote = state(0.8),
             baseline = null,
             localDirty = true,
         )
-        (decision as SyncDecision.Conflict)
+        assertEquals(0.8, (decision as SyncDecision.Pull).state.progression)
     }
 
     @Test

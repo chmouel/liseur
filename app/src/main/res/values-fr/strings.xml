@@ -492,10 +492,6 @@
         <item quantity="one">Dernière sync : %1$d position de lecture envoyée</item>
         <item quantity="other">Dernière sync : %1$d positions de lecture envoyées</item>
     </plurals>
-    <plurals name="server_sync_unresolved">
-        <item quantity="one">%1$d livre attend que vous choisissiez une position. On vous le demandera à l\'ouverture.</item>
-        <item quantity="other">%1$d livres attendent que vous choisissiez une position. On vous le demandera à l\'ouverture.</item>
-    </plurals>
     <plurals name="server_sync_stranded">
         <item quantity="one">%1$d livre contient une lecture d\'un autre compte. Cette position reste ici et ne sera pas envoyée.</item>
         <item quantity="other">%1$d livres contiennent une lecture d\'un autre compte. Ces positions restent ici et ne seront pas envoyées.</item>
@@ -1049,11 +1045,6 @@
     <string name="server_row_re_pair" formatted="true">%1$s · Reconnectez-vous pour synchroniser</string>
     <string name="server_row_local_network" formatted="true">%1$s · Accès au réseau local requis</string>
     <string name="server_row_sync_failed" formatted="true">%1$s · Impossible de synchroniser la progression</string>
-    <plurals name="server_row_needs_review">
-        <item quantity="one">%1$s · %2$d livre à vérifier</item>
-        <item quantity="many">%1$s · %2$d de livres à vérifier</item>
-        <item quantity="other">%1$s · %2$d livres à vérifier</item>
-    </plurals>
     <string name="settings_search">Rechercher dans les paramètres</string>
     <string name="settings_search_prompt">Tapez un mot du nom ou de la description d\'un paramètre.</string>
     <string name="settings_search_no_results">Aucun paramètre ne correspond à « %1$s ».</string>

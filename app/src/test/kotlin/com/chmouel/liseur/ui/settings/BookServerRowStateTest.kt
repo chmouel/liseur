@@ -4,7 +4,6 @@ import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.remote.PositionSyncStatus
 import com.chmouel.liseur.data.remote.ServerKind
 import com.chmouel.liseur.data.remote.SyncFailure
-import com.chmouel.liseur.data.remote.SyncReport
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,7 +34,7 @@ class BookServerRowStateTest {
     fun `disconnected server resolves to disconnected`() {
         assertEquals(
             ServerUiConnectionState.DISCONNECTED,
-            resolveBookServerRowState(null, PositionSyncStatus.Idle, SyncReport(), paired = false),
+            resolveBookServerRowState(null, PositionSyncStatus.Idle, paired = false),
         )
     }
 
@@ -43,7 +42,7 @@ class BookServerRowStateTest {
     fun `connected server resolves to active`() {
         assertEquals(
             ServerUiConnectionState.ACTIVE,
-            resolveBookServerRowState(server(), PositionSyncStatus.Idle, SyncReport(), paired = false),
+            resolveBookServerRowState(server(), PositionSyncStatus.Idle, paired = false),
         )
     }
 
@@ -51,18 +50,17 @@ class BookServerRowStateTest {
     fun `syncing status resolves to syncing`() {
         assertEquals(
             ServerUiConnectionState.SYNCING,
-            resolveBookServerRowState(server(), PositionSyncStatus.Syncing, SyncReport(), paired = false),
+            resolveBookServerRowState(server(), PositionSyncStatus.Syncing, paired = false),
         )
     }
 
     @Test
-    fun `failed status or unresolved books resolve to error`() {
+    fun `failed status resolves to error`() {
         assertEquals(
             ServerUiConnectionState.ERROR,
             resolveBookServerRowState(
                 server(),
                 PositionSyncStatus.Failed(SyncFailure.Offline),
-                SyncReport(),
                 paired = false,
             ),
         )
@@ -71,16 +69,6 @@ class BookServerRowStateTest {
             resolveBookServerRowState(
                 server(),
                 PositionSyncStatus.Failed(SyncFailure.LocalNetworkBlocked),
-                SyncReport(),
-                paired = false,
-            ),
-        )
-        assertEquals(
-            ServerUiConnectionState.ERROR,
-            resolveBookServerRowState(
-                server(),
-                PositionSyncStatus.Idle,
-                SyncReport(unresolved = 2),
                 paired = false,
             ),
         )
@@ -93,7 +81,6 @@ class BookServerRowStateTest {
             resolveBookServerRowState(
                 server(),
                 PositionSyncStatus.Unavailable,
-                SyncReport(),
                 paired = false,
             ),
         )
@@ -102,7 +89,6 @@ class BookServerRowStateTest {
             resolveBookServerRowState(
                 server(kind = ServerKind.CALIBRE, koboTokenCipher = null),
                 PositionSyncStatus.Idle,
-                SyncReport(),
                 paired = false,
             ),
         )
@@ -111,7 +97,6 @@ class BookServerRowStateTest {
             resolveBookServerRowState(
                 server(kind = ServerKind.CALIBRE, koboTokenCipher = "kobo"),
                 PositionSyncStatus.Idle,
-                SyncReport(),
                 paired = false,
             ),
         )
@@ -124,7 +109,6 @@ class BookServerRowStateTest {
             resolveBookServerRowState(
                 server(kind = ServerKind.CUSTOM),
                 PositionSyncStatus.Idle,
-                SyncReport(),
                 paired = false,
             ),
         )
@@ -133,7 +117,6 @@ class BookServerRowStateTest {
             resolveBookServerRowState(
                 server(kind = ServerKind.CUSTOM),
                 PositionSyncStatus.Idle,
-                SyncReport(),
                 paired = true,
             ),
         )
@@ -142,7 +125,6 @@ class BookServerRowStateTest {
             resolveBookServerRowState(
                 server(kind = ServerKind.LISEUR_SYNC, liseurTokenCipher = null, accountId = null),
                 PositionSyncStatus.Idle,
-                SyncReport(),
                 paired = false,
             ),
         )

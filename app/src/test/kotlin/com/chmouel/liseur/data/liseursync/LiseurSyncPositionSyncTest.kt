@@ -1475,12 +1475,10 @@ class LiseurSyncPositionSyncTest {
     }
 
     @Test
-    fun `an unreadable record does not replace a position already pending`() = runTest {
+    fun `an unreadable record does not replace the previous valid position`() = runTest {
         connect()
         db.bookDao().upsert(local())
         alias()
-        // Agreed at a third of the way, then read on here, so what the
-        // server sends is held as a disagreement rather than adopted.
         db.syncPeerStateDao().settle(LOCAL, peer(), 0, 0.3, "reading", NOW)
         db.readingProgressDao().recordLocal(LOCAL, LOCATOR, 0.5, null, "reading", NOW)
         server.enqueue(
@@ -1493,8 +1491,8 @@ class LiseurSyncPositionSyncTest {
         sync().syncAll(null)
 
         assertEquals(5L, db.remoteServerDao().get()?.syncCursorSeq)
-        assertEquals(1, db.syncPeerStateDao().countPending(peer()))
-        assertEquals(0.5, db.readingProgressDao().get(LOCAL)?.totalProgression!!, 0.0001)
+        assertEquals(0, db.syncPeerStateDao().countPending(peer()))
+        assertEquals(0.8, db.readingProgressDao().get(LOCAL)?.totalProgression!!, 0.0001)
     }
 
     @Test
@@ -1636,7 +1634,7 @@ class LiseurSyncPositionSyncTest {
     }
 
     @Test
-    fun `both sides having moved is a question, not a decision`() = runTest {
+    fun `both sides moving automatically adopts the further remote position`() = runTest {
         connect()
         db.bookDao().upsert(local())
         alias()
@@ -1647,10 +1645,30 @@ class LiseurSyncPositionSyncTest {
 
         sync().syncAll(null)
 
-        // Neither side won, and the disagreement is on disk so that a
-        // restart does not make it look settled.
-        assertEquals(0.5, db.readingProgressDao().get(LOCAL)?.totalProgression!!, 0.0001)
-        assertEquals(1, db.syncPeerStateDao().countPending(peer()))
+        assertEquals(0.8, db.readingProgressDao().get(LOCAL)?.totalProgression!!, 0.0001)
+        assertEquals(0, db.syncPeerStateDao().countPending(peer()))
+        assertNull(sync().preservedConflict(LOCAL))
+    }
+
+    @Test
+    fun `both sides moving automatically sends the further local position`() = runTest {
+        connect()
+        db.bookDao().upsert(local())
+        alias()
+        db.syncPeerStateDao().settle(LOCAL, peer(), 0, 0.3, "Reading", NOW)
+        db.readingProgressDao().recordLocal(LOCAL, LOCATOR, 0.8, null, "Reading", NOW)
+        server.enqueue(json("""{"ops":[${op(seq = 4, progression = 0.5)}],"high_water":4}"""))
+        accepted()
+
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+
+        assertEquals(0.8, db.readingProgressDao().get(LOCAL)!!.totalProgression!!, 0.0)
+        assertEquals(0, db.syncPeerStateDao().countPending(peer()))
+        assertNull(sync().preservedConflict(LOCAL))
+        val sent = JSONObject(requests().single { it.target.startsWith("/v1/ops") }.body!!.utf8())
+            .getJSONArray("ops").getJSONObject(0)
+        assertEquals(0.8, sent.getDouble("progression"), 0.0)
+        assertEquals(1L, db.syncPeerStateDao().get(LOCAL, peer())!!.ackedRevision)
     }
 
     @Test
@@ -1869,28 +1887,27 @@ class LiseurSyncPositionSyncTest {
     }
 
     @Test
-    fun `pending locator survives process death and stays paired with its progression`() = runTest {
+    fun `a preserved conflict automatically adopts the further exact position after restart`() = runTest {
         connect()
         db.bookDao().upsert(local())
         alias(editionSha = "sha-a")
         db.syncPeerStateDao().settle(LOCAL, peer(), 0, 0.2, "reading", NOW)
         db.readingProgressDao().recordLocal(LOCAL, LOCATOR, 0.3, null, "reading", NOW)
         val exact = exactLocator("remembered word")
-        server.enqueue(
-            json(
-                """{"ops":[${
-                    op(8, 0.8, locatorJson = exact, editionSha = "sha-a")
-                }],"high_water":8}""",
-            ),
+        db.syncPeerStateDao().persistPending(
+            bookUrl = LOCAL,
+            peerId = peer(),
+            progression = 0.8,
+            status = "Reading",
+            remoteUpdatedAt = NOW,
+            locatorJson = exact,
+            editionSha = "sha-a",
+            seq = 8,
         )
+        server.enqueue(json("""{"ops":[]}"""))
 
         sync().syncAll(null)
-        val pending = requireNotNull(db.syncPeerStateDao().get(LOCAL, peer()))
-        assertEquals(exact, pending.pendingLocatorJson)
-        assertEquals("sha-a", pending.pendingEditionSha)
-
-        // A new repository instance has no in-memory state and makes no request.
-        assertEquals(ResolveOutcome.Done, sync().takeRemotePosition(LOCAL, 1))
+        assertNull(sync().preservedConflict(LOCAL))
         assertEquals(exact, db.readingProgressDao().get(LOCAL)?.locatorJson)
         val settled = requireNotNull(db.syncPeerStateDao().get(LOCAL, peer()))
         assertNull(settled.pendingLocatorJson)

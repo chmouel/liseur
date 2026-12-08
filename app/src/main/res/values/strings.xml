@@ -514,10 +514,6 @@
         <item quantity="one">Last sync: %1$d reading position sent</item>
         <item quantity="other">Last sync: %1$d reading positions sent</item>
     </plurals>
-    <plurals name="server_sync_unresolved">
-        <item quantity="one">%1$d book is waiting on you to pick a position. You\'ll be asked when you open it.</item>
-        <item quantity="other">%1$d books are waiting on you to pick a position. You\'ll be asked when you open them.</item>
-    </plurals>
     <plurals name="server_sync_stranded">
         <item quantity="one">%1$d book holds reading from a different login. That position stays here and won\'t be sent.</item>
         <item quantity="other">%1$d books hold reading from a different login. Those positions stay here and won\'t be sent.</item>
@@ -1089,10 +1085,6 @@
     <string name="server_row_re_pair" formatted="true">%1$s · Sign in again to sync</string>
     <string name="server_row_local_network" formatted="true">%1$s · Local network access needed</string>
     <string name="server_row_sync_failed" formatted="true">%1$s · Could not sync progress</string>
-    <plurals name="server_row_needs_review">
-        <item quantity="one">%1$s · %2$d book needs review</item>
-        <item quantity="other">%1$s · %2$d books need review</item>
-    </plurals>
     <string name="settings_search">Search settings</string>
     <string name="settings_search_prompt">Type a word from a setting\'s name or description.</string>
     <string name="settings_search_no_results">No setting matches “%1$s”.</string>

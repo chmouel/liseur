@@ -492,10 +492,6 @@
         <item quantity="one">Ultima sync: %1$d posizione di lettura inviata</item>
         <item quantity="other">Ultima sync: %1$d posizioni di lettura inviate</item>
     </plurals>
-    <plurals name="server_sync_unresolved">
-        <item quantity="one">%1$d libro aspetta che tu scelga una posizione. Ti verrà chiesto quando lo apri.</item>
-        <item quantity="other">%1$d libri aspettano che tu scelga una posizione. Ti verrà chiesto quando li apri.</item>
-    </plurals>
     <plurals name="server_sync_stranded">
         <item quantity="one">%1$d libro ha lettura da un accesso diverso. Quella posizione resta qui e non verrà inviata.</item>
         <item quantity="other">%1$d libri hanno lettura da un accesso diverso. Quelle posizioni restano qui e non verranno inviate.</item>
@@ -1049,11 +1045,6 @@
     <string name="server_row_re_pair" formatted="true">%1$s · Accedi di nuovo per sincronizzare</string>
     <string name="server_row_local_network" formatted="true">%1$s · Accesso alla rete locale necessario</string>
     <string name="server_row_sync_failed" formatted="true">%1$s · Impossibile sincronizzare i progressi</string>
-    <plurals name="server_row_needs_review">
-        <item quantity="one">%1$s · %2$d libro da verificare</item>
-        <item quantity="many">%1$s · %2$d di libri da verificare</item>
-        <item quantity="other">%1$s · %2$d libri da verificare</item>
-    </plurals>
     <string name="settings_search">Cerca nelle impostazioni</string>
     <string name="settings_search_prompt">Scrivi una parola del nome o della descrizione di un\'impostazione.</string>
     <string name="settings_search_no_results">Nessuna impostazione corrisponde a «%1$s».</string>

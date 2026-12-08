@@ -1799,10 +1799,6 @@ class LiseurSyncPositionSync(
             // decide here.
             is SyncDecision.AdoptStatus -> return Reconciled.Nothing
 
-            is SyncDecision.Conflict -> {
-                Log.i(TAG, "Both sides moved for a book; leaving it to be asked about")
-                return Reconciled.Nothing
-            }
 
             is SyncDecision.Push -> {
                 val revision = stored?.localRevision ?: return Reconciled.Nothing

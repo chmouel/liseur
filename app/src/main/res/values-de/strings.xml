@@ -496,10 +496,6 @@
         <item quantity="one">Letzter Sync: %1$d Leseposition gesendet</item>
         <item quantity="other">Letzter Sync: %1$d Lesepositionen gesendet</item>
     </plurals>
-    <plurals name="server_sync_unresolved">
-        <item quantity="one">%1$d Buch wartet darauf, dass du eine Position wählst. Du wirst gefragt, wenn du es öffnest.</item>
-        <item quantity="other">%1$d Bücher warten darauf, dass du eine Position wählst. Du wirst gefragt, wenn du sie öffnest.</item>
-    </plurals>
     <plurals name="server_sync_stranded">
         <item quantity="one">%1$d Buch hält Lesen von einer anderen Anmeldung. Diese Position bleibt hier und wird nicht gesendet.</item>
         <item quantity="other">%1$d Bücher halten Lesen von einer anderen Anmeldung. Diese Positionen bleiben hier und werden nicht gesendet.</item>
@@ -1060,10 +1056,6 @@
     <string name="server_row_re_pair" formatted="true">%1$s · Zum Synchronisieren erneut anmelden</string>
     <string name="server_row_local_network" formatted="true">%1$s · Zugriff auf lokales Netzwerk erforderlich</string>
     <string name="server_row_sync_failed" formatted="true">%1$s · Fortschritt konnte nicht synchronisiert werden</string>
-    <plurals name="server_row_needs_review">
-        <item quantity="one">%1$s · %2$d Buch prüfen</item>
-        <item quantity="other">%1$s · %2$d Bücher prüfen</item>
-    </plurals>
     <string name="settings_search">Einstellungen durchsuchen</string>
     <string name="settings_search_prompt">Gib ein Wort aus dem Namen oder der Beschreibung einer Einstellung ein.</string>
     <string name="settings_search_no_results">Keine Einstellung passt zu „%1$s“.</string>

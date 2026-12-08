@@ -536,12 +536,6 @@
         <item quantity="many">Последняя синхронизация: %1$d позиций чтения отправлено</item>
         <item quantity="other">Последняя синхронизация: %1$d позиции чтения отправлены</item>
     </plurals>
-    <plurals name="server_sync_unresolved">
-        <item quantity="one">%1$d книга ждёт, пока вы выберете позицию. Вас спросят при открытии.</item>
-        <item quantity="few">%1$d книги ждут, пока вы выберете позицию. Вас спросят при открытии.</item>
-        <item quantity="many">%1$d книг ждут, пока вы выберете позицию. Вас спросят при открытии.</item>
-        <item quantity="other">%1$d книги ждут, пока вы выберете позицию. Вас спросят при открытии.</item>
-    </plurals>
     <plurals name="server_sync_stranded">
         <item quantity="one">%1$d книга хранит чтение под другим входом. Эта позиция останется здесь и не будет отправлена.</item>
         <item quantity="few">%1$d книги хранят чтение под другим входом. Эти позиции останутся здесь и не будут отправлены.</item>
@@ -1137,12 +1131,6 @@
     <string name="server_row_re_pair" formatted="true">%1$s · Войдите снова для синхронизации</string>
     <string name="server_row_local_network" formatted="true">%1$s · Нужен доступ к локальной сети</string>
     <string name="server_row_sync_failed" formatted="true">%1$s · Не удалось синхронизировать прогресс</string>
-    <plurals name="server_row_needs_review">
-        <item quantity="one">%1$s · %2$d книга требует проверки</item>
-        <item quantity="few">%1$s · %2$d книги требуют проверки</item>
-        <item quantity="many">%1$s · %2$d книг требуют проверки</item>
-        <item quantity="other">%1$s · %2$d книги требуют проверки</item>
-    </plurals>
     <string name="settings_search">Поиск по настройкам</string>
     <string name="settings_search_prompt">Введите слово из названия или описания настройки.</string>
     <string name="settings_search_no_results">Нет настроек по запросу «%1$s».</string>
