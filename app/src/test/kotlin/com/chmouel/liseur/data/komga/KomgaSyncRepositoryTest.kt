@@ -606,7 +606,7 @@ class KomgaSyncRepositoryTest {
     // -- Disagreeing ------------------------------------------------------
 
     @Test
-    fun `both sides moving is preserved rather than decided`() = runTest {
+    fun `both sides moving adopts the further remote position`() = runTest {
         connect()
         val progress = db.readingProgressDao()
         progress.recordLocal(
@@ -633,11 +633,9 @@ class KomgaSyncRepositoryTest {
         assertEquals(SyncOutcome.Success, sync.syncBook(bookUrl))
 
         val row = requireNotNull(progress.get(bookUrl))
-        // Neither side is thrown away: this is a question for whoever is
-        // holding the device, not for a background job.
-        assertEquals(0.4, row.totalProgression!!, 1e-9)
-        assertEquals(0.6, row.pendingProgression!!, 1e-9)
-        assertEquals(0.6, sync.preservedConflict(bookUrl)!!.remote!!, 1e-9)
+        assertEquals(0.6, row.totalProgression!!, 1e-9)
+        assertNull(row.pendingProgression)
+        assertNull(sync.preservedConflict(bookUrl))
     }
 
     @Test

@@ -1065,6 +1065,10 @@ changing reader behavior.
   reading. Komga has no status of its own, so a richer choice only pushes
   the saved position and Komga derives progress from it. Either way the
   peer loses the original choice. kosync exchanges positions only.
+- Competing reading positions resolve automatically to the furthest current
+  progression, with the local anchor winning a tie. A one-sided reread and
+  an undelivered unread reset keep their existing merge semantics. Pending
+  positions are not connection errors.
 - A renewable credential belongs to one published connection.
   `BookOrbitSession` serialises renewal and writes it only if the row still
   has the epoch and refresh token it started from; otherwise drops it.

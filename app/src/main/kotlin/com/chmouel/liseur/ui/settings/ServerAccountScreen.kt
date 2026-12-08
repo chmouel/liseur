@@ -193,7 +193,6 @@ fun ServerAccountScreen(
     val serverRowState = resolveBookServerRowState(
         server = server,
         syncStatus = state.syncStatus,
-        syncReport = state.syncReport,
         paired = paired,
     )
     val serverSummary = server?.let { current ->
@@ -1572,16 +1571,6 @@ private fun ConnectedCard(
             val moved = describeMovement(syncReport)
             if (moved != null) {
                 DetailLine(moved)
-            }
-            if (syncReport.unresolved > 0) {
-                Notice(
-                    text = pluralStringResource(
-                        R.plurals.server_sync_unresolved,
-                        syncReport.unresolved,
-                        syncReport.unresolved,
-                    ),
-                    tone = NoticeTone.NEUTRAL,
-                )
             }
             if (identity != null && identity.strandedBooks > 0) {
                 Notice(

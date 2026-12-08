@@ -65,9 +65,6 @@
     <plurals name="server_sync_pushed">
         <item quantity="other">上次同步：发送了 %1$d 条阅读位置</item>
     </plurals>
-    <plurals name="server_sync_unresolved">
-        <item quantity="other">%1$d 本书等待您选择阅读位置。打开时会询问您。</item>
-    </plurals>
     <plurals name="server_sync_stranded">
         <item quantity="other">%1$d 本书的阅读记录来自另一个登录账号。该位置保留在本机，不会上传。</item>
     </plurals>
@@ -1041,9 +1038,6 @@
     <string name="server_row_re_pair" formatted="true">%1$s · 重新登录以同步</string>
     <string name="server_row_local_network" formatted="true">%1$s · 需要本地网络访问权限</string>
     <string name="server_row_sync_failed" formatted="true">%1$s · 无法同步阅读进度</string>
-    <plurals name="server_row_needs_review">
-        <item quantity="other">%1$s · %2$d 本书需要确认</item>
-    </plurals>
     <string name="settings_search">搜索设置</string>
     <string name="settings_search_prompt">输入设置名称或说明中的词语。</string>
     <string name="settings_search_no_results">没有与“%1$s”匹配的设置。</string>

@@ -548,12 +548,6 @@
         <item quantity="many">Poslední synchronizace: odesláno %1$d pozice čtení</item>
         <item quantity="other">Poslední synchronizace: odesláno %1$d pozic čtení</item>
     </plurals>
-    <plurals name="server_sync_unresolved">
-        <item quantity="one">%1$d kniha čeká na výběr pozice. Zobrazí se při otevření.</item>
-        <item quantity="few">%1$d knihy čekají na výběr pozice. Zobrazí se při otevření.</item>
-        <item quantity="many">%1$d knihy čeká na výběr pozice. Zobrazí se při otevření.</item>
-        <item quantity="other">%1$d knih čeká na výběr pozice. Zobrazí se při otevření.</item>
-    </plurals>
     <plurals name="server_sync_stranded">
         <item quantity="one">%1$d kniha má pozici čtení z jiného přihlášení. Zůstane zde a neodešle se.</item>
         <item quantity="few">%1$d knihy mají pozice čtení z jiného přihlášení. Zůstanou zde a neodešlou se.</item>
@@ -1161,12 +1155,6 @@
     <string name="server_row_re_pair" formatted="true">%1$s · Pro synchronizaci se znovu přihlaste</string>
     <string name="server_row_local_network" formatted="true">%1$s · Je vyžadován přístup k místní síti</string>
     <string name="server_row_sync_failed" formatted="true">%1$s · Postup se nepodařilo synchronizovat</string>
-    <plurals name="server_row_needs_review">
-        <item quantity="one">%1$s · %2$d kniha vyžaduje kontrolu</item>
-        <item quantity="few">%1$s · %2$d knihy vyžadují kontrolu</item>
-        <item quantity="many">%1$s · %2$d knihy vyžaduje kontrolu</item>
-        <item quantity="other">%1$s · %2$d knih vyžaduje kontrolu</item>
-    </plurals>
     <string name="settings_search">Hledat v nastavení</string>
     <string name="settings_search_prompt">Zadej slovo z názvu nebo popisu nastavení.</string>
     <string name="settings_search_no_results">Žádné nastavení neodpovídá „%1$s“.</string>

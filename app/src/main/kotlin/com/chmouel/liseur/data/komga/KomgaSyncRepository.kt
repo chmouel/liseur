@@ -702,12 +702,6 @@ class KomgaSyncRepository(
                 BookOutcome(moved = if (adopted) SyncMove.PULLED else SyncMove.UNRESOLVED)
             }
 
-            is SyncDecision.Conflict -> {
-                // Preserve both, choose neither. The remote state is
-                // already on disk; leaving it there is the whole point.
-                Log.i(TAG, "Both sides moved for a book; leaving it to be asked about")
-                BookOutcome(moved = SyncMove.UNRESOLVED)
-            }
         }
     }
 

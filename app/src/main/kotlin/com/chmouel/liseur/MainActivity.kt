@@ -626,7 +626,6 @@ private fun LiseurApp(
                 }
             },
             serverSyncStatus = context.container.syncReporting.status,
-            serverSyncReport = context.container.syncReporting.report,
             kosyncPeer = context.container.kosyncAccount.peer,
             intelligenceRows = {
                 Column(Modifier.settingsAnchor(SettingsEntries.Translation)) {

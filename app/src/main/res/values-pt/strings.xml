@@ -515,11 +515,6 @@
         <item quantity="other">Última sincronização: %1$d posições de leitura enviadas</item>
         <item quantity="many">Última sincronização: %1$d posições de leitura enviadas</item>
     </plurals>
-    <plurals name="server_sync_unresolved">
-        <item quantity="one">%1$d livro aguarda sua escolha de posição. Você verá a pergunta ao abri-lo.</item>
-        <item quantity="other">%1$d livros aguardam sua escolha de posição. Você verá a pergunta ao abri-los.</item>
-        <item quantity="many">%1$d livros aguardam sua escolha de posição. Você verá a pergunta ao abri-los.</item>
-    </plurals>
     <plurals name="server_sync_stranded">
         <item quantity="one">%1$d livro tem uma posição de leitura de outro login. Ela permanece aqui e não será enviada.</item>
         <item quantity="other">%1$d livros têm posições de leitura de outro login. Elas permanecem aqui e não serão enviadas.</item>
@@ -1093,11 +1088,6 @@
     <string name="server_row_re_pair" formatted="true">%1$s · Entre novamente para sincronizar</string>
     <string name="server_row_local_network" formatted="true">%1$s · Acesso à rede local necessário</string>
     <string name="server_row_sync_failed" formatted="true">%1$s · Não foi possível sincronizar o progresso</string>
-    <plurals name="server_row_needs_review">
-        <item quantity="one">%1$s · %2$d livro precisa de revisão</item>
-        <item quantity="many">%1$s · %2$d de livros precisam de revisão</item>
-        <item quantity="other">%1$s · %2$d livros precisam de revisão</item>
-    </plurals>
     <string name="settings_search">Buscar nas configurações</string>
     <string name="settings_search_prompt">Digite uma palavra do nome ou da descrição de uma configuração.</string>
     <string name="settings_search_no_results">Nenhuma configuração corresponde a “%1$s”.</string>

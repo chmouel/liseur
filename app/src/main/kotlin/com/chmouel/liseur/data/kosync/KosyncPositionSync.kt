@@ -571,13 +571,6 @@ class KosyncPositionSync(
                 return BookOutcome(moved = if (adopted) SyncMove.PULLED else SyncMove.UNRESOLVED)
             }
 
-            is SyncDecision.Conflict -> {
-                // Preserve both, choose neither: the remote state is
-                // already on disk, and the reader is the only one who
-                // knows which device they last read on.
-                Log.i(TAG, "Both sides moved for a book; leaving it to be asked about")
-                return BookOutcome(moved = SyncMove.UNRESOLVED)
-            }
 
             is SyncDecision.Push -> {
                 val revision = stored?.localRevision ?: return BookOutcome()

@@ -1745,19 +1745,6 @@ internal class DrivePositionSync(
                 // Local moved (including intentional backward moves); keep local state for outbound publish.
                 peerStateDao.clearPending(bookUrl, writerPeerId)
             }
-            is SyncDecision.Conflict -> {
-                peerStateDao.persistPending(
-                    bookUrl = bookUrl,
-                    peerId = writerPeerId,
-                    progression = decision.remote.progression,
-                    status = decision.remote.status.wireName,
-                    remoteUpdatedAt = body.readAt ?: body.updatedAt,
-                    locatorJson = body.locatorJson.takeUnless { it == ReadingProgress.EMPTY_LOCATOR },
-                    editionSha = body.editionSha,
-                    coverage = body.coverage,
-                    hlc = hlc,
-                )
-            }
         }
     }
 

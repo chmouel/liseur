@@ -500,7 +500,7 @@ class KosyncPositionSyncTest {
     // -- Conflict ------------------------------------------------------------
 
     @Test
-    fun `both sides having moved is preserved, not decided`() = runTest {
+    fun `both sides moving adopts the further remote position`() = runTest {
         pair()
         db.bookDao().upsert(book())
         record(progression = 0.4)
@@ -508,11 +508,10 @@ class KosyncPositionSyncTest {
 
         assertEquals(SyncOutcome.Success, sync().syncAll(null))
 
-        // Neither side changed; the disagreement is on disk for the reader.
-        assertEquals(0.4, db.readingProgressDao().get(BOOK)?.totalProgression ?: 0.0, 0.0001)
+        assertEquals(0.9, db.readingProgressDao().get(BOOK)?.totalProgression ?: 0.0, 0.0001)
         val state = db.syncPeerStateDao().get(BOOK, peerKey())
-        assertEquals(true, state?.hasPending)
-        assertEquals(0.9, state?.pendingProgression ?: 0.0, 0.0001)
+        assertEquals(false, state?.hasPending)
+        assertNull(state?.pendingProgression)
         assertTrue(requests().none { it.method == "PUT" })
     }
 
@@ -522,7 +521,7 @@ class KosyncPositionSyncTest {
         db.bookDao().upsert(book())
         record(progression = 0.4)
         server.enqueue(progress(0.9))
-        sync().syncAll(null)
+        sync().previewBook(BOOK)
 
         val revision = db.readingProgressDao().get(BOOK)!!.localRevision
         assertEquals(ResolveOutcome.Done, sync().takeRemotePosition(BOOK, revision))
@@ -536,7 +535,7 @@ class KosyncPositionSyncTest {
         db.bookDao().upsert(book())
         record(progression = 0.4)
         server.enqueue(progress(0.9))
-        sync().syncAll(null)
+        sync().previewBook(BOOK)
 
         assertEquals(ResolveOutcome.Done, sync().keepLocalPosition(BOOK))
         assertEquals(false, db.syncPeerStateDao().get(BOOK, peerKey())?.hasPending)
@@ -558,7 +557,7 @@ class KosyncPositionSyncTest {
         db.bookDao().upsert(book())
         record(progression = 0.4)
         server.enqueue(progress(0.9))
-        sync().syncAll(null)
+        sync().previewBook(BOOK)
         sync().keepLocalPosition(BOOK)
         seen.clear()
 

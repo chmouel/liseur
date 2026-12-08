@@ -40,7 +40,7 @@ position on its own.
 | Push on leaving the book | yes | background backstop, expedited on API 31+ | same | same | same | — |
 | Background refresh | server push, and on wake | hourly, any network | same | same | same | — |
 | On open or resume | modal: go to the furthest page? | a pill offering the further place, one tap back, a decline remembered | same | same | same | — |
-| Conflict rule | furthest page wins | three-way merge against the last agreed baseline; historical furthest is an explicit action only | same | same | same | — |
+| Conflict rule | furthest page wins | three-way merge; competing moves keep the furthest current position automatically; historical furthest is an explicit action only | same | same | same | — |
 | Finished / unread | yes | yes, including a status set by hand | yes (Kobo `ReadingStatus`) | yes, including "mark read" in Komga's own UI | no; the percentage implies it | — |
 | Highlights, notes, bookmarks | yes | yes (ADR-0011) | no | no | no | no |
 | Reading statistics across devices | totals only | yes (ADR-0021) | no | no | no | no |
