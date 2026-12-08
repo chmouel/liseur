@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import com.chmouel.liseur.ui.library.BrowserDownloadDialog
 import androidx.compose.material3.Text
@@ -74,6 +75,8 @@ import com.chmouel.liseur.vocabulary.VocabularyWordEditor
 import com.chmouel.liseur.ui.stats.ReadingStatsScreen
 import com.chmouel.liseur.ui.stats.ReadingStatsViewModel
 import com.chmouel.liseur.ui.library.BookActionsSheet
+import com.chmouel.liseur.ui.library.BookFileActions
+import com.chmouel.liseur.ui.library.BookFileTransferViewModel
 import com.chmouel.liseur.ui.library.BookDetailsScreen
 import com.chmouel.liseur.ui.library.BookDetailsUiState
 import com.chmouel.liseur.ui.library.BookDetailsViewModel
@@ -175,6 +178,8 @@ import com.chmouel.liseur.ui.navigation.tag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
@@ -352,6 +357,9 @@ private fun LiseurApp(
     var libraryLaunchId by rememberSaveable { mutableStateOf(0L) }
     var openFreeCatalogs by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    val bookFileSnackbar = remember { SnackbarHostState() }
+    val bookFileModel: BookFileTransferViewModel = viewModel()
+    val bookFiles = rememberBookFileActions(bookFileSnackbar, bookFileModel)
     LaunchedEffect(launch?.request?.id) {
         val resolved = launch ?: return@LaunchedEffect
         val request = resolved.request
@@ -689,6 +697,7 @@ private fun LiseurApp(
                             .collectAsStateWithLifecycle(initialValue = null)
                         val libraryRouteContent: @Composable (MainTab?) -> Unit = { forcedView ->
                             LibraryRoute(
+                                bookFiles = bookFiles,
                                 widgetRequest = launch?.request?.takeIf { !it.shortcut && it.bookUrl != null },
                                 onWidgetHandled = { launch?.request?.let(onLaunchHandled) },
                                 onOpenSettings = {
@@ -1346,6 +1355,12 @@ private fun LiseurApp(
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
+    SnackbarHost(
+        hostState = bookFileSnackbar,
+        modifier = Modifier.align(Alignment.BottomCenter).then(
+            if (shownTab != null) Modifier.padding(bottom = mainTabBarSpace()) else Modifier.navigationBarsPadding(),
+        ),
+    )
     }
 }
 
@@ -1457,6 +1472,7 @@ private fun ServerAccountRoute(
 
 @Composable
 private fun LibraryRoute(
+    bookFiles: BookFileActions,
     onOpenVocabulary: () -> Unit,
     onReviewVocabulary: () -> Unit,
     onOpenVocabularyPassage: (VocabularyOccurrence) -> Unit,
@@ -1552,7 +1568,6 @@ private fun LibraryRoute(
     browserDownloads.firstOrNull()?.let { BrowserDownloadDialog(it, viewModel::dismissBrowserDownload) }
 
     val snackbarHost = remember { SnackbarHostState() }
-    val bookFiles = rememberBookFileActions(snackbarHost)
     val downloadFailed by rememberUpdatedState(stringResource(R.string.download_failed_open))
     val sampleOpenFailed by rememberUpdatedState(stringResource(R.string.welcome_sample_failed))
     LaunchedEffect(viewModel, snackbarHost) {
