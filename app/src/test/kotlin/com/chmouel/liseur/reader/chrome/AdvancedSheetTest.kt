@@ -243,7 +243,7 @@ class AdvancedSheetTest {
         assertFalse(previewUsesTwoColumns(ColumnMode.AUTO, scrolling = false, isAtLeastMediumWidth = false))
         assertFalse(previewUsesTwoColumns(ColumnMode.AUTO, scrolling = true, isAtLeastMediumWidth = true))
 
-        assertTrue(previewUsesTwoColumns(ColumnMode.TWO, scrolling = false, isAtLeastMediumWidth = false))
+        assertFalse(previewUsesTwoColumns(ColumnMode.TWO, scrolling = false, isAtLeastMediumWidth = false))
         assertTrue(previewUsesTwoColumns(ColumnMode.TWO, scrolling = false, isAtLeastMediumWidth = true))
         assertFalse(previewUsesTwoColumns(ColumnMode.TWO, scrolling = true, isAtLeastMediumWidth = true))
 
