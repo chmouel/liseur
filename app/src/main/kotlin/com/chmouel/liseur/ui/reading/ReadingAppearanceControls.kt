@@ -171,7 +171,7 @@ fun ReadingThemeRow(
     var lowLightOpen by rememberSaveable { mutableStateOf(false) }
     var customDialogOpen by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()
-    val effectiveCustom = customTheme ?: (selected as? ReaderThemeChoice.Custom)?.theme
+    val effectiveCustom = (selected as? ReaderThemeChoice.Custom)?.theme ?: customTheme
     // The Low light and Custom swatches end past a phone's edge; keep
     // them in view while one of them is in use or Low light is open.
     val keepEndInView = selected.isLowLight || lowLightOpen || selected is ReaderThemeChoice.Custom
