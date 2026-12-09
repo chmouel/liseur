@@ -14,7 +14,22 @@ import com.chmouel.liseur.data.settings.ReaderTextAlign
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.data.settings.ReadingCss
 import com.chmouel.liseur.data.settings.TypographyRange
+import com.chmouel.liseur.ui.reading.AdvancedAppearanceFocusTarget
+import com.chmouel.liseur.ui.reading.AdvancedAppearanceTab
 import com.chmouel.liseur.ui.reading.FineTypographyActions
+import com.chmouel.liseur.ui.reading.PreviewTypography
+import com.chmouel.liseur.ui.reading.ReferenceLavenderDark
+import com.chmouel.liseur.ui.reading.ReferenceLavenderLight
+import com.chmouel.liseur.ui.reading.advancedAppearanceFocusTarget
+import com.chmouel.liseur.ui.reading.applyWordSpacingPreview
+import com.chmouel.liseur.ui.reading.countFineTypographyOverrides
+import com.chmouel.liseur.ui.reading.effectivePreviewTypography
+import com.chmouel.liseur.ui.reading.hasAppearanceTabOverrides
+import com.chmouel.liseur.ui.reading.hasTypographyOverrides
+import com.chmouel.liseur.ui.reading.resetAppearanceTab
+import com.chmouel.liseur.ui.reading.resolveAdvancedPalette
+import com.chmouel.liseur.ui.reading.stepSpacingValue
+import com.chmouel.liseur.ui.settings.search.SettingsEntries
 import com.chmouel.liseur.ui.theme.BrandPalette
 import com.chmouel.liseur.ui.theme.MonoPalette
 import com.chmouel.liseur.ui.theme.contrastRatio
@@ -87,6 +102,8 @@ class AdvancedSheetTest {
         val latinCustom = ReaderPrefs(letterSpacing = 0.05, hyphens = true)
         assertEquals(2, countFineTypographyOverrides(latinCustom, ReadingCss.Default))
         assertTrue(hasTypographyOverrides(latinCustom, ReadingCss.Default))
+        assertEquals(2, countFineTypographyOverrides(latinCustom, ReadingCss.Unknown))
+        assertTrue(hasTypographyOverrides(latinCustom, ReadingCss.Unknown))
 
         assertEquals(0, countFineTypographyOverrides(latinCustom, ReadingCss.Cjk))
         assertFalse(hasTypographyOverrides(latinCustom, ReadingCss.Cjk))
@@ -161,6 +178,21 @@ class AdvancedSheetTest {
             ),
             unsupportedPreview,
         )
+    }
+
+    @Test
+    fun `applyWordSpacingPreview styles spaces only when wordSpacing is positive`() {
+        val plain = applyWordSpacingPreview("One two", null)
+        assertTrue(plain.spanStyles.isEmpty())
+
+        val zero = applyWordSpacingPreview("One two", 0.0)
+        assertTrue(zero.spanStyles.isEmpty())
+
+        val spaced = applyWordSpacingPreview("One two", 0.2)
+        assertEquals("One two", spaced.text)
+        assertEquals(1, spaced.spanStyles.size)
+        assertEquals(3, spaced.spanStyles.single().start)
+        assertEquals(4, spaced.spanStyles.single().end)
     }
 
     @Test
@@ -412,5 +444,114 @@ class AdvancedSheetTest {
         assertEquals(0, syncCalls)
         assertEquals(0, verticalCalls)
         assertEquals(0, columnCalls)
+    }
+
+    @Test
+    fun `shared appearance tab overrides and resets match across Typography, Layout, and Progress`() {
+        val modified = ReaderPrefs(
+            lineHeight = 1.2,
+            pageMargins = 2.0,
+            footerMode = FooterMode.CHAPTER_TITLE,
+        )
+        assertTrue(hasAppearanceTabOverrides(AdvancedAppearanceTab.TYPOGRAPHY, modified))
+        assertTrue(hasAppearanceTabOverrides(AdvancedAppearanceTab.LAYOUT, modified))
+        assertTrue(hasAppearanceTabOverrides(AdvancedAppearanceTab.PROGRESS, modified))
+
+        var resetLineHeightCalled = false
+        var resetMarginsCalled = false
+        var resetFooterCalled = false
+        val fineActions = FineTypographyActions({}, {}, {}, {}, {}, {})
+
+        resetAppearanceTab(
+            tab = AdvancedAppearanceTab.TYPOGRAPHY,
+            prefs = modified,
+            fineTypography = fineActions,
+            onLineHeightChanged = { if (it == null) resetLineHeightCalled = true },
+            onPageMarginsChanged = {},
+            onVerticalMarginsChanged = {},
+            onSyncVerticalMarginsChanged = {},
+            onColumnModeChanged = {},
+            onFooterModeChanged = {},
+            onFooterFieldChanged = { _, _ -> },
+        )
+        assertTrue(resetLineHeightCalled)
+
+        resetAppearanceTab(
+            tab = AdvancedAppearanceTab.LAYOUT,
+            prefs = modified,
+            fineTypography = fineActions,
+            onLineHeightChanged = {},
+            onPageMarginsChanged = { if (it == null) resetMarginsCalled = true },
+            onVerticalMarginsChanged = {},
+            onSyncVerticalMarginsChanged = {},
+            onColumnModeChanged = {},
+            onFooterModeChanged = {},
+            onFooterFieldChanged = { _, _ -> },
+        )
+        assertTrue(resetMarginsCalled)
+
+        resetAppearanceTab(
+            tab = AdvancedAppearanceTab.PROGRESS,
+            prefs = modified,
+            fineTypography = fineActions,
+            onLineHeightChanged = {},
+            onPageMarginsChanged = {},
+            onVerticalMarginsChanged = {},
+            onSyncVerticalMarginsChanged = {},
+            onColumnModeChanged = {},
+            onFooterModeChanged = { if (it == FooterMode.Default) resetFooterCalled = true },
+            onFooterFieldChanged = { _, _ -> },
+        )
+        assertTrue(resetFooterCalled)
+    }
+
+    @Test
+    fun `advancedAppearanceFocusTarget maps every advanced ReadingAppearance search entry`() {
+        assertEquals(
+            AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.TYPOGRAPHY, expandFineSpacing = false),
+            advancedAppearanceFocusTarget(SettingsEntries.LineSpacing.key),
+        )
+        assertEquals(
+            AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.TYPOGRAPHY, expandFineSpacing = false),
+            advancedAppearanceFocusTarget(SettingsEntries.TextAlign.key),
+        )
+        assertEquals(
+            AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.TYPOGRAPHY, expandFineSpacing = false),
+            advancedAppearanceFocusTarget(SettingsEntries.FontWeight.key),
+        )
+
+        for (fineEntry in listOf(
+            SettingsEntries.LetterSpacing,
+            SettingsEntries.WordSpacing,
+            SettingsEntries.ParagraphSpacing,
+            SettingsEntries.Hyphens,
+        )) {
+            assertEquals(
+                AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.TYPOGRAPHY, expandFineSpacing = true),
+                advancedAppearanceFocusTarget(fineEntry.key),
+            )
+        }
+
+        for (layoutEntry in listOf(
+            SettingsEntries.Margins,
+            SettingsEntries.VerticalMargins,
+            SettingsEntries.SyncVerticalMargins,
+            SettingsEntries.Columns,
+        )) {
+            assertEquals(
+                AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.LAYOUT, expandFineSpacing = false),
+                advancedAppearanceFocusTarget(layoutEntry.key),
+            )
+        }
+
+        assertEquals(
+            AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.PROGRESS, expandFineSpacing = false),
+            advancedAppearanceFocusTarget(SettingsEntries.Footer.key),
+        )
+
+        assertNull(advancedAppearanceFocusTarget(null))
+        assertNull(advancedAppearanceFocusTarget(SettingsEntries.ReaderTheme.key))
+        assertNull(advancedAppearanceFocusTarget(SettingsEntries.FontSize.key))
+        assertNull(advancedAppearanceFocusTarget(SettingsEntries.PageTurnStyle.key))
     }
 }

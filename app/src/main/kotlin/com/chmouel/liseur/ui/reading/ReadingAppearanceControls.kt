@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -47,7 +46,6 @@ import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -80,14 +78,12 @@ import androidx.compose.ui.unit.sp
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.settings.EdgeBrightness
 import com.chmouel.liseur.data.settings.ReaderOrientation
-import com.chmouel.liseur.data.settings.TypographyRange
 import java.text.NumberFormat
 import kotlin.math.roundToInt
 import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.PageTurnStyle
 import com.chmouel.liseur.data.settings.FooterMode
 import com.chmouel.liseur.data.settings.FooterField
-import com.chmouel.liseur.data.settings.FooterSlot
 import com.chmouel.liseur.data.settings.ReaderFont
 import com.chmouel.liseur.reader.chrome.PinchResize
 import com.chmouel.liseur.data.settings.ReaderPrefs
@@ -101,7 +97,6 @@ import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.Segment
 import com.chmouel.liseur.ui.SegmentedChoiceRow
 import com.chmouel.liseur.ui.theme.contrastRatio
-import com.chmouel.liseur.ui.widthClass
 
 /*
  * The controls that say how a page looks, in one place.
@@ -803,101 +798,6 @@ internal fun ReadingFont.readingFamily(imported: List<UserFont>): FontFamily? {
 }
 
 /**
- * What each of the reading footer's three slots shows.
- *
- * In the order they appear on the page, so that the sheet reads like
- * the footer does. The two edges share one catalog of figures; the
- * middle keeps the [FooterMode] it has had since the footer had a
- * single slot, because the chapter's name and the smart fallback need
- * room the edges do not have, and because hiding the footer outright
- * belongs to the slot that cannot then be tapped to bring it back.
- */
-@Composable
-fun ReadingFooterControls(
-    footerMode: FooterMode,
-    footerLeft: FooterField,
-    footerRight: FooterField,
-    onModeSelected: (FooterMode) -> Unit,
-    onFieldSelected: (FooterSlot, FooterField) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ReadingSectionLabel(stringResource(R.string.reader_progress))
-        FooterSlotDropdown(
-            label = stringResource(R.string.footer_slot_left),
-            selected = footerLeft,
-            entries = FooterField.entries,
-            labelOf = { it.label },
-            onSelected = { onFieldSelected(FooterSlot.LEFT, it) },
-        )
-        FooterSlotDropdown(
-            label = stringResource(R.string.footer_slot_middle),
-            selected = footerMode,
-            entries = FooterMode.entries,
-            labelOf = { it.label },
-            onSelected = onModeSelected,
-        )
-        FooterSlotDropdown(
-            label = stringResource(R.string.footer_slot_right),
-            selected = footerRight,
-            entries = FooterField.entries,
-            labelOf = { it.label },
-            onSelected = { onFieldSelected(FooterSlot.RIGHT, it) },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun <T> FooterSlotDropdown(
-    label: String,
-    selected: T,
-    entries: List<T>,
-    labelOf: (T) -> Int,
-    onSelected: (T) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-    ) {
-        OutlinedTextField(
-            value = stringResource(labelOf(selected)),
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
-        )
-        ExposedDropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            entries.forEach { entry ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(labelOf(entry))) },
-                    trailingIcon = {
-                        if (entry == selected) {
-                            Icon(
-                                Icons.Default.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    },
-                    onClick = {
-                        onSelected(entry)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
-}
-
-/**
  * How big the text is set.
  *
  * [enabled] is false in a fixed-layout book: Readium gates `fontSize` on
@@ -1022,135 +922,6 @@ fun ReadingBrightnessSlider(value: Float?, onChanged: (Float?) -> Unit) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                 )
-            }
-        }
-    }
-}
-
-/**
- * The shape of the text block: line spacing, margins and columns.
- *
- * [showColumns] hides the column count where it cannot apply — a
- * scrolled chapter is one running column, and a phone has no room for
- * two. [showVerticalMargins] hides the top and bottom margins in a
- * scrolled chapter, which has no page edges for them to act on. [enabled] is a different question: all three rules are gated on a
- * reflowable publication, so in a fixed-layout book every row here is
- * greyed and goes on showing what the reader chose.
- */
-@Composable
-fun ReadingLayoutControls(
-    lineHeight: Double?,
-    pageMargins: Double?,
-    topMargin: Double?,
-    bottomMargin: Double?,
-    syncVerticalMargins: Boolean,
-    columnMode: ColumnMode,
-    showColumns: Boolean,
-    showVerticalMargins: Boolean,
-    enabled: Boolean,
-    onLineHeightChanged: (Double?) -> Unit,
-    onPageMarginsChanged: (Double?) -> Unit,
-    onTopMarginChanged: (Double?) -> Unit,
-    onBottomMarginChanged: (Double?) -> Unit,
-    onVerticalMarginsChanged: (Double?) -> Unit,
-    onSyncVerticalMarginsChanged: (Boolean) -> Unit,
-    onColumnModeChanged: (ColumnMode) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ReadingSectionLabel(stringResource(R.string.reader_line_spacing))
-        // A stored value that is none of the three — from an older
-        // build, or a hand-edited row — leaves nothing selected, which
-        // is deliberate: snapping it to the nearest option would change
-        // the page to a setting the reader never chose, and do it
-        // silently, just because they opened this sheet.
-        SegmentedChoiceRow(Modifier.fillMaxWidth()) {
-            val options = listOf(
-                R.string.reader_spacing_compact to 1.2,
-                R.string.reader_spacing_default to null,
-                R.string.reader_spacing_relaxed to 1.8,
-            )
-            options.forEachIndexed { index, (label, v) ->
-                Segment(
-                    index,
-                    options.size,
-                    selected = lineHeight == v,
-                    enabled = enabled,
-                    onClick = { onLineHeightChanged(v) },
-                ) { Text(stringResource(label)) }
-            }
-        }
-        DefaultableSpacingSlider(
-            label = stringResource(R.string.reader_side_margins),
-            value = pageMargins,
-            range = TypographyRange.PAGE_MARGINS,
-            enabled = enabled,
-            note = null,
-            onChanged = onPageMarginsChanged,
-            formatValue = { marginMultiplierLabel(it) },
-        )
-        if (showVerticalMargins) {
-            if (syncVerticalMargins) {
-                DefaultableSpacingSlider(
-                    label = stringResource(R.string.reader_vertical_margins),
-                    value = topMargin,
-                    range = TypographyRange.VERTICAL_MARGINS,
-                    enabled = enabled,
-                    note = null,
-                    onChanged = onVerticalMarginsChanged,
-                    formatValue = { marginDpLabel(it) },
-                )
-            } else {
-                DefaultableSpacingSlider(
-                    label = stringResource(R.string.reader_top_margin),
-                    value = topMargin,
-                    range = TypographyRange.VERTICAL_MARGINS,
-                    enabled = enabled,
-                    note = null,
-                    onChanged = onTopMarginChanged,
-                    formatValue = { marginDpLabel(it) },
-                )
-                DefaultableSpacingSlider(
-                    label = stringResource(R.string.reader_bottom_margin),
-                    value = bottomMargin,
-                    range = TypographyRange.VERTICAL_MARGINS,
-                    enabled = enabled,
-                    note = null,
-                    onChanged = onBottomMarginChanged,
-                    formatValue = { marginDpLabel(it) },
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(
-                        value = syncVerticalMargins,
-                        enabled = enabled,
-                        role = Role.Switch,
-                        onValueChange = onSyncVerticalMarginsChanged,
-                    ),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ReadingSectionLabel(stringResource(R.string.reader_sync_vertical_margins))
-                Switch(checked = syncVerticalMargins, onCheckedChange = null, enabled = enabled)
-            }
-        }
-        // Only offered where it can be honoured. Two columns need room
-        // for two columns, and on a phone there is none: the control
-        // would sit there taking a tap and changing nothing.
-        if (showColumns && widthClass().isAtLeastMedium) {
-            ReadingSectionLabel(stringResource(R.string.reader_columns))
-            SegmentedChoiceRow(Modifier.fillMaxWidth()) {
-                val options = ColumnMode.entries
-                options.forEachIndexed { index, mode ->
-                    Segment(
-                        index,
-                        options.size,
-                        selected = columnMode == mode,
-                        enabled = enabled,
-                        onClick = { onColumnModeChanged(mode) },
-                    ) { Text(stringResource(mode.label)) }
-                }
             }
         }
     }

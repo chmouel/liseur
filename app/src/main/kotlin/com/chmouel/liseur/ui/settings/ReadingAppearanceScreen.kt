@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,8 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -38,33 +40,42 @@ import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
 import com.chmouel.liseur.data.settings.FooterSlot
-import com.chmouel.liseur.data.settings.ReadingFont
 import com.chmouel.liseur.data.settings.ReaderPrefs
-import com.chmouel.liseur.data.settings.fonts.UserFont
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.data.settings.ReaderThemeChoice
-import com.chmouel.liseur.ui.navigation.Route
+import com.chmouel.liseur.data.settings.ReadingCss
+import com.chmouel.liseur.data.settings.ReadingFont
+import com.chmouel.liseur.data.settings.fonts.UserFont
 import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.contentWidthCap
+import com.chmouel.liseur.ui.navigation.Route
+import com.chmouel.liseur.ui.reading.AdvancedAppearanceTab
+import com.chmouel.liseur.ui.reading.AdvancedLayoutSection
+import com.chmouel.liseur.ui.reading.AdvancedProgressSection
+import com.chmouel.liseur.ui.reading.AdvancedReadingAnchors
+import com.chmouel.liseur.ui.reading.AdvancedTabStrip
+import com.chmouel.liseur.ui.reading.AdvancedTypographySection
+import com.chmouel.liseur.ui.reading.FineTypographyActions
 import com.chmouel.liseur.ui.reading.ReadingBrightnessSlider
 import com.chmouel.liseur.ui.reading.ReadingFontDropdown
-import com.chmouel.liseur.ui.reading.readingFamily
-import com.chmouel.liseur.ui.reading.rememberFontLibrary
 import com.chmouel.liseur.ui.reading.ReadingFontSizeSlider
-import com.chmouel.liseur.ui.reading.ReadingFooterControls
-import com.chmouel.liseur.data.settings.ReadingCss
-import com.chmouel.liseur.ui.reading.FineTypographyActions
-import com.chmouel.liseur.ui.reading.ReadingFineTypographyControls
-import com.chmouel.liseur.ui.reading.ReadingLayoutControls
+import com.chmouel.liseur.ui.reading.ReadingSectionLabel
+import com.chmouel.liseur.ui.reading.ReadingThemeRow
+import com.chmouel.liseur.ui.reading.advancedAppearanceFocusTarget
+import com.chmouel.liseur.ui.reading.applyWordSpacingPreview
+import com.chmouel.liseur.ui.reading.hasAppearanceTabOverrides
+import com.chmouel.liseur.ui.reading.labelRes
 import com.chmouel.liseur.ui.reading.previewFontWeight
 import com.chmouel.liseur.ui.reading.previewLetterSpacing
 import com.chmouel.liseur.ui.reading.previewParagraphGapSp
 import com.chmouel.liseur.ui.reading.previewTextAlign
-import com.chmouel.liseur.ui.reading.ReadingSectionLabel
-import com.chmouel.liseur.ui.reading.ReadingThemeRow
-import com.chmouel.liseur.ui.reading.composeFamily
+import com.chmouel.liseur.ui.reading.readingFamily
+import com.chmouel.liseur.ui.reading.rememberFontLibrary
+import com.chmouel.liseur.ui.reading.resetAppearanceTab
+import com.chmouel.liseur.ui.reading.resolveAdvancedPalette
 import com.chmouel.liseur.ui.settings.search.ExpandForSettingsFocus
 import com.chmouel.liseur.ui.settings.search.SettingsEntries
+import com.chmouel.liseur.ui.settings.search.SettingsFocus
 import com.chmouel.liseur.ui.settings.search.settingsAnchor
 import com.chmouel.liseur.ui.windowWidth
 
@@ -105,7 +116,9 @@ fun ReadingAppearanceScreen(
     modifier: Modifier = Modifier,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val resolved = prefs.themeChoice.resolve(appIsDark, LocalEInk.current)
+    val eInk = LocalEInk.current
+    val resolved = prefs.themeChoice.resolve(appIsDark, eInk)
+    val palette = resolveAdvancedPalette(MaterialTheme.colorScheme, eInk)
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -152,8 +165,6 @@ fun ReadingAppearanceScreen(
                         Column(Modifier.settingsAnchor(SettingsEntries.FontSize)) {
                             ReadingFontSizeSlider(
                                 value = prefs.fontSize,
-                                // No book here, so nothing is refused: the reader is
-                                // choosing a default for every book they will open.
                                 enabled = true,
                                 onChanged = onFontSize,
                             )
@@ -178,67 +189,125 @@ fun ReadingAppearanceScreen(
                         )
                     }
                 }
-                // Last, and closed, the way the "Aa" sheet's Advanced row
-                // is: the same settings should not be everyday on one
-                // surface and buried on the other.
                 var advancedOpen by rememberSaveable { mutableStateOf(false) }
+                var activeTab by rememberSaveable { mutableStateOf(AdvancedAppearanceTab.TYPOGRAPHY) }
+                var fineSpacingExpanded by rememberSaveable { mutableStateOf(false) }
+
                 ExpandForSettingsFocus(Route.ReadingAppearance) { advancedOpen = true }
+
+                val focusKey = SettingsFocus.key
+                LaunchedEffect(focusKey) {
+                    val target = advancedAppearanceFocusTarget(focusKey) ?: return@LaunchedEffect
+                    advancedOpen = true
+                    activeTab = target.tab
+                    if (target.expandFineSpacing) {
+                        fineSpacingExpanded = true
+                    }
+                }
+
+                val currentTabHasOverrides = hasAppearanceTabOverrides(
+                    tab = activeTab,
+                    prefs = prefs,
+                    readingCss = ReadingCss.Unknown,
+                    scrolling = false,
+                    isAtLeastMediumWidth = true,
+                )
+
+                val anchors = AdvancedReadingAnchors(
+                    lineSpacing = Modifier.settingsAnchor(SettingsEntries.LineSpacing),
+                    textAlign = Modifier.settingsAnchor(SettingsEntries.TextAlign),
+                    fontWeight = Modifier.settingsAnchor(SettingsEntries.FontWeight),
+                    letterSpacing = Modifier.settingsAnchor(SettingsEntries.LetterSpacing),
+                    wordSpacing = Modifier.settingsAnchor(SettingsEntries.WordSpacing),
+                    paragraphSpacing = Modifier.settingsAnchor(SettingsEntries.ParagraphSpacing),
+                    hyphens = Modifier.settingsAnchor(SettingsEntries.Hyphens),
+                    margins = Modifier.settingsAnchor(SettingsEntries.Margins),
+                    syncVerticalMargins = Modifier.settingsAnchor(SettingsEntries.SyncVerticalMargins),
+                    verticalMargins = Modifier.settingsAnchor(SettingsEntries.VerticalMargins),
+                    columns = Modifier.settingsAnchor(SettingsEntries.Columns),
+                    footer = Modifier.settingsAnchor(SettingsEntries.Footer),
+                )
+
                 SettingsExpandableGroup(
                     title = stringResource(R.string.settings_advanced),
                     expanded = advancedOpen,
                     onExpandedChange = { advancedOpen = it },
                 ) {
+                    AdvancedTabStrip(
+                        tabs = AdvancedAppearanceTab.entries,
+                        selectedTab = activeTab,
+                        palette = palette,
+                        labelRes = { it.labelRes },
+                        hasOverrides = { tab ->
+                            hasAppearanceTabOverrides(
+                                tab = tab,
+                                prefs = prefs,
+                                readingCss = ReadingCss.Unknown,
+                                scrolling = false,
+                                isAtLeastMediumWidth = true,
+                            )
+                        },
+                        onSelectTab = { activeTab = it },
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        showReset = currentTabHasOverrides,
+                        onReset = {
+                            resetAppearanceTab(
+                                tab = activeTab,
+                                prefs = prefs,
+                                readingCss = ReadingCss.Unknown,
+                                scrolling = false,
+                                isAtLeastMediumWidth = true,
+                                fineTypography = fineTypography,
+                                onLineHeightChanged = onLineHeight,
+                                onPageMarginsChanged = onPageMargins,
+                                onVerticalMarginsChanged = onVerticalMargins,
+                                onSyncVerticalMarginsChanged = onSyncVerticalMargins,
+                                onColumnModeChanged = onColumnMode,
+                                onFooterModeChanged = onFooterMode,
+                                onFooterFieldChanged = onFooterField,
+                            )
+                        },
+                    )
                     Column(
                         Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Column(Modifier.settingsAnchor(
-                            SettingsEntries.LineSpacing,
-                            SettingsEntries.Margins,
-                            SettingsEntries.VerticalMargins,
-                            SettingsEntries.SyncVerticalMargins,
-                            SettingsEntries.Columns,
-                        )) {
-                            ReadingLayoutControls(
-                                lineHeight = prefs.lineHeight,
-                                pageMargins = prefs.pageMargins,
-                                topMargin = prefs.topMargin,
-                                bottomMargin = prefs.bottomMargin,
-                                syncVerticalMargins = prefs.syncVerticalMargins,
-                                columnMode = prefs.columnMode,
-                                // The sheet hides this in a scrolled book, where
-                                // columns don't apply. There is no book here to
-                                // check, so the preference is always offered; the
-                                // reader surface decides whether to honor it.
-                                showColumns = true,
-                                showVerticalMargins = true,
-                                enabled = true,
+                        when (activeTab) {
+                            AdvancedAppearanceTab.TYPOGRAPHY -> AdvancedTypographySection(
+                                prefs = prefs,
+                                readingCss = ReadingCss.Unknown,
+                                palette = palette,
+                                fineTypography = fineTypography,
                                 onLineHeightChanged = onLineHeight,
+                                showPreview = false,
+                                fineSpacingExpanded = fineSpacingExpanded,
+                                onFineSpacingExpandedChange = { fineSpacingExpanded = it },
+                                anchors = anchors,
+                            )
+
+                            AdvancedAppearanceTab.LAYOUT -> AdvancedLayoutSection(
+                                prefs = prefs,
+                                scrolling = false,
+                                enabled = true,
+                                showColumns = true,
+                                palette = palette,
                                 onPageMarginsChanged = onPageMargins,
                                 onTopMarginChanged = onTopMargin,
                                 onBottomMarginChanged = onBottomMargin,
                                 onVerticalMarginsChanged = onVerticalMargins,
                                 onSyncVerticalMarginsChanged = onSyncVerticalMargins,
                                 onColumnModeChanged = onColumnMode,
+                                anchors = anchors,
                             )
-                        }
-                        // No book is open here, so nothing is disabled and the
-                        // wording names the writing systems a setting applies
-                        // to rather than claiming anything about one book.
-                        Column {
-                            ReadingFineTypographyControls(
-                                prefs = prefs,
-                                css = ReadingCss.Unknown,
-                                actions = fineTypography,
-                            )
-                        }
-                        Column(Modifier.settingsAnchor(SettingsEntries.Footer)) {
-                            ReadingFooterControls(
+
+                            AdvancedAppearanceTab.PROGRESS -> AdvancedProgressSection(
                                 footerMode = prefs.footerMode,
                                 footerLeft = prefs.footerLeft,
                                 footerRight = prefs.footerRight,
+                                palette = palette,
                                 onModeSelected = onFooterMode,
                                 onFieldSelected = onFooterField,
+                                anchors = anchors,
                             )
                         }
                     }
@@ -265,15 +334,11 @@ private fun ReadingPreview(
 ) {
     val family = prefs.font.readingFamily(imported)
     val textSp = 17 * prefs.fontSize
-    // Derived in sp and converted here, so the gap follows the size
-    // slider and the system font scale rather than only the first.
     val paragraphGap = with(LocalDensity.current) {
         previewParagraphGapSp(prefs.paragraphSpacing, textSp).sp.toDp()
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         ReadingSectionLabel(stringResource(R.string.reader_preview_title))
-        // Half scale plus a small base, so every notch of the 0-64 dp
-        // slider draws a different gap in this little box.
         val topPreviewPadding = previewVerticalPadding(prefs.topMargin)
         val bottomPreviewPadding = previewVerticalPadding(prefs.bottomMargin)
         Box(
@@ -288,18 +353,17 @@ private fun ReadingPreview(
                     bottom = bottomPreviewPadding,
                 ),
         ) {
-            // Two paragraphs rather than one, so paragraph spacing has a
-            // gap to be visible in. Hyphenation and word spacing are not
-            // drawn here — neither shows reliably in this little text,
-            // and a preview that only sometimes tells the truth is worse
-            // than one that does not claim to.
             Column(verticalArrangement = Arrangement.spacedBy(paragraphGap)) {
                 listOf(
                     R.string.reader_preview_body,
                     R.string.reader_preview_body_second,
                 ).forEach { body ->
+                    val raw = stringResource(body)
+                    val styledText = remember(raw, prefs.wordSpacing) {
+                        applyWordSpacingPreview(raw, prefs.wordSpacing)
+                    }
                     Text(
-                        text = stringResource(body),
+                        text = styledText,
                         color = theme.foreground,
                         fontFamily = family,
                         fontSize = textSp.sp,
