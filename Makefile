@@ -36,6 +36,7 @@ help:
 	@printf '%s\n' \
 		'make build             Build the debug APK of FLAVOR' \
 		'make release           Build the F-Droid/GitHub release APK (foss)' \
+		'make nightly           Launch GH workflow to build the nightly APK' \
 		'make bundle            Build the release AAB for Google Play' \
 		'make test              Run JVM unit tests' \
 		'make test-fast         Run shared and Play unit tests once' \
@@ -83,6 +84,9 @@ build-all:
 
 release:
 	$(GRADLE) assembleFossRelease
+
+nightly:
+	@gh workflow run nightly.yml -f force=true
 
 # Google Play only. F-Droid and the GitHub release both build the foss
 # APK above, so this target is additive and nothing else depends on it.
