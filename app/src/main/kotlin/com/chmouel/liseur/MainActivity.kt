@@ -355,6 +355,12 @@ private fun LiseurApp(
     LaunchedEffect(topRouteTag) {
         onScreenChanged(topRouteTag)
     }
+    LaunchedEffect(backStack.size, backStack.lastOrNull(), pendingEditDetailsUrl) {
+        val pending = pendingEditDetailsUrl ?: return@LaunchedEffect
+        if (backStack.none { it is Route.BookDetails && it.bookUrl == pending }) {
+            pendingEditDetailsUrl = null
+        }
+    }
     var libraryLaunchId by rememberSaveable { mutableStateOf(0L) }
     var openFreeCatalogs by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
@@ -725,7 +731,10 @@ private fun LiseurApp(
                                 onOpenBookStats = { book ->
                                     backStack.push(Route.BookStats(book.url, book.displayTitle))
                                 },
-                                onOpenBookDetails = { book -> backStack.push(Route.BookDetails(book.url)) },
+                                onOpenBookDetails = { book ->
+                                    if (pendingEditDetailsUrl == book.url) pendingEditDetailsUrl = null
+                                    backStack.push(Route.BookDetails(book.url))
+                                },
                                 onEditBookDetails = { book ->
                                     pendingEditDetailsUrl = book.url
                                     backStack.push(Route.BookDetails(book.url))
