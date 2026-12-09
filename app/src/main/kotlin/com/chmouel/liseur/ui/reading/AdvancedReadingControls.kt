@@ -196,14 +196,26 @@ internal fun resolveAdvancedPalette(
         )
     }
     val darkSurface = isDarkSurface(colorScheme.surface)
-    val candidate = if (darkSurface) ReferenceLavenderDark else ReferenceLavenderLight
-    val accent = if (contrastRatio(candidate, colorScheme.surface) >= 4.5) {
-        candidate
-    } else {
-        colorScheme.primary
-    }
     val washAmount = if (darkSurface) 0.16f else 0.22f
-    val accentWash = lerp(colorScheme.surface, ReferenceLavenderDark, washAmount)
+    val rawWash = lerp(colorScheme.surface, ReferenceLavenderDark, washAmount)
+    val candidate = if (darkSurface) ReferenceLavenderDark else ReferenceLavenderLight
+    val accent = when {
+        contrastRatio(candidate, colorScheme.surface) >= 4.5 &&
+            contrastRatio(candidate, rawWash) >= 4.5 -> candidate
+        contrastRatio(colorScheme.primary, colorScheme.surface) >= 4.5 -> colorScheme.primary
+        contrastRatio(colorScheme.onSurface, colorScheme.surface) >= 4.5 -> colorScheme.onSurface
+        else -> if (darkSurface) Color.White else Color.Black
+    }
+    val accentWash = if (contrastRatio(accent, rawWash) >= 4.5) {
+        rawWash
+    } else {
+        val contrastWash = lerp(
+            colorScheme.surface,
+            if (darkSurface) Color.Black else Color.White,
+            washAmount,
+        )
+        if (contrastRatio(accent, contrastWash) >= 4.5) contrastWash else colorScheme.surface
+    }
     return AdvancedPalette(
         accent = accent,
         onAccentFill = accent,
@@ -1595,14 +1607,16 @@ internal fun CompactSpacingControl(
     modifier: Modifier = Modifier,
     formatValue: @Composable (Double?) -> String = { spacingLabel(it) },
 ) {
+    var currentValue by remember(value) { mutableStateOf(value) }
     var thumb by remember(value) { mutableFloatStateOf(spacingThumb(value, range)) }
     var scrubbing by remember(value) { mutableStateOf(false) }
-    val displayedValue = if (scrubbing) spacingCommit(thumb, range) else value
+    val activeValue = currentValue
+    val displayedValue = if (scrubbing) spacingCommit(thumb, range) else activeValue
     val valueText = formatValue(displayedValue)
     val isOverridden = displayedValue != null
 
-    val canDecrease = enabled && (value == null || value > range.min)
-    val canIncrease = enabled && (value == null || value < range.max)
+    val canDecrease = enabled && (activeValue == null || activeValue > range.min)
+    val canIncrease = enabled && (activeValue == null || activeValue < range.max)
     val decreaseDesc = stringResource(R.string.reader_spacing_decrease, label)
     val increaseDesc = stringResource(R.string.reader_spacing_increase, label)
 
@@ -1639,14 +1653,18 @@ internal fun CompactSpacingControl(
                         else -> palette.mutedText
                     },
                 )
-                if (value != null && enabled) {
+                if (activeValue != null && enabled) {
                     Box(
                         modifier = Modifier
                             .size(28.dp)
                             .clip(CircleShape)
                             .clickable(
                                 role = Role.Button,
-                                onClick = { onChanged(null) },
+                                onClick = {
+                                    currentValue = null
+                                    thumb = spacingThumb(null, range)
+                                    onChanged(null)
+                                },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1672,7 +1690,8 @@ internal fun CompactSpacingControl(
                 contentDescription = decreaseDesc,
                 palette = palette,
                 onClick = {
-                    val next = stepSpacingValue(value, range, -1)
+                    val next = stepSpacingValue(currentValue, range, -1)
+                    currentValue = next
                     thumb = next.toFloat()
                     onChanged(next)
                 },
@@ -1694,10 +1713,12 @@ internal fun CompactSpacingControl(
                 },
                 onValueChangeFinished = {
                     scrubbing = false
-                    onChanged(spacingCommit(thumb, range))
+                    val committed = spacingCommit(thumb, range)
+                    currentValue = committed
+                    onChanged(committed)
                 },
                 valueRange = range.min.toFloat()..range.max.toFloat(),
-                steps = 0,
+                steps = range.steps,
                 colors = SliderDefaults.colors(
                     thumbColor = activeTrackColor,
                     activeTrackColor = activeTrackColor,
@@ -1748,7 +1769,8 @@ internal fun CompactSpacingControl(
                 contentDescription = increaseDesc,
                 palette = palette,
                 onClick = {
-                    val next = stepSpacingValue(value, range, 1)
+                    val next = stepSpacingValue(currentValue, range, 1)
+                    currentValue = next
                     thumb = next.toFloat()
                     onChanged(next)
                 },
@@ -1843,6 +1865,18 @@ internal fun FlatChoiceRow(
     }
 }
 
+internal fun flatChoiceSegmentTextColor(
+    selected: Boolean,
+    enabled: Boolean,
+    palette: AdvancedPalette,
+    onSurface: Color,
+): Color = when {
+    selected && palette.eInk -> palette.onAccentFill
+    !enabled -> palette.mutedText.copy(alpha = 0.5f)
+    selected -> palette.accent
+    else -> onSurface
+}
+
 @Composable
 internal fun FlatChoiceSegment(
     text: String,
@@ -1867,12 +1901,12 @@ internal fun FlatChoiceSegment(
     } else {
         Modifier
     }
-    val textColor = when {
-        !enabled -> palette.mutedText.copy(alpha = 0.5f)
-        selected && palette.eInk -> palette.onAccentFill
-        selected -> palette.accent
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val textColor = flatChoiceSegmentTextColor(
+        selected = selected,
+        enabled = enabled,
+        palette = palette,
+        onSurface = MaterialTheme.colorScheme.onSurface,
+    )
     Box(
         modifier = modifier
             .fillMaxHeight()

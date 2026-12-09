@@ -31,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +87,7 @@ import com.chmouel.liseur.ui.widthClass
 import com.chmouel.liseur.ui.windowWidth
 import kotlin.math.roundToInt
 
-internal enum class AdvancedSection {
+enum class AdvancedSection {
     TYPOGRAPHY,
     LAYOUT,
     PROGRESS,
@@ -260,6 +259,8 @@ fun AdvancedSheet(
     onEdgeBrightnessChanged: (EdgeBrightness) -> Unit,
     orientation: ReaderOrientation,
     onOrientationChanged: (ReaderOrientation) -> Unit,
+    selectedSection: AdvancedSection = AdvancedSection.TYPOGRAPHY,
+    onSelectSection: (AdvancedSection) -> Unit = {},
     onClearTranslations: (() -> Unit)? = null,
     recapsHere: Boolean? = null,
     onRecapsHereChanged: (Boolean) -> Unit = {},
@@ -271,14 +272,16 @@ fun AdvancedSheet(
     val orientationHonoured = orientationLockHonoured()
     val reshapeable = readingCss.honoursAnything
 
-    var activeSection by rememberSaveable { mutableStateOf(AdvancedSection.TYPOGRAPHY) }
-
-    LaunchedEffect(activeSection) {
-        scrollState.scrollTo(0)
+    var previousSection by remember { mutableStateOf(selectedSection) }
+    LaunchedEffect(selectedSection) {
+        if (previousSection != selectedSection) {
+            previousSection = selectedSection
+            scrollState.scrollTo(0)
+        }
     }
 
     val currentSectionHasOverrides = hasSectionOverrides(
-        section = activeSection,
+        section = selectedSection,
         prefs = prefs,
         scrolling = scrolling,
         autoScrollSpeed = autoScrollSpeed,
@@ -303,7 +306,7 @@ fun AdvancedSheet(
                 showReset = currentSectionHasOverrides,
                 onResetSection = {
                     resetSection(
-                        section = activeSection,
+                        section = selectedSection,
                         prefs = prefs,
                         scrolling = scrolling,
                         readingCss = readingCss,
@@ -341,7 +344,7 @@ fun AdvancedSheet(
 
             AdvancedTabStrip(
                 tabs = AdvancedSection.entries,
-                selectedTab = activeSection,
+                selectedTab = selectedSection,
                 palette = palette,
                 labelRes = { it.labelRes },
                 hasOverrides = { section ->
@@ -359,7 +362,7 @@ fun AdvancedSheet(
                         keepScreenOn = keepScreenOn,
                     )
                 },
-                onSelectTab = { activeSection = it },
+                onSelectTab = onSelectSection,
             )
 
             Column(
@@ -370,7 +373,7 @@ fun AdvancedSheet(
                     .padding(top = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                when (activeSection) {
+                when (selectedSection) {
                     AdvancedSection.TYPOGRAPHY -> AdvancedTypographySection(
                         prefs = prefs,
                         readingCss = readingCss,
@@ -695,7 +698,7 @@ private fun AutoScrollSpeedControl(
                 onValueChange = { sliderValue = AutoScrollPreference.snap(it) },
                 onValueChangeFinished = { onChanged(AutoScrollPreference.snap(sliderValue)) },
                 valueRange = AutoScrollPreference.MIN_STEP.toFloat()..AutoScrollPreference.MAX_STEP.toFloat(),
-                steps = 0,
+                steps = AutoScrollPreference.MAX_STEP - AutoScrollPreference.MIN_STEP - 1,
                 colors = SliderDefaults.colors(
                     thumbColor = palette.accent,
                     activeTrackColor = palette.accent,
