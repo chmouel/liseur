@@ -183,7 +183,7 @@ fun ReadingFineTypographyControls(
  * once for the three of them rather than under each.
  */
 @Composable
-private fun latinNote(css: ReadingCss, enabled: Boolean): String? = when {
+internal fun latinNote(css: ReadingCss, enabled: Boolean): String? = when {
     !enabled -> null
     css == ReadingCss.Rtl -> stringResource(R.string.reader_typography_latin_not_in_rtl)
     css == ReadingCss.Cjk -> stringResource(R.string.reader_typography_latin_not_in_cjk)
@@ -307,7 +307,7 @@ private fun FontWeightRow(
     }
 }
 
-private fun ReaderFontWeight.labelRes(): Int = when (this) {
+internal fun ReaderFontWeight.labelRes(): Int = when (this) {
     ReaderFontWeight.DEFAULT -> R.string.reader_font_weight_default
     ReaderFontWeight.LIGHT -> R.string.reader_font_weight_light
     ReaderFontWeight.NORMAL -> R.string.reader_font_weight_normal
@@ -407,7 +407,7 @@ fun DefaultableSpacingSlider(
  * not thread-safe, and one per composition is not shared.
  */
 @Composable
-private fun spacingLabel(value: Double?): String {
+internal fun spacingLabel(value: Double?): String {
     val locale = Locale.current
     val format = remember(locale) {
         NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag(locale.toLanguageTag()))

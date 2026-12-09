@@ -1,0 +1,416 @@
+package com.chmouel.liseur.reader.chrome
+
+import com.chmouel.liseur.data.settings.AutoScrollPreference
+import com.chmouel.liseur.data.settings.ColumnMode
+import com.chmouel.liseur.data.settings.EdgeBrightness
+import com.chmouel.liseur.data.settings.FooterField
+import com.chmouel.liseur.data.settings.FooterMode
+import com.chmouel.liseur.data.settings.FooterSlot
+import com.chmouel.liseur.data.settings.PageTurnStyle
+import com.chmouel.liseur.data.settings.ReaderFontWeight
+import com.chmouel.liseur.data.settings.ReaderOrientation
+import com.chmouel.liseur.data.settings.ReaderPrefs
+import com.chmouel.liseur.data.settings.ReaderTextAlign
+import com.chmouel.liseur.data.settings.ReaderTheme
+import com.chmouel.liseur.data.settings.ReadingCss
+import com.chmouel.liseur.data.settings.TypographyRange
+import com.chmouel.liseur.ui.reading.FineTypographyActions
+import com.chmouel.liseur.ui.theme.BrandPalette
+import com.chmouel.liseur.ui.theme.MonoPalette
+import com.chmouel.liseur.ui.theme.contrastRatio
+import com.chmouel.liseur.ui.theme.readingColorScheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AdvancedSheetTest {
+
+    @Test
+    fun `palette uses #CAB8FF on dark reading themes and WCAG lavender on light and sepia`() {
+        val darkScheme = readingColorScheme(
+            light = BrandPalette.light,
+            dark = BrandPalette.dark,
+            page = ReaderTheme.Preset.DARK,
+            eInk = false,
+        )
+        val darkPalette = resolveAdvancedPalette(darkScheme, eInk = false)
+        assertEquals(ReferenceLavenderDark, darkPalette.accent)
+        assertTrue(contrastRatio(darkPalette.accent, darkPalette.pageSurface) >= 4.5)
+
+        for (lightPage in listOf(ReaderTheme.Preset.LIGHT, ReaderTheme.Preset.SEPIA)) {
+            val scheme = readingColorScheme(
+                light = BrandPalette.light,
+                dark = BrandPalette.dark,
+                page = lightPage,
+                eInk = false,
+            )
+            val palette = resolveAdvancedPalette(scheme, eInk = false)
+            assertEquals(ReferenceLavenderLight, palette.accent)
+            assertTrue(contrastRatio(palette.accent, palette.pageSurface) >= 4.5)
+        }
+    }
+
+    @Test
+    fun `palette respects monochrome E-Ink without pastel tints`() {
+        val monoLight = readingColorScheme(
+            light = MonoPalette.light,
+            dark = MonoPalette.dark,
+            page = ReaderTheme.Preset.LIGHT,
+            eInk = true,
+        )
+        val palette = resolveAdvancedPalette(monoLight, eInk = true)
+        assertTrue(palette.eInk)
+        assertEquals(monoLight.primary, palette.accent)
+        assertEquals(monoLight.outline, palette.hairline)
+    }
+
+    @Test
+    fun `stepSpacingValue steps to zero and first notch from null default`() {
+        val range = TypographyRange.LETTER_SPACING
+        assertEquals(0.0, stepSpacingValue(null, range, -1), 1e-9)
+        assertEquals(0.01, stepSpacingValue(null, range, 1), 1e-9)
+    }
+
+    @Test
+    fun `stepSpacingValue steps across notches and clamps at bounds`() {
+        val range = TypographyRange.PAGE_MARGINS
+        assertEquals(0.0, stepSpacingValue(0.0, range, -1), 1e-9)
+        assertEquals(0.25, stepSpacingValue(0.0, range, 1), 1e-9)
+        assertEquals(1.5, stepSpacingValue(1.2, range, 1), 1e-9)
+        assertEquals(4.0, stepSpacingValue(4.0, range, 1), 1e-9)
+    }
+
+    @Test
+    fun `typography overrides respect ReadingCss guards`() {
+        val latinCustom = ReaderPrefs(letterSpacing = 0.05, hyphens = true)
+        assertEquals(2, countFineTypographyOverrides(latinCustom, ReadingCss.Default))
+        assertTrue(hasTypographyOverrides(latinCustom, ReadingCss.Default))
+
+        assertEquals(0, countFineTypographyOverrides(latinCustom, ReadingCss.Cjk))
+        assertFalse(hasTypographyOverrides(latinCustom, ReadingCss.Cjk))
+
+        val cjkAlignOnly = ReaderPrefs(textAlign = ReaderTextAlign.JUSTIFIED)
+        assertFalse(hasTypographyOverrides(cjkAlignOnly, ReadingCss.Cjk))
+        assertTrue(hasTypographyOverrides(cjkAlignOnly, ReadingCss.Rtl))
+
+        val fixedBook = ReaderPrefs(lineHeight = 1.8, fontWeight = ReaderFontWeight.BOLD)
+        assertFalse(hasTypographyOverrides(fixedBook, ReadingCss.Unsupported))
+    }
+
+    @Test
+    fun `effectivePreviewTypography masks settings the book cannot honour`() {
+        val custom = ReaderPrefs(
+            lineHeight = 1.8,
+            fontWeight = ReaderFontWeight.BOLD,
+            textAlign = ReaderTextAlign.JUSTIFIED,
+            letterSpacing = 0.05,
+            wordSpacing = 0.1,
+            paragraphSpacing = 0.75,
+        )
+
+        val defaultPreview = effectivePreviewTypography(custom, ReadingCss.Default)
+        assertEquals(
+            PreviewTypography(
+                lineHeight = 1.8,
+                fontWeight = ReaderFontWeight.BOLD,
+                textAlign = ReaderTextAlign.JUSTIFIED,
+                letterSpacing = 0.05,
+                wordSpacing = 0.1,
+                paragraphSpacing = 0.75,
+            ),
+            defaultPreview,
+        )
+
+        val rtlPreview = effectivePreviewTypography(custom, ReadingCss.Rtl)
+        assertEquals(
+            PreviewTypography(
+                lineHeight = 1.8,
+                fontWeight = ReaderFontWeight.BOLD,
+                textAlign = ReaderTextAlign.JUSTIFIED,
+                letterSpacing = null,
+                wordSpacing = null,
+                paragraphSpacing = 0.75,
+            ),
+            rtlPreview,
+        )
+
+        val cjkPreview = effectivePreviewTypography(custom, ReadingCss.Cjk)
+        assertEquals(
+            PreviewTypography(
+                lineHeight = 1.8,
+                fontWeight = ReaderFontWeight.BOLD,
+                textAlign = ReaderTextAlign.DEFAULT,
+                letterSpacing = null,
+                wordSpacing = null,
+                paragraphSpacing = 0.75,
+            ),
+            cjkPreview,
+        )
+
+        val unsupportedPreview = effectivePreviewTypography(custom, ReadingCss.Unsupported)
+        assertEquals(
+            PreviewTypography(
+                lineHeight = null,
+                fontWeight = ReaderFontWeight.DEFAULT,
+                textAlign = ReaderTextAlign.DEFAULT,
+                letterSpacing = null,
+                wordSpacing = null,
+                paragraphSpacing = null,
+            ),
+            unsupportedPreview,
+        )
+    }
+
+    @Test
+    fun `behaviour overrides detect keepScreenOn false`() {
+        assertFalse(
+            hasSectionOverrides(
+                section = AdvancedSection.BEHAVIOUR,
+                prefs = ReaderPrefs(),
+                scrolling = false,
+                autoScrollSpeed = AutoScrollPreference.DEFAULT_STEP,
+                typographyIsOwn = false,
+                readingCss = ReadingCss.Default,
+                edgeBrightness = EdgeBrightness.LEFT,
+                orientation = ReaderOrientation.AUTO,
+                isAtLeastMediumWidth = true,
+                orientationHonoured = true,
+                keepScreenOn = true,
+            ),
+        )
+        assertTrue(
+            hasSectionOverrides(
+                section = AdvancedSection.BEHAVIOUR,
+                prefs = ReaderPrefs(),
+                scrolling = false,
+                autoScrollSpeed = AutoScrollPreference.DEFAULT_STEP,
+                typographyIsOwn = false,
+                readingCss = ReadingCss.Default,
+                edgeBrightness = EdgeBrightness.LEFT,
+                orientation = ReaderOrientation.AUTO,
+                isAtLeastMediumWidth = true,
+                orientationHonoured = true,
+                keepScreenOn = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `layout overrides respect scrolling, width, and fixed layout guards`() {
+        val verticalAndColumnPrefs = ReaderPrefs(
+            topMargin = 24.0,
+            columnMode = ColumnMode.TWO,
+            syncVerticalMargins = false,
+        )
+        assertTrue(
+            hasSectionOverrides(
+                section = AdvancedSection.LAYOUT,
+                prefs = verticalAndColumnPrefs,
+                scrolling = false,
+                autoScrollSpeed = AutoScrollPreference.DEFAULT_STEP,
+                typographyIsOwn = false,
+                readingCss = ReadingCss.Default,
+                edgeBrightness = EdgeBrightness.LEFT,
+                orientation = ReaderOrientation.AUTO,
+                isAtLeastMediumWidth = true,
+                orientationHonoured = true,
+            ),
+        )
+        assertFalse(
+            hasSectionOverrides(
+                section = AdvancedSection.LAYOUT,
+                prefs = verticalAndColumnPrefs,
+                scrolling = true,
+                autoScrollSpeed = AutoScrollPreference.DEFAULT_STEP,
+                typographyIsOwn = false,
+                readingCss = ReadingCss.Default,
+                edgeBrightness = EdgeBrightness.LEFT,
+                orientation = ReaderOrientation.AUTO,
+                isAtLeastMediumWidth = true,
+                orientationHonoured = true,
+            ),
+        )
+        assertFalse(
+            hasSectionOverrides(
+                section = AdvancedSection.LAYOUT,
+                prefs = verticalAndColumnPrefs.copy(pageMargins = 2.0),
+                scrolling = false,
+                autoScrollSpeed = AutoScrollPreference.DEFAULT_STEP,
+                typographyIsOwn = false,
+                readingCss = ReadingCss.Unsupported,
+                edgeBrightness = EdgeBrightness.LEFT,
+                orientation = ReaderOrientation.AUTO,
+                isAtLeastMediumWidth = true,
+                orientationHonoured = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `resetSection restores defaults for each section independently`() {
+        var lineHeight: Double? = 1.8
+        var textAlign = ReaderTextAlign.JUSTIFIED
+        var hyphens: Boolean? = false
+        var fontWeight = ReaderFontWeight.BOLD
+        var letterSpacing: Double? = 0.05
+        var wordSpacing: Double? = 0.1
+        var paragraphSpacing: Double? = 0.5
+        var pageMargins: Double? = 1.5
+        var topMargin: Double? = 20.0
+        var bottomMargin: Double? = 28.0
+        var syncVertical = false
+        var columnMode = ColumnMode.TWO
+        var footerMode = FooterMode.NONE
+        var footerLeft = FooterField.CLOCK
+        var footerRight = FooterField.BATTERY
+        var pageTurn = PageTurnStyle.LIFT
+        var scrollSpeed = 8f
+        var keepScreenOn = false
+        var typographyOwn = true
+        var edgeBrightness = EdgeBrightness.RIGHT
+        var orientation = ReaderOrientation.PORTRAIT
+
+        val fineActions = FineTypographyActions(
+            onTextAlignChanged = { textAlign = it },
+            onHyphensChanged = { hyphens = it },
+            onFontWeightChanged = { fontWeight = it },
+            onLetterSpacingChanged = { letterSpacing = it },
+            onWordSpacingChanged = { wordSpacing = it },
+            onParagraphSpacingChanged = { paragraphSpacing = it },
+        )
+
+        fun currentPrefs() = ReaderPrefs(
+            lineHeight = lineHeight,
+            textAlign = textAlign,
+            hyphens = hyphens,
+            fontWeight = fontWeight,
+            letterSpacing = letterSpacing,
+            wordSpacing = wordSpacing,
+            paragraphSpacing = paragraphSpacing,
+            pageMargins = pageMargins,
+            topMargin = topMargin,
+            bottomMargin = bottomMargin,
+            syncVerticalMargins = syncVertical,
+            columnMode = columnMode,
+            footerMode = footerMode,
+            footerLeft = footerLeft,
+            footerRight = footerRight,
+            pageTurnStyle = pageTurn,
+            autoScrollSpeed = scrollSpeed,
+        )
+
+        fun triggerReset(section: AdvancedSection, scrolling: Boolean = false) {
+            resetSection(
+                section = section,
+                prefs = currentPrefs(),
+                scrolling = scrolling,
+                readingCss = ReadingCss.Default,
+                isAtLeastMediumWidth = true,
+                orientationHonoured = true,
+                keepScreenOn = keepScreenOn,
+                fineTypography = fineActions,
+                onLineHeightChanged = { lineHeight = it },
+                onPageMarginsChanged = { pageMargins = it },
+                onVerticalMarginsChanged = {
+                    topMargin = it
+                    bottomMargin = it
+                },
+                onSyncVerticalMarginsChanged = { syncVertical = it },
+                onColumnModeChanged = { columnMode = it },
+                onFooterModeChanged = { footerMode = it },
+                onFooterFieldChanged = { slot, field ->
+                    if (slot == FooterSlot.LEFT) footerLeft = field else footerRight = field
+                },
+                onPageTurnStyleChanged = { pageTurn = it },
+                onAutoScrollSpeedChanged = { scrollSpeed = it },
+                onKeepScreenOnChanged = { keepScreenOn = it },
+                onTypographyIsOwnChanged = { typographyOwn = it },
+                onEdgeBrightnessChanged = { edgeBrightness = it },
+                onOrientationChanged = { orientation = it },
+            )
+        }
+
+        triggerReset(AdvancedSection.TYPOGRAPHY)
+        assertNull(lineHeight)
+        assertEquals(ReaderTextAlign.DEFAULT, textAlign)
+        assertNull(hyphens)
+        assertEquals(ReaderFontWeight.DEFAULT, fontWeight)
+        assertNull(letterSpacing)
+        assertNull(wordSpacing)
+        assertNull(paragraphSpacing)
+        assertEquals(1.5, pageMargins!!, 1e-9)
+
+        triggerReset(AdvancedSection.LAYOUT)
+        assertNull(pageMargins)
+        assertNull(topMargin)
+        assertNull(bottomMargin)
+        assertTrue(syncVertical)
+        assertEquals(ColumnMode.Default, columnMode)
+
+        triggerReset(AdvancedSection.PROGRESS)
+        assertEquals(FooterField.defaultFor(FooterSlot.LEFT), footerLeft)
+        assertEquals(FooterMode.Default, footerMode)
+        assertEquals(FooterField.defaultFor(FooterSlot.RIGHT), footerRight)
+
+        triggerReset(AdvancedSection.BEHAVIOUR, scrolling = false)
+        assertEquals(PageTurnStyle.Default, pageTurn)
+        assertEquals(EdgeBrightness.LEFT, edgeBrightness)
+        assertEquals(ReaderOrientation.AUTO, orientation)
+        assertTrue(keepScreenOn)
+        assertEquals(8f, scrollSpeed, 1e-6f)
+
+        triggerReset(AdvancedSection.BEHAVIOUR, scrolling = true)
+        assertEquals(AutoScrollPreference.DEFAULT_STEP, scrollSpeed, 1e-6f)
+
+        triggerReset(AdvancedSection.BOOK)
+        assertFalse(typographyOwn)
+    }
+
+    @Test
+    fun `resetSection layout skips redundant writes when fields are already default`() {
+        var pageMarginsCalls = 0
+        var syncCalls = 0
+        var verticalCalls = 0
+        var columnCalls = 0
+
+        val fineActions = FineTypographyActions(
+            onTextAlignChanged = {},
+            onHyphensChanged = {},
+            onFontWeightChanged = {},
+            onLetterSpacingChanged = {},
+            onWordSpacingChanged = {},
+            onParagraphSpacingChanged = {},
+        )
+
+        resetSection(
+            section = AdvancedSection.LAYOUT,
+            prefs = ReaderPrefs(pageMargins = 1.5, syncVerticalMargins = true),
+            scrolling = false,
+            readingCss = ReadingCss.Default,
+            isAtLeastMediumWidth = true,
+            orientationHonoured = true,
+            keepScreenOn = true,
+            fineTypography = fineActions,
+            onLineHeightChanged = {},
+            onPageMarginsChanged = { pageMarginsCalls++ },
+            onVerticalMarginsChanged = { verticalCalls++ },
+            onSyncVerticalMarginsChanged = { syncCalls++ },
+            onColumnModeChanged = { columnCalls++ },
+            onFooterModeChanged = {},
+            onFooterFieldChanged = { _, _ -> },
+            onPageTurnStyleChanged = {},
+            onAutoScrollSpeedChanged = {},
+            onKeepScreenOnChanged = {},
+            onTypographyIsOwnChanged = {},
+            onEdgeBrightnessChanged = {},
+            onOrientationChanged = {},
+        )
+
+        assertEquals(1, pageMarginsCalls)
+        assertEquals(0, syncCalls)
+        assertEquals(0, verticalCalls)
+        assertEquals(0, columnCalls)
+    }
+}

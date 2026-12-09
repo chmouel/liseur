@@ -143,6 +143,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
@@ -3348,6 +3350,8 @@ class ReaderViewModel(
         )
     }
 
+    private val bookTypographyMutex = Mutex()
+
     /**
      * Sends a typography change wherever this book's settings live: to
      * the book's own set when it has been set apart, to the shared ones
@@ -3359,8 +3363,10 @@ class ReaderViewModel(
         shared: suspend () -> Unit,
         own: (BookTypography) -> BookTypography,
     ) = viewModelScope.launch {
-        val current = typographyDao.get(bookId)
-        if (current == null) shared() else typographyDao.upsert(own(current))
+        bookTypographyMutex.withLock {
+            val current = typographyDao.get(bookId)
+            if (current == null) shared() else typographyDao.upsert(own(current))
+        }
     }
 
     /**
@@ -3370,10 +3376,12 @@ class ReaderViewModel(
      * nothing moves on screen at the moment you ask for it.
      */
     fun setTypographyIsOwn(own: Boolean) = viewModelScope.launch {
-        if (own) {
-            typographyDao.upsert(BookTypography.from(bookId, rawPrefs.value))
-        } else {
-            typographyDao.clear(bookId)
+        bookTypographyMutex.withLock {
+            if (own) {
+                typographyDao.upsert(BookTypography.from(bookId, rawPrefs.value))
+            } else {
+                typographyDao.clear(bookId)
+            }
         }
     }
 
