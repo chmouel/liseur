@@ -85,4 +85,25 @@ class DailyQuoteTest {
         assertEquals("the more—man", DailyQuote.shorten("the more\uFEFF—\u2060man"))
         assertNotEquals(text, short)
     }
+
+    @Test
+    fun `editing a note does not change the candidate key`() {
+        val base = QuoteCandidate("file:///books/disquiet-gods.epub", "Oannos", null, null, highlight = true)
+        assertEquals(
+            DailyQuote.key(base),
+            DailyQuote.key(base.copy(note = "Ancient deity mentioned by Hadrian")),
+        )
+    }
+
+    @Test
+    fun `normalizeNote collapses whitespace and turns blank notes into null`() {
+        assertNull(DailyQuote.normalizeNote(null))
+        assertNull(DailyQuote.normalizeNote(""))
+        assertNull(DailyQuote.normalizeNote("   \n\t\r\n  "))
+        assertNull(DailyQuote.normalizeNote("\u200B\u00AD"))
+        assertEquals(
+            "First thought Second thought",
+            DailyQuote.normalizeNote("  First   thought\n\nSecond\tthought  "),
+        )
+    }
 }
