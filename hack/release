@@ -178,7 +178,7 @@ gitlab_api_post() {
         # glab sends --input bodies without a Content-Type, and GitLab
         # rejects those with 415 on some endpoints, so say what this is.
         if [[ -n ${GITLAB_TOKEN:-} ]]; then
-            printf 'header = "PRIVATE-TOKEN: %s"\n' "$GITLAB_TOKEN" |
+            printf 'header = "Authorization: Bearer %s"\n' "$GITLAB_TOKEN" |
                 curl --fail-with-body --silent --show-error -K - \
                     --header 'Content-Type: application/json' --data-binary "@$payload" \
                     "https://gitlab.com/api/v4/$path" 2>"$errors" || status=$?

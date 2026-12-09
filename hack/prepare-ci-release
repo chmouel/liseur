@@ -9,7 +9,7 @@ part=${1:-}
 [[ $# == 1 ]] || die "pass exactly one version increment"
 [[ -n ${OPENAI_API_KEY:-} ]] || die "OPENAI_API_KEY is required to generate the changelog"
 [[ -n ${GITLAB_TOKEN:-} ]] || die "GITLAB_TOKEN is required for the F-Droid submission"
-printf 'header = "PRIVATE-TOKEN: %s"\n' "$GITLAB_TOKEN" |
+printf 'header = "Authorization: Bearer %s"\n' "$GITLAB_TOKEN" |
     curl --fail --silent --show-error -K - https://gitlab.com/api/v4/user >/dev/null ||
     die "GitLab authentication failed"
 git fetch --quiet origin 'refs/heads/main:refs/remotes/origin/main' 'refs/tags/*:refs/tags/*'
@@ -65,7 +65,8 @@ PY
 sed -i -E "s/^([[:space:]]*)versionCode = [0-9]+$/\\1versionCode = $code/; s/^([[:space:]]*)versionName = \"[^\"]+\"$/\\1versionName = \"$version\"/" "$BUILD_FILE"
 cp "$workdir/changelog" "$changelog"
 [[ $(read_version_name) == "$version" && $(read_version_code) == "$code" ]] || die "version update failed"
-./gradlew testFossDebugUnitTest testPlayDebugUnitTest lintFossDebug lintPlayDebug assembleFossRelease --console=plain >&2
+./gradlew testFossDebugUnitTest testPlayDebugUnitTest lintFossDebug lintPlayDebug assembleFossRelease \
+    --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx5120m -Dfile.encoding=UTF-8" --console=plain >&2
 git add "$BUILD_FILE" "$changelog"
 git -c commit.gpgsign=false commit -m "chore: release $tag" >&2
 hack/verify-reproducible >&2
