@@ -166,10 +166,8 @@ gitlab_api_get() {
     return "$status"
 }
 
-# The writes go through glab, logged in, and are not safe to repeat once
-# GitLab may have seen them: a second commit to a branch it just created
-# fails. They are retried only when the connection never came up (Go's
-# "dial tcp", or a TLS handshake that timed out), so nothing was sent.
+# Retrying after GitLab receives a write can create a duplicate commit, so
+# only retry failures that indicate the connection was never established.
 gitlab_api_post() {
     local path=$1 attempt status errors payload
     errors=$(mktemp)
@@ -179,11 +177,19 @@ gitlab_api_post() {
         status=0
         # glab sends --input bodies without a Content-Type, and GitLab
         # rejects those with 415 on some endpoints, so say what this is.
-        glab api --hostname gitlab.com --method POST \
-            --header "Content-Type: application/json" \
-            "$path" --input "$payload" 2>"$errors" || status=$?
+        if [[ -n ${GITLAB_TOKEN:-} ]]; then
+            printf 'header = "PRIVATE-TOKEN: %s"\n' "$GITLAB_TOKEN" |
+                curl --fail-with-body --silent --show-error -K - \
+                    --header 'Content-Type: application/json' --data-binary "@$payload" \
+                    "https://gitlab.com/api/v4/$path" 2>"$errors" || status=$?
+        else
+            glab api --hostname gitlab.com --method POST \
+                --header "Content-Type: application/json" \
+                "$path" --input "$payload" 2>"$errors" || status=$?
+        fi
         if (( status == 0 )) || (( attempt == 4 )) ||
-            ! grep -qE 'dial tcp|TLS handshake timeout' "$errors"; then
+            { [[ -n ${GITLAB_TOKEN:-} ]] && (( status != 6 && status != 7 )); } ||
+            { [[ -z ${GITLAB_TOKEN:-} ]] && ! grep -qE 'dial tcp|TLS handshake timeout' "$errors"; }; then
             break
         fi
         printf 'GitLab: could not connect; retrying in 10s.\n' >&2
@@ -1471,6 +1477,10 @@ The build entry plus the signature extracted from the developer-signed release A
     report_fdroid_pipeline "$source_project_id" "$new_sha"
 )
 
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+    return
+fi
+
 assume_yes=false
 fdroid_only=false
 skip_fdroid=false
@@ -1616,7 +1626,10 @@ else
         die "VERSION must use X.Y.Z format"
 fi
 
-for command in git gh glab jq base64 sed awk pass curl python3 keytool; do
+commands=(git gh jq base64 sed awk curl python3)
+[[ -n ${GITLAB_TOKEN:-} ]] || commands+=(glab)
+[[ "$fdroid_only" == true ]] || commands+=(pass keytool)
+for command in "${commands[@]}"; do
     require_command "$command"
 done
 

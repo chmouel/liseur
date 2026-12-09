@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/curl" <<'MOCK'
+#!/usr/bin/env bash
+cat >/dev/null
+if [[ "$*" == *'/responses'* ]]; then
+    [[ "${!#}" == https://notes.example/v1/responses ]] || exit 1
+    jq -n --arg text "${TEST_CHANGELOG:-A reader-facing improvement.}" \
+        '{output: [{type: "message", content: [{type: "output_text", text: $text}]}]}'
+else
+    printf '{}\n'
+fi
+MOCK
+chmod +x "$tmp/bin/curl"
+export PATH="$tmp/bin:$PATH" OPENAI_API_KEY=test GITLAB_TOKEN=test
+
+export OPENAI_API_BASE=https://notes.example/v1/
+for part in patch minor; do
+    git init --bare --quiet "$tmp/$part.git"
+    git init --quiet -b main "$tmp/$part"
+    cd "$tmp/$part"
+    git config commit.gpgsign false
+    git config tag.gpgsign false
+    git config user.name test
+    git config user.email test@example.com
+    git remote add origin "$tmp/$part.git"
+    mkdir -p hack app fastlane/metadata/android/en-US/changelogs
+    cp "$root/hack/release" "$root/hack/prepare-ci-release" hack/
+    printf '#!/bin/bash\nexit 0\n' > hack/verify-fdroid-tags
+    printf '#!/bin/bash\nexit 0\n' > hack/verify-reproducible
+    printf '#!/bin/bash\nexit 0\n' > gradlew
+    chmod +x hack/verify-fdroid-tags hack/verify-reproducible gradlew
+    printf 'versionCode = 60\nversionName = "1.2.3"\n' > app/build.gradle.kts
+    git add .
+    git commit -qm initial
+    git tag v1.2.3
+    git push -q origin main --tags
+    git commit -q --allow-empty -m 'feat: improve reading'
+    git push -q origin main
+
+    if TEST_CHANGELOG=$(printf '%0501d' 0) hack/prepare-ci-release "$part" >/dev/null 2>&1; then
+        printf 'An oversized changelog was accepted.\n' >&2
+        exit 1
+    fi
+    [[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]]
+    expected=v1.2.4
+    [[ "$part" == patch ]] || expected=v1.3.0
+    [[ $(hack/prepare-ci-release "$part") == "$expected" ]]
+    [[ $(git rev-parse "refs/tags/$expected") == $(git rev-parse refs/remotes/origin/main) ]]
+    [[ $(git rev-parse refs/tags/code/61) == $(git rev-parse "refs/tags/$expected") ]]
+    [[ $(cat fastlane/metadata/android/en-US/changelogs/61.txt) == 'A reader-facing improvement.' ]]
+    [[ $(git --git-dir="$tmp/$part.git" rev-parse "refs/tags/$expected") == $(git rev-parse HEAD) ]]
+done
+printf 'CI release preparation checks passed.\n'

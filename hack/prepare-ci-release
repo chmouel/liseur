@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+source hack/release
+
+part=${1:-}
+[[ "$part" == patch || "$part" == minor ]] || die "version must be patch or minor"
+[[ $# == 1 ]] || die "pass exactly one version increment"
+[[ -n ${OPENAI_API_KEY:-} ]] || die "OPENAI_API_KEY is required to generate the changelog"
+[[ -n ${GITLAB_TOKEN:-} ]] || die "GITLAB_TOKEN is required for the F-Droid submission"
+printf 'header = "PRIVATE-TOKEN: %s"\n' "$GITLAB_TOKEN" |
+    curl --fail --silent --show-error -K - https://gitlab.com/api/v4/user >/dev/null ||
+    die "GitLab authentication failed"
+git fetch --quiet origin 'refs/heads/main:refs/remotes/origin/main' 'refs/tags/*:refs/tags/*'
+[[ $(git branch --show-current) == main ]] || die "release must run on main"
+[[ $(git rev-parse HEAD) == $(git rev-parse refs/remotes/origin/main) ]] || die "main changed since checkout"
+[[ -z $(git status --porcelain) ]] || die "the working tree is not clean"
+
+current=$(read_version_name)
+latest=$(highest_final_tag)
+base=$current
+if [[ -n "$latest" ]] && [[ $(printf '%s\n%s\n' "$current" "${latest#v}" | sort -V | tail -n 1) == "${latest#v}" ]]; then
+    base=${latest#v}
+fi
+version=$(bump_version "$base" "$part")
+tag="v$version"
+check_final_version_is_newest "$version"
+local_tag_exists "$tag" && die "tag $tag already exists"
+hack/verify-fdroid-tags "$tag" >&2
+
+previous=$(last_final_tag)
+range=HEAD
+[[ -z "$previous" ]] || range="refs/tags/$previous..HEAD"
+[[ -n $(git log -1 --format=%H "$range") ]] || die "nothing has landed since $previous"
+code=$(($(highest_version_code) + 1))
+changelog="$CHANGELOG_DIR/$code.txt"
+[[ ! -e "$changelog" ]] || die "$changelog already exists"
+
+workdir=$(mktemp -d)
+trap 'rm -rf "$workdir"' EXIT
+{
+    printf '%s\n\n' 'Write a concise F-Droid changelog for Liseur, an Android EPUB reader. Describe only user-visible changes supported by these commits. At most 500 characters. Output only the changelog.'
+    git log --no-color --format='%s%n%b' "$range" | head -c 100000 || true
+} > "$workdir/prompt"
+jq -n --rawfile prompt "$workdir/prompt" --arg model "${LISEUR_NOTES_MODEL:-gpt-6-luna}" \
+    '{model: $model, input: $prompt, store: false}' > "$workdir/request"
+api_base=${OPENAI_API_BASE:-https://api.openai.com/v1}
+printf 'header = "Authorization: Bearer %s"\n' "$OPENAI_API_KEY" |
+    curl --fail-with-body --silent --show-error --retry 3 --retry-all-errors --max-time 300 -K - \
+        -H 'Content-Type: application/json' --data-binary @"$workdir/request" \
+        "${api_base%/}/responses" > "$workdir/response"
+jq -er '[.output[]? | select(.type == "message") | .content[]? | select(.type == "output_text") | .text] | join("") | select(test("[^[:space:]]"))' \
+    "$workdir/response" > "$workdir/changelog" || die "could not generate the F-Droid changelog"
+python3 - "$workdir/changelog" <<'PY'
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+notes = path.read_text().strip()
+if not notes or len(notes) > 500:
+    sys.exit("generated F-Droid changelog must contain 1 to 500 characters")
+path.write_text(notes + "\n")
+PY
+
+sed -i -E "s/^([[:space:]]*)versionCode = [0-9]+$/\\1versionCode = $code/; s/^([[:space:]]*)versionName = \"[^\"]+\"$/\\1versionName = \"$version\"/" "$BUILD_FILE"
+cp "$workdir/changelog" "$changelog"
+[[ $(read_version_name) == "$version" && $(read_version_code) == "$code" ]] || die "version update failed"
+./gradlew testFossDebugUnitTest testPlayDebugUnitTest lintFossDebug lintPlayDebug assembleFossRelease --console=plain >&2
+git add "$BUILD_FILE" "$changelog"
+git -c commit.gpgsign=false commit -m "chore: release $tag" >&2
+hack/verify-reproducible >&2
+create_release_tag "$tag"
+reserve_version_code "$code" "$tag"
+push_final_release main "$tag" "$code" >&2
+printf '%s\n' "$tag"

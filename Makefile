@@ -30,12 +30,13 @@ DEV_ACTIVITY := $(DEV_PACKAGE)/$(PACKAGE).MainActivity
 DEV_APK := app/build/outputs/apk/$(FLAVOR)/dev/app-$(FLAVOR)-dev.apk
 DEV_OPTIMIZED_APK := app/build/outputs/apk/$(FLAVOR)/devOptimized/app-$(FLAVOR)-devOptimized.apk
 
-.PHONY: help build build-all debug release bundle test test-fast lint check verify-release-tools verify-fdroid-tags e2e ai-stub clean emulator stop shutdown install run run-bg reset locale screenshots screenshots-stale promo-video promo-clips icon feature-graphic store-status dev dev-phone dev-install dev-run dev-optimized dev-optimized-install dev-optimized-run dev-reset dev-clear dev-uninstall dev-logcat dev-locale
+.PHONY: help build build-all debug release release-apk nightly bundle test test-fast lint check verify-release-tools verify-fdroid-tags e2e ai-stub clean emulator stop shutdown install run run-bg reset locale screenshots screenshots-stale promo-video promo-clips icon feature-graphic store-status dev dev-phone dev-install dev-run dev-optimized dev-optimized-install dev-optimized-run dev-reset dev-clear dev-uninstall dev-logcat dev-locale
 
 help:
 	@printf '%s\n' \
 		'make build             Build the debug APK of FLAVOR' \
-		'make release           Build the F-Droid/GitHub release APK (foss)' \
+		'make release VERSION=patch|minor  Publish a release on GitHub' \
+		'make release-apk       Build the F-Droid/GitHub release APK (foss)' \
 		'make nightly           Launch GH workflow to build the nightly APK' \
 		'make bundle            Build the release AAB for Google Play' \
 		'make test              Run JVM unit tests' \
@@ -83,6 +84,10 @@ build-all:
 	$(GRADLE) assembleFossDebug assemblePlayDebug
 
 release:
+	@test '$(VERSION)' = patch -o '$(VERSION)' = minor || { printf 'Set VERSION to patch or minor.\n' >&2; exit 1; }
+	@gh workflow run cut-release.yml -f version='$(VERSION)'
+
+release-apk:
 	$(GRADLE) assembleFossRelease
 
 nightly:
@@ -105,6 +110,8 @@ lint:
 check: test lint build-all verify-release-tools
 
 verify-release-tools: verify-fdroid-tags
+	hack/test-release-allocation
+	hack/test-prepare-ci-release
 	hack/test-prune-prereleases
 	hack/test-release-apk-verification
 	hack/test-store-images
