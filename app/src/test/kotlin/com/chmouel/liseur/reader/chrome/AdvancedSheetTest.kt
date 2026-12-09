@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader.chrome
 
+import androidx.compose.ui.graphics.Color
 import com.chmouel.liseur.data.settings.AutoScrollPreference
 import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.EdgeBrightness
@@ -24,6 +25,7 @@ import com.chmouel.liseur.ui.reading.advancedAppearanceFocusTarget
 import com.chmouel.liseur.ui.reading.applyWordSpacingPreview
 import com.chmouel.liseur.ui.reading.countFineTypographyOverrides
 import com.chmouel.liseur.ui.reading.effectivePreviewTypography
+import com.chmouel.liseur.ui.reading.flatChoiceSegmentTextColor
 import com.chmouel.liseur.ui.reading.hasAppearanceTabOverrides
 import com.chmouel.liseur.ui.reading.hasTypographyOverrides
 import com.chmouel.liseur.ui.reading.resetAppearanceTab
@@ -53,6 +55,7 @@ class AdvancedSheetTest {
         val darkPalette = resolveAdvancedPalette(darkScheme, eInk = false)
         assertEquals(ReferenceLavenderDark, darkPalette.accent)
         assertTrue(contrastRatio(darkPalette.accent, darkPalette.pageSurface) >= 4.5)
+        assertTrue(contrastRatio(darkPalette.accent, darkPalette.accentWash) >= 4.5)
 
         for (lightPage in listOf(ReaderTheme.Preset.LIGHT, ReaderTheme.Preset.SEPIA)) {
             val scheme = readingColorScheme(
@@ -64,7 +67,26 @@ class AdvancedSheetTest {
             val palette = resolveAdvancedPalette(scheme, eInk = false)
             assertEquals(ReferenceLavenderLight, palette.accent)
             assertTrue(contrastRatio(palette.accent, palette.pageSurface) >= 4.5)
+            assertTrue(contrastRatio(palette.accent, palette.accentWash) >= 4.5)
         }
+    }
+
+    @Test
+    fun `palette maintains 4_5 contrast on both surface and accentWash on #4E4E4E dark custom surface`() {
+        val customDarkScheme = readingColorScheme(
+            light = BrandPalette.light,
+            dark = BrandPalette.dark,
+            page = ReaderTheme.Custom(0x4E4E4E, 0xFFFFFF),
+            eInk = false,
+        )
+        val customPalette = resolveAdvancedPalette(customDarkScheme, eInk = false)
+        assertTrue(contrastRatio(customPalette.accent, customDarkScheme.surface) >= 4.5)
+        assertTrue(contrastRatio(customPalette.accent, customPalette.accentWash) >= 4.5)
+
+        val directDarkScheme = BrandPalette.dark.copy(surface = Color(0xFF4E4E4E))
+        val directPalette = resolveAdvancedPalette(directDarkScheme, eInk = false)
+        assertTrue(contrastRatio(directPalette.accent, directDarkScheme.surface) >= 4.5)
+        assertTrue(contrastRatio(directPalette.accent, directPalette.accentWash) >= 4.5)
     }
 
     @Test
@@ -79,6 +101,15 @@ class AdvancedSheetTest {
         assertTrue(palette.eInk)
         assertEquals(monoLight.primary, palette.accent)
         assertEquals(monoLight.outline, palette.hairline)
+
+        val disabledSelectedText = flatChoiceSegmentTextColor(
+            selected = true,
+            enabled = false,
+            palette = palette,
+            onSurface = monoLight.onSurface,
+        )
+        assertEquals(palette.onAccentFill, disabledSelectedText)
+        assertTrue(contrastRatio(disabledSelectedText, palette.accent) >= 4.5)
     }
 
     @Test

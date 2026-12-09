@@ -219,6 +219,7 @@ import com.chmouel.liseur.data.settings.TapLayout
 import com.chmouel.liseur.data.settings.verticalPageMargins
 import com.chmouel.liseur.reader.chrome.CatchUpPill
 import com.chmouel.liseur.reader.chrome.SelectionToolbarSheet
+import com.chmouel.liseur.reader.chrome.AdvancedSection
 import com.chmouel.liseur.reader.chrome.AdvancedSheet
 import com.chmouel.liseur.reader.chrome.AUTO_SCROLL_CONTROLS_LINGER_MS
 import com.chmouel.liseur.reader.chrome.AutoScrollControls
@@ -609,6 +610,7 @@ internal fun ReaderScreen(
     var searchHit by remember { mutableStateOf<Locator?>(null) }
     var sheet by remember { mutableStateOf(ReaderSheet.NONE) }
     var advancedOpenedFromMore by remember { mutableStateOf(false) }
+    var advancedSelectedSection by rememberSaveable { mutableStateOf(AdvancedSection.TYPOGRAPHY) }
     val advancedScrollState = rememberScrollState()
     // Which footer slot a long press opened a picker for. Its own state
     // rather than a ReaderSheet: the footer is only ever drawn with the
@@ -5985,6 +5987,8 @@ internal fun ReaderScreen(
             onSheetChanged = { sheet = it },
             advancedOpenedFromMore = advancedOpenedFromMore,
             onAdvancedOpenedFromMoreChanged = { advancedOpenedFromMore = it },
+            advancedSelectedSection = advancedSelectedSection,
+            onAdvancedSelectedSectionChanged = { advancedSelectedSection = it },
             advancedScrollState = advancedScrollState,
             prefs = prefs,
             readingTheme = readingTheme,
@@ -6230,6 +6234,8 @@ private fun ReaderSheetHost(
     onSheetChanged: (ReaderSheet) -> Unit,
     advancedOpenedFromMore: Boolean,
     onAdvancedOpenedFromMoreChanged: (Boolean) -> Unit,
+    advancedSelectedSection: AdvancedSection,
+    onAdvancedSelectedSectionChanged: (AdvancedSection) -> Unit,
     advancedScrollState: androidx.compose.foundation.ScrollState,
     prefs: ReaderPrefs,
     readingTheme: ReaderTheme,
@@ -6316,6 +6322,7 @@ private fun ReaderSheetHost(
             onOpenBookInfo = { onSheetChanged(ReaderSheet.BOOK_INFO) },
             onOpenSettings = {
                 onAdvancedOpenedFromMoreChanged(true)
+                onAdvancedSelectedSectionChanged(AdvancedSection.TYPOGRAPHY)
                 onSheetChanged(ReaderSheet.ADVANCED)
             },
             onDismiss = { onSheetChanged(ReaderSheet.NONE) },
@@ -6347,6 +6354,7 @@ private fun ReaderSheetHost(
             onBrightnessChanged = onPrefsAction.setBrightness,
             onOpenAdvanced = {
                 onAdvancedOpenedFromMoreChanged(false)
+                onAdvancedSelectedSectionChanged(AdvancedSection.TYPOGRAPHY)
                 onSheetChanged(ReaderSheet.ADVANCED)
             },
             onDismiss = { onSheetChanged(ReaderSheet.NONE) },
@@ -6392,6 +6400,8 @@ private fun ReaderSheetHost(
             onEdgeBrightnessChanged = onEdgeBrightnessChanged,
             orientation = screenHandling.orientation,
             onOrientationChanged = onPrefsAction.setReaderOrientation,
+            selectedSection = advancedSelectedSection,
+            onSelectSection = onAdvancedSelectedSectionChanged,
             onClearTranslations = onClearTranslations,
             recapsHere = companion?.recapsHere?.collectAsStateWithLifecycle()?.value,
             onRecapsHereChanged = { companion?.setRecapsHere?.invoke(it) },
