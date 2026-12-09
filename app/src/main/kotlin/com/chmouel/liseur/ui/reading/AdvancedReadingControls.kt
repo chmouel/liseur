@@ -462,10 +462,7 @@ internal fun previewUsesTwoColumns(
     columnMode: ColumnMode,
     scrolling: Boolean,
     isAtLeastMediumWidth: Boolean,
-): Boolean = !scrolling && (
-    columnMode == ColumnMode.TWO ||
-        (columnMode == ColumnMode.AUTO && isAtLeastMediumWidth)
-    )
+): Boolean = !scrolling && isAtLeastMediumWidth && columnMode != ColumnMode.ONE
 
 @Composable
 internal fun AdvancedSectionResetButton(
