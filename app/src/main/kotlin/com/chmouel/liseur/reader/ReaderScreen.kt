@@ -611,6 +611,7 @@ internal fun ReaderScreen(
     var sheet by remember { mutableStateOf(ReaderSheet.NONE) }
     var advancedOpenedFromMore by remember { mutableStateOf(false) }
     var advancedSelectedSection by rememberSaveable { mutableStateOf(AdvancedSection.TYPOGRAPHY) }
+    var advancedOpenNonce by rememberSaveable { mutableIntStateOf(0) }
     val advancedScrollState = rememberScrollState()
     // Which footer slot a long press opened a picker for. Its own state
     // rather than a ReaderSheet: the footer is only ever drawn with the
@@ -5989,6 +5990,8 @@ internal fun ReaderScreen(
             onAdvancedOpenedFromMoreChanged = { advancedOpenedFromMore = it },
             advancedSelectedSection = advancedSelectedSection,
             onAdvancedSelectedSectionChanged = { advancedSelectedSection = it },
+            advancedOpenNonce = advancedOpenNonce,
+            onAdvancedOpenNonceChanged = { advancedOpenNonce = it },
             advancedScrollState = advancedScrollState,
             prefs = prefs,
             readingTheme = readingTheme,
@@ -6236,6 +6239,8 @@ private fun ReaderSheetHost(
     onAdvancedOpenedFromMoreChanged: (Boolean) -> Unit,
     advancedSelectedSection: AdvancedSection,
     onAdvancedSelectedSectionChanged: (AdvancedSection) -> Unit,
+    advancedOpenNonce: Int,
+    onAdvancedOpenNonceChanged: (Int) -> Unit,
     advancedScrollState: androidx.compose.foundation.ScrollState,
     prefs: ReaderPrefs,
     readingTheme: ReaderTheme,
@@ -6294,6 +6299,14 @@ private fun ReaderSheetHost(
     sectionScreens: SectionScreens?,
     bookScreens: BookScreenEstimate,
 ) {
+    var handledAdvancedOpenNonce by rememberSaveable { mutableIntStateOf(advancedOpenNonce) }
+    LaunchedEffect(advancedOpenNonce) {
+        if (handledAdvancedOpenNonce != advancedOpenNonce) {
+            handledAdvancedOpenNonce = advancedOpenNonce
+            advancedScrollState.scrollTo(0)
+        }
+    }
+
     if (sheet == ReaderSheet.MORE) {
         ReaderMoreSheet(
             scrollMode = scrollMode,
@@ -6323,6 +6336,7 @@ private fun ReaderSheetHost(
             onOpenSettings = {
                 onAdvancedOpenedFromMoreChanged(true)
                 onAdvancedSelectedSectionChanged(AdvancedSection.TYPOGRAPHY)
+                onAdvancedOpenNonceChanged(advancedOpenNonce + 1)
                 onSheetChanged(ReaderSheet.ADVANCED)
             },
             onDismiss = { onSheetChanged(ReaderSheet.NONE) },
@@ -6355,6 +6369,7 @@ private fun ReaderSheetHost(
             onOpenAdvanced = {
                 onAdvancedOpenedFromMoreChanged(false)
                 onAdvancedSelectedSectionChanged(AdvancedSection.TYPOGRAPHY)
+                onAdvancedOpenNonceChanged(advancedOpenNonce + 1)
                 onSheetChanged(ReaderSheet.ADVANCED)
             },
             onDismiss = { onSheetChanged(ReaderSheet.NONE) },
@@ -6402,6 +6417,7 @@ private fun ReaderSheetHost(
             onOrientationChanged = onPrefsAction.setReaderOrientation,
             selectedSection = advancedSelectedSection,
             onSelectSection = onAdvancedSelectedSectionChanged,
+            openNonce = advancedOpenNonce,
             onClearTranslations = onClearTranslations,
             recapsHere = companion?.recapsHere?.collectAsStateWithLifecycle()?.value,
             onRecapsHereChanged = { companion?.setRecapsHere?.invoke(it) },

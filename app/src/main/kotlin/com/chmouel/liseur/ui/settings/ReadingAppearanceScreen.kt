@@ -77,6 +77,7 @@ import com.chmouel.liseur.ui.settings.search.ExpandForSettingsFocus
 import com.chmouel.liseur.ui.settings.search.SettingsEntries
 import com.chmouel.liseur.ui.settings.search.SettingsFocus
 import com.chmouel.liseur.ui.settings.search.settingsAnchor
+import com.chmouel.liseur.ui.widthClass
 import com.chmouel.liseur.ui.windowWidth
 
 /**
@@ -205,12 +206,13 @@ fun ReadingAppearanceScreen(
                     }
                 }
 
+                val isAtLeastMediumWidth = widthClass().isAtLeastMedium
                 val currentTabHasOverrides = hasAppearanceTabOverrides(
                     tab = activeTab,
                     prefs = prefs,
                     readingCss = ReadingCss.Unknown,
                     scrolling = false,
-                    isAtLeastMediumWidth = true,
+                    isAtLeastMediumWidth = isAtLeastMediumWidth,
                 )
 
                 val anchors = AdvancedReadingAnchors(
@@ -244,7 +246,7 @@ fun ReadingAppearanceScreen(
                                 prefs = prefs,
                                 readingCss = ReadingCss.Unknown,
                                 scrolling = false,
-                                isAtLeastMediumWidth = true,
+                                isAtLeastMediumWidth = isAtLeastMediumWidth,
                             )
                         },
                         onSelectTab = { activeTab = it },
@@ -256,7 +258,7 @@ fun ReadingAppearanceScreen(
                                 prefs = prefs,
                                 readingCss = ReadingCss.Unknown,
                                 scrolling = false,
-                                isAtLeastMediumWidth = true,
+                                isAtLeastMediumWidth = isAtLeastMediumWidth,
                                 fineTypography = fineTypography,
                                 onLineHeightChanged = onLineHeight,
                                 onPageMarginsChanged = onPageMargins,
@@ -289,7 +291,7 @@ fun ReadingAppearanceScreen(
                                 prefs = prefs,
                                 scrolling = false,
                                 enabled = true,
-                                showColumns = true,
+                                showColumns = isAtLeastMediumWidth,
                                 palette = palette,
                                 onPageMarginsChanged = onPageMargins,
                                 onTopMarginChanged = onTopMargin,
@@ -353,14 +355,15 @@ private fun ReadingPreview(
                     bottom = bottomPreviewPadding,
                 ),
         ) {
+            val letterSpacing = previewLetterSpacing(prefs.letterSpacing)
             Column(verticalArrangement = Arrangement.spacedBy(paragraphGap)) {
                 listOf(
                     R.string.reader_preview_body,
                     R.string.reader_preview_body_second,
                 ).forEach { body ->
                     val raw = stringResource(body)
-                    val styledText = remember(raw, prefs.wordSpacing) {
-                        applyWordSpacingPreview(raw, prefs.wordSpacing)
+                    val styledText = remember(raw, prefs.wordSpacing, letterSpacing) {
+                        applyWordSpacingPreview(raw, prefs.wordSpacing, letterSpacing)
                     }
                     Text(
                         text = styledText,
@@ -368,7 +371,7 @@ private fun ReadingPreview(
                         fontFamily = family,
                         fontSize = textSp.sp,
                         fontWeight = previewFontWeight(prefs.fontWeight),
-                        letterSpacing = previewLetterSpacing(prefs.letterSpacing),
+                        letterSpacing = letterSpacing,
                         lineHeight = (textSp * (prefs.lineHeight ?: 1.4)).sp,
                         textAlign = previewTextAlign(prefs.textAlign),
                     )

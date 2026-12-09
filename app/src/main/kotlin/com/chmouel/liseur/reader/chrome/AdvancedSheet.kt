@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -211,6 +212,13 @@ internal fun resetSection(
     }
 }
 
+internal fun shouldResetAdvancedScroll(
+    previousOpenNonce: Int,
+    openNonce: Int,
+    previousSection: AdvancedSection,
+    selectedSection: AdvancedSection,
+): Boolean = previousOpenNonce != openNonce || previousSection != selectedSection
+
 /**
  * The second sheet, reached from the typography sheet's last row or the
  * reader menu.
@@ -261,6 +269,7 @@ fun AdvancedSheet(
     onOrientationChanged: (ReaderOrientation) -> Unit,
     selectedSection: AdvancedSection = AdvancedSection.TYPOGRAPHY,
     onSelectSection: (AdvancedSection) -> Unit = {},
+    openNonce: Int = 0,
     onClearTranslations: (() -> Unit)? = null,
     recapsHere: Boolean? = null,
     onRecapsHereChanged: (Boolean) -> Unit = {},
@@ -272,9 +281,17 @@ fun AdvancedSheet(
     val orientationHonoured = orientationLockHonoured()
     val reshapeable = readingCss.honoursAnything
 
+    var previousOpenNonce by remember { mutableIntStateOf(openNonce) }
     var previousSection by remember { mutableStateOf(selectedSection) }
-    LaunchedEffect(selectedSection) {
-        if (previousSection != selectedSection) {
+    LaunchedEffect(openNonce, selectedSection) {
+        if (shouldResetAdvancedScroll(
+                previousOpenNonce = previousOpenNonce,
+                openNonce = openNonce,
+                previousSection = previousSection,
+                selectedSection = selectedSection,
+            )
+        ) {
+            previousOpenNonce = openNonce
             previousSection = selectedSection
             scrollState.scrollTo(0)
         }
