@@ -160,6 +160,7 @@ fun BookDetailsScreen(
     onSaveMetadataEdits: (Book, FieldEdit, FieldEdit, FieldEdit, CoverEdit) -> Unit = { _, _, _, _, _ -> },
     onResetAllMetadataOverrides: (Book) -> Unit = {},
     editInitially: Boolean = false,
+    onInitialEditConsumed: () -> Unit = {},
     /** A section the build adds under the file details, such as a reading tracker's. */
     extraSection: (@Composable (Modifier) -> Unit)? = null,
     /** Where else the review is published, when that makes it public. */
@@ -171,11 +172,10 @@ fun BookDetailsScreen(
     val details = (state as? BookDetailsUiState.Ready)?.details
     var viewingCover by rememberSaveable { mutableStateOf(false) }
     var editingMetadata by rememberSaveable(details?.book?.url) { mutableStateOf(false) }
-    var openedInitialEditor by rememberSaveable(details?.book?.url) { mutableStateOf(false) }
     LaunchedEffect(details?.book?.url, editInitially) {
-        if (editInitially && details != null && !openedInitialEditor) {
-            openedInitialEditor = true
+        if (editInitially && details != null) {
             editingMetadata = true
+            onInitialEditConsumed()
         }
     }
     var editingSeries by rememberSaveable(details?.book?.url) { mutableStateOf(false) }

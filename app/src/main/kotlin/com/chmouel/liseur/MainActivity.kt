@@ -350,6 +350,7 @@ private fun LiseurApp(
     val backStack = rememberSaveable(saver = RouteBackStackSaver) {
         mutableStateListOf<Route>(Route.Library)
     }
+    var pendingEditDetailsUrl by rememberSaveable { mutableStateOf<String?>(null) }
     val topRouteTag = backStack.lastOrNull()?.tag ?: Route.Library.tag
     LaunchedEffect(topRouteTag) {
         onScreenChanged(topRouteTag)
@@ -726,7 +727,8 @@ private fun LiseurApp(
                                 },
                                 onOpenBookDetails = { book -> backStack.push(Route.BookDetails(book.url)) },
                                 onEditBookDetails = { book ->
-                                    backStack.push(Route.BookDetails(book.url, editInitially = true))
+                                    pendingEditDetailsUrl = book.url
+                                    backStack.push(Route.BookDetails(book.url))
                                 },
                                 onConnectServer = { backStack.push(Route.ServerAccount) },
                                 onConnectEmptyLibrary = { backStack.push(Route.ServerAccount) },
@@ -1050,7 +1052,12 @@ private fun LiseurApp(
                                     library.resetBookSeries(book)
                                 }
                             },
-                            editInitially = target.editInitially,
+                            editInitially = pendingEditDetailsUrl == target.bookUrl,
+                            onInitialEditConsumed = {
+                                if (pendingEditDetailsUrl == target.bookUrl) {
+                                    pendingEditDetailsUrl = null
+                                }
+                            },
                             reviewPublicNote = { context.container.readingTracker.reviewPublicNote(target.bookUrl) },
                             extraSection = { section ->
                                 context.container.readingTracker.BookDetailsSection(

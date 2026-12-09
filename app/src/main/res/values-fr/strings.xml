@@ -626,8 +626,12 @@
     <string name="remove_from_library">Retirer de la bibliothèque</string>
     <string name="book_actions_book_section">Livre</string>
     <string name="book_actions_manage">Gérer le livre</string>
+    <string name="book_actions_manage_export">Exporter</string>
+    <string name="book_actions_manage_device">Sur cet appareil</string>
     <string name="book_actions_share_epub">Partager le fichier EPUB</string>
+    <string name="book_actions_share_epub_summary">Envoyer vers une autre application</string>
     <string name="book_actions_save_copy">Enregistrer une copie</string>
+    <string name="book_actions_save_copy_summary">Choisir un dossier et un nom de fichier</string>
     <string name="book_file_share_failed">Impossible de partager le fichier EPUB.</string>
     <string name="book_file_save_failed">Impossible d’enregistrer le fichier EPUB.</string>
     <string name="book_file_saved">Fichier EPUB enregistré.</string>
@@ -2394,6 +2398,7 @@
     <string name="vocabulary_note_help">Un exemple, une association ou un aide-mémoire.</string>
     <string name="vocabulary_discard_changes">Vos modifications de cette fiche seront perdues.</string>
     <string name="book_metadata_edit_title">Modifier les informations</string>
+    <string name="book_metadata_edit_scope_note">Les modifications s’appliquent dans Liseur. Les fichiers EPUB partagés ou enregistrés conservent leurs métadonnées d’origine.</string>
     <string name="book_metadata_cover_label">Couverture</string>
     <string name="book_metadata_choose_cover">Choisir une couverture</string>
     <string name="book_metadata_remove_cover">Retirer la couverture</string>

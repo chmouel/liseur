@@ -689,8 +689,12 @@
     <string name="remove_from_library">Odebrat z knihovny</string>
     <string name="book_actions_book_section">Kniha</string>
     <string name="book_actions_manage">Spravovat knihu</string>
+    <string name="book_actions_manage_export">Exportovat</string>
+    <string name="book_actions_manage_device">V tomto zařízení</string>
     <string name="book_actions_share_epub">Sdílet EPUB</string>
+    <string name="book_actions_share_epub_summary">Poslat do jiné aplikace</string>
     <string name="book_actions_save_copy">Uložit kopii</string>
+    <string name="book_actions_save_copy_summary">Vybrat složku a název souboru</string>
     <string name="book_file_share_failed">EPUB se nepodařilo sdílet.</string>
     <string name="book_file_save_failed">EPUB se nepodařilo uložit.</string>
     <string name="book_file_saved">EPUB byl uložen.</string>
@@ -2594,6 +2598,7 @@
     <string name="vocabulary_note_help">Příklad, asociace nebo paměťová pomůcka.</string>
     <string name="vocabulary_discard_changes">Změny této kartičky budou ztraceny.</string>
     <string name="book_metadata_edit_title">Upravit podrobnosti</string>
+    <string name="book_metadata_edit_scope_note">Změny platí v Liseuru. Sdílené a uložené soubory EPUB si ponechají původní metadata.</string>
     <string name="book_metadata_cover_label">Obálka</string>
     <string name="book_metadata_choose_cover">Vybrat obálku</string>
     <string name="book_metadata_remove_cover">Odebrat obálku</string>

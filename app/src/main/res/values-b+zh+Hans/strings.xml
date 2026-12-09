@@ -704,8 +704,12 @@
     <string name="remove_from_library">从书库移除</string>
     <string name="book_actions_book_section">图书</string>
     <string name="book_actions_manage">管理图书</string>
+    <string name="book_actions_manage_export">导出</string>
+    <string name="book_actions_manage_device">此设备上</string>
     <string name="book_actions_share_epub">分享 EPUB</string>
+    <string name="book_actions_share_epub_summary">发送到其他应用</string>
     <string name="book_actions_save_copy">保存副本</string>
+    <string name="book_actions_save_copy_summary">选择文件夹和文件名</string>
     <string name="book_file_share_failed">无法分享 EPUB。</string>
     <string name="book_file_save_failed">无法保存 EPUB。</string>
     <string name="book_file_saved">EPUB 已保存。</string>
@@ -2311,6 +2315,7 @@
     <string name="vocabulary_note_help">例句、联想或记忆提示。</string>
     <string name="vocabulary_discard_changes">对此卡片的更改将丢失。</string>
     <string name="book_metadata_edit_title">编辑书籍信息</string>
+    <string name="book_metadata_edit_scope_note">更改仅在 Liseur 中生效。分享和保存的 EPUB 文件会保留原始元数据。</string>
     <string name="book_metadata_cover_label">封面</string>
     <string name="book_metadata_choose_cover">选择封面</string>
     <string name="book_metadata_remove_cover">移除封面</string>

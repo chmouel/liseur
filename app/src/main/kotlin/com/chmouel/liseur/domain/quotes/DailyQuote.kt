@@ -1,5 +1,6 @@
 package com.chmouel.liseur.domain.quotes
 
+import com.chmouel.liseur.reader.annotations.NoteMarkdown
 import kotlin.random.Random
 
 /** Something a book could be quoted with on Home. */
@@ -93,8 +94,9 @@ object DailyQuote {
 
     fun normalizeNote(note: String?): String? =
         note
+            ?.let { NoteMarkdown.render(it).text }
             ?.replace(INVISIBLE, "")
-            ?.replace(Regex("\\s+"), " ")
+            ?.replace(Regex("[\\s\\p{Zs}]+"), " ")
             ?.trim()
             ?.takeIf(String::isNotEmpty)
 }
