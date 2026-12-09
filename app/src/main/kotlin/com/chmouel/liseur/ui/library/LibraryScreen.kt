@@ -227,6 +227,7 @@ fun LibraryScreen(
     onOpenTranslationSettings: () -> Unit,
     onOpenBookStats: (Book) -> Unit,
     onOpenBookDetails: (Book) -> Unit,
+    onEditBookDetails: (Book) -> Unit = onOpenBookDetails,
     onShareBookFile: (Book) -> Unit,
     onSaveBookCopy: (Book) -> Unit,
     onConnectServer: () -> Unit,
@@ -250,9 +251,6 @@ fun LibraryScreen(
     onUploadPendingAlways: () -> Unit,
     onDismissUploadPrompt: () -> Unit,
     onDismissCatalogPartial: () -> Unit,
-    onSetSeries: (Book, String?, Double?) -> Unit,
-    onResetSeries: (Book) -> Unit,
-    onResetSharedSeries: (Book) -> Unit,
     deleteFailures: Flow<DeleteFailure>,
     onRefresh: () -> Unit,
     onSyncNow: suspend () -> SyncOutcome,
@@ -335,7 +333,6 @@ fun LibraryScreen(
     var confirmLocalDelete by remember { mutableStateOf<Book?>(null) }
     var confirmRemoveFromLibrary by remember { mutableStateOf<Book?>(null) }
     var confirmRemoveDownload by remember { mutableStateOf<Book?>(null) }
-    var editSeriesOf by remember { mutableStateOf<Book?>(null) }
     var choosingStyle by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
@@ -1410,10 +1407,11 @@ fun LibraryScreen(
             onSetArchived = { onSetArchived(book, it); sheetBook = null },
             onOpenStats = { onOpenBookStats(book); sheetBook = null },
             onOpenDetails = { onOpenBookDetails(book); sheetBook = null },
+            onEditDetails = { onEditBookDetails(book); sheetBook = null },
             onShareFile = { onShareBookFile(book); sheetBook = null },
             onSaveCopy = { onSaveBookCopy(book); sheetBook = null },
             onOpenTranslation = { translationBook = book; sheetBook = null },
-            onEditSeries = { editSeriesOf = book; sheetBook = null },
+            onEditSeries = null,
             onDeleteLocal = { confirmLocalDelete = book; sheetBook = null },
             onRemoveFromLibrary = { confirmRemoveFromLibrary = book; sheetBook = null },
             onDeleteFromServer = { confirmServerDelete = book; sheetBook = null },
@@ -1427,27 +1425,6 @@ fun LibraryScreen(
             onDismiss = { translationBook = null },
             onBack = { translationBook = null; sheetBook = book },
             onOpenSettings = { translationBook = null; onOpenTranslationSettings() },
-        )
-    }
-
-    editSeriesOf?.let { book ->
-        SeriesPickerSheet(
-            book = book,
-            options = state.seriesOptions,
-            canResetSharedSeries = state.canResetSharedSeries,
-            onConfirm = { name, index ->
-                onSetSeries(book, name, index)
-                editSeriesOf = null
-            },
-            onReset = {
-                onResetSeries(book)
-                editSeriesOf = null
-            },
-            onResetShared = {
-                onResetSharedSeries(book)
-                editSeriesOf = null
-            },
-            onDismiss = { editSeriesOf = null },
         )
     }
 }
@@ -1729,10 +1706,11 @@ internal fun BookActionsSheet(
     onSetArchived: (Boolean) -> Unit,
     onOpenStats: () -> Unit,
     onOpenDetails: () -> Unit,
+    onEditDetails: () -> Unit,
     onShareFile: () -> Unit,
     onSaveCopy: () -> Unit,
     onOpenTranslation: () -> Unit,
-    onEditSeries: () -> Unit,
+    onEditSeries: (() -> Unit)? = null,
     onDeleteLocal: () -> Unit,
     onRemoveFromLibrary: () -> Unit,
     onDeleteFromServer: () -> Unit,
@@ -1759,6 +1737,7 @@ internal fun BookActionsSheet(
         canDeleteFromServer = canDeleteFromServer,
         serverDeleteNeedsReconnect = serverDeleteNeedsReconnect,
         browsingServer = book.browseServerId != null,
+        showSeriesAction = onEditSeries != null,
     )
     val layout = bookActionLayout(actionState)
     var managing by remember(book.url) { mutableStateOf(false) }
@@ -1772,11 +1751,12 @@ internal fun BookActionsSheet(
             BookAction.MarkUnread -> onSetFinished(false)
             BookAction.ToggleArchive -> onSetArchived(!book.archived)
             BookAction.Details -> onOpenDetails()
+            BookAction.EditDetails -> onEditDetails()
             BookAction.ShareFile -> onShareFile()
             BookAction.SaveCopy -> onSaveCopy()
             BookAction.Stats -> onOpenStats()
             BookAction.Translation -> onOpenTranslation()
-            BookAction.Series -> onEditSeries()
+            BookAction.Series -> onEditSeries?.invoke() ?: Unit
             BookAction.RemoveCopy -> onRemoveDownload()
             BookAction.RemoveFromLibrary -> onRemoveFromLibrary()
             BookAction.DeleteFile -> onDeleteLocal()
@@ -1938,10 +1918,16 @@ private fun ManageBookSheetContent(
     }
     Spacer(Modifier.height(12.dp))
     sections.forEachIndexed { index, section ->
-        if (section.id == ManageBookSectionId.Server) {
-            if (index > 0) HorizontalDivider(Modifier.padding(top = 8.dp))
-            SheetSectionHeader(title = stringResource(R.string.book_actions_manage_server))
-        }
+        if (index > 0) HorizontalDivider(Modifier.padding(top = 8.dp))
+        SheetSectionHeader(
+            title = stringResource(
+                when (section.id) {
+                    ManageBookSectionId.Export -> R.string.book_actions_manage_export
+                    ManageBookSectionId.Device -> R.string.book_actions_manage_device
+                    ManageBookSectionId.Server -> R.string.book_actions_manage_server
+                },
+            ),
+        )
         section.actions.forEach { action ->
             BookActionRow(
                 action = action,
@@ -2002,6 +1988,7 @@ private fun actionLabel(action: BookAction, book: Book): String =
             BookAction.ToggleArchive ->
                 if (book.archived) R.string.unarchive_book else R.string.archive_book
             BookAction.Details -> R.string.book_details
+            BookAction.EditDetails -> R.string.book_metadata_edit_title
             BookAction.ShareFile -> R.string.book_actions_share_epub
             BookAction.SaveCopy -> R.string.book_actions_save_copy
             BookAction.Stats -> R.string.reading_stats
@@ -2071,6 +2058,18 @@ private fun BookActionRow(
             color = MaterialTheme.colorScheme.error,
         )
 
+        BookAction.ShareFile -> SheetActionRow(
+            label = label,
+            supportingText = stringResource(R.string.book_actions_share_epub_summary),
+            onClick = onClick,
+        )
+
+        BookAction.SaveCopy -> SheetActionRow(
+            label = label,
+            supportingText = stringResource(R.string.book_actions_save_copy_summary),
+            onClick = onClick,
+        )
+
         else -> SheetActionRow(
             label = label,
             onClick = onClick,
@@ -2084,16 +2083,26 @@ private fun SheetActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     color: Color = Color.Unspecified,
+    supportingText: String? = null,
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp, vertical = if (supportingText != null) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, style = MaterialTheme.typography.labelLarge, color = color)
+        Column {
+            Text(text = label, style = MaterialTheme.typography.labelLarge, color = color)
+            if (supportingText != null) {
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

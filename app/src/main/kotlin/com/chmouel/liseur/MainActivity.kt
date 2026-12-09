@@ -725,6 +725,9 @@ private fun LiseurApp(
                                     backStack.push(Route.BookStats(book.url, book.displayTitle))
                                 },
                                 onOpenBookDetails = { book -> backStack.push(Route.BookDetails(book.url)) },
+                                onEditBookDetails = { book ->
+                                    backStack.push(Route.BookDetails(book.url, editInitially = true))
+                                },
                                 onConnectServer = { backStack.push(Route.ServerAccount) },
                                 onConnectEmptyLibrary = { backStack.push(Route.ServerAccount) },
                                 onOpenSyncSettings = {
@@ -1047,6 +1050,7 @@ private fun LiseurApp(
                                     library.resetBookSeries(book)
                                 }
                             },
+                            editInitially = target.editInitially,
                             reviewPublicNote = { context.container.readingTracker.reviewPublicNote(target.bookUrl) },
                             extraSection = { section ->
                                 context.container.readingTracker.BookDetailsSection(
@@ -1482,6 +1486,7 @@ private fun LibraryRoute(
     onSyncNow: suspend () -> com.chmouel.liseur.data.remote.SyncOutcome,
     onOpenBookStats: (com.chmouel.liseur.data.db.Book) -> Unit,
     onOpenBookDetails: (com.chmouel.liseur.data.db.Book) -> Unit,
+    onEditBookDetails: (com.chmouel.liseur.data.db.Book) -> Unit,
     onConnectServer: () -> Unit,
     onConnectEmptyLibrary: () -> Unit = onConnectServer,
     onOpenSyncSettings: () -> Unit = onConnectServer,
@@ -1759,6 +1764,7 @@ private fun LibraryRoute(
                 onSetArchived = { viewModel.setArchived(book, it); seriesSheetBook = null },
                 onOpenStats = { onOpenBookStats(book); seriesSheetBook = null },
                 onOpenDetails = { onOpenBookDetails(book); seriesSheetBook = null },
+                onEditDetails = { onEditBookDetails(book); seriesSheetBook = null },
                 onShareFile = { bookFiles.share(book); seriesSheetBook = null },
                 onSaveCopy = { bookFiles.save(book); seriesSheetBook = null },
                 onOpenTranslation = { seriesTranslationBook = book; seriesSheetBook = null },
@@ -1945,6 +1951,7 @@ private fun LibraryRoute(
         onOpenVocabulary = onOpenVocabulary,
         onOpenBookStats = onOpenBookStats,
         onOpenBookDetails = onOpenBookDetails,
+        onEditBookDetails = onEditBookDetails,
         onShareBookFile = bookFiles.share,
         onSaveBookCopy = bookFiles.save,
         onConnectServer = onConnectServer,
@@ -1971,9 +1978,6 @@ private fun LibraryRoute(
         onUploadPendingAlways = viewModel::uploadPendingAlways,
         onDismissUploadPrompt = viewModel::dismissUploadPrompt,
         onDismissCatalogPartial = viewModel::dismissCatalogPartial,
-        onSetSeries = viewModel::setBookSeries,
-        onResetSeries = viewModel::resetBookSeries,
-        onResetSharedSeries = viewModel::resetBookSharedSeries,
         deleteFailures = viewModel.deleteFailures,
         onRefresh = viewModel::refreshAll,
         onSyncNow = onSyncNow,

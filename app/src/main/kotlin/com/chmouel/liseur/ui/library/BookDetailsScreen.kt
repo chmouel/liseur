@@ -159,6 +159,7 @@ fun BookDetailsScreen(
     onResetSharedSeries: (Book) -> Unit = {},
     onSaveMetadataEdits: (Book, FieldEdit, FieldEdit, FieldEdit, CoverEdit) -> Unit = { _, _, _, _, _ -> },
     onResetAllMetadataOverrides: (Book) -> Unit = {},
+    editInitially: Boolean = false,
     /** A section the build adds under the file details, such as a reading tracker's. */
     extraSection: (@Composable (Modifier) -> Unit)? = null,
     /** Where else the review is published, when that makes it public. */
@@ -170,6 +171,13 @@ fun BookDetailsScreen(
     val details = (state as? BookDetailsUiState.Ready)?.details
     var viewingCover by rememberSaveable { mutableStateOf(false) }
     var editingMetadata by rememberSaveable(details?.book?.url) { mutableStateOf(false) }
+    var openedInitialEditor by rememberSaveable(details?.book?.url) { mutableStateOf(false) }
+    LaunchedEffect(details?.book?.url, editInitially) {
+        if (editInitially && details != null && !openedInitialEditor) {
+            openedInitialEditor = true
+            editingMetadata = true
+        }
+    }
     var editingSeries by rememberSaveable(details?.book?.url) { mutableStateOf(false) }
     var returnToMetadataAfterSeries by rememberSaveable(details?.book?.url) { mutableStateOf(false) }
     // The editor is dropped from composition while the series picker is up,

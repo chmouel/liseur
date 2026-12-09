@@ -649,8 +649,12 @@
     <string name="remove_from_library">Remove from library</string>
     <string name="book_actions_book_section">Book</string>
     <string name="book_actions_manage">Manage book</string>
+    <string name="book_actions_manage_export">Export</string>
+    <string name="book_actions_manage_device">On this device</string>
     <string name="book_actions_share_epub">Share EPUB</string>
+    <string name="book_actions_share_epub_summary">Send to another app</string>
     <string name="book_actions_save_copy">Save a copy</string>
+    <string name="book_actions_save_copy_summary">Choose a folder and filename</string>
     <string name="book_file_share_failed">Couldn’t share the EPUB.</string>
     <string name="book_file_save_failed">Couldn’t save the EPUB.</string>
     <string name="book_file_saved">EPUB saved.</string>
@@ -2473,6 +2477,7 @@
     <string name="vocabulary_note_help">An example, association, or memory aid.</string>
     <string name="vocabulary_discard_changes">Your changes to this card will be lost.</string>
     <string name="book_metadata_edit_title">Edit details</string>
+    <string name="book_metadata_edit_scope_note">Changes apply in Liseur. Shared and saved EPUB files keep their original metadata.</string>
     <string name="book_metadata_cover_label">Cover</string>
     <string name="book_metadata_choose_cover">Choose cover</string>
     <string name="book_metadata_remove_cover">Remove cover</string>
