@@ -83,6 +83,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -436,9 +437,14 @@ internal fun stepSpacingValue(
     return range.min + nextTick * range.increment
 }
 
-internal fun applyWordSpacingPreview(text: String, wordSpacing: Double?): AnnotatedString {
+internal fun applyWordSpacingPreview(
+    text: String,
+    wordSpacing: Double?,
+    baseLetterSpacing: TextUnit = TextUnit.Unspecified,
+): AnnotatedString {
     if (wordSpacing == null || wordSpacing <= 0.0) return AnnotatedString(text)
-    val extraEm = (wordSpacing * 0.45).em
+    val baseEm = if (baseLetterSpacing != TextUnit.Unspecified) baseLetterSpacing.value.toDouble() else 0.0
+    val extraEm = (baseEm + wordSpacing * 0.45).em
     return buildAnnotatedString {
         text.forEach { ch ->
             if (ch == ' ') {
@@ -451,6 +457,15 @@ internal fun applyWordSpacingPreview(text: String, wordSpacing: Double?): Annota
         }
     }
 }
+
+internal fun previewUsesTwoColumns(
+    columnMode: ColumnMode,
+    scrolling: Boolean,
+    isAtLeastMediumWidth: Boolean,
+): Boolean = !scrolling && (
+    columnMode == ColumnMode.TWO ||
+        (columnMode == ColumnMode.AUTO && isAtLeastMediumWidth)
+    )
 
 @Composable
 internal fun AdvancedSectionResetButton(
@@ -912,13 +927,14 @@ private fun TypographyLivePreview(
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(paragraphGap),
             ) {
+                val letterSpacing = previewLetterSpacing(effective.letterSpacing)
                 listOf(
                     R.string.reader_preview_body,
                     R.string.reader_preview_body_second,
                 ).forEach { bodyRes ->
                     val raw = stringResource(bodyRes)
-                    val styledText = remember(raw, effective.wordSpacing) {
-                        applyWordSpacingPreview(raw, effective.wordSpacing)
+                    val styledText = remember(raw, effective.wordSpacing, letterSpacing) {
+                        applyWordSpacingPreview(raw, effective.wordSpacing, letterSpacing)
                     }
                     Text(
                         text = styledText,
@@ -926,7 +942,7 @@ private fun TypographyLivePreview(
                         fontFamily = family,
                         fontSize = baseSp.sp,
                         fontWeight = previewFontWeight(effective.fontWeight),
-                        letterSpacing = previewLetterSpacing(effective.letterSpacing),
+                        letterSpacing = letterSpacing,
                         lineHeight = (baseSp * (effective.lineHeight ?: 1.4)).sp,
                         textAlign = previewTextAlign(effective.textAlign),
                         maxLines = 2,
@@ -1065,7 +1081,11 @@ private fun PageLayoutLivePreview(
     val sideMultiplier = (pageMargins ?: 1.0).coerceIn(0.0, 4.0).toFloat()
     val effectiveTopDp = (topMargin ?: ReaderPrefs.DEFAULT_VERTICAL_MARGIN_DP).coerceIn(0.0, 64.0).toFloat()
     val effectiveBottomDp = (bottomMargin ?: ReaderPrefs.DEFAULT_VERTICAL_MARGIN_DP).coerceIn(0.0, 64.0).toFloat()
-    val twoColumns = showColumns && columnMode == ColumnMode.TWO
+    val twoColumns = previewUsesTwoColumns(
+        columnMode = columnMode,
+        scrolling = scrolling,
+        isAtLeastMediumWidth = showColumns,
+    )
 
     Surface(
         shape = RoundedCornerShape(8.dp),
@@ -1525,24 +1545,27 @@ private fun FooterChoiceRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected && !palette.eInk) {
-                palette.accent
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
+        Column(
             modifier = Modifier.weight(1f),
-        )
-        if (sample.isNotEmpty()) {
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
-                text = sample,
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.mutedText,
-                maxLines = 1,
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected && !palette.eInk) {
+                    palette.accent
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
             )
+            if (sample.isNotEmpty()) {
+                Text(
+                    text = sample,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.mutedText,
+                )
+            }
         }
         if (selected) {
             Icon(
@@ -1626,7 +1649,7 @@ internal fun CompactSpacingControl(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -1637,6 +1660,7 @@ internal fun CompactSpacingControl(
                 } else {
                     palette.mutedText.copy(alpha = 0.6f)
                 },
+                modifier = Modifier.weight(1f),
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,

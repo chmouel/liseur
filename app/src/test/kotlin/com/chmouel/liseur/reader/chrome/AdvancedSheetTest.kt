@@ -1,6 +1,7 @@
 package com.chmouel.liseur.reader.chrome
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.em
 import com.chmouel.liseur.data.settings.AutoScrollPreference
 import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.EdgeBrightness
@@ -28,6 +29,8 @@ import com.chmouel.liseur.ui.reading.effectivePreviewTypography
 import com.chmouel.liseur.ui.reading.flatChoiceSegmentTextColor
 import com.chmouel.liseur.ui.reading.hasAppearanceTabOverrides
 import com.chmouel.liseur.ui.reading.hasTypographyOverrides
+import com.chmouel.liseur.ui.reading.previewLetterSpacing
+import com.chmouel.liseur.ui.reading.previewUsesTwoColumns
 import com.chmouel.liseur.ui.reading.resetAppearanceTab
 import com.chmouel.liseur.ui.reading.resolveAdvancedPalette
 import com.chmouel.liseur.ui.reading.stepSpacingValue
@@ -224,6 +227,56 @@ class AdvancedSheetTest {
         assertEquals(1, spaced.spanStyles.size)
         assertEquals(3, spaced.spanStyles.single().start)
         assertEquals(4, spaced.spanStyles.single().end)
+        assertEquals((0.2 * 0.45).em, spaced.spanStyles.single().item.letterSpacing)
+
+        val baseLetterSpacing = previewLetterSpacing(0.1)
+        val combined = applyWordSpacingPreview("One two", 0.2, baseLetterSpacing)
+        assertEquals(
+            (baseLetterSpacing.value.toDouble() + 0.2 * 0.45).em,
+            combined.spanStyles.single().item.letterSpacing,
+        )
+    }
+
+    @Test
+    fun `previewUsesTwoColumns resolves AUTO against medium width and scrolling`() {
+        assertTrue(previewUsesTwoColumns(ColumnMode.AUTO, scrolling = false, isAtLeastMediumWidth = true))
+        assertFalse(previewUsesTwoColumns(ColumnMode.AUTO, scrolling = false, isAtLeastMediumWidth = false))
+        assertFalse(previewUsesTwoColumns(ColumnMode.AUTO, scrolling = true, isAtLeastMediumWidth = true))
+
+        assertTrue(previewUsesTwoColumns(ColumnMode.TWO, scrolling = false, isAtLeastMediumWidth = false))
+        assertTrue(previewUsesTwoColumns(ColumnMode.TWO, scrolling = false, isAtLeastMediumWidth = true))
+        assertFalse(previewUsesTwoColumns(ColumnMode.TWO, scrolling = true, isAtLeastMediumWidth = true))
+
+        assertFalse(previewUsesTwoColumns(ColumnMode.ONE, scrolling = false, isAtLeastMediumWidth = true))
+        assertFalse(previewUsesTwoColumns(ColumnMode.ONE, scrolling = false, isAtLeastMediumWidth = false))
+    }
+
+    @Test
+    fun `shouldResetAdvancedScroll resets on fresh open nonce or section change but preserves selection toolbar return`() {
+        assertTrue(
+            shouldResetAdvancedScroll(
+                previousOpenNonce = 0,
+                openNonce = 1,
+                previousSection = AdvancedSection.TYPOGRAPHY,
+                selectedSection = AdvancedSection.TYPOGRAPHY,
+            ),
+        )
+        assertTrue(
+            shouldResetAdvancedScroll(
+                previousOpenNonce = 1,
+                openNonce = 1,
+                previousSection = AdvancedSection.TYPOGRAPHY,
+                selectedSection = AdvancedSection.BEHAVIOUR,
+            ),
+        )
+        assertFalse(
+            shouldResetAdvancedScroll(
+                previousOpenNonce = 1,
+                openNonce = 1,
+                previousSection = AdvancedSection.BEHAVIOUR,
+                selectedSection = AdvancedSection.BEHAVIOUR,
+            ),
+        )
     }
 
     @Test
@@ -584,5 +637,24 @@ class AdvancedSheetTest {
         assertNull(advancedAppearanceFocusTarget(SettingsEntries.ReaderTheme.key))
         assertNull(advancedAppearanceFocusTarget(SettingsEntries.FontSize.key))
         assertNull(advancedAppearanceFocusTarget(SettingsEntries.PageTurnStyle.key))
+    }
+
+    @Test
+    fun `appearance layout tab respects isAtLeastMediumWidth for column overrides`() {
+        val columnOnly = ReaderPrefs(columnMode = ColumnMode.TWO)
+        assertTrue(
+            hasAppearanceTabOverrides(
+                tab = AdvancedAppearanceTab.LAYOUT,
+                prefs = columnOnly,
+                isAtLeastMediumWidth = true,
+            ),
+        )
+        assertFalse(
+            hasAppearanceTabOverrides(
+                tab = AdvancedAppearanceTab.LAYOUT,
+                prefs = columnOnly,
+                isAtLeastMediumWidth = false,
+            ),
+        )
     }
 }
