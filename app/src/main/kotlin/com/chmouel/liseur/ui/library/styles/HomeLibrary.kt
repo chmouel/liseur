@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -418,6 +419,43 @@ private fun QuoteCard(
                         fontStyle = FontStyle.Italic,
                         modifier = Modifier.padding(top = 10.dp),
                     )
+                    quote.note?.takeIf(String::isNotBlank)?.let { note ->
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 10.dp, end = 4.dp)
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                        ) {
+                            Spacer(
+                                Modifier
+                                    .padding(vertical = 2.dp)
+                                    .width(2.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(
+                                        if (eInk) {
+                                            MaterialTheme.colorScheme.outline
+                                        } else {
+                                            accent.copy(alpha = 0.55f)
+                                        },
+                                    ),
+                            )
+                            Text(
+                                text = note,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    lineHeight = 20.sp,
+                                ),
+                                color = if (eInk) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f)
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(start = 10.dp),
+                            )
+                        }
+                    }
                     val subtitle = listOfNotNull(quote.book.displayAuthor, quote.chapter).joinToString(" · ")
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

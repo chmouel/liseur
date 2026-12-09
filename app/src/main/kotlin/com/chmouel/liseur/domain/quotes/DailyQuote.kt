@@ -13,6 +13,7 @@ data class QuoteCandidate(
     /** The reader's own highlight rather than a line found in the text. */
     val highlight: Boolean = false,
     val annotationId: String? = null,
+    val note: String? = null,
 )
 
 /**
@@ -89,4 +90,11 @@ object DailyQuote {
         val kept = if (space > max / 2) cut.substring(0, space) else cut
         return kept.trimEnd(',', ';', ':', ' ', '—', '–', '-') + "…"
     }
+
+    fun normalizeNote(note: String?): String? =
+        note
+            ?.replace(INVISIBLE, "")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
 }

@@ -442,6 +442,47 @@ class HomeQuotesTest {
         assertNull(quotes.quote.first())
     }
 
+    @Test
+    fun `a highlight with a note carries the normalized note on HomeQuote`() = runTest {
+        db.bookDao().upsert(book())
+        db.readingProgressDao().upsert(progress(total = 0.5))
+        db.annotationDao().upsert(
+            highlight(
+                "Oannos",
+                progression = 0.1,
+                at = 0.1,
+                note = "  Ancient   deity\n\nmentioned by Hadrian\r\n  ",
+            ),
+        )
+
+        val quoted = quotes.quote.first()
+        assertEquals("Oannos", quoted?.text)
+        assertEquals("Ancient deity mentioned by Hadrian", quoted?.note)
+    }
+
+    @Test
+    fun `a highlight with a blank or null note produces a null note on HomeQuote`() = runTest {
+        db.bookDao().upsert(book())
+        db.readingProgressDao().upsert(progress(total = 0.5))
+        db.annotationDao().upsert(highlight("Oannos", progression = 0.1, at = 0.1, note = " \n\t "))
+
+        val quoted = quotes.quote.first()
+        assertEquals("Oannos", quoted?.text)
+        assertNull(quoted?.note)
+    }
+
+    @Test
+    fun `a non-highlight book line has a null note`() = runTest {
+        db.bookDao().upsert(book())
+        db.readingProgressDao().upsert(progress(total = 0.5, locator = chapter(0.5)))
+        dao().replace(scan(workId = "work-one"), listOf(line().copy(locatorJson = chapter(0.1))))
+
+        val quoted = quotes.quote.first()
+        assertEquals("a line worth keeping", quoted?.text)
+        assertFalse(quoted!!.highlight)
+        assertNull(quoted.note)
+    }
+
     private fun dao(): QuoteDao = quoteDb.quotes()
 
     private fun book(url: String = this.url) = Book(
@@ -469,7 +510,12 @@ class HomeQuotesTest {
         .put("locations", JSONObject().put("progression", progression))
         .toString()
 
-    private fun highlight(text: String, progression: Double?, at: Double?) = BookAnnotation(
+    private fun highlight(
+        text: String,
+        progression: Double?,
+        at: Double?,
+        note: String? = null,
+    ) = BookAnnotation(
         id = "id-$text",
         bookId = url,
         kind = AnnotationKind.HIGHLIGHT.name,
@@ -483,6 +529,7 @@ class HomeQuotesTest {
             .put("text", JSONObject().put("highlight", text))
             .toString(),
         text = text,
+        note = note,
         totalProgression = progression,
         createdAt = 1L,
     )

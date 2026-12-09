@@ -63,6 +63,7 @@ data class HomeQuote(
     val locatorJson: String?,
     val highlight: Boolean,
     val annotationId: String? = null,
+    val note: String? = null,
 )
 
 /**
@@ -233,6 +234,7 @@ class HomeQuotes internal constructor(
                     mark.chapter,
                     highlight = true,
                     annotationId = mark.id,
+                    note = mark.note,
                 )
             }
         }
@@ -264,6 +266,7 @@ class HomeQuotes internal constructor(
             locatorJson = picked.locatorJson,
             highlight = picked.highlight,
             annotationId = picked.annotationId,
+            note = DailyQuote.normalizeNote(picked.note),
         )
     }
 
