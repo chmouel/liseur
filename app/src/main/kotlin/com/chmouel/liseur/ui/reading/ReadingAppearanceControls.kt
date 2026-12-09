@@ -1266,14 +1266,14 @@ fun ReadingOrientationControl(
     }
 }
 
-private val PageTurnStyle.label: Int
+internal val PageTurnStyle.label: Int
     get() = when (this) {
         PageTurnStyle.LIFT -> R.string.reader_page_turn_style_lift
         PageTurnStyle.SLIDE -> R.string.reader_page_turn_style_slide
         PageTurnStyle.NONE -> R.string.reader_page_turn_style_none
     }
 
-private val PageTurnStyle.detail: Int
+internal val PageTurnStyle.detail: Int
     get() = when (this) {
         PageTurnStyle.LIFT -> R.string.reader_page_turn_style_lift_detail
         PageTurnStyle.SLIDE -> R.string.reader_page_turn_style_slide_detail
@@ -1353,7 +1353,7 @@ val FooterField.label: Int
     }
 
 @Composable
-private fun marginMultiplierLabel(value: Double?): String {
+internal fun marginMultiplierLabel(value: Double?): String {
     val locale = Locale.current
     val format = remember(locale) {
         NumberFormat.getNumberInstance(java.util.Locale.forLanguageTag(locale.toLanguageTag()))
@@ -1370,7 +1370,7 @@ private fun marginMultiplierLabel(value: Double?): String {
 }
 
 @Composable
-private fun marginDpLabel(value: Double?): String = when {
+internal fun marginDpLabel(value: Double?): String = when {
     value == null -> stringResource(R.string.reader_spacing_value_default)
     value == 0.0 -> stringResource(R.string.reader_spacing_value_none)
     else -> stringResource(R.string.reader_margin_dp_value, value.roundToInt())
