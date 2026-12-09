@@ -8,6 +8,7 @@ internal enum class BookAction {
     MarkUnread,
     ToggleArchive,
     Details,
+    EditDetails,
     Stats,
     Translation,
     Series,
@@ -26,6 +27,7 @@ internal enum class BookActionSectionId {
 }
 
 internal enum class ManageBookSectionId {
+    Export,
     Device,
     Server,
 }
@@ -43,6 +45,7 @@ internal data class BookActionState(
     val canDeleteFromServer: Boolean = false,
     val serverDeleteNeedsReconnect: Boolean = false,
     val browsingServer: Boolean = false,
+    val showSeriesAction: Boolean = false,
 )
 
 internal data class BookActionSection(
@@ -87,15 +90,20 @@ internal fun bookActionLayout(state: BookActionState): BookActionLayout {
     val bookActions =
         listOfNotNull(
             BookAction.Details,
-            BookAction.Series,
+            BookAction.EditDetails,
+            BookAction.Series.takeIf { state.showSeriesAction },
             BookAction.UploadToServer.takeIf { state.canUpload },
         )
     val book = BookActionSection(id = BookActionSectionId.Book, actions = bookActions)
 
-    val deviceActions =
+    val exportActions =
         listOfNotNull(
             BookAction.ShareFile.takeIf { state.inLibrary && !state.downloading },
             BookAction.SaveCopy.takeIf { state.inLibrary && !state.downloading },
+        )
+
+    val deviceActions =
+        listOfNotNull(
             BookAction.ToggleArchive,
             BookAction.Translation.takeIf { state.inLibrary || state.hasTranslation },
             // BookDownloadWorker marks the book downloaded before indexing finishes, so hide
@@ -115,6 +123,7 @@ internal fun bookActionLayout(state: BookActionState): BookActionLayout {
 
     val manageSections =
         listOf(
+            ManageBookSection(ManageBookSectionId.Export, exportActions),
             ManageBookSection(ManageBookSectionId.Device, deviceActions),
             ManageBookSection(ManageBookSectionId.Server, serverRemoval),
         ).filter { it.actions.isNotEmpty() }
