@@ -631,8 +631,12 @@
     <string name="remove_from_library">Aus der Bibliothek entfernen</string>
     <string name="book_actions_book_section">Buch</string>
     <string name="book_actions_manage">Buch verwalten</string>
+    <string name="book_actions_manage_export">Exportieren</string>
+    <string name="book_actions_manage_device">Auf diesem Gerät</string>
     <string name="book_actions_share_epub">EPUB teilen</string>
+    <string name="book_actions_share_epub_summary">An eine andere App senden</string>
     <string name="book_actions_save_copy">Kopie speichern</string>
+    <string name="book_actions_save_copy_summary">Ordner und Dateinamen auswählen</string>
     <string name="book_file_share_failed">Die EPUB-Datei konnte nicht geteilt werden.</string>
     <string name="book_file_save_failed">Die EPUB-Datei konnte nicht gespeichert werden.</string>
     <string name="book_file_saved">EPUB-Datei gespeichert.</string>
@@ -2406,6 +2410,7 @@
     <string name="vocabulary_note_help">Ein Beispiel, eine Assoziation oder eine Eselsbrücke.</string>
     <string name="vocabulary_discard_changes">Deine Änderungen an dieser Karte gehen verloren.</string>
     <string name="book_metadata_edit_title">Details bearbeiten</string>
+    <string name="book_metadata_edit_scope_note">Änderungen gelten in Liseur. Geteilte und gespeicherte EPUB-Dateien behalten ihre ursprünglichen Metadaten.</string>
     <string name="book_metadata_cover_label">Cover</string>
     <string name="book_metadata_choose_cover">Cover auswählen</string>
     <string name="book_metadata_remove_cover">Cover entfernen</string>

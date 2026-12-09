@@ -676,8 +676,12 @@
     <string name="remove_from_library">Убрать из библиотеки</string>
     <string name="book_actions_book_section">Книга</string>
     <string name="book_actions_manage">Управление книгой</string>
+    <string name="book_actions_manage_export">Экспорт</string>
+    <string name="book_actions_manage_device">На этом устройстве</string>
     <string name="book_actions_share_epub">Поделиться EPUB</string>
+    <string name="book_actions_share_epub_summary">Отправить в другое приложение</string>
     <string name="book_actions_save_copy">Сохранить копию</string>
+    <string name="book_actions_save_copy_summary">Выбрать папку и имя файла</string>
     <string name="book_file_share_failed">Не удалось поделиться файлом EPUB.</string>
     <string name="book_file_save_failed">Не удалось сохранить файл EPUB.</string>
     <string name="book_file_saved">Файл EPUB сохранён.</string>
@@ -2562,6 +2566,7 @@
     <string name="vocabulary_note_help">Пример, ассоциация или подсказка для запоминания.</string>
     <string name="vocabulary_discard_changes">Изменения этой карточки будут потеряны.</string>
     <string name="book_metadata_edit_title">Изменить сведения</string>
+    <string name="book_metadata_edit_scope_note">Изменения действуют в Liseur. Отправленные и сохранённые файлы EPUB сохраняют исходные метаданные.</string>
     <string name="book_metadata_cover_label">Обложка</string>
     <string name="book_metadata_choose_cover">Выбрать обложку</string>
     <string name="book_metadata_remove_cover">Удалить обложку</string>

@@ -105,5 +105,9 @@ class DailyQuoteTest {
             "First thought Second thought",
             DailyQuote.normalizeNote("  First   thought\n\nSecond\tthought  "),
         )
+        assertEquals(
+            "Important deity Also a myth",
+            DailyQuote.normalizeNote("**Important** *deity*\n> Also a myth"),
+        )
     }
 }

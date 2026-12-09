@@ -43,7 +43,7 @@ sealed interface Route {
     data object Notes : Route
     data object Stats : Route
     data class BookStats(val bookUrl: String, val title: String) : Route
-    data class BookDetails(val bookUrl: String, val editInitially: Boolean = false) : Route
+    data class BookDetails(val bookUrl: String) : Route
 }
 
 /** Where a widget or shortcut launch puts the reader. */

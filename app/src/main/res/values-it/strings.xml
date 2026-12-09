@@ -626,8 +626,12 @@
     <string name="remove_from_library">Rimuovi dalla libreria</string>
     <string name="book_actions_book_section">Libro</string>
     <string name="book_actions_manage">Gestisci libro</string>
+    <string name="book_actions_manage_export">Esporta</string>
+    <string name="book_actions_manage_device">Su questo dispositivo</string>
     <string name="book_actions_share_epub">Condividi EPUB</string>
+    <string name="book_actions_share_epub_summary">Invia a un’altra app</string>
     <string name="book_actions_save_copy">Salva una copia</string>
+    <string name="book_actions_save_copy_summary">Scegli una cartella e un nome file</string>
     <string name="book_file_share_failed">Impossibile condividere il file EPUB.</string>
     <string name="book_file_save_failed">Impossibile salvare il file EPUB.</string>
     <string name="book_file_saved">File EPUB salvato.</string>
@@ -2394,6 +2398,7 @@
     <string name="vocabulary_note_help">Un esempio, un’associazione o un aiuto per ricordare.</string>
     <string name="vocabulary_discard_changes">Le modifiche a questa scheda andranno perse.</string>
     <string name="book_metadata_edit_title">Modifica dettagli</string>
+    <string name="book_metadata_edit_scope_note">Le modifiche si applicano in Liseur. I file EPUB condivisi o salvati mantengono i metadati originali.</string>
     <string name="book_metadata_cover_label">Copertina</string>
     <string name="book_metadata_choose_cover">Scegli copertina</string>
     <string name="book_metadata_remove_cover">Rimuovi copertina</string>
