@@ -97,7 +97,7 @@ class PositionSyncCoordinator(
     private val state = Mutex()
 
     private var inFlight: Running? = null
-    private val queued = mutableMapOf<SyncScope, CompletableDeferred<SyncOutcome>>()
+    private val queued = mutableMapOf<SyncScope, Queued>()
     private var liveIdentity: LiveIdentity? = null
     private var liveAccountGeneration = 0L
     private var liveGeneration = 0L
@@ -160,6 +160,11 @@ class PositionSyncCoordinator(
         val result: CompletableDeferred<SyncOutcome>,
     )
 
+    private class Queued(
+        val result: CompletableDeferred<SyncOutcome>,
+        var forceLookup: Boolean = false,
+    )
+
     /**
      * Reconciles [scope] and waits for the outcome.
      *
@@ -183,15 +188,18 @@ class PositionSyncCoordinator(
         snapshot: SyncSnapshot? = null,
         carryingOn: Boolean = false,
     ): SyncOutcome {
-        val (slot, isLeader) = state.withLock {
+        val (work, isLeader) = state.withLock {
             inFlight?.let {
-                if (canSatisfy(it, scope, requestedAt)) return@withLock it.result to false
+                if (canSatisfy(it, scope, requestedAt)) return@withLock Queued(it.result) to false
             }
             queued[scope]?.let { return@withLock it to false }
-            if (scope is SyncScope.Book && !scope.forceLookup) {
-                queued[scope.copy(forceLookup = true)]?.let { return@withLock it to false }
+            if (scope is SyncScope.Book) {
+                queued[scope.copy(forceLookup = !scope.forceLookup)]?.let {
+                    if (scope.forceLookup) it.forceLookup = true
+                    return@withLock it to false
+                }
             }
-            val fresh = CompletableDeferred<SyncOutcome>()
+            val fresh = Queued(CompletableDeferred(), (scope as? SyncScope.Book)?.forceLookup == true)
             queued[scope] = fresh
             fresh to true
         }
@@ -208,17 +216,17 @@ class PositionSyncCoordinator(
             // work happens changes; only the job does, which is what keeps
             // the run alive after the caller has walked away.
             CoroutineScope(currentCoroutineContext() + Job()).launch {
-                lead(scope, snapshot, slot, carryingOn)
+                lead(scope, snapshot, work, carryingOn)
             }
         }
-        return slot.await()
+        return work.result.await()
     }
 
     /** Takes the turn, runs [scope], and hands the answer to everyone waiting. */
     private suspend fun lead(
         scope: SyncScope,
         snapshot: SyncSnapshot?,
-        slot: CompletableDeferred<SyncOutcome>,
+        work: Queued,
         carryingOn: Boolean = false,
     ) {
         try {
@@ -231,26 +239,33 @@ class PositionSyncCoordinator(
                     } catch (_: Exception) {
                         true
                     }
-                state.withLock {
+                val actualScope = state.withLock {
                     queued.remove(scope)
-                    inFlight = Running(scope, System.currentTimeMillis(), maySkipBooks, slot)
+                    val selected = if (scope is SyncScope.Book) scope.copy(forceLookup = work.forceLookup) else scope
+                    inFlight = Running(
+                        selected,
+                        System.currentTimeMillis(),
+                        maySkipBooks && (selected !is SyncScope.Book || !selected.forceLookup),
+                        work.result,
+                    )
                     if (!carryingOn) carriedOn = 0
+                    selected
                 }
                 runCatching { onStarted() }
                 val report = runCatching { onRun() }.getOrDefault({})
                 val outcome = try {
-                    when (scope) {
+                    when (actualScope) {
                         SyncScope.Manual -> sync.syncManually(snapshot)
                         SyncScope.Full -> sync.syncAll(snapshot, carryingOn)
-                        is SyncScope.Book -> sync.syncBook(scope.bookUrl, scope.forceLookup)
+                        is SyncScope.Book -> sync.syncBook(actualScope.bookUrl, actualScope.forceLookup)
                     }
                 } catch (e: Throwable) {
                     if (e !is CancellationException) runCatching { report(null) }
-                    clearInFlight(slot)
-                    slot.completeExceptionally(e)
+                    clearInFlight(work.result)
+                    work.result.completeExceptionally(e)
                     return@withLock
                 }
-                clearInFlight(slot)
+                clearInFlight(work.result)
                 runCatching { onOutcome(outcome) }
                 runCatching { report(outcome) }
                 if (outcome == SyncOutcome.Success || outcome == SyncOutcome.Incomplete) {
@@ -262,7 +277,7 @@ class PositionSyncCoordinator(
                         // Widget refresh is best-effort; sync has already succeeded.
                     }
                 }
-                slot.complete(outcome)
+                work.result.complete(outcome)
                 if (!outcome.continuation) {
                     carriedOn = 0
                 } else if (carriedOn++ < MAX_CARRY_ONS) {
@@ -275,10 +290,10 @@ class PositionSyncCoordinator(
             // for a run that will never happen.
             withContext(NonCancellable) {
                 state.withLock {
-                    if (queued[scope] === slot) queued.remove(scope)
+                    if (queued[scope] === work) queued.remove(scope)
                 }
             }
-            slot.cancel(e)
+            work.result.cancel(e)
             throw e
         }
     }
