@@ -62,7 +62,6 @@
     <string name="translation_mlkit_language_size">Přibližně 30 MB</string>
     <string name="translation_mlkit_language_built_in">Vestavěný</string>
     <string name="translation_mlkit_language_target">Jazyk tvých překladů</string>
-    <string name="translation_mlkit_language_source_only">Pouze pro překlad portugalských knih</string>
     <string name="translation_mlkit_language_waiting">Čeká…</string>
     <string name="translation_mlkit_language_deleting">Odstraňování…</string>
     <string name="translation_mlkit_language_wifi">Nejprve se připoj k Wi-Fi.</string>

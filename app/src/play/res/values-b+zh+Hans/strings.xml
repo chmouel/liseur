@@ -60,7 +60,6 @@
     <string name="translation_mlkit_language_size">约 30 MB</string>
     <string name="translation_mlkit_language_built_in">内置</string>
     <string name="translation_mlkit_language_target">你的翻译语言</string>
-    <string name="translation_mlkit_language_source_only">仅用于翻译葡萄牙语书籍</string>
     <string name="translation_mlkit_language_waiting">等待中…</string>
     <string name="translation_mlkit_language_deleting">正在删除…</string>
     <string name="translation_mlkit_language_wifi">请先连接 Wi-Fi。</string>

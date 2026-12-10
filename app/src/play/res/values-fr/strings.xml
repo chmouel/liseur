@@ -60,7 +60,6 @@
     <string name="translation_mlkit_language_size">Environ 30 Mo</string>
     <string name="translation_mlkit_language_built_in">Intégrée</string>
     <string name="translation_mlkit_language_target">Votre langue de traduction</string>
-    <string name="translation_mlkit_language_source_only">Seulement pour traduire des livres en portugais</string>
     <string name="translation_mlkit_language_waiting">En attente…</string>
     <string name="translation_mlkit_language_deleting">Suppression…</string>
     <string name="translation_mlkit_language_wifi">Connectez-vous d\'abord au Wi-Fi.</string>

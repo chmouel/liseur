@@ -3,22 +3,19 @@ package com.chmouel.liseur.translate
 import java.text.Normalizer
 import java.util.Locale
 
-/**
- * Liseur's language tags against ML Kit's codes. ML Kit has one Chinese
- * model, which writes Simplified characters, and one Portuguese model,
- * whose output follows no particular region. A book in either Portuguese
- * can be translated from; neither is offered as a target, nor is
- * Traditional Chinese.
- */
+/** ML Kit has one model per language. Its Chinese model writes Simplified characters. */
 internal object MlKitLanguages {
-    /** The ML Kit code for [tag], or null when ML Kit cannot read or write it as asked. */
-    fun code(tag: String, codes: Set<String>, asTarget: Boolean): String? {
+    /** The ML Kit code for [tag], or null when the language or writing system is unsupported. */
+    fun code(tag: String, codes: Set<String>): String? {
         val kept = TranslationLanguages.of(tag) ?: return null
+        val language = kept.substringBefore('-')
+        val script = kept.split('-').getOrNull(1)?.takeIf { it.length == 4 }
         val code = when {
-            kept == "zh-Hans" -> "zh"
-            kept == "pt" || kept == "pt-BR" || kept == "pt-PT" -> if (asTarget) return null else "pt"
-            '-' in kept -> return null
-            else -> ALIASES[kept] ?: kept
+            language == "zh" -> if (kept == "zh-Hans") "zh" else return null
+            else -> {
+                if (script != null && script != (MODEL_SCRIPTS[language] ?: "Latn")) return null
+                ALIASES[language] ?: language
+            }
         }
         return code.takeIf { it in codes }
     }
@@ -35,9 +32,8 @@ internal object MlKitLanguages {
      * Any source, when it is not known, needs only the target's model.
      */
     fun targets(codes: Set<String>, downloaded: Set<String>, source: String?): Map<String, PairState> {
-        val from = source?.let { code(it, codes, asTarget = false) ?: return emptyMap() }
-        // Only what a saved target maps back to, so Portuguese is never offered.
-        return codes.filter { it != from && code(tag(it), codes, asTarget = true) == it }.associate { to ->
+        val from = source?.let { code(it, codes) ?: return emptyMap() }
+        return codes.filter { it != from && code(tag(it), codes) == it }.associate { to ->
             val ready = to in downloaded && (from == null || from in downloaded)
             tag(to) to if (ready) PairState.Ready else PairState.NeedsDownload
         }
@@ -45,18 +41,17 @@ internal object MlKitLanguages {
 
     /** The two ML Kit codes for [source] into [target]; null when ML Kit has no such pair. */
     fun pair(codes: Set<String>, source: String?, target: String): Pair<String, String>? {
-        val from = source?.let { code(it, codes, asTarget = false) } ?: return null
-        val to = code(target, codes, asTarget = true) ?: return null
+        val from = source?.let { code(it, codes) } ?: return null
+        val to = code(target, codes) ?: return null
         return if (from == to) null else from to to
     }
 
-    /** One language on the languages page: [sourceOnly] when books in it can be read but nothing is written in it. */
-    data class Entry(val code: String, val name: String, val onPhone: Boolean, val sourceOnly: Boolean)
+    data class Entry(val code: String, val name: String, val onPhone: Boolean)
 
     /** Every language ML Kit has, named by [name], those matching [query] only, in [order] of their names. */
     fun entries(codes: Set<String>, downloaded: Set<String>, name: (String) -> String, query: String, order: Comparator<in String>): List<Entry> {
         val wanted = folded(query.trim())
-        return codes.map { Entry(it, name(it), it in downloaded, code(tag(it), codes, asTarget = true) != it) }
+        return codes.map { Entry(it, name(it), it in downloaded) }
             .filter { wanted.isEmpty() || wanted in folded(it.name) || it.code.equals(wanted, ignoreCase = true) }
             .sortedWith(compareBy(order) { it.name })
     }
@@ -66,6 +61,31 @@ internal object MlKitLanguages {
         Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
 
     private val MARKS = Regex("\\p{Mn}+")
+
+    // The writing system used by ML Kit's one model for each of these languages.
+    private val MODEL_SCRIPTS = mapOf(
+        "ar" to "Arab",
+        "be" to "Cyrl",
+        "bg" to "Cyrl",
+        "bn" to "Beng",
+        "el" to "Grek",
+        "fa" to "Arab",
+        "gu" to "Gujr",
+        "he" to "Hebr",
+        "hi" to "Deva",
+        "ja" to "Jpan",
+        "ka" to "Geor",
+        "kn" to "Knda",
+        "ko" to "Kore",
+        "mk" to "Cyrl",
+        "mr" to "Deva",
+        "ru" to "Cyrl",
+        "ta" to "Taml",
+        "te" to "Telu",
+        "th" to "Thai",
+        "uk" to "Cyrl",
+        "ur" to "Arab",
+    )
 
     // Tags a book or the system may use for a language ML Kit codes another way.
     private val ALIASES = mapOf("nb" to "no", "fil" to "tl", "iw" to "he", "in" to "id")
