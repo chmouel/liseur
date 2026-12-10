@@ -156,6 +156,7 @@ class PositionSyncCoordinator(
     private class Running(
         val scope: SyncScope,
         val startedAt: Long,
+        val maySkipBooks: Boolean,
         val result: CompletableDeferred<SyncOutcome>,
     )
 
@@ -182,12 +183,14 @@ class PositionSyncCoordinator(
         snapshot: SyncSnapshot? = null,
         carryingOn: Boolean = false,
     ): SyncOutcome {
-        val needsFreshLookup = scope is SyncScope.Book && scope.forceLookup && sync.automaticSyncMaySkipBooks()
         val (slot, isLeader) = state.withLock {
             inFlight?.let {
-                if (canSatisfy(it, scope, requestedAt, needsFreshLookup)) return@withLock it.result to false
+                if (canSatisfy(it, scope, requestedAt)) return@withLock it.result to false
             }
             queued[scope]?.let { return@withLock it to false }
+            if (scope is SyncScope.Book && !scope.forceLookup) {
+                queued[scope.copy(forceLookup = true)]?.let { return@withLock it to false }
+            }
             val fresh = CompletableDeferred<SyncOutcome>()
             queued[scope] = fresh
             fresh to true
@@ -220,9 +223,17 @@ class PositionSyncCoordinator(
     ) {
         try {
             turn.withLock {
+                val maySkipBooks = (scope == SyncScope.Full || scope is SyncScope.Book && !scope.forceLookup) &&
+                    try {
+                        sync.automaticSyncMaySkipBooks()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        true
+                    }
                 state.withLock {
                     queued.remove(scope)
-                    inFlight = Running(scope, System.currentTimeMillis(), slot)
+                    inFlight = Running(scope, System.currentTimeMillis(), maySkipBooks, slot)
                     if (!carryingOn) carriedOn = 0
                 }
                 runCatching { onStarted() }
@@ -398,16 +409,15 @@ class PositionSyncCoordinator(
         current: Running,
         scope: SyncScope,
         requestedAt: Long,
-        needsFreshLookup: Boolean,
     ): Boolean {
         if (current.startedAt < requestedAt) return false
         return when (scope) {
             SyncScope.Manual -> current.scope == SyncScope.Manual
             SyncScope.Full -> current.scope == SyncScope.Full || current.scope == SyncScope.Manual
             is SyncScope.Book -> when (val running = current.scope) {
-                SyncScope.Full -> !needsFreshLookup
+                SyncScope.Full -> !scope.forceLookup || !current.maySkipBooks
                 SyncScope.Manual -> true
-                is SyncScope.Book -> running.bookUrl == scope.bookUrl && (!needsFreshLookup || running.forceLookup)
+                is SyncScope.Book -> running.bookUrl == scope.bookUrl && (!scope.forceLookup || !current.maySkipBooks)
             }
         }
     }

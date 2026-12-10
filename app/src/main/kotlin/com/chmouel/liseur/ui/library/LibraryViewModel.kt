@@ -1709,7 +1709,7 @@ class LibraryViewModel(
         val report = finishedState.finishReporter()
         viewModelScope.launch {
             finishedState.setFinished(book.url, finished, report)
-            positionSync.request(SyncScope.Book(book.url), System.currentTimeMillis())
+            positionSync.request(SyncScope.Book(book.url, forceLookup = false), System.currentTimeMillis())
         }
     }
 
@@ -1717,7 +1717,7 @@ class LibraryViewModel(
         val report = finishedState.finishReporter()
         viewModelScope.launch {
             finishedState.setReadingChoice(book.url, choice, report)
-            positionSync.request(SyncScope.Book(book.url), System.currentTimeMillis())
+            positionSync.request(SyncScope.Book(book.url, forceLookup = false), System.currentTimeMillis())
         }
     }
 
