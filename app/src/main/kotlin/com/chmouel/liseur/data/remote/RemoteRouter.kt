@@ -116,17 +116,21 @@ class RoutedPositionSync(
     override suspend fun automaticSyncMaySkipBooks(): Boolean =
         router.positionSync()?.automaticSyncMaySkipBooks() == true
 
-    override suspend fun syncBook(bookUrl: String): SyncOutcome =
+    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, forceLookup = true)
+
+    override suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome =
         if (isBrowseBook(bookUrl) && !router.maySyncBrowseBook()) SyncOutcome.NotApplicable
-        else router.positionSync()?.syncBook(bookUrl) ?: SyncOutcome.NotApplicable
+        else router.positionSync()?.syncBook(bookUrl, forceLookup) ?: SyncOutcome.NotApplicable
 
     override suspend fun canSync(bookUrl: String): Boolean =
         (!isBrowseBook(bookUrl) || router.maySyncBrowseBook()) &&
             (router.positionSync()?.canSync(bookUrl) ?: false)
 
-    override suspend fun previewBook(bookUrl: String): PreviewOutcome =
+    override suspend fun previewBook(bookUrl: String): PreviewOutcome = previewBook(bookUrl, forceLookup = true)
+
+    override suspend fun previewBook(bookUrl: String, forceLookup: Boolean): PreviewOutcome =
         if (isBrowseBook(bookUrl) && !router.maySyncBrowseBook()) PreviewOutcome.NotSynced
-        else router.positionSync()?.previewBook(bookUrl) ?: PreviewOutcome.NotSynced
+        else router.positionSync()?.previewBook(bookUrl, forceLookup) ?: PreviewOutcome.NotSynced
 
     override suspend fun preservedConflict(bookUrl: String, peerId: String?): SyncPreview? =
         if (isBrowseBook(bookUrl) && !router.maySyncBrowseBook()) null

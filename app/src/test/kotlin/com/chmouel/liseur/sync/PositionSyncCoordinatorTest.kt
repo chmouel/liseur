@@ -283,6 +283,7 @@ class PositionSyncCoordinatorTest {
         var thrown: Throwable? = null
         var syncable = true
         var automaticSyncSkipsBooks = false
+        var capabilityGate: CompletableDeferred<Unit>? = null
         var preview: PreviewOutcome = PreviewOutcome.NotSynced
         var conflict: SyncPreview? = null
         val resolved = mutableListOf<Pair<String, Boolean>>()
@@ -307,10 +308,16 @@ class PositionSyncCoordinatorTest {
         override suspend fun syncManually(snapshot: SyncSnapshot?): SyncOutcome =
             run(SyncScope.Manual)
 
-        override suspend fun automaticSyncMaySkipBooks(): Boolean = automaticSyncSkipsBooks
+        override suspend fun automaticSyncMaySkipBooks(): Boolean {
+            capabilityGate?.await()
+            return automaticSyncSkipsBooks
+        }
 
         override suspend fun syncBook(bookUrl: String): SyncOutcome =
             run(SyncScope.Book(bookUrl))
+
+        override suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome =
+            run(SyncScope.Book(bookUrl, forceLookup))
 
         private suspend fun run(scope: SyncScope): SyncOutcome {
             started += scope
@@ -509,6 +516,60 @@ class PositionSyncCoordinatorTest {
         full.await()
         book.await()
         assertEquals(listOf(SyncScope.Full, SyncScope.Book("b")), sync.started)
+    }
+
+    @Test
+    fun `a book request joins a matching lookup that started during the capability check`() = runTest {
+        val sync = FakeSync()
+        sync.automaticSyncSkipsBooks = true
+        val fullGate = CompletableDeferred<Unit>()
+        sync.gate = fullGate
+        val coordinator = PositionSyncCoordinator(sync)
+        val book = SyncScope.Book("b")
+
+        val full = async { coordinator.request(SyncScope.Full, requestedAt = 0) }
+        advanceUntilIdle()
+
+        val capabilityGate = CompletableDeferred<Unit>()
+        sync.capabilityGate = capabilityGate
+        val first = async { coordinator.request(book, requestedAt = 0) }
+        advanceUntilIdle()
+        val bookGate = CompletableDeferred<Unit>()
+        sync.gate = bookGate
+        fullGate.complete(Unit)
+        full.await()
+
+        sync.capabilityGate = null
+        val second = async { coordinator.request(book, requestedAt = 0) }
+        advanceUntilIdle()
+        capabilityGate.complete(Unit)
+        advanceUntilIdle()
+        bookGate.complete(Unit)
+
+        assertEquals(SyncOutcome.Success, first.await())
+        assertEquals(SyncOutcome.Success, second.await())
+        assertEquals(listOf(SyncScope.Full, book), sync.started)
+    }
+
+    @Test
+    fun `a fresh book request cannot join a cacheable lookup for the same book`() = runTest {
+        val sync = FakeSync()
+        sync.automaticSyncSkipsBooks = true
+        val gate = CompletableDeferred<Unit>()
+        sync.gate = gate
+        val coordinator = PositionSyncCoordinator(sync)
+        val background = SyncScope.Book("b", forceLookup = false)
+        val fresh = SyncScope.Book("b")
+
+        val running = async { coordinator.request(background, requestedAt = 0) }
+        advanceUntilIdle()
+        val waiting = async { coordinator.request(fresh, requestedAt = 0) }
+        advanceUntilIdle()
+
+        gate.complete(Unit)
+        running.await()
+        waiting.await()
+        assertEquals(listOf(background, fresh), sync.started)
     }
 
     @Test

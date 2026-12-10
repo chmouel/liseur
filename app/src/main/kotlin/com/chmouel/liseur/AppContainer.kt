@@ -1166,7 +1166,7 @@ class AppContainer(
     private val latestPositionSync =
         LatestPositionSync(
             scope = applicationScope,
-            request = { positionSync.request(SyncScope.Book(it)) },
+            request = { positionSync.request(SyncScope.Book(it, forceLookup = false)) },
             scheduleRetry = { PositionSyncWorker.retryBook(context.applicationContext, it) },
             onError = { message, error -> Log.e("position-sync", message, error) },
         )

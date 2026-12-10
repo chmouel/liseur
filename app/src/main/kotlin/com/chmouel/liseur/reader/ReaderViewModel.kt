@@ -2220,7 +2220,7 @@ class ReaderViewModel(
         viewModelScope.launch {
             try {
                 if (!positionPublisher.flush(bookId)) return@launch
-                val outcome = positionSync.preview(bookId)
+                val outcome = positionSync.preview(bookId, forceLookup = false)
                 if (!readerActive || readingGeneration != offeredGeneration) return@launch
                 val preview = (outcome as? PreviewOutcome.Ready)?.preview ?: return@launch
                 val there = preview.remote ?: return@launch
