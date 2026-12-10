@@ -454,6 +454,39 @@ class KosyncPositionSyncTest {
     }
 
     @Test
+    fun `an empty lookup is cached for automatic runs and manual sync checks again`() = runTest {
+        pair()
+        db.bookDao().upsert(book())
+        server.enqueue(json("{}"))
+
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+        assertEquals(1, server.requestCount)
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+        assertEquals(1, server.requestCount)
+
+        server.enqueue(progress(0.3))
+        assertEquals(SyncOutcome.Success, sync().syncManually(null))
+        assertEquals(2, server.requestCount)
+        assertEquals(0.3, db.readingProgressDao().get(BOOK)!!.totalProgression!!, 0.0)
+    }
+
+    @Test
+    fun `reconnecting the same account gives cached misses a fresh lookup`() = runTest {
+        pair()
+        db.bookDao().upsert(book())
+        server.enqueue(json("{}"))
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+        val original = db.kosyncPeerDao().get()!!
+
+        repository().adopt(ProvedKosyncPairing(original))
+
+        server.enqueue(progress(0.3))
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+        assertEquals(2, server.requestCount)
+        assertEquals(0.3, db.readingProgressDao().get(BOOK)!!.totalProgression!!, 0.0)
+    }
+
+    @Test
     fun `a 404 on auth still reads as not found`() = runTest {
         server.enqueue(MockResponse(code = 404, body = "Not Found"))
 
@@ -872,10 +905,7 @@ class KosyncPositionSyncTest {
     }
 
     @Test
-    fun `a book the server never knew about is not pushed twice`() = runTest {
-        // The other half of the rule: with no agreement behind it there
-        // is nothing to conclude from silence, so a second run with
-        // nothing read in between says nothing.
+    fun `automatic sync checks again a day after the original miss`() = runTest {
         pair()
         db.bookDao().upsert(book())
         server.enqueue(json("{}"))
@@ -883,8 +913,11 @@ class KosyncPositionSyncTest {
         sync().syncAll(null)
         val after = server.requestCount
 
+        sync(clock = { NOW + 23 * 3_600_000L }).syncAll(null)
+        assertEquals(after, server.requestCount)
+
         server.enqueue(json("{}"))
-        sync().syncAll(null)
+        sync(clock = { NOW + 24 * 3_600_000L }).syncAll(null)
 
         assertEquals(after + 1, server.requestCount)
     }
@@ -898,8 +931,11 @@ class KosyncPositionSyncTest {
         server.enqueue(json("{}"))
         sync().syncAll(null)
         val key = peerKey()
+        db.kosyncMissingDocumentDao().mark(key, "missing", NOW)
 
         repository().disconnect()
+
+        assertNull(db.kosyncMissingDocumentDao().checkedAt(key, "missing"))
 
         assertNull(db.kosyncPeerDao().get())
         assertNull(db.syncPeerStateDao().get(BOOK, key))
@@ -1058,6 +1094,7 @@ class KosyncPositionSyncTest {
 
     private fun sync(
         online: Boolean = true,
+        clock: () -> Long = { NOW },
         connectedKind: ServerKind? = ServerKind.CUSTOM,
         catalogUrl: String? = "https://books.example",
         librarySyncActive: Boolean = false,
@@ -1070,6 +1107,7 @@ class KosyncPositionSyncTest {
             bookDao = db.bookDao(),
             progressDao = db.readingProgressDao(),
             peerStateDao = db.syncPeerStateDao(),
+            missingDocumentDao = db.kosyncMissingDocumentDao(),
             fingerprints = BookFingerprintStore(context, db.workIdentityDao()) { NOW },
             device = { DeviceIdentity(id = "dev-1", name = "Test Phone") },
             finishedState = FinishedState(db.bookDao(), db.readingProgressDao()),
@@ -1096,7 +1134,7 @@ class KosyncPositionSyncTest {
             networkAvailability = { online },
             externalLibrarySyncActive = { librarySyncActive },
             pointers = pointers,
-            now = { NOW },
+            now = clock,
             inTransaction = inTransaction,
         )
     }

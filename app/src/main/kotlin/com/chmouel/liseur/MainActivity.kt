@@ -726,7 +726,7 @@ private fun LiseurApp(
                                 onOpenVocabularyPassage = openVocabularyPassage,
                                 onOpenTranslation = { backStack.push(Route.Translation) },
                                 onSyncNow = {
-                                    context.container.positionSync.request(com.chmouel.liseur.sync.SyncScope.Full)
+                                    context.container.positionSync.request(com.chmouel.liseur.sync.SyncScope.Manual)
                                 },
                                 onOpenBookStats = { book ->
                                     backStack.push(Route.BookStats(book.url, book.displayTitle))

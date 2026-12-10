@@ -110,6 +110,12 @@ class RoutedPositionSync(
     override suspend fun syncAll(snapshot: SyncSnapshot?, carryingOn: Boolean): SyncOutcome =
         router.positionSync()?.syncAll(snapshot, carryingOn) ?: SyncOutcome.NotApplicable
 
+    override suspend fun syncManually(snapshot: SyncSnapshot?): SyncOutcome =
+        router.positionSync()?.syncManually(snapshot) ?: SyncOutcome.NotApplicable
+
+    override suspend fun automaticSyncMaySkipBooks(): Boolean =
+        router.positionSync()?.automaticSyncMaySkipBooks() == true
+
     override suspend fun syncBook(bookUrl: String): SyncOutcome =
         if (isBrowseBook(bookUrl) && !router.maySyncBrowseBook()) SyncOutcome.NotApplicable
         else router.positionSync()?.syncBook(bookUrl) ?: SyncOutcome.NotApplicable

@@ -83,6 +83,9 @@ interface KosyncPeerDao {
     @Query("UPDATE kosync_peer SET position_synced_at = :at WHERE id = :id")
     suspend fun setPositionSyncedAt(at: Long, id: Long = KosyncPeer.SINGLE_ID)
 
+    @Query("DELETE FROM kosync_missing_document WHERE account_key = :accountKey")
+    suspend fun forgetMissingDocuments(accountKey: String)
+
     @Query("DELETE FROM kosync_peer WHERE id = :id")
     suspend fun delete(id: Long = KosyncPeer.SINGLE_ID)
 }

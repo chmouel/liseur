@@ -839,6 +839,7 @@ class AppContainer(
             bookDao = database.bookDao(),
             progressDao = database.readingProgressDao(),
             peerStateDao = database.syncPeerStateDao(),
+            missingDocumentDao = database.kosyncMissingDocumentDao(),
             fingerprints = bookFingerprints,
             device = { deviceIdentity.current() },
             finishedState = finishedState,

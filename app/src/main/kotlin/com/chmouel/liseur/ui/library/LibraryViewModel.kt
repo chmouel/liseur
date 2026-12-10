@@ -906,7 +906,7 @@ class LibraryViewModel(
             scanFolders = { timedRefresh("folders") { library.rescanAll() } },
             refreshCatalog = { timedRefresh("catalog") { catalog.refresh() } },
             syncPositions = { requestedAt, snapshot ->
-                timedRefresh("position sync") { positionSync.request(SyncScope.Full, requestedAt, snapshot) }
+                timedRefresh("position sync") { positionSync.request(SyncScope.Manual, requestedAt, snapshot) }
             },
         )
 

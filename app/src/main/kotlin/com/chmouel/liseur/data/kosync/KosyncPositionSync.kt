@@ -6,6 +6,7 @@ import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.db.KosyncPeer
 import com.chmouel.liseur.data.db.KosyncPeerDao
+import com.chmouel.liseur.data.db.KosyncMissingDocumentDao
 import com.chmouel.liseur.data.db.ReadingProgress
 import com.chmouel.liseur.data.db.ReadingProgressDao
 import com.chmouel.liseur.data.db.RemoteServer
@@ -78,10 +79,8 @@ fun interface KosyncPointerSource {
  * row carries an exact anchor, [KosyncProgressPointer] derives the CRe
  * XPath KOReader opens instead of landing at the nearest page.
  *
- * There is no feed and no cursor: each run asks about each candidate
- * outright. The candidates are the catalog server's downloaded books,
- * which is a bounded set, and a server that stops answering ends the
- * walk early rather than paying a connect timeout per remaining book.
+ * KOReader has no change feed. Automatic runs remember empty lookups for
+ * a day, while a manual refresh or a request for one book checks immediately.
  *
  * Agreements live in `sync_peer_state` under this account's key, so the
  * catalog server's baselines and this partner's cannot overwrite each
@@ -93,6 +92,7 @@ class KosyncPositionSync(
     private val bookDao: BookDao,
     private val progressDao: ReadingProgressDao,
     private val peerStateDao: SyncPeerStateDao,
+    private val missingDocumentDao: KosyncMissingDocumentDao,
     private val fingerprints: BookFingerprintStore,
     private val device: suspend () -> DeviceIdentity,
     private val finishedState: FinishedState,
@@ -138,7 +138,11 @@ class KosyncPositionSync(
 
     override suspend fun syncAll(snapshot: SyncSnapshot?): SyncOutcome = run(book = null)
 
-    override suspend fun syncBook(bookUrl: String): SyncOutcome = run(book = bookUrl)
+    override suspend fun syncManually(snapshot: SyncSnapshot?): SyncOutcome = run(book = null, forceLookup = true)
+
+    override suspend fun automaticSyncMaySkipBooks(): Boolean = kosyncDao.get() != null
+
+    override suspend fun syncBook(bookUrl: String): SyncOutcome = run(book = bookUrl, forceLookup = true)
 
     override suspend fun canSync(bookUrl: String): Boolean {
         val account = account() ?: return false
@@ -159,6 +163,7 @@ class KosyncPositionSync(
         }
         if (remote != null) {
             forAccount(account) {
+                missingDocumentDao.clear(account.peerId, document)
                 peerStateDao.persistPending(
                     bookUrl = bookUrl,
                     peerId = account.peerId,
@@ -346,7 +351,7 @@ class KosyncPositionSync(
 
     // -- The run ----------------------------------------------------------
 
-    private suspend fun run(book: String?): SyncOutcome {
+    private suspend fun run(book: String?, forceLookup: Boolean = false): SyncOutcome {
         val server = connectedServer()
         if (!hostsPairing(server)) {
             reporting.report(PositionSyncStatus.Idle, peerId)
@@ -385,7 +390,7 @@ class KosyncPositionSync(
         var pulled = 0
         var pushed = 0
         for (candidate in books) {
-            val outcome = reconcileBook(account, identity, candidate)
+            val outcome = reconcileBook(account, identity, candidate, forceLookup)
             when (outcome.moved) {
                 SyncMove.PULLED -> pulled++
                 SyncMove.PUSHED -> pushed++
@@ -426,23 +431,26 @@ class KosyncPositionSync(
         }
     }
 
-    /**
-     * Settles one book: asks the server where it stands, lands the
-     * answer, and acts on the comparison.
-     *
-     * The server is asked every run because kosync has no feed — silence
-     * cannot be told apart from "nothing new" without asking. What was
-     * already pending from an earlier run is folded in, so an answer
-     * that landed and was never acted on is not lost to a crash.
-     */
     private suspend fun reconcileBook(
         account: Account,
         identity: DeviceIdentity,
         book: Book,
+        forceLookup: Boolean,
     ): BookOutcome {
         // A book whose file cannot be read has no name here; that is
         // not a failure, there is simply nothing to say.
         val document = fingerprints.of(book)?.partialMd5 ?: return BookOutcome()
+
+        if (!forceLookup) {
+            val checkedAt = missingDocumentDao.checkedAt(account.peerId, document)
+            if (checkedAt != null && now() - checkedAt in 0 until MISSING_DOCUMENT_TTL_MS) {
+                val revision = progressDao.get(book.url)?.localRevision ?: 0L
+                val peer = peerStateDao.get(book.url, account.peerId)
+                if (revision <= (peer?.ackedRevision ?: 0L) && peer?.baseline() == null && peer?.hasPending != true) {
+                    return BookOutcome()
+                }
+            }
+        }
 
         val remote = when (val asked = client.getProgress(account.baseUrl, account.credentials, document)) {
             is RemoteResult.Failed -> return BookOutcome(
@@ -453,6 +461,7 @@ class KosyncPositionSync(
         }
         if (remote != null) {
             forAccount(account) {
+                missingDocumentDao.clear(account.peerId, document)
                 peerStateDao.persistPending(
                     bookUrl = book.url,
                     peerId = account.peerId,
@@ -485,6 +494,7 @@ class KosyncPositionSync(
         val dirty = agreed || forgotten
 
         if (!needsReconciling(remote != null, state?.hasPending == true, dirty)) {
+            forAccount(account) { missingDocumentDao.mark(account.peerId, document, now()) }
             return BookOutcome()
         }
 
@@ -600,6 +610,7 @@ class KosyncPositionSync(
                     is RemoteResult.Ok -> {
                         var acked = false
                         forAccount(account) {
+                            missingDocumentDao.clear(account.peerId, document)
                             peerStateDao.settle(
                                 bookUrl = book.url,
                                 peerId = account.peerId,
@@ -732,5 +743,6 @@ class KosyncPositionSync(
 
     private companion object {
         const val TAG = "kosync"
+        const val MISSING_DOCUMENT_TTL_MS = 24 * 60 * 60 * 1000L
     }
 }

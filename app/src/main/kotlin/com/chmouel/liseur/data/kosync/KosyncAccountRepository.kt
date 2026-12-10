@@ -212,6 +212,7 @@ class KosyncAccountRepository(
             if (old != null && old.accountKey != fresh.accountKey) {
                 forget(old)
             }
+            dao.forgetMissingDocuments(fresh.accountKey)
             val stamp = nextConnectionStamp(maxOf(old?.addedAt ?: 0, fresh.addedAt), now())
             dao.upsert(fresh.copy(addedAt = stamp))
         }
@@ -232,6 +233,7 @@ class KosyncAccountRepository(
     }
 
     private suspend fun forget(peer: KosyncPeer) {
+        dao.forgetMissingDocuments(peer.accountKey)
         peerStateDao.forgetPeer(peer.accountKey)
         reporting.forget(PeerPositionSync.KOSYNC)
     }

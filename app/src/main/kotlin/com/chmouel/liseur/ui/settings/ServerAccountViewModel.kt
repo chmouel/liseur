@@ -331,7 +331,7 @@ class ServerAccountViewModel(
 
     /** Reconciles reading positions now, for the "Sync now" button. */
     fun syncPositions() {
-        viewModelScope.launch { positionSync.request(SyncScope.Full) }
+        viewModelScope.launch { positionSync.request(SyncScope.Manual) }
     }
 
     fun setKind(value: ServerKind) = _state.update { it.copy(kind = value, error = null) }
