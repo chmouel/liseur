@@ -25,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 sealed interface SyncScope {
     /** Everything. */
     data object Full : SyncScope
+    data object Manual : SyncScope
 
     /** One book, for when someone is waiting on that book in particular. */
     data class Book(val bookUrl: String) : SyncScope
@@ -182,9 +183,13 @@ class PositionSyncCoordinator(
         carryingOn: Boolean = false,
     ): SyncOutcome {
         val joinable = state.withLock {
-            inFlight?.takeIf { canSatisfy(it, scope, requestedAt) }?.result
+            inFlight?.takeIf { canSatisfy(it, scope, requestedAt) }
         }
-        if (joinable != null) return joinable.await()
+        if (joinable != null) {
+            val maySkipBook = scope is SyncScope.Book && joinable.scope == SyncScope.Full &&
+                sync.automaticSyncMaySkipBooks()
+            if (!maySkipBook) return joinable.result.await()
+        }
 
         val (slot, isLeader) = state.withLock {
             queued[scope]?.let { return@withLock it to false }
@@ -229,6 +234,7 @@ class PositionSyncCoordinator(
                 val report = runCatching { onRun() }.getOrDefault({})
                 val outcome = try {
                     when (scope) {
+                        SyncScope.Manual -> sync.syncManually(snapshot)
                         SyncScope.Full -> sync.syncAll(snapshot, carryingOn)
                         is SyncScope.Book -> sync.syncBook(scope.bookUrl)
                     }
@@ -400,9 +406,10 @@ class PositionSyncCoordinator(
     ): Boolean {
         if (current.startedAt < requestedAt) return false
         return when (scope) {
-            SyncScope.Full -> current.scope is SyncScope.Full
+            SyncScope.Manual -> current.scope == SyncScope.Manual
+            SyncScope.Full -> current.scope == SyncScope.Full || current.scope == SyncScope.Manual
             is SyncScope.Book -> when (val running = current.scope) {
-                SyncScope.Full -> true
+                SyncScope.Full, SyncScope.Manual -> true
                 is SyncScope.Book -> running.bookUrl == scope.bookUrl
             }
         }

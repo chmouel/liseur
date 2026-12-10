@@ -320,6 +320,10 @@ interface PositionSync {
     /** A follow-up may resume a traversal, but must not restart a completed one. */
     suspend fun syncAll(snapshot: SyncSnapshot?, carryingOn: Boolean): SyncOutcome = syncAll(snapshot)
 
+    suspend fun syncManually(snapshot: SyncSnapshot?): SyncOutcome = syncAll(snapshot, carryingOn = false)
+
+    suspend fun automaticSyncMaySkipBooks(): Boolean = false
+
     /** Reconciles one book, for the moments someone is waiting on it. */
     suspend fun syncBook(bookUrl: String): SyncOutcome
 

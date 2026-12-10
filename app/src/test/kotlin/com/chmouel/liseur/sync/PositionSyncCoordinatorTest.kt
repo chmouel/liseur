@@ -282,6 +282,7 @@ class PositionSyncCoordinatorTest {
         var outcome: SyncOutcome = SyncOutcome.Success
         var thrown: Throwable? = null
         var syncable = true
+        var automaticSyncSkipsBooks = false
         var preview: PreviewOutcome = PreviewOutcome.NotSynced
         var conflict: SyncPreview? = null
         val resolved = mutableListOf<Pair<String, Boolean>>()
@@ -302,6 +303,11 @@ class PositionSyncCoordinatorTest {
             continuations += carryingOn
             return syncAll(snapshot)
         }
+
+        override suspend fun syncManually(snapshot: SyncSnapshot?): SyncOutcome =
+            run(SyncScope.Manual)
+
+        override suspend fun automaticSyncMaySkipBooks(): Boolean = automaticSyncSkipsBooks
 
         override suspend fun syncBook(bookUrl: String): SyncOutcome =
             run(SyncScope.Book(bookUrl))
@@ -484,6 +490,43 @@ class PositionSyncCoordinatorTest {
         full.await()
         book.await()
         assertEquals(listOf<SyncScope>(SyncScope.Full), sync.started)
+    }
+
+    @Test
+    fun `a book request waits for its own lookup after an automatic run`() = runTest {
+        val sync = FakeSync()
+        sync.automaticSyncSkipsBooks = true
+        val gate = CompletableDeferred<Unit>()
+        sync.gate = gate
+        val coordinator = PositionSyncCoordinator(sync)
+
+        val full = async { coordinator.request(SyncScope.Full, requestedAt = 0) }
+        advanceUntilIdle()
+        val book = async { coordinator.request(SyncScope.Book("b"), requestedAt = 0) }
+        advanceUntilIdle()
+
+        gate.complete(Unit)
+        full.await()
+        book.await()
+        assertEquals(listOf(SyncScope.Full, SyncScope.Book("b")), sync.started)
+    }
+
+    @Test
+    fun `a manual request waits for a fresh lookup after an automatic run`() = runTest {
+        val sync = FakeSync()
+        val gate = CompletableDeferred<Unit>()
+        sync.gate = gate
+        val coordinator = PositionSyncCoordinator(sync)
+
+        val full = async { coordinator.request(SyncScope.Full, requestedAt = 0) }
+        advanceUntilIdle()
+        val manual = async { coordinator.request(SyncScope.Manual, requestedAt = 0) }
+        advanceUntilIdle()
+
+        gate.complete(Unit)
+        full.await()
+        manual.await()
+        assertEquals(listOf(SyncScope.Full, SyncScope.Manual), sync.started)
     }
 
     @Test

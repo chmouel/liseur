@@ -40,6 +40,7 @@ import com.chmouel.liseur.vocabulary.VocabularyWord
         SeriesExtra::class,
         AnnotationSync::class,
         KosyncPeer::class,
+        KosyncMissingDocument::class,
         UploadRefusal::class,
         SessionRefusal::class,
         SessionTransmission::class,
@@ -65,8 +66,8 @@ import com.chmouel.liseur.vocabulary.VocabularyWord
         VocabularyStagedReview::class,
         BookOrbitAnnotationAgreement::class,
     ],
-    version = 90,
-    autoMigrations = [AutoMigration(from = 80, to = 81), AutoMigration(from = 88, to = 89), AutoMigration(from = 89, to = 90)],
+    version = 91,
+    autoMigrations = [AutoMigration(from = 80, to = 81), AutoMigration(from = 88, to = 89), AutoMigration(from = 89, to = 90), AutoMigration(from = 90, to = 91)],
     exportSchema = true,
 )
 abstract class LiseurDatabase : RoomDatabase() {
@@ -89,6 +90,7 @@ abstract class LiseurDatabase : RoomDatabase() {
     abstract fun libraryFolderDao(): LibraryFolderDao
     abstract fun remoteServerDao(): RemoteServerDao
     abstract fun kosyncPeerDao(): KosyncPeerDao
+    abstract fun kosyncMissingDocumentDao(): KosyncMissingDocumentDao
     abstract fun annotationDao(): BookAnnotationDao
     abstract fun annotationSyncDao(): AnnotationSyncDao
     abstract fun typographyDao(): BookTypographyDao
