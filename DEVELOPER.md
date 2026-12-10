@@ -1696,8 +1696,11 @@ changing reader behavior.
   engine calls `MlKit.initialize` on first use, so nothing runs until
   chosen. Translating never downloads (`NotDownloaded`); the `Downloads`
   dialog asks, checks Wi-Fi, and uses `requireWifi()`. English is built
-  in, not deletable. `MlKitLanguages` offers zh only as zh-Hans and pt
-  only as a source. A page run checks the pair before every sentence.
+  in, not deletable. `MlKitLanguages` offers zh as zh-Hans and Portuguese
+  as pt. Regional tags map to their language model. Explicit script tags
+  are accepted when they match the model's writing system. Chinese remains
+  script-specific because the model writes Simplified characters. A page
+  run checks the pair before every sentence.
   Google attribution: the action reads "Translate with Google"
   (`TranslationService.action`/`pageAction`) and the `Credit` badge
   (light, dark, greyscale) shows by every ML Kit result, including the

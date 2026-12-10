@@ -79,7 +79,7 @@ internal fun MlKitLanguagesPage(service: MlKitTranslationService, target: String
     }
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<MlKitLanguages.Entry?>(null) }
-    val targetCode = MlKitLanguages.code(target, service.codes, asTarget = true)
+    val targetCode = MlKitLanguages.code(target, service.codes)
     val order = remember(ui) { Collator.getInstance(ui) }
     val entries = remember(have, query, ui) {
         MlKitLanguages.entries(service.codes, have.orEmpty(), { TranslationLanguages.name(MlKitLanguages.tag(it), ui) }, query, order)
@@ -221,7 +221,6 @@ private fun LanguageRow(
             else -> stringResource(R.string.translation_mlkit_language_size)
         },
         stringResource(R.string.translation_mlkit_language_target).takeIf { target },
-        stringResource(R.string.translation_mlkit_language_source_only).takeIf { entry.sourceOnly },
     ).joinToString(" · ")
     ListItem(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

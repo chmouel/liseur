@@ -29,18 +29,20 @@ class MlKitTranslationTest {
     private val codes = setOf("en", "fr", "de", "zh", "pt", "no", "tl")
 
     @Test
-    fun `Chinese is Simplified only and Portuguese regions are sources only`() {
-        assertEquals("zh", MlKitLanguages.code("zh-Hans", codes, asTarget = true))
-        assertEquals("zh", MlKitLanguages.code("zh-CN", codes, asTarget = false))
-        assertNull(MlKitLanguages.code("zh-Hant", codes, asTarget = false))
-        assertNull(MlKitLanguages.code("zh-TW", codes, asTarget = true))
-        assertEquals("pt", MlKitLanguages.code("pt-BR", codes, asTarget = false))
-        assertNull(MlKitLanguages.code("pt-BR", codes, asTarget = true))
-        assertNull(MlKitLanguages.code("pt", codes, asTarget = true))
-        assertNull(MlKitLanguages.code("sr-Latn", codes, asTarget = false))
-        assertEquals("no", MlKitLanguages.code("nb", codes, asTarget = true))
-        assertEquals("tl", MlKitLanguages.code("fil", codes, asTarget = true))
-        assertEquals("fr", MlKitLanguages.code("fr-CA", codes, asTarget = true))
+    fun `language codes preserve supported scripts and resolve aliases`() {
+        assertEquals("zh", MlKitLanguages.code("zh-Hans", codes))
+        assertEquals("zh", MlKitLanguages.code("zh-CN", codes))
+        assertNull(MlKitLanguages.code("zh-Hant", codes))
+        assertNull(MlKitLanguages.code("zh-TW", codes))
+        assertNull(MlKitLanguages.code("sr-Latn", codes))
+        assertEquals("no", MlKitLanguages.code("nb", codes))
+        assertEquals("tl", MlKitLanguages.code("fil", codes))
+        assertEquals("fr", MlKitLanguages.code("fr-CA", codes))
+        assertEquals("fr", MlKitLanguages.code("fr-Latn", codes))
+        assertEquals("pt", MlKitLanguages.code("pt-Latn-BR", codes))
+        assertEquals("ru", MlKitLanguages.code("ru-Cyrl", codes + "ru"))
+        assertNull(MlKitLanguages.code("ru-Latn", codes + "ru"))
+        assertNull(MlKitLanguages.code("fr-Cyrl", codes))
     }
 
     @Test
@@ -81,7 +83,7 @@ class MlKitTranslationTest {
     @Test
     fun `an unsupported pair says so`() = runBlocking {
         val service = MlKitTranslationService(FakeEngine(mutableSetOf("en", "pt")), onWifi = { true })
-        expect<TranslationError.Unsupported> { service.translate("Hi", "en", "pt-BR") }
+        expect<TranslationError.Unsupported> { service.translate("Hi", "en", "zh-Hant") }
         expect<TranslationError.Unsupported> { service.translate("Hi", null, "pt") }
     }
 
@@ -126,10 +128,21 @@ class MlKitTranslationTest {
     }
 
     @Test
-    fun `Portuguese is never offered as a target`() {
-        val targets = MlKitLanguages.targets(codes, downloaded = codes, source = "en")
-        assertTrue(targets.keys.none { it.startsWith("pt") })
-        assertTrue("fr" in targets)
+    fun `Portuguese is offered once and regional targets use the same model`() = runBlocking {
+        val service = MlKitTranslationService(FakeEngine(mutableSetOf("en")), onWifi = { true })
+        val targets = service.targets("en")
+        assertEquals(setOf("pt"), targets.keys.filter { it.startsWith("pt") }.toSet())
+        for (target in listOf("pt", "pt-BR", "pt-PT")) {
+            assertEquals(TranslationStep.NotDownloaded, TranslationStep.languages(true, false, "en", target, targets))
+        }
+
+        service.download("pt")
+        val ready = service.targets("en")
+        for (target in listOf("pt", "pt-BR", "pt-PT")) {
+            assertEquals(TranslationStep.Translate, TranslationStep.languages(true, false, "en", target, ready))
+            assertEquals("[en>pt] Hello", service.translate("Hello", "en", target))
+        }
+        assertEquals("[pt>en] Olá", service.translate("Olá", "pt-BR", "en"))
     }
 
     @Test
@@ -226,12 +239,11 @@ class MlKitTranslationTest {
     }
 
     @Test
-    fun `the languages page splits what is on the phone from the rest, finds names without accents, and marks Portuguese`() {
+    fun `the languages page splits what is on the phone from the rest and finds names without accents`() {
         val names = mapOf("en" to "English", "fr" to "Français", "de" to "Deutsch", "zh" to "Chinese (Simplified)", "pt" to "Portuguese", "no" to "Norwegian", "tl" to "Filipino")
         val all = MlKitLanguages.entries(codes, setOf("en", "fr"), names::getValue, "", naturalOrder())
         assertEquals(listOf("Chinese (Simplified)", "Deutsch", "English", "Filipino", "Français", "Norwegian", "Portuguese"), all.map { it.name })
         assertEquals(setOf("en", "fr"), all.filter { it.onPhone }.map { it.code }.toSet())
-        assertEquals(listOf("pt"), all.filter { it.sourceOnly }.map { it.code })
         assertEquals(listOf("fr"), MlKitLanguages.entries(codes, emptySet(), names::getValue, " fran ", naturalOrder()).map { it.code })
         assertEquals(listOf("de"), MlKitLanguages.entries(codes, emptySet(), names::getValue, "DE", naturalOrder()).map { it.code })
     }
