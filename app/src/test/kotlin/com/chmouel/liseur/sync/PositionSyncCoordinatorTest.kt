@@ -564,6 +564,30 @@ class PositionSyncCoordinatorTest {
     }
 
     @Test
+    fun `a fresh book request upgrades a queued background send`() = runTest {
+        val sync = FakeSync()
+        sync.automaticSyncSkipsBooks = true
+        val gate = CompletableDeferred<Unit>()
+        sync.gate = gate
+        val coordinator = PositionSyncCoordinator(sync)
+        val earlier = SyncScope.Book("a")
+        val fresh = SyncScope.Book("b")
+
+        val running = async { coordinator.request(earlier, requestedAt = 0) }
+        advanceUntilIdle()
+        val background = async { coordinator.request(fresh.copy(forceLookup = false), requestedAt = 0) }
+        advanceUntilIdle()
+        val waiting = async { coordinator.request(fresh, requestedAt = 0) }
+        advanceUntilIdle()
+
+        gate.complete(Unit)
+        assertEquals(SyncOutcome.Success, running.await())
+        assertEquals(SyncOutcome.Success, background.await())
+        assertEquals(SyncOutcome.Success, waiting.await())
+        assertEquals(listOf(earlier, fresh), sync.started)
+    }
+
+    @Test
     fun `a fresh book request cannot join a cacheable lookup for the same book`() = runTest {
         val sync = FakeSync()
         sync.automaticSyncSkipsBooks = true
