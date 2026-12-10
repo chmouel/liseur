@@ -142,7 +142,10 @@ class KosyncPositionSync(
 
     override suspend fun automaticSyncMaySkipBooks(): Boolean = kosyncDao.get() != null
 
-    override suspend fun syncBook(bookUrl: String): SyncOutcome = run(book = bookUrl, forceLookup = true)
+    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, forceLookup = true)
+
+    override suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome =
+        run(book = bookUrl, forceLookup = forceLookup)
 
     override suspend fun canSync(bookUrl: String): Boolean {
         val account = account() ?: return false
@@ -150,12 +153,15 @@ class KosyncPositionSync(
         return book.isCandidate(account.hasCatalog)
     }
 
-    override suspend fun previewBook(bookUrl: String): PreviewOutcome {
+    override suspend fun previewBook(bookUrl: String): PreviewOutcome = previewBook(bookUrl, forceLookup = true)
+
+    override suspend fun previewBook(bookUrl: String, forceLookup: Boolean): PreviewOutcome {
         val account = account() ?: return PreviewOutcome.NotSynced
         val book = bookDao.getByUrl(bookUrl)?.takeIf { it.isCandidate(account.hasCatalog) }
             ?: return PreviewOutcome.NotSynced
         val document = fingerprints.of(book)?.partialMd5 ?: return PreviewOutcome.NotSynced
         if (!networkAvailability.isAvailable()) return PreviewOutcome.Failed(SyncFailure.Offline)
+        if (!forceLookup && hasCachedMiss(account, bookUrl, document)) return PreviewOutcome.NotSynced
 
         val remote = when (val asked = client.getProgress(account.baseUrl, account.credentials, document)) {
             is RemoteResult.Failed -> return PreviewOutcome.Failed(asked.reason)
@@ -174,6 +180,9 @@ class KosyncPositionSync(
             }
         }
         val stored = progressDao.get(bookUrl)
+        if (remote == null && canCacheMiss(stored, peerStateDao.get(bookUrl, account.peerId))) {
+            forAccount(account) { missingDocumentDao.mark(account.peerId, document, now()) }
+        }
         return PreviewOutcome.Ready(
             SyncPreview(
                 local = stored?.totalProgression,
@@ -441,16 +450,7 @@ class KosyncPositionSync(
         // not a failure, there is simply nothing to say.
         val document = fingerprints.of(book)?.partialMd5 ?: return BookOutcome()
 
-        if (!forceLookup) {
-            val checkedAt = missingDocumentDao.checkedAt(account.peerId, document)
-            if (checkedAt != null && now() - checkedAt in 0 until MISSING_DOCUMENT_TTL_MS) {
-                val revision = progressDao.get(book.url)?.localRevision ?: 0L
-                val peer = peerStateDao.get(book.url, account.peerId)
-                if (revision <= (peer?.ackedRevision ?: 0L) && peer?.baseline() == null && peer?.hasPending != true) {
-                    return BookOutcome()
-                }
-            }
-        }
+        if (!forceLookup && hasCachedMiss(account, book.url, document)) return BookOutcome()
 
         val remote = when (val asked = client.getProgress(account.baseUrl, account.credentials, document)) {
             is RemoteResult.Failed -> return BookOutcome(
@@ -474,6 +474,10 @@ class KosyncPositionSync(
 
         val stored = progressDao.get(book.url)
         val state = peerStateDao.get(book.url, account.peerId)
+        if (remote == null && canCacheMiss(stored, state)) {
+            forAccount(account) { missingDocumentDao.mark(account.peerId, document, now()) }
+            return BookOutcome()
+        }
         val agreed = state?.isDirty(stored?.localRevision ?: 0)
             ?: ((stored?.localRevision ?: 0) > 0)
 
@@ -493,10 +497,7 @@ class KosyncPositionSync(
             stored != null
         val dirty = agreed || forgotten
 
-        if (!needsReconciling(remote != null, state?.hasPending == true, dirty)) {
-            forAccount(account) { missingDocumentDao.mark(account.peerId, document, now()) }
-            return BookOutcome()
-        }
+        if (!needsReconciling(remote != null, state?.hasPending == true, dirty)) return BookOutcome()
 
         val decision = reconcileReadingState(
             local = stored?.asReadingState(),
@@ -508,6 +509,16 @@ class KosyncPositionSync(
         )
         return act(account, identity, book, document, stored, state, decision)
     }
+
+    private suspend fun hasCachedMiss(account: Account, bookUrl: String, document: String): Boolean {
+        val checkedAt = missingDocumentDao.checkedAt(account.peerId, document) ?: return false
+        return now() - checkedAt in 0 until MISSING_DOCUMENT_TTL_MS &&
+            canCacheMiss(progressDao.get(bookUrl), peerStateDao.get(bookUrl, account.peerId))
+    }
+
+    private fun canCacheMiss(progress: ReadingProgress?, peer: SyncPeerState?): Boolean =
+        (progress?.totalProgression == null || progress.localRevision <= (peer?.ackedRevision ?: 0L)) &&
+            peer?.baseline() == null && peer?.hasPending != true
 
     private suspend fun act(
         account: Account,

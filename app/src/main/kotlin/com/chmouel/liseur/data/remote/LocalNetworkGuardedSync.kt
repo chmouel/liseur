@@ -52,20 +52,24 @@ class LocalNetworkGuardedSync(
     override suspend fun automaticSyncMaySkipBooks(): Boolean =
         delegate.automaticSyncMaySkipBooks()
 
-    override suspend fun syncBook(bookUrl: String): SyncOutcome =
-        if (blocked()) refuse() else delegate.syncBook(bookUrl)
+    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, forceLookup = true)
+
+    override suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome =
+        if (blocked()) refuse() else delegate.syncBook(bookUrl, forceLookup)
 
     /**
      * A preview is one reader asking one book a question, so it answers
      * and nothing more. Writing the account's status from here would
      * let a glance at one book overwrite what the last real run did.
      */
-    override suspend fun previewBook(bookUrl: String): PreviewOutcome =
+    override suspend fun previewBook(bookUrl: String): PreviewOutcome = previewBook(bookUrl, forceLookup = true)
+
+    override suspend fun previewBook(bookUrl: String, forceLookup: Boolean): PreviewOutcome =
         if (blocked()) {
             val known = delegate.previewKnownBook(bookUrl)
             if (known is PreviewOutcome.Ready) known else PreviewOutcome.Failed(SyncFailure.LocalNetworkBlocked)
         } else {
-            delegate.previewBook(bookUrl)
+            delegate.previewBook(bookUrl, forceLookup)
         }
 
     /**

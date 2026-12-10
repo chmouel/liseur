@@ -327,11 +327,15 @@ interface PositionSync {
     /** Reconciles one book, for the moments someone is waiting on it. */
     suspend fun syncBook(bookUrl: String): SyncOutcome
 
+    suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome = syncBook(bookUrl)
+
     /** Whether this book has anywhere to sync to, so the action can stay hidden. */
     suspend fun canSync(bookUrl: String): Boolean
 
     /** Asks the server where it thinks the reader is, without acting on it. */
     suspend fun previewBook(bookUrl: String): PreviewOutcome
+
+    suspend fun previewBook(bookUrl: String, forceLookup: Boolean): PreviewOutcome = previewBook(bookUrl)
 
     /** Historical destinations already on disk; never opens a connection. */
     suspend fun previewKnownBook(bookUrl: String): PreviewOutcome = PreviewOutcome.NotSynced

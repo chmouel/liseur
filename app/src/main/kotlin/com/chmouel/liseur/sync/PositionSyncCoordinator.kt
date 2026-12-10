@@ -28,7 +28,7 @@ sealed interface SyncScope {
     data object Manual : SyncScope
 
     /** One book, for when someone is waiting on that book in particular. */
-    data class Book(val bookUrl: String) : SyncScope
+    data class Book(val bookUrl: String, val forceLookup: Boolean = true) : SyncScope
 }
 
 /**
@@ -182,16 +182,11 @@ class PositionSyncCoordinator(
         snapshot: SyncSnapshot? = null,
         carryingOn: Boolean = false,
     ): SyncOutcome {
-        val joinable = state.withLock {
-            inFlight?.takeIf { canSatisfy(it, scope, requestedAt) }
-        }
-        if (joinable != null) {
-            val maySkipBook = scope is SyncScope.Book && joinable.scope == SyncScope.Full &&
-                sync.automaticSyncMaySkipBooks()
-            if (!maySkipBook) return joinable.result.await()
-        }
-
+        val needsFreshLookup = scope is SyncScope.Book && scope.forceLookup && sync.automaticSyncMaySkipBooks()
         val (slot, isLeader) = state.withLock {
+            inFlight?.let {
+                if (canSatisfy(it, scope, requestedAt, needsFreshLookup)) return@withLock it.result to false
+            }
             queued[scope]?.let { return@withLock it to false }
             val fresh = CompletableDeferred<SyncOutcome>()
             queued[scope] = fresh
@@ -236,7 +231,7 @@ class PositionSyncCoordinator(
                     when (scope) {
                         SyncScope.Manual -> sync.syncManually(snapshot)
                         SyncScope.Full -> sync.syncAll(snapshot, carryingOn)
-                        is SyncScope.Book -> sync.syncBook(scope.bookUrl)
+                        is SyncScope.Book -> sync.syncBook(scope.bookUrl, scope.forceLookup)
                     }
                 } catch (e: Throwable) {
                     if (e !is CancellationException) runCatching { report(null) }
@@ -286,8 +281,8 @@ class PositionSyncCoordinator(
      * Takes the same turn an ordinary sync does, so it cannot read a
      * position out from under a run that is halfway through writing one.
      */
-    suspend fun preview(bookUrl: String): PreviewOutcome =
-        turn.withLock { sync.previewBook(bookUrl) }
+    suspend fun preview(bookUrl: String, forceLookup: Boolean = true): PreviewOutcome =
+        turn.withLock { sync.previewBook(bookUrl, forceLookup) }
 
     suspend fun takeFurthest(bookUrl: String, preview: com.chmouel.liseur.data.remote.SyncPreview): ResolveOutcome =
         turn.withLock {
@@ -403,14 +398,16 @@ class PositionSyncCoordinator(
         current: Running,
         scope: SyncScope,
         requestedAt: Long,
+        needsFreshLookup: Boolean,
     ): Boolean {
         if (current.startedAt < requestedAt) return false
         return when (scope) {
             SyncScope.Manual -> current.scope == SyncScope.Manual
             SyncScope.Full -> current.scope == SyncScope.Full || current.scope == SyncScope.Manual
             is SyncScope.Book -> when (val running = current.scope) {
-                SyncScope.Full, SyncScope.Manual -> true
-                is SyncScope.Book -> running.bookUrl == scope.bookUrl
+                SyncScope.Full -> !needsFreshLookup
+                SyncScope.Manual -> true
+                is SyncScope.Book -> running.bookUrl == scope.bookUrl && (!needsFreshLookup || running.forceLookup)
             }
         }
     }

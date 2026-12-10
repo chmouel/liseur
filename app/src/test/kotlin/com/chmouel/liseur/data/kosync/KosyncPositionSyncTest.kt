@@ -471,6 +471,63 @@ class KosyncPositionSyncTest {
     }
 
     @Test
+    fun `background book sync reuses the miss from opening the book`() = runTest {
+        pair()
+        db.bookDao().upsert(book())
+        server.enqueue(json("{}"))
+
+        assertEquals(SyncOutcome.Success, sync().syncBook(BOOK))
+        assertEquals(SyncOutcome.Success, sync().syncBook(BOOK, forceLookup = false))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `automatic previews reuse misses and a manual preview checks again`() = runTest {
+        pair()
+        db.bookDao().upsert(book())
+        server.enqueue(json("{}"))
+
+        assertNull((sync().previewBook(BOOK, forceLookup = false) as PreviewOutcome.Ready).preview.remote)
+        assertEquals(PreviewOutcome.NotSynced, sync().previewBook(BOOK, forceLookup = false))
+        assertEquals(1, server.requestCount)
+
+        server.enqueue(progress(0.3))
+        val manual = sync().previewBook(BOOK) as PreviewOutcome.Ready
+        assertEquals(0.3, manual.preview.remote!!, 0.0)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `changing only the status of an unread book can use the miss cache`() = runTest {
+        pair()
+        db.bookDao().upsert(book())
+        val finished = FinishedState(db.bookDao(), db.readingProgressDao())
+        finished.setFinished(BOOK, true)
+        assertNull(db.readingProgressDao().get(BOOK)!!.totalProgression)
+        server.enqueue(json("{}"))
+
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+        assertEquals(1, server.requestCount)
+        assertNull(db.syncPeerStateDao().get(BOOK, peerKey()))
+    }
+
+    @Test
+    fun `a new local position at zero syncs immediately even after a cached miss`() = runTest {
+        pair()
+        db.bookDao().upsert(book())
+        server.enqueue(json("{}"))
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+        record(progression = 0.0)
+        server.enqueue(json("{}"))
+        server.enqueue(json("{}"))
+
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+        assertEquals(listOf("GET", "GET", "PUT"), requests().map { it.method })
+        assertEquals(0.0, db.syncPeerStateDao().get(BOOK, peerKey())!!.agreedProgression!!, 0.0)
+    }
+
+    @Test
     fun `reconnecting the same account gives cached misses a fresh lookup`() = runTest {
         pair()
         db.bookDao().upsert(book())

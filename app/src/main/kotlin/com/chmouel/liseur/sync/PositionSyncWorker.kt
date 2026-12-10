@@ -34,7 +34,7 @@ class PositionSyncWorker(
 
         // Closing a book reconciles just that book, which is quick and
         // keeps the common case off the network for longer than it needs.
-        val scope = bookUrl?.let { SyncScope.Book(it) } ?: SyncScope.Full
+        val scope = bookUrl?.let { SyncScope.Book(it, forceLookup = false) } ?: SyncScope.Full
 
         return completedResult(coordinator.request(scope, carryingOn = isBootstrap()))
     }
