@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -519,36 +520,47 @@ class PositionSyncCoordinatorTest {
     }
 
     @Test
-    fun `a book request joins a matching lookup that started during the capability check`() = runTest {
+    fun `a book lookup still runs if the reader times out during another run's capability check`() = runTest {
         val sync = FakeSync()
         sync.automaticSyncSkipsBooks = true
-        val fullGate = CompletableDeferred<Unit>()
-        sync.gate = fullGate
+        val capabilityGate = CompletableDeferred<Unit>()
+        sync.capabilityGate = capabilityGate
         val coordinator = PositionSyncCoordinator(sync)
         val book = SyncScope.Book("b")
 
         val full = async { coordinator.request(SyncScope.Full, requestedAt = 0) }
         advanceUntilIdle()
 
-        val capabilityGate = CompletableDeferred<Unit>()
-        sync.capabilityGate = capabilityGate
-        val first = async { coordinator.request(book, requestedAt = 0) }
-        advanceUntilIdle()
-        val bookGate = CompletableDeferred<Unit>()
-        sync.gate = bookGate
-        fullGate.complete(Unit)
-        full.await()
+        assertNull(withTimeoutOrNull(2_500) { coordinator.request(book, requestedAt = 0) })
+        assertTrue(sync.started.isEmpty())
 
-        sync.capabilityGate = null
-        val second = async { coordinator.request(book, requestedAt = 0) }
-        advanceUntilIdle()
         capabilityGate.complete(Unit)
+        full.await()
         advanceUntilIdle()
-        bookGate.complete(Unit)
-
-        assertEquals(SyncOutcome.Success, first.await())
-        assertEquals(SyncOutcome.Success, second.await())
         assertEquals(listOf(SyncScope.Full, book), sync.started)
+    }
+
+    @Test
+    fun `a background send can join a queued fresh lookup for the same book`() = runTest {
+        val sync = FakeSync()
+        val gate = CompletableDeferred<Unit>()
+        sync.gate = gate
+        val coordinator = PositionSyncCoordinator(sync)
+        val earlier = SyncScope.Book("a")
+        val fresh = SyncScope.Book("b")
+
+        val running = async { coordinator.request(earlier, requestedAt = 0) }
+        advanceUntilIdle()
+        val waiting = async { coordinator.request(fresh, requestedAt = 0) }
+        advanceUntilIdle()
+        val background = async { coordinator.request(fresh.copy(forceLookup = false), requestedAt = 0) }
+        advanceUntilIdle()
+
+        gate.complete(Unit)
+        running.await()
+        waiting.await()
+        background.await()
+        assertEquals(listOf(earlier, fresh), sync.started)
     }
 
     @Test
