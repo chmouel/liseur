@@ -37,6 +37,22 @@ class BoundedSentenceTokenizerTest {
     }
 
     @Test
+    fun zeroMinLengthKeepsShortSentencesSeparate() {
+        assertEquals(
+            listOf("Hello.", "How are you.", "I am fine."),
+            tokenize("Hello. How are you. I am fine.", min = 0, perRequest = 1),
+        )
+    }
+
+    @Test(timeout = 2_000)
+    fun zeroMinLengthSplitsLongSentenceAfterCommaWithoutLooping() {
+        val text = "Hi, " + "x".repeat(650) + "."
+        val pieces = tokenize(text, min = 0, perRequest = 1)
+        assertTrue(pieces.size >= 2)
+        assertEquals("Hi,", pieces.first())
+    }
+
+    @Test
     fun groupsSentencesPerRequestWithTheRestLast() {
         val text = four.joinToString(" ")
         assertEquals(

@@ -2519,4 +2519,16 @@
     <string name="evaluation_review_public">Resenha</string>
     <string name="view_cover">Ver capa</string>
     <string name="companion_as_of">Até %1$s</string>
+    <string name="focus_reading_title">Leitura focada</string>
+    <string name="focus_reading_menu_detail">Ler uma frase de cada vez</string>
+    <string name="focus_reading_enable">Ativar leitura focada</string>
+    <string name="focus_reading_disable">Desativar leitura focada</string>
+    <string name="focus_reading_enable_audio">Ativar voz</string>
+    <string name="focus_reading_mute_audio">Mudar para leitura silenciosa</string>
+    <string name="focus_reading_speed">Velocidade de leitura</string>
+    <string name="focus_reading_wpm_value">%1$d ppm</string>
+    <string name="focus_reading_manual">Manual</string>
+    <string name="focus_reading_auto">Auto</string>
+    <string name="focus_reading_show_controls">Mostrar controles</string>
+    <string name="focus_reading_hide_controls">Ocultar controles</string>
 </resources>

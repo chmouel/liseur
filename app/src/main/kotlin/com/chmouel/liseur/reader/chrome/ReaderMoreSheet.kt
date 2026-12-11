@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -95,6 +96,8 @@ internal fun ReaderMoreSheet(
     onReadAloudFromHere: () -> Unit,
     onStopReadAloud: () -> Unit,
     onOpenReadAloudSetup: () -> Unit,
+    focusReadingAvailable: Boolean = false,
+    onStartFocusReading: () -> Unit = {},
     syncable: Boolean,
     onSyncBook: () -> Unit,
     trackerOnlySync: (() -> Unit)?,
@@ -211,6 +214,19 @@ internal fun ReaderMoreSheet(
                             ReaderNarrateEntry.Start -> onReadAloudFromHere()
                             ReaderNarrateEntry.SetUp -> onOpenReadAloudSetup()
                         }
+                    },
+                ),
+            )
+        }
+        if (focusReadingAvailable) {
+            add(
+                MoreToolItem(
+                    label = stringResource(R.string.focus_reading_title),
+                    subtitle = stringResource(R.string.focus_reading_menu_detail),
+                    icon = Icons.Outlined.CenterFocusStrong,
+                    onClick = {
+                        onDismiss()
+                        onStartFocusReading()
                     },
                 ),
             )

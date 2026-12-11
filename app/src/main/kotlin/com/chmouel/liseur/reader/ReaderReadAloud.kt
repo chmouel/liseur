@@ -18,6 +18,11 @@ class ReaderReadAloud(
      */
     val start: (Locator, SpeechTranslation?) -> Unit,
     /**
+     * Starts silent Focus Reading from the sentence the locator starts in,
+     * requiring no TTS engine or voice configuration.
+     */
+    val startSilent: (Locator, SpeechTranslation?) -> Unit = { _, _ -> },
+    /**
      * The place listening last saved, while it still waits for the page
      * to be measured for BookOrbit; null when there is nothing to measure.
      */

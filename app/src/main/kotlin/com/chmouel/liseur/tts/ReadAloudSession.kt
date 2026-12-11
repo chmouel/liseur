@@ -6,6 +6,8 @@ import com.chmouel.liseur.readaloud.ListeningCheckpoints
 import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.OpenBookHandle
+import com.chmouel.liseur.translate.PageSentence
+import com.chmouel.liseur.translate.TranslationError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -24,12 +26,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.navigator.media.tts.TtsNavigator
 import org.readium.navigator.media.tts.TtsNavigatorFactory
 import org.readium.r2.shared.ExperimentalReadiumApi
@@ -82,13 +87,18 @@ internal class ReadAloudSession(
     val handle: OpenBookHandle,
     /** Brings the reader back to this book, for the notification. */
     val reader: Intent,
-    voice: SessionVoice,
-    /** The normalized tag of the language the book is read in, such as `fr-FR`. */
-    language: String,
-    /** How many sentences each request carries, fixed for the session. */
-    sentencesPerRequest: Int,
-    /** How fast it plays, read as it plays. */
+    voice: SessionVoice?,
+    /** The normalized tag of the language the book is read in, such as `fr-FR`, or null in silent mode. */
+    language: String?,
+    /** How many sentences each request carries in voice mode. */
+    private val sentencesPerRequest: Int,
+    /** How fast voice playback plays, read as it plays. */
     private val speed: () -> Float,
+    /** Silent Focus Reading pace in words per minute. */
+    private val wpm: StateFlow<Int> = MutableStateFlow(FocusReadingSpeed.DEFAULT_WPM),
+    /** Whether silent Focus Reading advances on its timer or waits for a manual skip. */
+    private val autoAdvance: StateFlow<Boolean> = MutableStateFlow(false),
+    focusReading: Boolean = false,
     private val checkpoints: ListeningCheckpoints,
     private val onNotice: (ReadAloudNotice) -> Unit,
     private val onEnded: (ReadAloudSession) -> Unit,
@@ -114,13 +124,25 @@ internal class ReadAloudSession(
 
     // Read translated, the text must stay the page's own: translations are keyed and placed on it.
     private val spokenPublication = if (translation == null) NoteMarks.withoutMarks(publication) else publication
-    private val mutableChoice = MutableStateFlow(VoicePick(voice.name, language))
+    private var currentVoice: SessionVoice? = voice
+    var focusMode = focusReading
+        private set
+    private var modeGeneration = 0L
+    private val mutableSilent = MutableStateFlow(voice == null)
+    private val mutableTranslatedText = MutableStateFlow<Map<PageSentence, String>>(emptyMap())
 
-    /** The voice reading and the language it reads in, which may differ from what the settings hold. */
-    val choice: StateFlow<VoicePick> = mutableChoice.asStateFlow()
+    /** True when advancing silently by WPM timer with no voice attached. */
+    val silent: StateFlow<Boolean> = mutableSilent.asStateFlow()
 
-    /** Chosen once for the session: the whole book is cut into sentences and spoken in it. */
-    private val spoken: Language get() = Language(mutableChoice.value.language)
+    private val mutableChoice = MutableStateFlow(
+        voice?.let { VoicePick(it.name, language.orEmpty()) },
+    )
+
+    /** The voice reading and the language it reads in, or null in silent mode. */
+    val choice: StateFlow<VoicePick?> = mutableChoice.asStateFlow()
+
+    /** Chosen for voice playback; null in silent mode. */
+    private val spoken: Language? get() = mutableChoice.value?.language?.takeIf { it.isNotBlank() }?.let(::Language)
 
     /**
      * What the book's text is cut into sentences in. Read in its own words,
@@ -140,6 +162,12 @@ internal class ReadAloudSession(
                 { TranslatedSpeech.sentencesOf(it, textLanguage ?: publication.metadata.language) }
             },
             pieces = { TranslatedSpeech.piecesOf(it, Language(t.target)) },
+            sourceSentenceRanges = { text ->
+                DefaultTextContentTokenizer(TextUnit.Sentence, textLanguage ?: publication.metadata.language).tokenize(text)
+            },
+            targetSentenceRanges = { text ->
+                DefaultTextContentTokenizer(TextUnit.Sentence, Language(t.target)).tokenize(text)
+            },
         )
     }
 
@@ -156,16 +184,41 @@ internal class ReadAloudSession(
         configuration = contextConfiguration,
     )
 
+    private val prepareTranslated: (suspend (SpeechKey, String?) -> List<String>)? = translatedSpeech?.let { ts ->
+        { key, previous ->
+            val pieces = if (focusMode || currentVoice == null) {
+                ts.prepareFocused(key, previous)
+            } else {
+                ts.prepare(key, previous)
+            }
+            key.place?.let { place ->
+                val text = pieces.joinToString(" ")
+                mutableTranslatedText.update { recent ->
+                    val updated = (recent - place) + (place to text)
+                    if (updated.size > 32) updated - updated.keys.first() else updated
+                }
+            }
+            pieces
+        }
+    }
+
+    private val initialSynthesizer = voice?.synthesizer
     private val cache = SpeechCache(
         scope = scope,
-        synthesize = { text, instructions -> voice.synthesizer.synthesize(text, instructions) },
-        maxConcurrent = voice.maxConcurrent,
-        prepare = translatedSpeech?.let { it::prepare },
-        configurationIdentity = voice.configurationIdentity,
+        synthesize = { text, instructions ->
+            val synthesizer = checkNotNull(initialSynthesizer) { "No voice active in silent mode" }
+            synthesizer.synthesize(text, instructions)
+        },
+        maxConcurrent = voice?.maxConcurrent ?: 1,
+        prepare = prepareTranslated,
+        configurationIdentity = voice?.configurationIdentity ?: SilentTtsEngine.SILENT_VOICE_ID,
         context = speechContext::resolve,
     )
 
-    private val tokenizerFactory = BoundedSentenceTokenizer.factory(sentencesPerRequest)
+    private val voiceTokenizerFactory = BoundedSentenceTokenizer.factory(sentencesPerRequest)
+    private val silentTokenizerFactory = BoundedSentenceTokenizer.factory(sentencesPerRequest = 1, minLength = 0)
+    private fun currentTokenizerFactory() =
+        if (currentVoice == null || focusMode) silentTokenizerFactory else voiceTokenizerFactory
 
     private val prefetcher = UtterancePrefetcher<Locator>(
         scope,
@@ -176,7 +229,7 @@ internal class ReadAloudSession(
             PublicationUtteranceCursor(
                 spokenPublication,
                 locator,
-                tokenizerFactory,
+                currentTokenizerFactory(),
                 settings?.language ?: cutIn ?: publication.metadata.language,
                 settings?.overrideContentLanguage ?: (cutIn != null),
             )
@@ -197,19 +250,36 @@ internal class ReadAloudSession(
     val playback: ReadAloudPlayback = ReadAloudPlayback(
         scope = scope,
         opener = { initial, observer, listener ->
-            val voices = setOf(SpeechTtsEngine.Voice(mutableChoice.value.voice, spoken))
-            val provider = SpeechTtsEngineProvider(scope, cache, { AudioTrackPcmOutput(speed) }, voices, observer)
+            val activeVoice = currentVoice
+            val provider = if (activeVoice != null) {
+                val voices = setOf(
+                    SpeechTtsEngine.Voice(
+                        activeVoice.name,
+                        spoken ?: publication.metadata.language ?: Language("en"),
+                    ),
+                )
+                SpeechTtsEngineProvider(scope, cache, { AudioTrackPcmOutput(speed) }, voices, observer)
+            } else {
+                SilentTtsEngineProvider(
+                    scope = scope,
+                    wpm = wpm,
+                    autoAdvance = autoAdvance,
+                    observer = observer,
+                    prepare = prepareTranslated?.let { prep -> { key, prev -> prep(key, prev).joinToString(" ") } },
+                )
+            }
             TtsNavigatorFactory(
                 application,
                 spokenPublication,
                 provider,
-                tokenizerFactory,
+                currentTokenizerFactory(),
                 ReadAloudMetadata(cover.await()),
             )
                 ?.createNavigator(listener, initial, SpeechTtsPreferences(textLanguage))
-                ?.getOrNull()
+                ?.getOrNull()?.also { if (activeVoice == null) it.disableSilentAudioFocus() }
         },
         prefetcher = prefetcher,
+        prefetchEnabled = { currentVoice != null },
         anchored = translation != null,
         translationIdentity = { translation?.identity() },
         contextIdentity = speechContext::identity,
@@ -262,29 +332,39 @@ internal class ReadAloudSession(
 
     val ui: StateFlow<ReadAloudUi> = combine(
         playWhenReady,
-        location.map { it.utteranceLocator }.distinctUntilChanged(),
+        location.map { it.utteranceLocator to it.utterance }.distinctUntilChanged(),
         starting,
         playback.waiting,
-    ) { playing, utterance, starting, waiting ->
+        combine(silent, mutableTranslatedText) { isSilent, translations -> isSilent to translations },
+    ) { playing, (utterance, utteranceText), starting, waiting, (isSilent, translatedPair) ->
+        val displayText = if (translation != null) {
+            translatedPair[SpeechKey.sentenceAt(utteranceText, utterance)] ?: utteranceText
+        } else {
+            utteranceText
+        }
         ReadAloudUi(
-            handle.bookId,
-            playing,
-            utterance,
+            bookId = handle.bookId,
+            playing = playing,
+            utterance = utterance,
+            utteranceText = displayText,
             preparing = starting || (playing && waiting),
             translated = translation != null,
             chapters = publication.readingOrder.size > 1,
+            silent = isSilent,
         )
     }
         .stateIn(
             scope,
             SharingStarted.Eagerly,
             ReadAloudUi(
-                handle.bookId,
+                bookId = handle.bookId,
                 playing = false,
                 utterance = null,
+                utteranceText = null,
                 preparing = true,
                 translated = translation != null,
                 chapters = publication.readingOrder.size > 1,
+                silent = voice == null,
             ),
         )
 
@@ -338,10 +418,17 @@ internal class ReadAloudSession(
         startedFrom = selection
         beginMove()
         if (play) claim()
+        val startModeGeneration = modeGeneration
         scope.launch {
             val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, textLanguage ?: publication.metadata.language)
             val target = SelectionTarget.of(selection, sentences)
-            val landing = playback.start(selection, target?.let { it::matchesClosely }, looser = target?.let { it::matches }, play = play)
+            val landing = playback.start(
+                locator = selection,
+                target = target?.let { it::matchesClosely },
+                looserMaxSteps = if (currentVoice == null || focusMode) Int.MAX_VALUE else ReadAloudPlayback.START_STEPS,
+                looser = target?.let { it::matches },
+                play = play,
+            )
             mutableStarting.value = false
             val resume = resumeWhenLanded.take(landing)
             when (landing) {
@@ -353,6 +440,11 @@ internal class ReadAloudSession(
                 } else {
                     onNotice(ReadAloudNotice.Unavailable)
                     stop()
+                }
+            }
+            if (!ended && landing != ReadAloudPlayback.Landing.Failed && modeGeneration != startModeGeneration) {
+                if (replay(recut = true) == ReadAloudPlayback.Landing.Failed) {
+                    onNotice(ReadAloudNotice.Unavailable)
                 }
             }
         }
@@ -378,33 +470,120 @@ internal class ReadAloudSession(
         }
     }
 
-    /**
-     * Reads on in [voice], in [language], from the start of the current
-     * sentence, dropping what the old voice fetched. Playing or paused,
-     * the speed and the sleep timer stay as they were.
-     */
-    fun switchVoice(voice: SessionVoice, language: String = choice.value.language) {
-        if (ended) return
-        // Read translated, the book is cut in the language translated from, whatever the voice.
-        val recut = language != choice.value.language && translation == null
-        mutableChoice.value = VoicePick(voice.name, language)
-        cache.swap({ text, instructions -> voice.synthesizer.synthesize(text, instructions) }, voice.configurationIdentity)
-        // Still starting: the first sentence is fetched with the new voice.
+    fun setFocusMode(enabled: Boolean) {
+        if (focusMode == enabled) return
+        focusMode = enabled
+        if (currentVoice == null) return
+        modeGeneration++
         if (playback.navigator.value == null) return
         beginMove()
         scope.launch {
-            if (playback.replay(recut) == ReadAloudPlayback.Landing.Failed) onNotice(ReadAloudNotice.Unavailable)
+            if (replay(recut = true) == ReadAloudPlayback.Landing.Failed) onNotice(ReadAloudNotice.Unavailable)
         }
     }
 
-    fun skipForward() {
+    /**
+     * Reads on in [voice], in [language], from the start of the current
+     * sentence, dropping what the old voice fetched. Also switches a silent
+     * session into voice playback at the same sentence. Playing or paused,
+     * the speed and the sleep timer stay as they were.
+     */
+    fun switchVoice(voice: SessionVoice, language: String = choice.value?.language.orEmpty()) {
+        if (ended) return
+        val wasSilent = currentVoice == null
+        // Read translated, the book is cut in the language translated from, whatever the voice.
+        val recut = wasSilent || focusMode || (language != choice.value?.language && translation == null)
+        currentVoice = voice
+        modeGeneration++
+        mutableChoice.value = VoicePick(voice.name, language)
+        mutableSilent.value = false
+        cache.swap({ text, instructions -> voice.synthesizer.synthesize(text, instructions) }, voice.configurationIdentity)
+        // Still starting: start() will replay with the new mode once the initial landing finishes.
+        if (playback.navigator.value == null) return
         beginMove()
-        playback.skipToNext()
+        scope.launch {
+            if (replay(recut) == ReadAloudPlayback.Landing.Failed) onNotice(ReadAloudNotice.Unavailable)
+        }
+    }
+
+    /**
+     * Switches from voice synthesis to silent WPM progression at the current
+     * sentence, keeping play/pause state and reading position.
+     */
+    fun switchToSilent() {
+        if (ended || currentVoice == null) return
+        currentVoice = null
+        modeGeneration++
+        mutableChoice.value = null
+        mutableSilent.value = true
+        prefetcher.suspend()
+        if (playback.navigator.value == null) return
+        beginMove()
+        scope.launch {
+            if (replay(recut = true) == ReadAloudPlayback.Landing.Failed) onNotice(ReadAloudNotice.Unavailable)
+        }
+    }
+
+    private suspend fun replay(recut: Boolean): ReadAloudPlayback.Landing {
+        val landing = playback.replay(recut)
+        if (recut && landing != ReadAloudPlayback.Landing.Failed && !playback.playRequested) {
+            playback.navigator.value?.location?.value?.let { prepareFocusedTranslation(it, previous = null) }
+        }
+        return landing
+    }
+
+    /** Where the session currently stands, or where it was asked to start. */
+    internal fun currentPlace(): Locator? = place() ?: startedFrom
+
+    fun skipForward() {
+        skip(forward = true)
     }
 
     fun skipBackward() {
-        beginMove()
-        playback.skipToPrevious()
+        skip(forward = false)
+    }
+
+    private fun skip(forward: Boolean) {
+        val navigator = playback.navigator.value
+        val before = navigator?.location?.value
+        val prepareWhilePaused = (currentVoice == null || focusMode) && !playback.playRequested
+        val move = beginMove()
+        if (forward) playback.skipToNext() else playback.skipToPrevious()
+        if (!prepareWhilePaused || navigator == null || before == null) return
+
+        scope.launch {
+            val next = withTimeoutOrNull(PAUSED_STEP_WAIT_MS) {
+                navigator.location.first { it != before }
+            } ?: return@launch
+            if (move != moves || ended) return@launch
+            savePausedStep(next)
+            prepareFocusedTranslation(next, if (forward) before.utterance else null)
+        }
+    }
+
+    private fun savePausedStep(location: TtsNavigator.Location) {
+        playback.noteHeard(location.utteranceLocator)
+        spokenAt = System.currentTimeMillis()
+        claim()
+        settle()
+    }
+
+    private suspend fun prepareFocusedTranslation(location: TtsNavigator.Location, previous: String?) {
+        val translation = translation ?: return
+        if (currentVoice != null && !focusMode) return
+        try {
+            val key = SpeechKey.at(
+                location.utterance,
+                location.utteranceLocator,
+                translation.identity(),
+                speechContext.identity(),
+            )
+            prepareTranslated?.invoke(key, previous)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: TranslationError) {
+            onNotice(ReadAloudNotice.TranslationFailed)
+        }
     }
 
     /**
@@ -432,7 +611,14 @@ internal class ReadAloudSession(
                 if (move != moves) return@launch
                 val landing = playback.start(start, play = playback.playRequested, stillWanted = { move == moves })
                 if (move != moves) return@launch
-                if (landing == ReadAloudPlayback.Landing.Failed) onNotice(ReadAloudNotice.Unavailable)
+                if (landing == ReadAloudPlayback.Landing.Failed) {
+                    onNotice(ReadAloudNotice.Unavailable)
+                } else if (!playback.playRequested && (currentVoice == null || focusMode)) {
+                    playback.navigator.value?.location?.value?.let {
+                        savePausedStep(it)
+                        prepareFocusedTranslation(it, previous = null)
+                    }
+                }
             } finally {
                 chapterJob = null
             }
@@ -457,7 +643,7 @@ internal class ReadAloudSession(
             PublicationUtteranceCursor(
                 spokenPublication,
                 utterance.copy(locations = Locator.Locations(), text = Locator.Text()),
-                tokenizerFactory,
+                currentTokenizerFactory(),
                 settings?.language ?: cutIn ?: publication.metadata.language,
                 settings?.overrideContentLanguage ?: (cutIn != null),
             ).nextLocated()?.second
@@ -548,5 +734,6 @@ internal class ReadAloudSession(
 
     companion object {
         const val CHECKPOINT_MILLIS = 30_000L
+        private const val PAUSED_STEP_WAIT_MS = 5_000L
     }
 }

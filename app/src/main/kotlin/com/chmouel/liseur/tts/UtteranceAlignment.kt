@@ -8,7 +8,6 @@ import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.tokenizer.TextTokenizer
-import org.readium.r2.shared.util.tokenizer.Tokenizer
 
 /**
  * One sentence the voice spoke, precise enough to find it again: the
@@ -23,11 +22,29 @@ data class UtteranceAnchor(val locator: Locator, val text: String) {
     fun isAt(location: TtsNavigator.Location): Boolean =
         location.href == locator.href &&
             location.utterance == text &&
-            location.utteranceLocator.text.before == locator.text.before
+            location.utteranceLocator.text.before == locator.text.before &&
+            location.utteranceLocator.text.after == locator.text.after
+
+    /** Finds the same start in a differently grouped utterance of this element. */
+    @OptIn(ExperimentalReadiumApi::class)
+    fun startsIn(location: TtsNavigator.Location): Boolean {
+        if (location.href != locator.href || location.utteranceLocator.locations != locator.locations) return false
+        val before = locator.text.before.orEmpty()
+        val onward = text + SelectionTarget.following(text, locator.text.after).orEmpty()
+        val leading = location.textBefore.orEmpty()
+        val candidate = leading + location.utterance + SelectionTarget.following(location.utterance, location.textAfter).orEmpty()
+        return location.utterance.indices.any { index ->
+            val start = leading.length + index
+            (before.isNotEmpty() || start == 0) &&
+                candidate.regionMatches(start - before.length, before, 0, before.length) &&
+                candidate.regionMatches(start, onward, 0, minOf(candidate.length - start, onward.length))
+        }
+    }
 
     companion object {
         @OptIn(ExperimentalReadiumApi::class)
-        fun of(location: TtsNavigator.Location) = UtteranceAnchor(location.utteranceLocator, location.utterance)
+        fun of(location: TtsNavigator.Location) =
+            UtteranceAnchor(location.utteranceLocator, location.utterance)
     }
 }
 
@@ -69,8 +86,7 @@ class SelectionTarget(
 
     @OptIn(ExperimentalReadiumApi::class)
     fun matchesClosely(location: TtsNavigator.Location): Boolean =
-        location.href == href &&
-            matches(location.utterance, location.textBefore, following(location), closely = true)
+        location.href == href && matches(location.utterance, location.textBefore, following(location), closely = true)
 
     fun matches(utterance: String, textBefore: String?, textAfter: String? = null, closely: Boolean = false): Boolean {
         val spoken = squash(utterance)
@@ -128,14 +144,6 @@ class SelectionTarget(
     companion object {
         const val PREFIX = 60
         private const val CONTEXT = 40
-
-        /** [anchor]'s sentence, found by its start and the text before it, however the sentences are now cut. */
-        fun of(anchor: UtteranceAnchor): SelectionTarget? = of(
-            anchor.locator.copy(text = anchor.locator.text.copy(highlight = anchor.text)),
-            object : Tokenizer<String, IntRange> {
-                override fun tokenize(data: String) = listOf(data.indices)
-            },
-        )
 
         /** Null when the selection has no text to look for. */
         fun of(locator: Locator, sentences: TextTokenizer): SelectionTarget? {

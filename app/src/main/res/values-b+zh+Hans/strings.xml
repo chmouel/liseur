@@ -2367,4 +2367,16 @@
     <string name="evaluation_review_public">书评</string>
     <string name="view_cover">查看封面</string>
     <string name="companion_as_of">截至%1$s</string>
+    <string name="focus_reading_title">专注阅读</string>
+    <string name="focus_reading_menu_detail">逐句阅读</string>
+    <string name="focus_reading_enable">开启专注阅读</string>
+    <string name="focus_reading_disable">关闭专注阅读</string>
+    <string name="focus_reading_enable_audio">开启语音朗读</string>
+    <string name="focus_reading_mute_audio">切换为静音阅读</string>
+    <string name="focus_reading_speed">阅读速度</string>
+    <string name="focus_reading_wpm_value">%1$d 词/分</string>
+    <string name="focus_reading_manual">手动</string>
+    <string name="focus_reading_auto">自动</string>
+    <string name="focus_reading_show_controls">显示控件</string>
+    <string name="focus_reading_hide_controls">隐藏控件</string>
 </resources>

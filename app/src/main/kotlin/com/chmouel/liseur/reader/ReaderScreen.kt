@@ -227,7 +227,9 @@ import com.chmouel.liseur.reader.chrome.AUTO_SCROLL_CONTROLS_LINGER_MS
 import com.chmouel.liseur.reader.chrome.AutoScrollControls
 import com.chmouel.liseur.reader.chrome.AutoScrollSpeed
 import com.chmouel.liseur.reader.chrome.AutoScrollTicker
+import com.chmouel.liseur.reader.chrome.FocusReadingOverlay
 import com.chmouel.liseur.reader.chrome.autoScrollControlsShown
+import com.chmouel.liseur.ui.reading.readingFamily
 import com.chmouel.liseur.reader.chrome.JumpBackPill
 import com.chmouel.liseur.reader.chrome.PageCurl
 import com.chmouel.liseur.reader.chrome.isPageCurlSupportedOnDevice
@@ -331,6 +333,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -535,6 +538,7 @@ internal fun ReaderScreen(
     onNavigatorChanged: (EpubNavigatorFragment?) -> Unit,
     onPageTurnerChanged: (PageTurner?) -> Unit,
     onChromeVisibleChanged: (Boolean) -> Unit = {},
+    onFocusReadingActiveChanged: (Boolean) -> Unit = {},
     onPrefsAction: ReaderPrefsActions,
     onProgressAction: ReaderProgressActions,
     annotationsFlow: StateFlow<List<BookAnnotation>>,
@@ -692,6 +696,21 @@ internal fun ReaderScreen(
     val listeningTranslatedNow by rememberUpdatedState(listening?.translated == true)
     val listeningPlaying = listening?.playing == true
     val listeningPlayingNow by rememberUpdatedState(listeningPlaying)
+    val readAloudFeatureNow by rememberUpdatedState(readAloudFeature)
+    val readAloudBookIdNow by rememberUpdatedState(readAloud?.bookId)
+    val focusMode by readAloudFeature.focusMode.collectAsStateWithLifecycle()
+    val focusReadingActive = listening != null && focusMode
+    val focusReadingActiveNow by rememberUpdatedState(focusReadingActive)
+    val publicationView = navigator?.publicationViewOrNull
+    DisposableEffect(publicationView, focusReadingActive) {
+        if (publicationView == null || !focusReadingActive) return@DisposableEffect onDispose {}
+        val previous = publicationView.importantForAccessibility
+        publicationView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        onDispose { publicationView.importantForAccessibility = previous }
+    }
+    LaunchedEffect(focusReadingActive) {
+        onFocusReadingActiveChanged(focusReadingActive)
+    }
     val readAloudConfigured by readAloudFeature.configured.collectAsStateWithLifecycle()
     val translateReady by translate.ready.collectAsStateWithLifecycle()
     val translateLabel by translate.action.collectAsStateWithLifecycle()
@@ -1467,7 +1486,7 @@ internal fun ReaderScreen(
     // every other way of turning it. Chrome up means the scrubber is on
     // the page, and a drag across it is a seek, not a turn.
     val pageGesturesFree = {
-        !chromeDrawn() && !effectiveScrollingNow && reflowableTextNow &&
+        !focusReadingActiveNow && !chromeDrawn() && !effectiveScrollingNow && reflowableTextNow &&
             !isPinching() && !selectionActive && selection == null &&
             tappedSelection == null &&
             viewedImageNow == null && !openingImageNow
@@ -1922,6 +1941,45 @@ internal fun ReaderScreen(
                 }
                 measureSectionScreens(nav, webViews, layoutGeneration)
             }
+        }
+    }
+
+    val focusBlur = FocusPageBlur.shouldBlur(focusReadingActive, eInk)
+    val blurredWebViews = remember(navigator) { java.util.Collections.newSetFromMap(WeakHashMap<WebView, Boolean>()) }
+    LaunchedEffect(navigator, focusBlur, LocalConfiguration.current.orientation) {
+        if (!focusBlur && blurredWebViews.isEmpty()) return@LaunchedEffect
+        val nav = navigator ?: return@LaunchedEffect
+        val root = nav.publicationViewOrNull ?: return@LaunchedEffect
+        val script = FocusPageBlur.scriptFor(focusBlur)
+        suspend fun applyToAll(): Boolean {
+            var needsRetry = false
+            for (web in attachedWebViews(root)) {
+                if (!focusBlur && web !in blurredWebViews) continue
+                val url = web.url
+                if (url.isNullOrBlank() || url == "about:blank") {
+                    needsRetry = true
+                    continue
+                }
+                // A rotation can reload the same URL in the same WebView with a fresh document.
+                if (focusBlur) blurredWebViews.add(web)
+                if (web.evaluateJsResult(script).getOrNull() == "\"ok\"") {
+                    if (!focusBlur) blurredWebViews.remove(web)
+                } else {
+                    needsRetry = true
+                }
+            }
+            return needsRetry
+        }
+        suspend fun applyWithRetry() {
+            var attempt = 0
+            while (applyToAll() && attempt < NIGHT_IMAGE_DIM_MAX_RETRIES) {
+                attempt++
+                delay(NIGHT_IMAGE_DIM_RETRY_MS)
+            }
+        }
+        applyWithRetry()
+        merge(nav.currentLocator.map { }, layoutPasses(root)).conflate().collect {
+            applyWithRetry()
         }
     }
 
@@ -2399,10 +2457,12 @@ internal fun ReaderScreen(
     // The words a translated page could not mark itself, on a WebView too old for it.
     val spokenUnmarked = remember { MutableStateFlow<Pair<PageSentence, Locator.Text>?>(null) }
     val unmarked by spokenUnmarked.collectAsStateWithLifecycle()
-    LaunchedEffect(navigator, spoken, pageTranslated, unmarked) {
+    LaunchedEffect(navigator, spoken, pageTranslated, unmarked, focusReadingActive) {
         val nav = navigator ?: return@LaunchedEffect
-        // A translated page marks the voice's sentence itself, over the translation; see [TranslatedPages.follow].
-        val marked = if (pageTranslated) {
+        // Do not highlight the sentence in the underlying text while Focus Reading is active.
+        val marked = if (focusReadingActive) {
+            null
+        } else if (pageTranslated) {
             spoken?.let { at ->
                 unmarked?.takeIf { it.first == SpeechKey.sentenceAt(at.text.highlight.orEmpty(), at) }
                     ?.let { at.copy(text = it.second) }
@@ -2427,7 +2487,7 @@ internal fun ReaderScreen(
     // The voice's sentence as a translated page names it, for the page to mark over its translation.
     val spokenOnPage = remember { MutableStateFlow<PageSentence?>(null) }
     SideEffect {
-        spokenOnPage.value = spoken?.takeIf { listening?.translated == true }
+        spokenOnPage.value = spoken?.takeIf { listening?.translated == true && !focusReadingActive }
             ?.let { SpeechKey.sentenceAt(it.text.highlight.orEmpty(), it) }
     }
 
@@ -2680,15 +2740,93 @@ internal fun ReaderScreen(
         }
         wasListeningPlaying = listeningPlaying
     }
+    var pendingFocusExitLocator by remember { mutableStateOf<Locator?>(null) }
+    var pendingFocusExitGeneration by remember { mutableIntStateOf(IssuedMoves.NONE) }
+    var pendingFocusExitAppMoves by remember { mutableIntStateOf(appMoves) }
+    val currentAppMoves by rememberUpdatedState(appMoves)
+    var lastFocusSpoken by remember { mutableStateOf<Locator?>(null) }
+    var wasFocusReadingActive by remember { mutableStateOf(false) }
+    var focusExitCaptured by remember { mutableStateOf(false) }
+    fun focusExitStillWanted(utterance: Locator): Boolean =
+        pendingFocusExitLocator == utterance &&
+            moves.generation() - pendingFocusExitGeneration == currentAppMoves - pendingFocusExitAppMoves
+
+    LaunchedEffect(focusReadingActive, spoken) {
+        if (focusReadingActive) {
+            if (!wasFocusReadingActive) {
+                pendingFocusExitLocator = null
+                pendingFocusExitGeneration = IssuedMoves.NONE
+                pendingFocusExitAppMoves = appMoves
+                focusExitCaptured = false
+            }
+            if (spoken != null) lastFocusSpoken = spoken
+        } else if (wasFocusReadingActive) {
+            if (!focusExitCaptured) {
+                val exitTarget = spoken ?: lastFocusSpoken
+                pendingFocusExitLocator = exitTarget
+                pendingFocusExitGeneration = moves.generation()
+                pendingFocusExitAppMoves = appMoves
+            }
+            lastFocusSpoken = null
+            focusExitCaptured = false
+        }
+        wasFocusReadingActive = focusReadingActive
+    }
+    LaunchedEffect(navigator, pendingFocusExitLocator, followBlocked, pageTranslated, lifecycle) {
+        val nav = navigator ?: return@LaunchedEffect
+        val utterance = pendingFocusExitLocator ?: return@LaunchedEffect
+        if (followBlocked) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (gate.isGated || reflow.active) {
+                delay(READ_ALOUD_CAPTURE_WAIT_MS)
+                currentCoroutineContext().ensureActive()
+            }
+            if (!focusExitStillWanted(utterance)) {
+                pendingFocusExitLocator = null
+                return@repeatOnLifecycle
+            }
+            val showing = spokenShowing(nav, utterance)
+            currentCoroutineContext().ensureActive()
+            if (!focusExitStillWanted(utterance)) {
+                pendingFocusExitLocator = null
+                return@repeatOnLifecycle
+            }
+            if (!showing) {
+                val target = if (pageTranslated) {
+                    TranslatedPages.shownLocator(nav, utterance) ?: utterance.copy(text = Locator.Text())
+                } else {
+                    utterance
+                }
+                currentCoroutineContext().ensureActive()
+                if (!focusExitStillWanted(utterance)) {
+                    pendingFocusExitLocator = null
+                    return@repeatOnLifecycle
+                }
+                followDetached = false
+                followedAt = SystemClock.elapsedRealtime()
+                navigate(nav, target, NavigatorPositionEvent.TTS_FOLLOW)
+            } else {
+                followDetached = false
+            }
+            pendingFocusExitLocator = null
+        }
+    }
     LaunchedEffect(autoScrollArmed) {
         if (autoScrollArmed && listeningPlayingNow) readAloudFeature.pause()
     }
     // Coming back to a book whose voice played on while it was out of
     // sight (the screen off, another app) finds the page where the voice
-    // is, wherever the reader had left it.
+    // is, wherever the reader had left it. Focus Reading pauses when
+    // backgrounded.
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) followDetached = false
+            when (event) {
+                Lifecycle.Event.ON_START -> followDetached = false
+                Lifecycle.Event.ON_STOP -> {
+                    readAloudBookIdNow?.let(readAloudFeatureNow::pauseForBackground)
+                }
+                else -> Unit
+            }
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -2794,24 +2932,28 @@ internal fun ReaderScreen(
 
     suspend fun startReadAloudFromHere(
         reading: ReaderReadAloud,
+        silent: Boolean = false,
         startingPoint: suspend () -> Locator,
     ) {
+        val launchStart = if (silent) reading.startSilent else reading.start
+        val foregroundAllows = { !silent || lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+        if (!foregroundAllows()) return
         var attempt = pageTranslationStarts.get()
         val run = pageTranslation
         if (
             run != null &&
             handoffPageTranslationToReadAloud(
-                start = reading.start,
+                start = launchStart,
                 translations = run.translations,
                 source = run.translator.source,
                 target = run.translator.target,
                 startingPoint = startingPoint,
-                isCurrent = { pageTranslation === run && pageTranslated },
+                isCurrent = { pageTranslation === run && pageTranslated && foregroundAllows() },
             )
         ) {
             return
         }
-        if (pageTranslationStarts.get() != attempt) return
+        if (pageTranslationStarts.get() != attempt || !foregroundAllows()) return
         if (pageTranslated) {
             stopTranslatingBook()
             attempt = pageTranslationStarts.get()
@@ -2825,8 +2967,8 @@ internal fun ReaderScreen(
         }
         startReadAloudIfCurrent(
             startingPoint = startingPoint,
-            isCurrent = { pageTranslationStarts.get() == attempt },
-            start = { reading.start(it, null) },
+            isCurrent = { pageTranslationStarts.get() == attempt && foregroundAllows() },
+            start = { launchStart(it, null) },
         )
     }
 
@@ -2855,6 +2997,38 @@ internal fun ReaderScreen(
                     }
                     startReadAloudFromHere(reading) {
                         SpokenPassage.startingPoint(nav, captured)
+                    }
+                }
+            }
+        }
+
+    // Starts silent Focus Reading from the current page (or switches an
+    // active session for this book into Focus Reading).
+    val focusReadingFromHere: (() -> Unit)? = readAloud
+        ?.takeIf { readAloudFeature.isAvailable && reflowableText }
+        ?.let { reading ->
+            {
+                readAloudFeature.setFocusMode(true)
+                if (listening == null) {
+                    returnRequested = false
+                    val attempt = pageTranslationStarts.get()
+                    effectScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        val nav = navigatorNow ?: return@launch
+                        val captured = if (effectiveScrollingNow) {
+                            scrolledPlace(nav) ?: return@launch
+                        } else {
+                            capture(nav, nav.currentLocator.value)
+                        }
+                        if (
+                            pageTranslationStarts.get() != attempt ||
+                            navigatorNow !== nav ||
+                            !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                        ) {
+                            return@launch
+                        }
+                        startReadAloudFromHere(reading, silent = true) {
+                            SpokenPassage.startingPoint(nav, captured)
+                        }
                     }
                 }
             }
@@ -4435,6 +4609,33 @@ internal fun ReaderScreen(
         PageTurnOverlay(pageTurnEffect, pageOverlayBounds)
         PageCurlOverlay(pageCurl, pageOverlayBounds)
 
+        if (focusReadingActive) {
+            val importedFonts by context.container.userFonts.fonts.collectAsStateWithLifecycle()
+            val focusFontFamily = prefs.font.readingFamily(importedFonts)
+            val navigatorOverflow = navigator?.overflow?.collectAsStateWithLifecycle()?.value
+            val focusRtl = isFocusReadingRtl(
+                navigatorProgression = navigatorOverflow?.readingProgression,
+                publicationProgression = publication.metadata.readingProgression,
+            )
+            val displayedSentence = listening?.utteranceText ?: listening?.utterance?.text?.highlight.orEmpty()
+            if (displayedSentence.isNotBlank()) {
+                FocusReadingOverlay(
+                    sentence = displayedSentence,
+                    theme = readingTheme,
+                    prefs = prefs,
+                    fontFamily = focusFontFamily,
+                    rtl = focusRtl,
+                    scrolling = effectiveScrolling,
+                    tapLayout = tapLayout,
+                    chromeVisible = chromeVisible,
+                    onShowChrome = { chromeVisible = true },
+                    onHideChrome = { chromeVisible = false },
+                    onPrevious = readAloudFeature::skipBackward,
+                    onNext = readAloudFeature::skipForward,
+                )
+            }
+        }
+
         // The ribbon is the marker for a page with no chrome on it. The
         // app bar is placed over this corner and hit first, and its
         // pointer input is not shared with the siblings under it
@@ -5522,7 +5723,7 @@ internal fun ReaderScreen(
                                 return if (selectionWasTranslated) capture(nav, spoken) else spoken
                             }
                             effectScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                startReadAloudFromHere(reading, ::startingPoint)
+                                startReadAloudFromHere(reading, startingPoint = ::startingPoint)
                             }
                         }
                     }
@@ -6134,6 +6335,11 @@ internal fun ReaderScreen(
             },
             onStopReadAloud = readAloudFeature::stop,
             onOpenReadAloudSetup = { readAloudSetup = true },
+            focusReadingAvailable = focusReadingFromHere != null && !focusReadingActive,
+            onStartFocusReading = {
+                chromeVisible = false
+                focusReadingFromHere?.invoke()
+            },
             syncable = syncable,
             onSyncBook = onBookSyncAction.start,
             trackerOnlySync = onBookSyncAction.trackerOnlySync,
@@ -6146,6 +6352,17 @@ internal fun ReaderScreen(
             sectionScreens = sectionScreens,
             bookScreens = bookScreens,
         )
+
+        BackHandler(enabled = focusReadingActive && !showingEnd) {
+            val exitTarget = spoken ?: lastFocusSpoken
+            if (exitTarget != null) {
+                pendingFocusExitLocator = exitTarget
+                pendingFocusExitGeneration = moves.generation()
+                pendingFocusExitAppMoves = appMoves
+            }
+            focusExitCaptured = true
+            readAloudFeature.setFocusMode(false)
+        }
 
         BackHandler(enabled = showingEnd) {
             showingEnd = false
@@ -6359,6 +6576,8 @@ private fun ReaderSheetHost(
     onReadAloudFromHere: () -> Unit,
     onStopReadAloud: () -> Unit,
     onOpenReadAloudSetup: () -> Unit,
+    focusReadingAvailable: Boolean,
+    onStartFocusReading: () -> Unit,
     syncable: Boolean,
     onSyncBook: () -> Unit,
     trackerOnlySync: (() -> Unit)?,
@@ -6401,6 +6620,8 @@ private fun ReaderSheetHost(
             onReadAloudFromHere = onReadAloudFromHere,
             onStopReadAloud = onStopReadAloud,
             onOpenReadAloudSetup = onOpenReadAloudSetup,
+            focusReadingAvailable = focusReadingAvailable,
+            onStartFocusReading = onStartFocusReading,
             syncable = syncable,
             onSyncBook = onSyncBook,
             trackerOnlySync = trackerOnlySync,
@@ -7076,6 +7297,21 @@ internal fun Locator.restorePoint(exact: Boolean = false) = RestorePoint(
     progression = locations.totalProgression,
     exact = exact,
 )
+
+/**
+ * Whether Focus Reading should mirror horizontal navigation for RTL text:
+ * uses the live navigator overflow progression when available, falling back
+ * to the publication metadata progression before the navigator attaches.
+ */
+internal fun isFocusReadingRtl(
+    navigatorProgression: ReadingProgression?,
+    publicationProgression: PublicationReadingProgression?,
+): Boolean =
+    if (navigatorProgression != null) {
+        navigatorProgression == ReadingProgression.RTL
+    } else {
+        publicationProgression == PublicationReadingProgression.RTL
+    }
 
 private class PendingLookup(
     val touchSerial: Int,

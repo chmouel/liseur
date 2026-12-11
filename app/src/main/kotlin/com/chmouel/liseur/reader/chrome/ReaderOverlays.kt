@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.MoreVert
@@ -259,6 +260,8 @@ internal fun ReaderTopBarOverlay(
     onReadAloudFromHere: () -> Unit,
     onStopReadAloud: () -> Unit,
     onOpenReadAloudSetup: () -> Unit,
+    focusReadingAvailable: Boolean = false,
+    onStartFocusReading: () -> Unit = {},
     onSyncBook: () -> Unit,
     onScrollModeChanged: (Boolean) -> Unit,
     onAutoScrollArmedChanged: (Boolean) -> Unit,
@@ -449,6 +452,18 @@ internal fun ReaderTopBarOverlay(
                                             ReaderNarrateEntry.Start -> onReadAloudFromHere()
                                             ReaderNarrateEntry.SetUp -> onOpenReadAloudSetup()
                                         }
+                                    },
+                                )
+                            }
+                            if (focusReadingAvailable) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.focus_reading_title)) },
+                                    leadingIcon = {
+                                        Icon(Icons.Outlined.CenterFocusStrong, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        moreOpen = false
+                                        onStartFocusReading()
                                     },
                                 )
                             }

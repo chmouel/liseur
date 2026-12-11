@@ -136,6 +136,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.flow
@@ -1812,11 +1813,21 @@ class ReaderViewModel(
             (lastLocator ?: publication.readingOrder.firstOrNull()?.let { publication.locatorFromLink(it) })
                 ?.let { placeShown(it, false) }
             viewModelScope.launch {
+                readAloud.session
+                    .map { session ->
+                        val utterance = session?.takeIf { it.bookId == bookId && it.silent }?.utterance
+                        utterance?.let(positions::resolve)?.progression
+                    }
+                    .distinctUntilChanged()
+                    .filterNotNull()
+                    .collect(sessions::onPageTurned)
+            }
+            viewModelScope.launch {
                 // Listening is neither reading time nor reading pace, even
                 // with the reader in front: the page turn that ends it must
                 // not measure the distance listened from the page before.
                 readAloud.session
-                    .map { it?.bookId == bookId && it.playing }
+                    .map { session -> session?.let { it.bookId == bookId && it.playing && !it.silent } == true }
                     .distinctUntilChanged()
                     .collect { playing ->
                         if (playing) {
@@ -1840,11 +1851,26 @@ class ReaderViewModel(
      * the session saves.
      */
     fun startReadAloud(selection: Locator, reader: Intent, translation: SpeechTranslation? = null) {
+        val handle = prepareListeningStart(translation) ?: return
+        readAloud.start(handle, selection, reader, translation)
+        usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_STARTED)
+    }
+
+    fun startFocusReading(selection: Locator, reader: Intent, translation: SpeechTranslation? = null) {
+        val handle = prepareListeningStart(translation) ?: return
+        readAloud.startSilent(handle, selection, reader, translation)
+    }
+
+    fun stepFocusReading(forward: Boolean) {
+        if (forward) readAloud.skipForward() else readAloud.skipBackward()
+    }
+
+    private fun prepareListeningStart(translation: SpeechTranslation?): OpenBookHandle? {
         val handle = bookHandle
         if (handle == null || bookOrbitOpening.choice != null || bookOrbitCatchUpApplying != null) {
             // The hold on the translation was handed over with the start.
             translation?.translations?.release()
-            return
+            return null
         }
         approximateOpening = null
         approximateCatchUp?.let { bookOrbitDeclinedPending = it }
@@ -1854,8 +1880,7 @@ class ReaderViewModel(
         bookOrbitDeclinedPending = null
         _catchUp.value = null
         handle.listeningSettles = ListeningSettlement(bookOrbitOpening.verifiedPull, declined)
-        readAloud.start(handle, selection, reader, translation)
-        usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_STARTED)
+        return handle
     }
 
     private var pausedRestoreTried = false

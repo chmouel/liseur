@@ -37,6 +37,12 @@ class SentenceTranslations(
     private val preceding: PrecedingText? = null,
     private val book: (suspend (href: String) -> BookFacts?)? = null,
 ) {
+    internal data class AcceptedContaining(
+        val source: PageSentence,
+        val offset: Int,
+        val translated: Translated,
+    )
+
     private val requests = SentenceRequests(translator, preceding, book)
     private data class PageFailure(
         val scope: PageFailureScope,
@@ -169,6 +175,31 @@ class SentenceTranslations(
         accepted[Triple(sentence.href, sentence.selector, sentence.text)]
             ?.firstOrNull { (before, translated) -> translated.by == identity && sameBefore(before, sentence.before) }
             ?.second
+
+    /** An accepted grouped translation containing [sentence], if its context identifies the same occurrence. */
+    internal fun acceptedContaining(sentence: PageSentence, identity: String): AcceptedContaining? {
+        for ((key, variants) in accepted) {
+            val (href, selector, text) = key
+            if (href != sentence.href || selector != sentence.selector) continue
+            for ((before, translated) in variants) {
+                if (translated.by != identity) continue
+                var from = 0
+                while (true) {
+                    val offset = text.indexOf(sentence.text, from)
+                    if (offset < 0) break
+                    if (sameBefore(before.orEmpty() + text.take(offset), sentence.before)) {
+                        return AcceptedContaining(
+                            PageSentence(text, href, selector, before),
+                            offset,
+                            translated,
+                        )
+                    }
+                    from = offset + 1
+                }
+            }
+        }
+        return null
+    }
 
     /** The failure the active page walk left for [sentence] under [identity], if any. */
     private fun pageFailureFor(sentence: PageSentence): TranslationError? {

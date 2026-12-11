@@ -1350,10 +1350,14 @@ private fun Modifier.chapterTicks(ticks: List<Float>, color: Color): Modifier =
         // The track is inset by the thumb radius on both sides.
         val inset = SCRUBBER_THUMB_INSET.toPx()
         val usable = size.width - inset * 2
-        val height = 10.dp.toPx()
+        val height = 6.dp.toPx()
+        var lastMark = inset
+        val minSpacing = 24.dp.toPx()
         ticks.forEach { tick ->
             if (tick <= 0.01f || tick >= 0.99f) return@forEach
             val x = inset + usable * tick
+            if (x - lastMark < minSpacing) return@forEach
+            lastMark = x
             drawLine(
                 color = color,
                 start = Offset(x, (size.height - height) / 2),
