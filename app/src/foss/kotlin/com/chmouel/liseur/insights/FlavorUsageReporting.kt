@@ -1,14 +1,11 @@
 package com.chmouel.liseur.insights
 
 import android.content.Context
-import androidx.compose.runtime.Composable
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.chmouel.liseur.BuildConfig
 
-fun createUsageReporting(context: Context): UsageReporting = object : UsageReporting {
-    override val enabled = MutableStateFlow(false)
-    override suspend fun setEnabled(enabled: Boolean) = Unit
-    override fun capture(event: UsageEvent, properties: Map<String, String>) = Unit
-}
-
-@Composable
-fun UsageReportingSettings() = Unit
+fun createUsageReporting(context: Context): UsageReporting = PostHogUsageReporting(
+    context = context,
+    token = BuildConfig.REPORTING_PROJECT_TOKEN,
+    defaultEnabled = false,
+    requireFossConsent = true,
+)

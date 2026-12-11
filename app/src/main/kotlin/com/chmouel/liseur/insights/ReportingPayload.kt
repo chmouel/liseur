@@ -13,12 +13,14 @@ internal object ReportingPayload {
         exception: List<Map<String, Any>>? = null,
         crashContext: CrashContext? = null,
         extra: Map<String, Any?> = emptyMap(),
+        distribution: String = "play",
     ): Map<String, Any>? {
         val feature = UsageEvent.entries.firstOrNull { it.wireName == event }?.feature
         if (feature == null && (event != "\$exception" || exception == null)) return null
         return buildMap {
             put("app_version", version)
             put("\$process_person_profile", false)
+            distribution.takeIf { it == "foss" || it == "play" }?.let { put("distribution", it) }
             if (feature != null) put("feature", feature)
             if (event == UsageEvent.APP_FOREGROUNDED.wireName) {
                 (extra[SERVER_TYPE_PROPERTY] as? String)

@@ -38,16 +38,8 @@ val releaseKeystoreFile =
         null
     }
 
-val reportingToken = providers.environmentVariable("LISEUR_POSTHOG_PROJECT_TOKEN").orElse("").get()
-val reportingTestToken = providers.environmentVariable("LISEUR_POSTHOG_TEST_TOKEN").orElse("").get()
-for (token in listOf(reportingToken, reportingTestToken)) {
-    require(token.isEmpty() || token.matches(Regex("phc_[A-Za-z0-9]+"))) {
-        "Reporting requires a public phc_ project token, never an administrative token"
-    }
-}
 val officialPlayRelease = providers.gradleProperty("officialPlayRelease").orNull == "true"
 if (officialPlayRelease) {
-    require(reportingToken.isNotEmpty()) { "Official Play releases require LISEUR_POSTHOG_PROJECT_TOKEN" }
     require(providers.environmentVariable("LISEUR_REPORTING_CONSENT_REVIEWED").orNull == "true") {
         "Resolve applicable reporting consent requirements before publishing"
     }
@@ -58,6 +50,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
+        buildConfigField("String", "REPORTING_PROJECT_TOKEN", "\"\"")
         applicationId = "com.chmouel.liseur"
         minSdk = 26
         targetSdk = 37
@@ -81,6 +74,7 @@ android {
 
     buildTypes {
         release {
+            buildConfigField("String", "REPORTING_PROJECT_TOKEN", "\"phc_v8EgdBLkck5o8LiYNunzHSJkkMvLijLwdS5yDjJNeqt3\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -139,11 +133,9 @@ android {
     }
 
     // Two builds of the same app. `foss` is what F-Droid rebuilds and what
-    // the GitHub release carries; `play` adds features that call a
-    // non-free network service (Gemini's read-aloud voices) and ships only
-    // on Google Play. Everything for those features lives in src/play, so
-    // the foss APK has neither the code nor the endpoint, and F-Droid has
-    // nothing to flag.
+    // the GitHub release carries. It includes the shared PostHog reporter,
+    // which stays off until the reader opts in. `play` defaults that same
+    // reporter on and adds features that call non-free Google services.
     flavorDimensions += "distribution"
     productFlavors {
         create("foss") {
@@ -152,8 +144,6 @@ android {
         create("play") {
             dimension = "distribution"
             isDefault = true
-            buildConfigField("String", "REPORTING_PROJECT_TOKEN", "\"$reportingToken\"")
-            buildConfigField("String", "REPORTING_TEST_TOKEN", "\"$reportingTestToken\"")
             proguardFiles("proguard-rules-play.pro")
         }
     }
@@ -246,6 +236,8 @@ ksp {
 android.sourceSets.getByName("debug").assets.srcDir("$projectDir/schemas")
 
 dependencies {
+    // The MIT SDK is in both builds. FOSS reporting is opt-in and off by default.
+    "fossImplementation"(libs.posthog.android)
     "playImplementation"(libs.posthog.android)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 

@@ -137,6 +137,17 @@ jobs:
           mv "$apk" "$release_apk"
           printf 'RELEASE_APK=%s\n' "$release_apk" >> "$GITHUB_ENV"
 
+      # FOSS crash reports use the same release optimization as Play, so
+      # keep the mapping needed to retrace them with the matching tag.
+      - name: Keep the FOSS release mapping
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: r8-mapping-foss-${{ steps.version.outputs.version_code }}
+          path: app/build/outputs/mapping/fossRelease/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Write the release notes
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
@@ -277,7 +288,6 @@ jobs:
       - name: Build the release bundle
         if: steps.play.outputs.enabled == 'true'
         env:
-          LISEUR_POSTHOG_PROJECT_TOKEN: ${{ vars.LISEUR_POSTHOG_PROJECT_TOKEN }}
           LISEUR_REPORTING_CONSENT_REVIEWED: ${{ vars.LISEUR_REPORTING_CONSENT_REVIEWED }}
         run: ./gradlew bundlePlayRelease -PofficialPlayRelease=true --console=plain
 

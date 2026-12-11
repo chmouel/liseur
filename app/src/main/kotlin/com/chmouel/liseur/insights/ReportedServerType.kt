@@ -23,6 +23,7 @@ enum class ReportedServerType(val wireName: String) {
     BOOKORBIT("bookorbit"),
     LISEUR_SYNC("liseur_sync"),
     CUSTOM("custom"),
+    GOOGLE_DRIVE("google_drive"),
     NONE("none"),
     ;
 
@@ -50,9 +51,14 @@ enum class ReportedServerType(val wireName: String) {
  * the app is going away, and swallowing that would keep a dying
  * coroutine alive.
  */
-internal suspend fun foregroundProperties(connectedKind: suspend () -> ServerKind?): Map<String, String> =
+internal suspend fun foregroundProperties(
+    driveActive: suspend () -> Boolean = { false },
+    connectedKind: suspend () -> ServerKind?,
+): Map<String, String> =
     try {
-        mapOf(SERVER_TYPE_PROPERTY to ReportedServerType.of(connectedKind()).wireName)
+        val kind = connectedKind()
+        val type = if (kind == null && driveActive()) ReportedServerType.GOOGLE_DRIVE else ReportedServerType.of(kind)
+        mapOf(SERVER_TYPE_PROPERTY to type.wireName)
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {

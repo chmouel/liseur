@@ -1,0 +1,7 @@
+<resources>
+    <string name="reporting_title">Condividi rapporti anonimi di utilizzo e arresti anomali</string>
+    <string name="reporting_detail">Quando attivi la condivisione, Liseur invia a PostHog nell’UE rapporti sull’uso delle funzioni e sugli arresti anomali. Includono la versione dell’app e un ID di installazione casuale. PostHog usa il tuo indirizzo IP per stimare città e paese e poi lo elimina. I rapporti sugli arresti anomali includono il tipo di errore e la traccia dello stack. Quelli di Companion includono azioni sulle funzioni e categorie generali di errori delle richieste. Possono contenere i nomi dei servizi configurati, ma non contenuti o titoli dei libri, annotazioni, indirizzi dei server o credenziali. Disattivando la condivisione, i rapporti non inviati vengono eliminati.</string>
+    <string name="reporting_onboarding_detail">Condividere l’uso delle funzioni e i rapporti sugli arresti anomali mi aiuta a migliorare Liseur. I rapporti vengono inviati a PostHog nell’UE e includono la versione dell’app, la posizione approssimativa e l’attività di lettura, per esempio quando apri o contrassegni come terminato un libro e la durata approssimativa della lettura. Non includono mai titoli o testo dei libri. Puoi disattivare la condivisione nelle Impostazioni.</string>
+    <string name="reporting_privacy">Informativa sulla privacy</string>
+    <string name="reporting_save_failed">Impossibile salvare questa impostazione. Riprova.</string>
+</resources>

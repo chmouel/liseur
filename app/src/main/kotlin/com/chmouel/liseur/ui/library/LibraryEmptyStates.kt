@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chmouel.liseur.R
+import com.chmouel.liseur.insights.UsageReportingOnboardingPrompt
 import com.chmouel.liseur.sync.LibrarySyncBackend
 import com.chmouel.liseur.ui.BusyIndicator
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
@@ -486,6 +487,8 @@ internal fun EmptyLibrary(
     onAddBook: () -> Unit,
     onAddFolder: () -> Unit,
     onConnectServer: () -> Unit,
+    usageReportingEnabled: Boolean,
+    onSetUsageReportingEnabled: suspend (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onStartWithFreeBooks: () -> Unit = {},
     onTrySampleBook: () -> Unit = {},
@@ -582,6 +585,10 @@ internal fun EmptyLibrary(
             modifier = Modifier
                 .padding(top = 4.dp)
                 .entrance(delayMillis = 8 * ENTRANCE_STEP_MS),
+        )
+        UsageReportingOnboardingPrompt(
+            enabled = usageReportingEnabled,
+            onEnabledChange = onSetUsageReportingEnabled,
         )
     }
 }
@@ -1038,6 +1045,8 @@ private fun EmptyLibraryDarkPreview() {
                 onAddBook = {},
                 onAddFolder = {},
                 onConnectServer = {},
+                usageReportingEnabled = false,
+                onSetUsageReportingEnabled = {},
             )
         }
     }
@@ -1052,6 +1061,8 @@ private fun EmptyLibraryLightPreview() {
                 onAddBook = {},
                 onAddFolder = {},
                 onConnectServer = {},
+                usageReportingEnabled = false,
+                onSetUsageReportingEnabled = {},
             )
         }
     }
@@ -1067,6 +1078,8 @@ private fun EmptyLibraryEInkPreview() {
                     onAddBook = {},
                     onAddFolder = {},
                     onConnectServer = {},
+                    usageReportingEnabled = false,
+                    onSetUsageReportingEnabled = {},
                 )
             }
         }

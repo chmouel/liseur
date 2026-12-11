@@ -6,6 +6,3 @@
 -keep class * implements com.google.firebase.components.ComponentRegistrar {
     <init>();
 }
-
--keepattributes SourceFile,LineNumberTable
--keep,allowshrinking,allowoptimization class com.chmouel.liseur.** { *; }

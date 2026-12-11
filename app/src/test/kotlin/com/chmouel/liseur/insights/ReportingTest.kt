@@ -26,7 +26,7 @@ import org.robolectric.annotation.Config
 class ReportingTest {
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
 
-    private fun assertOnlyEvent(server: MockWebServer, reports: PlayUsageReporting, expected: String, capture: Boolean = true) {
+    private fun assertOnlyEvent(server: MockWebServer, reports: PostHogUsageReporting, expected: String, capture: Boolean = true) {
         server.enqueue(MockResponse(code = 200, body = "{}"))
         if (capture) reports.capture(UsageEvent.BOOK_FINISHED)
         var request: mockwebserver3.RecordedRequest? = null
@@ -40,7 +40,7 @@ class ReportingTest {
         assertEquals(expected, batch.getJSONObject(0).getString("event"))
     }
 
-    private fun cycleWhilePaused(reports: PlayUsageReporting, resume: CountDownLatch) {
+    private fun cycleWhilePaused(reports: PostHogUsageReporting, resume: CountDownLatch) {
         val done = CountDownLatch(1)
         val failure = AtomicReference<Throwable?>()
         val worker = Thread {
@@ -67,7 +67,7 @@ class ReportingTest {
         val entered = CountDownLatch(1)
         val resume = CountDownLatch(1)
         val first = AtomicBoolean(true)
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(),
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString(),
             beforeAdmission = { if (first.getAndSet(false)) { entered.countDown(); resume.await() } }, loadProviders = false)
         try {
             val old = Thread { reports.capture(UsageEvent.BOOK_OPENED) }.apply { start() }
@@ -89,7 +89,7 @@ class ReportingTest {
         val entered = CountDownLatch(1)
         val resume = CountDownLatch(1)
         val first = AtomicBoolean(true)
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(),
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString(),
             beforeDispatch = { if (first.getAndSet(false)) { entered.countDown(); resume.await() } }, loadProviders = false)
         try {
             reports.capture(UsageEvent.BOOK_OPENED)
@@ -113,7 +113,7 @@ class ReportingTest {
         val workerFinished = CountDownLatch(1)
         val original = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { _, _ -> }
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(),
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString(),
             beforeCrashDispatch = { entered.countDown(); resume.await() },
             afterCrashDispatch = { workerFinished.countDown() }, loadProviders = false)
         try {
@@ -137,7 +137,7 @@ class ReportingTest {
 
     @Test fun bufferedEventsReceiveProviderSettings() = runBlocking {
         val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
         try {
             reports.capture(UsageEvent.TRANSLATION_REQUESTED)
             server.enqueue(MockResponse(code = 200, body = "{}"))
@@ -154,11 +154,13 @@ class ReportingTest {
 
     @Test fun optOutClearsUndeliveredBufferedEvents() = runBlocking {
         val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
         try {
+            val foreground = reports.beginForeground()
             repeat(64) { reports.capture(UsageEvent.BOOK_OPENED) }
             reports.setEnabled(false)
             reports.setEnabled(true)
+            foreground(mapOf(SERVER_TYPE_PROPERTY to "none"))
             reports.capture(UsageEvent.BOOK_FINISHED)
             reports.providersReady(emptyMap())
             assertOnlyEvent(server, reports, "book_finished", capture = false)
@@ -170,7 +172,7 @@ class ReportingTest {
 
     @Test fun startupOverflowIsSentWithoutProviderSettings() = runBlocking {
         val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
         try {
             server.enqueue(MockResponse(code = 200, body = "{}"))
             repeat(65) { reports.capture(UsageEvent.TRANSLATION_REQUESTED) }
@@ -212,8 +214,55 @@ class ReportingTest {
         assertEquals(first, ReportingPreference(context.noBackupFilesDir).read())
     }
 
+    @Test fun newFossInstallDefaultsOffAndPersistsIdentity() {
+        val first = ReportingPreference(context.noBackupFilesDir).read(
+            defaultEnabled = false,
+            requireFossConsent = true,
+        )
+        assertFalse(first.enabled)
+        assertFalse(first.fossConsent)
+        assertTrue("Play still defaults on after an untouched FOSS install",
+            ReportingPreference(context.noBackupFilesDir).read().enabled)
+        assertEquals(
+            first,
+            ReportingPreference(context.noBackupFilesDir).read(
+                defaultEnabled = false,
+                requireFossConsent = true,
+            ),
+        )
+    }
+
+    @Test fun fossRequiresItsOwnConsentAfterAnExistingPlayPreference() = runBlocking {
+        val playInstallation = "00000000-0000-0000-0000-000000000001"
+        File(context.noBackupFilesDir, "usage-reporting").writeText("true\n$playInstallation")
+        val reports = PostHogUsageReporting(
+            context,
+            token = "",
+            defaultEnabled = false,
+            requireFossConsent = true,
+        )
+        try {
+            assertFalse(reports.enabled.value)
+            assertEquals(
+                playInstallation,
+                ReportingPreference(context.noBackupFilesDir)
+                    .read(defaultEnabled = false, requireFossConsent = true)
+                    .installation,
+            )
+
+            reports.setEnabled(true)
+            assertTrue(reports.enabled.value)
+            val optedIn = ReportingPreference(context.noBackupFilesDir)
+                .read(defaultEnabled = false, requireFossConsent = true)
+            assertTrue(optedIn.enabled)
+            assertTrue(optedIn.fossConsent)
+        } finally {
+            reports.stop()
+        }
+    }
+
     @Test fun optOutSurvivesRestartAndDiscardsQueue() = runBlocking {
-        val reports = PlayUsageReporting(context, token = "")
+        val reports = PostHogUsageReporting(context, token = "")
         val original = ReportingPreference(context.noBackupFilesDir).read()
         File(context.noBackupFilesDir, "usage-reporting-queue/pending").apply {
             parentFile!!.mkdirs()
@@ -221,7 +270,7 @@ class ReportingTest {
         }
         reports.setEnabled(false)
         assertFalse(File(context.noBackupFilesDir, "usage-reporting-queue").exists())
-        val restarted = PlayUsageReporting(context, token = "")
+        val restarted = PostHogUsageReporting(context, token = "")
         assertFalse(restarted.enabled.value)
         restarted.capture(UsageEvent.BOOK_OPENED)
         restarted.setEnabled(true)
@@ -229,7 +278,7 @@ class ReportingTest {
     }
 
     @Test fun captureDoesNotWaitForOptOut() {
-        val reports = PlayUsageReporting(context, token = "phc_test", host = "http://127.0.0.1:9/")
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = "http://127.0.0.1:9/")
         val held = CountDownLatch(1)
         val release = CountDownLatch(1)
         val stopping = Thread {
@@ -261,7 +310,7 @@ class ReportingTest {
             handed += error
             savedWhenHanded = queue.walk().filter { it.isFile }.joinToString { it.readText() }
         }
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString())
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString())
         try {
             reports.setScreen("Library")
             server.enqueue(MockResponse.Builder().headersDelay(10, TimeUnit.SECONDS).body("{}").build())
@@ -292,16 +341,18 @@ class ReportingTest {
         val preference = ReportingPreference(context.noBackupFilesDir)
         preference.write(preference.read().copy(enabled = false))
         val before = Thread.getDefaultUncaughtExceptionHandler()
-        PlayUsageReporting(context, token = "phc_test")
+        PostHogUsageReporting(context, token = "phc_test")
         assertSame(before, Thread.getDefaultUncaughtExceptionHandler())
     }
 
     @Test fun unknownEventsAreDroppedAndAllowedEventsContainOnlyFixedFields() {
         assertNull(ReportingPayload.properties("private book title", "1"))
         UsageEvent.entries.forEach { event ->
-            assertEquals(setOf("app_version", "feature", "\$process_person_profile"),
+            assertEquals(setOf("app_version", "distribution", "feature", "\$process_person_profile"),
                 ReportingPayload.properties(event.wireName, "1")!!.keys)
         }
+        assertEquals("foss", ReportingPayload.properties("app_foregrounded", "1", distribution = "foss")!!["distribution"])
+        assertFalse(ReportingPayload.properties("app_foregrounded", "1", distribution = "other")!!.containsKey("distribution"))
     }
 
     @Test fun realClientSendsOnlyFixedFieldsAndForgetsEverythingOnOptOut() = runBlocking {
@@ -309,7 +360,7 @@ class ReportingTest {
         server.start(InetAddress.getByName("127.0.0.1"), 0)
         try {
             val host = server.url("/").toString()
-            val reports = PlayUsageReporting(context, token = "phc_test", host = host)
+            val reports = PostHogUsageReporting(context, token = "phc_test", host = host)
             val first = ReportingPreference(context.noBackupFilesDir).read().installation
             server.enqueue(MockResponse(code = 200, body = "{}"))
             reports.capture(UsageEvent.BOOK_OPENED)
@@ -318,7 +369,7 @@ class ReportingTest {
             val event = sent.getJSONArray("batch").getJSONObject(0)
             assertEquals("book_opened", event.getString("event"))
             assertEquals(first, event.getString("distinct_id"))
-            assertEquals(setOf("app_version", "feature", "\$process_person_profile"),
+            assertEquals(setOf("app_version", "distribution", "feature", "\$process_person_profile"),
                 event.getJSONObject("properties").keys().asSequence().toSet())
 
             // Unreachable: the event stays queued on disk until reporting is turned off.
@@ -356,7 +407,7 @@ class ReportingTest {
     @Test fun vocabularyEventsSendOnlyFixedPropertiesAndRespectOptOut() = runBlocking {
         val server = MockWebServer()
         server.start(InetAddress.getByName("127.0.0.1"), 0)
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString())
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString())
         val events = listOf(
             UsageEvent.VOCABULARY_OPENED,
             UsageEvent.VOCABULARY_WORD_SAVED,
@@ -380,7 +431,7 @@ class ReportingTest {
                     received += name
                     val properties = sent.getJSONObject("properties")
                     assertEquals("vocabulary", properties.getString("feature"))
-                    assertEquals(setOf("app_version", "feature", "\$process_person_profile"), properties.keys().asSequence().toSet())
+                    assertEquals(setOf("app_version", "distribution", "feature", "\$process_person_profile"), properties.keys().asSequence().toSet())
                 }
             }
             assertEquals(expected, received)
@@ -397,7 +448,7 @@ class ReportingTest {
     @Test fun delayedReportsDoNotCrossAnOptOutEpoch() = runBlocking {
         val server = MockWebServer()
         server.start(InetAddress.getByName("127.0.0.1"), 0)
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString())
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString())
         try {
             val before = reports.beginSession()
             reports.setEnabled(false)
@@ -456,11 +507,10 @@ class ReportingTest {
     @Test fun everyServerKindHasItsOwnReportedNameAndNoneIsOneToo() {
         assertEquals("none", ReportedServerType.of(null).wireName)
         assertEquals(
-            setOf("calibre_web", "komga", "bookorbit", "liseur_sync", "custom", "none"),
+            setOf("calibre_web", "komga", "bookorbit", "liseur_sync", "custom", "google_drive", "none"),
             ReportedServerType.wireNames,
         )
-        // One more than the kinds, because [NONE] is the extra answer.
-        assertEquals(ServerKind.entries.size + 1, ReportedServerType.entries.size)
+        assertEquals(ServerKind.entries.size + 2, ReportedServerType.entries.size)
         assertEquals(
             ServerKind.entries.size,
             ServerKind.entries.map { ReportedServerType.of(it) }.toSet().size,
@@ -475,6 +525,10 @@ class ReportingTest {
         assertEquals(
             mapOf(SERVER_TYPE_PROPERTY to "none"),
             foregroundProperties { null },
+        )
+        assertEquals(
+            mapOf(SERVER_TYPE_PROPERTY to "google_drive"),
+            foregroundProperties(driveActive = { true }) { null },
         )
         // The event still goes out when the account cannot be read; what
         // it loses is the property, which is the documented meaning of a
@@ -498,7 +552,7 @@ class ReportingTest {
     @Test fun probeSendsTheServerKindAndNothingElseItWasHanded() = runBlocking {
         val server = MockWebServer()
         server.start(InetAddress.getByName("127.0.0.1"), 0)
-        val reports = PlayUsageReporting(context, token = "phc_test", host = server.url("/").toString())
+        val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString())
         try {
             server.enqueue(MockResponse(code = 200, body = "{}"))
             reports.capture(
@@ -518,7 +572,7 @@ class ReportingTest {
             assertEquals("liseur_sync", properties.getString(SERVER_TYPE_PROPERTY))
             assertEquals("gemini", properties.getString("translation_provider"))
             assertEquals(
-                setOf("app_version", "feature", "\$process_person_profile", SERVER_TYPE_PROPERTY),
+                setOf("app_version", "distribution", "feature", "\$process_person_profile", SERVER_TYPE_PROPERTY),
                 properties.keys().asSequence().toSet() - ReportedProviders.properties,
             )
             assertFalse(properties.toString().contains("private.example"))

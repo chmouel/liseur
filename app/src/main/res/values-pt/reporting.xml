@@ -1,0 +1,7 @@
+<resources>
+    <string name="reporting_title">Compartilhar relatórios anônimos de uso e de falhas</string>
+    <string name="reporting_detail">Com o compartilhamento ativado, o Liseur envia ao PostHog na UE relatórios sobre o uso de recursos e falhas. Eles incluem a versão do app e um ID aleatório da instalação. O PostHog usa seu endereço IP para estimar sua cidade e país e depois o descarta. Relatórios de falhas incluem tipos de erro e pilhas de chamadas. Relatórios do Companion incluem ações e categorias gerais de falhas nas solicitações. Eles podem incluir nomes dos serviços configurados, mas não conteúdo ou títulos de livros, anotações, endereços de servidores ou credenciais. Desativar o compartilhamento exclui os relatórios não enviados.</string>
+    <string name="reporting_onboarding_detail">Compartilhar o uso dos recursos e relatórios de falha me ajuda a melhorar o Liseur. Os relatórios são enviados ao PostHog na UE e incluem a versão do app, localização aproximada e atividade de leitura, como quando você abre ou termina um livro e quanto tempo lê, aproximadamente. Eles nunca incluem títulos nem texto dos livros. Você pode desativar o compartilhamento nas Configurações.</string>
+    <string name="reporting_privacy">Política de privacidade</string>
+    <string name="reporting_save_failed">Não foi possível salvar esta configuração. Tente novamente.</string>
+</resources>
