@@ -1,0 +1,7 @@
+<resources>
+    <string name="reporting_title">分享匿名使用情况和崩溃报告</string>
+    <string name="reporting_detail">开启后，Liseur 会将功能使用情况和崩溃报告发送到欧盟的 PostHog。报告包含应用版本和随机安装 ID。PostHog 会根据你的 IP 地址估算所在城市和国家，随后丢弃该地址。崩溃报告包含错误类型和调用堆栈。阅读助手报告包含功能操作和请求失败的大致类别。报告可能包含已配置服务的名称，但不会包含书籍内容、书名、批注、服务器地址或凭据。关闭后会删除尚未发送的报告。</string>
+    <string name="reporting_onboarding_detail">分享功能使用情况和崩溃报告有助于我改进 Liseur。报告会发送到欧盟的 PostHog，包含应用版本、大致位置和阅读活动，例如打开或读完一本书的时间以及大致阅读时长。报告不会包含书名或书籍正文。你可以在设置中关闭分享。</string>
+    <string name="reporting_privacy">隐私政策</string>
+    <string name="reporting_save_failed">无法保存此设置，请重试。</string>
+</resources>

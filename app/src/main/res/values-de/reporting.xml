@@ -1,0 +1,7 @@
+<resources>
+    <string name="reporting_title">Anonyme Nutzungs- und Absturzberichte teilen</string>
+    <string name="reporting_detail">Wenn du die Freigabe aktivierst, sendet Liseur Berichte zur Funktionsnutzung und zu Abstürzen an PostHog in der EU. Sie enthalten die App-Version und eine zufällige Installations-ID. PostHog schätzt anhand deiner IP-Adresse Stadt und Land und verwirft die Adresse anschließend. Absturzberichte enthalten Fehlertypen und Stacktraces. Companion-Berichte erfassen Funktionsaktionen und allgemeine Kategorien fehlgeschlagener Anfragen. Sie können Namen konfigurierter Dienste enthalten, aber keine Buchinhalte, Titel, Anmerkungen, Serveradressen oder Zugangsdaten. Beim Ausschalten werden ungesendete Berichte gelöscht.</string>
+    <string name="reporting_onboarding_detail">Das Teilen der Funktionsnutzung und von Absturzberichten hilft mir, Liseur zu verbessern. Die Berichte gehen an PostHog in der EU und enthalten App-Version, ungefähren Standort und Leseaktivitäten, etwa wann du ein Buch öffnest oder als gelesen markierst und ungefähr wie lange du liest. Buchtitel und Buchtexte werden nie erfasst. Du kannst das Teilen in den Einstellungen ausschalten.</string>
+    <string name="reporting_privacy">Datenschutzerklärung</string>
+    <string name="reporting_save_failed">Diese Einstellung konnte nicht gespeichert werden. Bitte erneut versuchen.</string>
+</resources>

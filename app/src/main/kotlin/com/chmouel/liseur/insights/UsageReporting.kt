@@ -75,5 +75,6 @@ interface UsageReporting {
      */
     fun capture(event: UsageEvent, properties: Map<String, String> = emptyMap())
     fun beginSession(): (UsageEvent) -> Unit = {}
+    fun beginForeground(): (Map<String, String>) -> Unit = {}
     fun setScreen(screen: String) = Unit
 }

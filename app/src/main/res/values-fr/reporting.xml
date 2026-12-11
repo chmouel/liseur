@@ -1,0 +1,7 @@
+<resources>
+    <string name="reporting_title">Partager des rapports anonymes d’utilisation et de plantage</string>
+    <string name="reporting_detail">Quand tu actives le partage, Liseur envoie à PostHog dans l’UE des rapports sur les fonctionnalités utilisées et les plantages. Ils contiennent la version de l’application et un identifiant d’installation aléatoire. PostHog utilise ton adresse IP pour estimer ta ville et ton pays, puis la supprime. Les rapports de plantage indiquent le type d’erreur et la pile d’appels. Ceux de Companion couvrent les actions et les grandes catégories d’échec des requêtes. Ils peuvent inclure les noms des services configurés, mais pas le contenu des livres, les titres, les annotations, les adresses de serveur ni les identifiants. Désactiver le partage supprime les rapports non envoyés.</string>
+    <string name="reporting_onboarding_detail">Partager les fonctionnalités utilisées et les rapports de plantage m’aide à améliorer Liseur. Les rapports sont envoyés à PostHog dans l’UE et indiquent la version de l’application, une localisation approximative et ton activité de lecture, comme l’ouverture ou la fin d’un livre et la durée approximative de lecture. Ils ne contiennent ni titre ni texte de livre. Tu peux désactiver le partage dans les paramètres.</string>
+    <string name="reporting_privacy">Politique de confidentialité</string>
+    <string name="reporting_save_failed">Impossible d’enregistrer ce réglage. Réessayez.</string>
+</resources>

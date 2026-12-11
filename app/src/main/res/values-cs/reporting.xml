@@ -1,0 +1,7 @@
+<resources>
+    <string name="reporting_title">Sdílet anonymní hlášení o používání a pádech</string>
+    <string name="reporting_detail">Když sdílení zapneš, Liseur posílá používání funkcí a hlášení o pádech do služby PostHog v EU. Hlášení obsahují verzi aplikace a náhodné ID instalace. PostHog podle IP adresy odhadne přibližné město a zemi a pak IP adresu zahodí. Hlášení o pádech obsahují typ chyby a zásobník volání. Hlášení z Companion zahrnují akce funkcí a obecné kategorie chyb požadavků. Mohou obsahovat názvy nastavených služeb, nikdy však obsah knih, názvy, poznámky, adresy serverů ani přihlašovací údaje. Vypnutím se odstraní neodeslaná hlášení.</string>
+    <string name="reporting_onboarding_detail">Sdílení používání funkcí a hlášení pádů mi pomáhá Liseur vylepšovat. Hlášení se odesílají do PostHog v EU a obsahují verzi aplikace, přibližnou polohu a údaje o čtení, například otevření či dočtení knihy a přibližnou délku čtení. Neobsahují názvy knih ani jejich text. Sdílení můžeš vypnout v Nastavení.</string>
+    <string name="reporting_privacy">Zásady ochrany osobních údajů</string>
+    <string name="reporting_save_failed">Nastavení se nepodařilo uložit. Zkuste to znovu.</string>
+</resources>

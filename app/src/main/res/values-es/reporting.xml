@@ -1,0 +1,7 @@
+<resources>
+    <string name="reporting_title">Compartir informes anónimos de uso y fallos</string>
+    <string name="reporting_detail">Al activar el envío, Liseur manda a PostHog en la UE informes sobre las funciones que usas y los fallos. Incluyen la versión de la app y un identificador de instalación aleatorio. PostHog usa tu dirección IP para estimar tu ciudad y país, y después la descarta. Los informes de fallos incluyen el tipo de error y la traza de llamadas. Los de Companion incluyen acciones y categorías generales de fallos en solicitudes. Pueden incluir los nombres de los servicios configurados, pero nunca el contenido ni los títulos de libros, las anotaciones, las direcciones de servidores ni las credenciales. Al desactivar el envío, se eliminan los informes pendientes.</string>
+    <string name="reporting_onboarding_detail">Compartir el uso de funciones y los informes de fallos me ayuda a mejorar Liseur. Los informes se envían a PostHog en la UE e incluyen la versión de la app, la ubicación aproximada y la actividad de lectura, como cuándo abres o terminas un libro y cuánto lees, aproximadamente. Nunca incluyen los títulos ni el texto de los libros. Puedes desactivar el envío en Ajustes.</string>
+    <string name="reporting_privacy">Política de privacidad</string>
+    <string name="reporting_save_failed">No se pudo guardar este ajuste. Inténtalo de nuevo.</string>
+</resources>

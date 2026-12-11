@@ -106,6 +106,9 @@ object SettingsEntries {
         shown = { it.dynamicColorAvailable },
     )
     val AppLanguage = advanced("app_language", Route.Settings, R.string.app_language)
+    val Reporting = advanced(
+        "usage_reporting", Route.Settings, R.string.reporting_title, R.string.reporting_detail,
+    )
     val HiddenBooks = advanced(
         "hidden_books", Route.Settings, R.string.hidden_books, R.string.hidden_books_summary,
     )

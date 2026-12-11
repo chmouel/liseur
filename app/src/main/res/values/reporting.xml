@@ -1,0 +1,7 @@
+<resources>
+    <string name="reporting_title">Share anonymous usage and crash reports</string>
+    <string name="reporting_detail">With sharing on, Liseur sends reports about feature use and crashes to PostHog in the EU. They include your app version and a random installation ID. PostHog uses your IP address to estimate your city and country, then discards it. Crash reports include error types and stack traces. Companion reports include feature actions and broad request-failure categories. Reports may include configured service names, but never book content, titles, annotations, server addresses or credentials. Turning sharing off deletes unsent reports.</string>
+    <string name="reporting_onboarding_detail">Sharing feature use and crash reports helps me improve Liseur. Reports go to PostHog in the EU and include your app version, approximate location and reading activity, such as when you open or finish a book and roughly how long you read. They never include book titles or text. You can turn sharing off in Settings.</string>
+    <string name="reporting_privacy">Privacy policy</string>
+    <string name="reporting_save_failed">Could not save this setting. Please try again.</string>
+</resources>

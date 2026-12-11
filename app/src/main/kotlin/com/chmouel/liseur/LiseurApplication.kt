@@ -15,7 +15,6 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.chmouel.liseur.data.remote.RemoteAuthInterceptor
 import com.chmouel.liseur.data.remote.matches
 import com.chmouel.liseur.domain.shouldSyncOnForeground
-import com.chmouel.liseur.insights.UsageEvent
 import com.chmouel.liseur.insights.foregroundProperties
 import com.chmouel.liseur.sync.PositionSyncWorker
 import com.chmouel.liseur.sync.SyncScope
@@ -122,11 +121,9 @@ class LiseurApplication : Application(), SingletonImageLoader.Factory {
      */
     private fun reportForeground() {
         if (!container.usageReporting.enabled.value) return
+        val report = container.usageReporting.beginForeground()
         appScope.launch {
-            container.usageReporting.capture(
-                UsageEvent.APP_FOREGROUNDED,
-                foregroundProperties { container.remoteAccount.current()?.kind },
-            )
+            report(foregroundProperties(driveActive = container.librarySync::isActive) { container.remoteAccount.current()?.kind })
         }
     }
 

@@ -17,6 +17,7 @@ object TranslateFeatureFactory {
         saved = lazy { container.savedTranslations },
         accountClears = container.accountTranslationClears,
         requestFullSync = container::requestFullSync,
+        beginPassage = { container.usageReporting.passageReporter() },
         services = listOf(
             DeviceTranslationService(context.applicationContext),
             ServerTranslationService(container.serverConnections, container.appSettings),
