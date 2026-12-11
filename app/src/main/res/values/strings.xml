@@ -2529,4 +2529,16 @@
     <string name="evaluation_review_public">Review</string>
     <string name="view_cover">View cover</string>
     <string name="companion_as_of">As of %1$s</string>
+    <string name="focus_reading_title">Focus reading</string>
+    <string name="focus_reading_menu_detail">Read one sentence at a time</string>
+    <string name="focus_reading_enable">Turn on focus reading</string>
+    <string name="focus_reading_disable">Turn off focus reading</string>
+    <string name="focus_reading_enable_audio">Turn on voice</string>
+    <string name="focus_reading_mute_audio">Switch to silent reading</string>
+    <string name="focus_reading_speed">Reading speed</string>
+    <string name="focus_reading_wpm_value">%1$d wpm</string>
+    <string name="focus_reading_manual">Manual</string>
+    <string name="focus_reading_auto">Auto</string>
+    <string name="focus_reading_show_controls">Show controls</string>
+    <string name="focus_reading_hide_controls">Hide controls</string>
 </resources>

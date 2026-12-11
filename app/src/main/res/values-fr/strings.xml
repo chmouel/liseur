@@ -2450,4 +2450,16 @@
     <string name="evaluation_review_public">Critique</string>
     <string name="view_cover">Voir la couverture</string>
     <string name="companion_as_of">État à %1$s</string>
+    <string name="focus_reading_title">Lecture concentrée</string>
+    <string name="focus_reading_menu_detail">Lire une phrase à la fois</string>
+    <string name="focus_reading_enable">Activer la lecture concentrée</string>
+    <string name="focus_reading_disable">Désactiver la lecture concentrée</string>
+    <string name="focus_reading_enable_audio">Activer la voix</string>
+    <string name="focus_reading_mute_audio">Passer en lecture silencieuse</string>
+    <string name="focus_reading_speed">Vitesse de lecture</string>
+    <string name="focus_reading_wpm_value">%1$d mpm</string>
+    <string name="focus_reading_manual">Manuel</string>
+    <string name="focus_reading_auto">Auto</string>
+    <string name="focus_reading_show_controls">Afficher les commandes</string>
+    <string name="focus_reading_hide_controls">Masquer les commandes</string>
 </resources>

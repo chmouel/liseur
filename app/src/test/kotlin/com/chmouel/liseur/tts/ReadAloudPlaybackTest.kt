@@ -1092,7 +1092,312 @@ class ReadAloudPlaybackTest {
         assertNotEquals(repeatInstructions[0], repeatInstructions[1])
     }
 
-    private fun writeEpub(target: File, repeatedCount: Int = 2) {
+    @Test
+    fun silentModeSupportsManualSentenceNavigationWithoutVoiceSynthesisOrPrefetch() = runBlocking {
+        val wpm = kotlinx.coroutines.flow.MutableStateFlow(FocusReadingSpeed.MAX_WPM)
+        val autoAdvance = kotlinx.coroutines.flow.MutableStateFlow(false)
+        val silentPlayed = Collections.synchronizedList(mutableListOf<String>())
+        val prefetcherCache = SpeechCache(scope, { text ->
+            requested.computeIfAbsent(text) { AtomicInteger() }.incrementAndGet()
+            SpeechAudio(ByteArray(0))
+        })
+        val prefetcher = UtterancePrefetcher<Locator>(
+            scope,
+            prefetcherCache,
+            { locator ->
+                PublicationUtteranceCursor(
+                    publication,
+                    locator,
+                    BoundedSentenceTokenizer.factory(1),
+                    Language("en"),
+                    overrideContentLanguage = true,
+                )
+            },
+            keyOf = { SpeechKey(it.text) },
+        )
+        val playback = ReadAloudPlayback(
+            scope = scope,
+            opener = { initial, observer, listener ->
+                val provider = SilentTtsEngineProvider(
+                    scope = scope,
+                    wpm = wpm,
+                    observer = object : SpeechObserver by observer {
+                        override fun onSpeak(requestId: TtsEngine.RequestId, text: String): Boolean {
+                            silentPlayed.add(text)
+                            return observer.onSpeak(requestId, text)
+                        }
+                    },
+                    autoAdvance = autoAdvance,
+                )
+                TtsNavigatorFactory(
+                    ApplicationProvider.getApplicationContext(),
+                    publication,
+                    provider,
+                    BoundedSentenceTokenizer.factory(1),
+                )
+                    ?.createNavigator(listener, initial, SpeechTtsPreferences(Language("en")))
+                    ?.getOrNull()?.also { it.disableSilentAudioFocus() }
+            },
+            prefetcher = prefetcher,
+            prefetchEnabled = { false },
+        )
+        try {
+            val start = publication.locatorFromLink(publication.readingOrder.first())!!
+            val landed = withContext(main) { playback.start(start, play = true) }
+            assertEquals(ReadAloudPlayback.Landing.Sentence, landed)
+            val deadline = System.currentTimeMillis() + 5_000
+            while (!silentPlayed.contains(FIRST) && System.currentTimeMillis() < deadline) {
+                delay(10)
+            }
+            assertTrue("Expected the first sentence to start: $silentPlayed", silentPlayed.contains(FIRST))
+            val audio = ApplicationProvider.getApplicationContext<Application>()
+                .getSystemService(android.media.AudioManager::class.java)
+            org.junit.Assert.assertNull(org.robolectric.Shadows.shadowOf(audio).lastAudioFocusRequest)
+            delay(100)
+            assertFalse("Manual mode must hold the current sentence: $silentPlayed", silentPlayed.contains(SECOND))
+
+            withContext(main) { playback.skipToNext() }
+            val nextDeadline = System.currentTimeMillis() + 5_000
+            while (!silentPlayed.contains(SECOND) && System.currentTimeMillis() < nextDeadline) {
+                delay(10)
+            }
+            assertTrue("Expected a right-step to reach the next sentence: $silentPlayed", silentPlayed.contains(SECOND))
+
+            withContext(main) { playback.skipToPrevious() }
+            val previousDeadline = System.currentTimeMillis() + 5_000
+            while (
+                synchronized(silentPlayed) { silentPlayed.count { it == FIRST } < 2 } &&
+                System.currentTimeMillis() < previousDeadline
+            ) {
+                delay(10)
+            }
+            assertEquals(
+                "Expected left and right steps to move through sentences",
+                listOf(FIRST, SECOND, FIRST),
+                synchronized(silentPlayed) { silentPlayed.takeLast(3) },
+            )
+            assertEquals("Silent mode must not prefetch or call voice synthesis", 0, requested.size)
+            assertTrue(playback.heard.value != null)
+        } finally {
+            withContext(main) { playback.close() }
+        }
+    }
+
+    @Test
+    fun switchingBetweenVoiceAndSilentPreservesCurrentSentenceAndPlayState() = runBlocking {
+        val shortSentences = (1..95).map {
+            val line = if (it in 79..88) it - 60 else it
+            "Line $line is short."
+        }
+        val targetSentence = shortSentences[87] // 88th sentence, past START_STEPS (80)
+        val shortEpub = File(folder.root, "short-sentences.epub").also {
+            writeEpub(it, chapterOneParagraph = shortSentences.joinToString(" "))
+        }
+        val shortPublication = openPublication(shortEpub)
+        val voiceTokenizer = BoundedSentenceTokenizer.factory(1, BoundedSentenceTokenizer.MIN_LENGTH)
+        val silentTokenizer = BoundedSentenceTokenizer.factory(1, 0)
+
+        var useSilent = true
+        val wpm = kotlinx.coroutines.flow.MutableStateFlow(FocusReadingSpeed.MIN_WPM)
+        val voiceHold = CompletableDeferred<Unit>()
+        val voiceCache = SpeechCache(scope, {
+            voiceHold.await()
+            SpeechAudio(ByteArray(0))
+        })
+        val playback = ReadAloudPlayback(
+            scope = scope,
+            opener = { initial, observer, listener ->
+                val provider = if (useSilent) {
+                    SilentTtsEngineProvider(scope, wpm, observer)
+                } else {
+                    SpeechTtsEngineProvider(
+                        scope,
+                        voiceCache,
+                        {
+                            object : PcmOutput {
+                                override suspend fun play(pcm: ByteArray, fromFrame: Int) = Unit
+                                override fun halt(): Int? = null
+                                override fun release() = Unit
+                            }
+                        },
+                        setOf(SpeechTtsEngine.Voice("test", Language("en"))),
+                        observer,
+                    )
+                }
+                TtsNavigatorFactory(
+                    ApplicationProvider.getApplicationContext(),
+                    shortPublication,
+                    provider,
+                    if (useSilent) silentTokenizer else voiceTokenizer,
+                )
+                    ?.createNavigator(listener, initial, SpeechTtsPreferences(Language("en")))
+                    ?.getOrNull()
+            },
+            prefetchEnabled = { !useSilent },
+        )
+        try {
+            val start = shortPublication.locatorFromLink(shortPublication.readingOrder.first())!!
+
+            // A grouped voice utterance at the start of an element must recut to its first silent sentence.
+            val firstLanding = withContext(main) {
+                playback.start(
+                    start,
+                    target = { it.utterance == shortSentences.first() },
+                    maxSteps = Int.MAX_VALUE,
+                    play = false,
+                )
+            }
+            assertEquals(ReadAloudPlayback.Landing.Sentence, firstLanding)
+            useSilent = false
+            assertEquals(ReadAloudPlayback.Landing.Sentence, withContext(main) { playback.replay(recut = true) })
+            val firstGrouped = playback.navigator.value!!.location.value.utterance
+            assertTrue(firstGrouped.startsWith(shortSentences.first()))
+            assertTrue(firstGrouped.length > shortSentences.first().length)
+            useSilent = true
+            assertEquals(ReadAloudPlayback.Landing.Sentence, withContext(main) { playback.replay(recut = true) })
+            assertEquals(shortSentences.first(), playback.navigator.value!!.location.value.utterance)
+
+            val landed = withContext(main) {
+                playback.start(
+                    start,
+                    target = { it.utterance == targetSentence && it.textAfter.orEmpty().contains(shortSentences[88]) },
+                    maxSteps = Int.MAX_VALUE,
+                    play = false,
+                )
+            }
+            assertEquals(ReadAloudPlayback.Landing.Sentence, landed)
+            assertEquals(targetSentence, playback.navigator.value?.location?.value?.utterance)
+            assertFalse(playback.playRequested)
+            assertFalse(playback.navigator.value!!.playback.value.playWhenReady)
+
+            // Silent -> Voice while paused: single short sentence lands in its grouped voice utterance
+            useSilent = false
+            val toVoicePaused = withContext(main) { playback.replay(recut = true) }
+            val groupedPaused = playback.navigator.value!!.location.value.utterance
+            assertEquals(ReadAloudPlayback.Landing.Sentence, toVoicePaused)
+            assertTrue("Expected grouped voice utterance to contain '$targetSentence', got '$groupedPaused'", groupedPaused.contains(targetSentence))
+            assertTrue("Expected voice tokenizer to group short sentences, got '$groupedPaused'", groupedPaused.length > targetSentence.length)
+            val landedLocation = playback.navigator.value!!.location.value
+            assertTrue((landedLocation.utterance + landedLocation.textAfter).contains(shortSentences[88]))
+            assertFalse(playback.playRequested)
+            assertFalse(playback.navigator.value!!.playback.value.playWhenReady)
+
+            // Voice -> Silent while paused past START_STEPS (80): lands on first sentence of the group without rewinding
+            useSilent = true
+            val toSilentPaused = withContext(main) { playback.replay(recut = true) }
+            val silentPaused = playback.navigator.value!!.location.value.utterance
+            assertEquals(ReadAloudPlayback.Landing.Sentence, toSilentPaused)
+            assertTrue("Expected '$groupedPaused' to start with '$silentPaused'", groupedPaused.startsWith(silentPaused))
+            assertNotEquals(shortSentences.first(), silentPaused)
+            assertFalse(playback.playRequested)
+            assertFalse(playback.navigator.value!!.playback.value.playWhenReady)
+
+            suspend fun awaitPlayWhenReady(expected: Boolean) {
+                val playDeadline = System.currentTimeMillis() + 5_000
+                while (playback.navigator.value?.playback?.value?.playWhenReady != expected) {
+                    check(System.currentTimeMillis() < playDeadline) { "playWhenReady never became $expected" }
+                    delay(10)
+                }
+            }
+
+            // Playing: Silent -> Voice preserves play state and grouped utterance
+            withContext(main) { playback.resume() }
+            awaitPlayWhenReady(true)
+            val (playingSilent, toVoicePlaying) = withContext(main) {
+                val current = playback.navigator.value!!.location.value.utterance
+                useSilent = false
+                current to playback.replay(recut = true)
+            }
+            val groupedPlaying = playback.navigator.value!!.location.value.utterance
+            assertEquals(ReadAloudPlayback.Landing.Sentence, toVoicePlaying)
+            assertTrue("Expected '$groupedPlaying' to contain '$playingSilent'", groupedPlaying.contains(playingSilent))
+            assertTrue(playback.playRequested)
+            awaitPlayWhenReady(true)
+
+            // Playing: Voice -> Silent preserves play state and position past START_STEPS (80)
+            val toSilentPlaying = withContext(main) {
+                useSilent = true
+                playback.replay(recut = true)
+            }
+            val silentPlaying = playback.navigator.value!!.location.value.utterance
+            assertEquals(ReadAloudPlayback.Landing.Sentence, toSilentPlaying)
+            assertTrue("Expected '$groupedPlaying' to start with '$silentPlaying'", groupedPlaying.startsWith(silentPlaying))
+            assertNotEquals(shortSentences.first(), silentPlaying)
+            assertTrue(playback.playRequested)
+            awaitPlayWhenReady(true)
+        } finally {
+            voiceHold.complete(Unit)
+            withContext(main) { playback.close() }
+            shortPublication.close()
+        }
+    }
+
+    @Test
+    fun silentModeStopsAtChapterBoundaryWhenArmed() = runBlocking {
+        val chapterEndCount = AtomicInteger()
+        val silentPlayed = Collections.synchronizedList(mutableListOf<String>())
+        val wpm = kotlinx.coroutines.flow.MutableStateFlow(FocusReadingSpeed.MAX_WPM)
+        val playback = ReadAloudPlayback(
+            scope = scope,
+            opener = { initial, observer, listener ->
+                val provider = SilentTtsEngineProvider(
+                    scope = scope,
+                    wpm = wpm,
+                    observer = object : SpeechObserver by observer {
+                        override fun onSpeak(requestId: TtsEngine.RequestId, text: String): Boolean {
+                            val allowed = observer.onSpeak(requestId, text)
+                            if (allowed) silentPlayed.add(text)
+                            return allowed
+                        }
+                    },
+                )
+                TtsNavigatorFactory(
+                    ApplicationProvider.getApplicationContext(),
+                    publication,
+                    provider,
+                    BoundedSentenceTokenizer.factory(1, 0),
+                )
+                    ?.createNavigator(listener, initial, SpeechTtsPreferences(Language("en")))
+                    ?.getOrNull()
+            },
+            prefetchEnabled = { false },
+            onChapterEnded = { chapterEndCount.incrementAndGet() },
+        )
+        try {
+            val chapterOne = publication.locatorFromLink(publication.readingOrder.first())!!
+            withContext(main) {
+                playback.start(chapterOne, target = { it.utterance == TAIL.last() }, play = true)
+                playback.stopAtChapterEnd(true)
+            }
+            val stopDeadline = System.currentTimeMillis() + 10_000
+            while (chapterEndCount.get() == 0 || playback.navigator.value?.playback?.value?.playWhenReady == true) {
+                check(System.currentTimeMillis() < stopDeadline) {
+                    "silent playback never stopped at chapter boundary; played=$silentPlayed"
+                }
+                delay(10)
+            }
+            assertEquals(1, chapterEndCount.get())
+            assertFalse(playback.playRequested)
+            assertFalse(playback.navigator.value!!.playback.value.playWhenReady)
+            assertTrue("Expected last sentence of chapter 1 to play: $silentPlayed", silentPlayed.contains(TAIL.last()))
+            assertFalse("Chapter 2 must not play before resume: $silentPlayed", silentPlayed.contains(NEXT_CHAPTER))
+
+            withContext(main) { playback.resume() }
+            val resumeDeadline = System.currentTimeMillis() + 10_000
+            while (!silentPlayed.contains(NEXT_CHAPTER)) {
+                check(System.currentTimeMillis() < resumeDeadline) {
+                    "chapter 2 never progressed after resume; played=$silentPlayed"
+                }
+                delay(10)
+            }
+            assertTrue(silentPlayed.contains(NEXT_CHAPTER))
+            assertEquals(1, chapterEndCount.get())
+        } finally {
+            withContext(main) { playback.close() }
+        }
+    }
+
+    private fun writeEpub(target: File, repeatedCount: Int = 2, chapterOneParagraph: String? = null) {
         ZipOutputStream(target.outputStream()).use { zip ->
             val mimetype = "application/epub+zip".toByteArray()
             zip.setMethod(ZipOutputStream.STORED)
@@ -1140,13 +1445,15 @@ class ReadAloudPlaybackTest {
                   </spine>
                 </package>""",
             )
+            val bodyParagraph = chapterOneParagraph
+                ?: "$FIRST $SECOND $THIRD $FOURTH ${List(repeatedCount) { REPEATED }.joinToString(" ")} $LAST ${TAIL.joinToString(" ")}"
             put(
                 "OEBPS/one.xhtml",
                 """<?xml version="1.0" encoding="UTF-8"?>
                 <html xmlns="http://www.w3.org/1999/xhtml">
                   <head><title>One</title></head>
                   <body>
-                    <p>$FIRST $SECOND $THIRD $FOURTH ${List(repeatedCount) { REPEATED }.joinToString(" ")} $LAST ${TAIL.joinToString(" ")}</p>
+                    <p>$bodyParagraph</p>
                   </body>
                 </html>""",
             )

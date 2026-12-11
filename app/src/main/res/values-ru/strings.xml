@@ -2618,4 +2618,16 @@
     <string name="evaluation_review_public">Отзыв</string>
     <string name="view_cover">Показать обложку</string>
     <string name="companion_as_of">На момент %1$s</string>
+    <string name="focus_reading_title">Фокус-чтение</string>
+    <string name="focus_reading_menu_detail">Читать по одному предложению</string>
+    <string name="focus_reading_enable">Включить фокус-чтение</string>
+    <string name="focus_reading_disable">Выключить фокус-чтение</string>
+    <string name="focus_reading_enable_audio">Включить озвучку</string>
+    <string name="focus_reading_mute_audio">Переключить на беззвучное чтение</string>
+    <string name="focus_reading_speed">Скорость чтения</string>
+    <string name="focus_reading_wpm_value">%1$d сл/мин</string>
+    <string name="focus_reading_manual">Вручную</string>
+    <string name="focus_reading_auto">Авто</string>
+    <string name="focus_reading_show_controls">Показать элементы управления</string>
+    <string name="focus_reading_hide_controls">Скрыть элементы управления</string>
 </resources>

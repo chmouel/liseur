@@ -33,6 +33,8 @@ class TranslatedSpeech(
     private val translations: SentenceTranslations,
     private val sentences: (String) -> List<String>,
     private val pieces: (String) -> List<String>,
+    private val sourceSentenceRanges: (String) -> List<IntRange> = { emptyList() },
+    private val targetSentenceRanges: (String) -> List<IntRange> = { emptyList() },
 ) {
     suspend fun prepare(key: SpeechKey, previous: String?): List<String> {
         val place = key.place ?: throw TranslationError.Failed("the sentence has no place in the book")
@@ -52,6 +54,20 @@ class TranslatedSpeech(
         val text = said.filter { it.isNotEmpty() }.joinToString(" ")
         if (text.isBlank()) throw TranslationError.Empty()
         return pieces(text)
+    }
+
+    /** Reuses an accepted page-group translation when it maps cleanly to the focused sentence. */
+    suspend fun prepareFocused(key: SpeechKey, previous: String?): List<String> {
+        val place = key.place ?: throw TranslationError.Failed("the sentence has no place in the book")
+        val identity = translations.translator.answering()
+        if (key.translationIdentity != null && key.translationIdentity != identity) throw TranslationError.Changed()
+        val accepted = translations.acceptedContaining(place, identity) ?: return prepare(key, previous)
+        val sourceRanges = sourceSentenceRanges(accepted.source.text)
+        val targetRanges = targetSentenceRanges(accepted.translated.text)
+        val index = sourceRanges.indexOf(accepted.offset until accepted.offset + place.text.length)
+        if (index < 0 || targetRanges.size != sourceRanges.size) return prepare(key, previous)
+        val range = targetRanges[index]
+        return pieces(accepted.translated.text.substring(range))
     }
 
     @OptIn(ExperimentalReadiumApi::class)

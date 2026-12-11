@@ -72,7 +72,7 @@ class BoundedSentenceTokenizer(
         val pieces = mutableListOf<IntRange>()
         var start = range.first
         while (range.last - start + 1 > maxLength) {
-            val window = (start + minLength) until (start + maxLength)
+            val window = (start + maxOf(minLength, 1)) until (start + maxLength)
             val cut = window.reversed().firstOrNull { data[it] in CLAUSE_BREAKS }?.plus(1)
                 ?: window.reversed().firstOrNull { data[it].isWhitespace() }
                 ?: (start + maxLength).let { if (data[it - 1].isHighSurrogate()) it - 1 else it }
@@ -97,9 +97,10 @@ class BoundedSentenceTokenizer(
         private val CLAUSE_BREAKS = setOf(',', ';', ':', '—', '–', '…', ')')
 
         /** The one factory both the navigator and the prefetcher are given, so they cut text alike. */
-        fun factory(sentencesPerRequest: Int = 1): (Language?) -> TextTokenizer = { language ->
+        fun factory(sentencesPerRequest: Int = 1, minLength: Int = MIN_LENGTH): (Language?) -> TextTokenizer = { language ->
             BoundedSentenceTokenizer(
                 DefaultTextContentTokenizer(TextUnit.Sentence, language),
+                minLength = minLength,
                 sentencesPerRequest = sentencesPerRequest,
             )
         }

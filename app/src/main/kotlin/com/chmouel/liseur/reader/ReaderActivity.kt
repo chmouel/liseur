@@ -101,6 +101,7 @@ class ReaderActivity : FragmentActivity() {
     private var navigator: EpubNavigatorFragment? = null
     private var pageTurner: PageTurner? = null
     private var chromeVisible = false
+    private var focusReadingActive = false
 
     /**
      * Read once and kept: the key handler runs on every press, and reading
@@ -237,7 +238,7 @@ class ReaderActivity : FragmentActivity() {
             }
         }
         lifecycleScope.launch {
-            container.readAloud.session.map { it != null }.distinctUntilChanged().collect {
+            container.readAloud.session.map { it != null && !it.silent }.distinctUntilChanged().collect {
                 readingAloud = it
                 // Paused, nothing is playing, so the keys would otherwise set the ringer.
                 volumeControlStream = if (it) AudioManager.STREAM_MUSIC else AudioManager.USE_DEFAULT_STREAM_TYPE
@@ -683,6 +684,7 @@ class ReaderActivity : FragmentActivity() {
                                         bookSync !is ReaderViewModel.BookSync.Idle,
                                     onPageTurnerChanged = { pageTurner = it },
                                     onChromeVisibleChanged = { chromeVisible = it },
+                                    onFocusReadingActiveChanged = { focusReadingActive = it },
                                     onPrefsAction = remember {
                                         ReaderPrefsActions(
                                             setFont = viewModel::setFont,
@@ -801,6 +803,13 @@ class ReaderActivity : FragmentActivity() {
                                             bookId = open.id,
                                             start = { locator, translation ->
                                                 viewModel.startReadAloud(
+                                                    locator,
+                                                    intent(this@ReaderActivity, open.url.toString(), open.id),
+                                                    translation,
+                                                )
+                                            },
+                                            startSilent = { locator, translation ->
+                                                viewModel.startFocusReading(
                                                     locator,
                                                     intent(this@ReaderActivity, open.url.toString(), open.id),
                                                     translation,
@@ -1141,7 +1150,11 @@ class ReaderActivity : FragmentActivity() {
             val forward = volumeKeyMode.forwardFor(
                 isVolumeDown = keyCode == KeyEvent.KEYCODE_VOLUME_DOWN,
             ) ?: return super.onKeyDown(keyCode, event)
-            turner.turn(forward)
+            if (focusReadingActive) {
+                viewModel.stepFocusReading(forward)
+            } else {
+                turner.turn(forward)
+            }
             return true
         } else if (!isWideEnoughForKeyboardPaging) {
             return super.onKeyDown(keyCode, event)
@@ -1151,22 +1164,40 @@ class ReaderActivity : FragmentActivity() {
         }
         return when (keyCode) {
             in FORWARD_KEYS -> {
-                turner.turn(forward = true)
+                if (focusReadingActive) {
+                    viewModel.stepFocusReading(forward = true)
+                } else {
+                    turner.turn(forward = true)
+                }
                 true
             }
 
             in BACK_KEYS -> {
-                turner.turn(forward = false)
+                if (focusReadingActive) {
+                    viewModel.stepFocusReading(forward = false)
+                } else {
+                    turner.turn(forward = false)
+                }
                 true
             }
 
             KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                turner.turn(forward = !isRtl)
+                val forward = !isRtl
+                if (focusReadingActive) {
+                    viewModel.stepFocusReading(forward)
+                } else {
+                    turner.turn(forward)
+                }
                 true
             }
 
             KeyEvent.KEYCODE_DPAD_LEFT -> {
-                turner.turn(forward = isRtl)
+                val forward = isRtl
+                if (focusReadingActive) {
+                    viewModel.stepFocusReading(forward)
+                } else {
+                    turner.turn(forward)
+                }
                 true
             }
 

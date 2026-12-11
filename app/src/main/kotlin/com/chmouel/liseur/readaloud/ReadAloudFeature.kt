@@ -21,12 +21,16 @@ data class ReadAloudUi(
     val playing: Boolean,
     /** The sentence being read, for highlighting and following the voice. */
     val utterance: Locator?,
+    /** The text of [utterance], as segmented by the navigator. */
+    val utteranceText: String? = null,
     /** Waiting for the voice: the first sentence, or a translation or audio that has not arrived yet. */
     val preparing: Boolean = false,
     /** Read in translation: the voice says the translated page, and the page stays translated. */
     val translated: Boolean = false,
     /** Whether the book is split into several resources, so a chapter skip has somewhere to go. */
     val chapters: Boolean = false,
+    /** True when advancing silently by WPM timer with no voice attached. */
+    val silent: Boolean = false,
 )
 
 /**
@@ -104,6 +108,22 @@ interface ReadAloudFeature {
 
     val notices: SharedFlow<ReadAloudBookNotice>
 
+    /** Whether Focus Reading overlay is enabled for playback. */
+    val focusMode: StateFlow<Boolean>
+
+    fun setFocusMode(enabled: Boolean) = Unit
+
+    /**
+     * Starts silent sentence-by-sentence playback from [selection] with no
+     * TTS engine or voice configuration required.
+     */
+    fun startSilent(handle: OpenBookHandle, selection: Locator, reader: Intent, translation: SpeechTranslation? = null) {
+        translation?.translations?.release()
+    }
+
+    /** Switches the active session between voice synthesis and silent WPM progression. */
+    fun setAudioEnabled(enabled: Boolean) = Unit
+
     /**
      * Reads [handle]'s book aloud from the sentence [selection] starts in,
      * ending any other session. The session takes its own hold on the book;
@@ -160,6 +180,9 @@ interface ReadAloudFeature {
      * reader makes next is saved after it.
      */
     fun pause()
+
+    /** Pauses silent and focused sessions when the reader leaves the foreground. */
+    fun pauseForBackground(bookId: String) = Unit
 
     /** Plays on; after a failure, from the sentence that failed. */
     fun resume()
@@ -219,6 +242,7 @@ interface ReadAloudFeature {
         override val starting: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow()
         override val problem: StateFlow<ReadAloudProblem?> = MutableStateFlow<ReadAloudProblem?>(null).asStateFlow()
         override val notices: SharedFlow<ReadAloudBookNotice> = MutableSharedFlow<ReadAloudBookNotice>().asSharedFlow()
+        override val focusMode: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
 
         override fun start(handle: OpenBookHandle, selection: Locator, reader: Intent, translation: SpeechTranslation?) {
             translation?.translations?.release()

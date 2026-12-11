@@ -19,7 +19,10 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.util.Language
+import org.readium.r2.shared.util.tokenizer.DefaultTextContentTokenizer
+import org.readium.r2.shared.util.tokenizer.TextUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TranslatedSpeechTest {
@@ -96,6 +99,80 @@ class TranslatedSpeechTest {
         assertTrue(translations.acquire())
         run.stop()
         assertTrue(translations.open)
+    }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    @Test
+    fun `focused sentences reuse their accepted page group translation`() = runTest {
+        val translator = Translator()
+        val translations = SentenceTranslations(translator, MemoryPageTranslationCache())
+        val group = PageSentence("Hello. How are you. I am fine.", "ch1.xhtml", "#p1", null)
+        translations.resolve(group, null)
+        val strictSentences: (String) -> List<IntRange> = { text ->
+            DefaultTextContentTokenizer(TextUnit.Sentence, Language("en")).tokenize(text)
+        }
+        val speech = TranslatedSpeech(
+            translations = translations,
+            sentences = { listOf(it) },
+            pieces = { listOf(it) },
+            sourceSentenceRanges = strictSentences,
+            targetSentenceRanges = strictSentences,
+        )
+
+        val focused = speech.prepareFocused(
+            SpeechKey("How are you.", PageSentence("How are you.", "ch1.xhtml", "#p1", "Hello. "), "svc"),
+            previous = "Hello.",
+        )
+
+        assertEquals(listOf("How are you."), focused)
+        assertEquals(listOf(group.text to null), translator.asked)
+    }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    @Test
+    fun `a focused fragment requests its own translation`() = runTest {
+        val translator = Translator()
+        val translations = SentenceTranslations(translator, MemoryPageTranslationCache())
+        val group = place.copy(text = "Hi, this is a much longer sentence.")
+        translations.resolve(group, null)
+        val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, Language("en"))
+        val speech = TranslatedSpeech(translations, { listOf(it) }, { listOf(it) }, sentences::tokenize, sentences::tokenize)
+        val fragment = group.copy(text = "Hi,")
+
+        val focused = speech.prepareFocused(SpeechKey(fragment.text, fragment, "svc"), null)
+
+        assertEquals(listOf("<Hi,>"), focused)
+        assertEquals(listOf(group.text, fragment.text), translator.asked.map { it.first })
+    }
+
+    @OptIn(ExperimentalReadiumApi::class)
+    @Test
+    fun `focused sentences do not reuse a group after the translation service changes`() = runTest {
+        val translator = Translator()
+        val translations = SentenceTranslations(translator, MemoryPageTranslationCache())
+        val group = PageSentence("Hello. How are you. I am fine.", "ch1.xhtml", "#p1", null)
+        translations.resolve(group, null)
+        translator.identity = "other"
+        val strictSentences: (String) -> List<IntRange> = { text ->
+            DefaultTextContentTokenizer(TextUnit.Sentence, Language("en")).tokenize(text)
+        }
+        val speech = TranslatedSpeech(
+            translations = translations,
+            sentences = { listOf(it) },
+            pieces = { listOf(it) },
+            sourceSentenceRanges = strictSentences,
+            targetSentenceRanges = strictSentences,
+        )
+
+        val failed = runCatching {
+            speech.prepareFocused(
+                SpeechKey("How are you.", PageSentence("How are you.", "ch1.xhtml", "#p1", "Hello. "), "svc"),
+                previous = "Hello.",
+            )
+        }
+
+        assertTrue(failed.exceptionOrNull() is TranslationError.Changed)
+        assertEquals(listOf(group.text to null), translator.asked)
     }
 
     @Test

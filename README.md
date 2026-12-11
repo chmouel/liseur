@@ -34,6 +34,7 @@ An open-source ebook reader for Android. It opens local EPUBs and connects to [c
 
 - EPUBs from local folders, calibre-web, Komga, BookOrbit, liseur-sync or any OPDS catalog, with positions synced to the sentence.
 - Reading companion, vocabulary builder with spaced repetition, dictionary, translation and read aloud.
+- Focus Reading shows one sentence at a time; tap left or right to move, or turn on timed advance.
 - The Play build also syncs through Google Drive and can report reading to Hardcover.
 - No ads or Liseur account. F-Droid and GitHub builds keep anonymous usage and JVM crash reports off until you opt in; Play enables them by default. You can change the setting at any time.
 

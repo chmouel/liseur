@@ -2650,4 +2650,16 @@
     <string name="evaluation_review_public">Recenze</string>
     <string name="view_cover">Zobrazit obálku</string>
     <string name="companion_as_of">Stav k %1$s</string>
+    <string name="focus_reading_title">Soustředěné čtení</string>
+    <string name="focus_reading_menu_detail">Číst jednu větu po druhé</string>
+    <string name="focus_reading_enable">Zapnout soustředěné čtení</string>
+    <string name="focus_reading_disable">Vypnout soustředěné čtení</string>
+    <string name="focus_reading_enable_audio">Zapnout hlas</string>
+    <string name="focus_reading_mute_audio">Přepnout na tiché čtení</string>
+    <string name="focus_reading_speed">Rychlost čtení</string>
+    <string name="focus_reading_wpm_value">%1$d slov/min</string>
+    <string name="focus_reading_manual">Ručně</string>
+    <string name="focus_reading_auto">Auto</string>
+    <string name="focus_reading_show_controls">Zobrazit ovládací prvky</string>
+    <string name="focus_reading_hide_controls">Skrýt ovládací prvky</string>
 </resources>

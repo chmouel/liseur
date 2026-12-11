@@ -444,6 +444,9 @@ data class AppSettings(
     val readAloudServerStates: Map<String, ServerSpeechState> = emptyMap(),
     val unsettledReadAloudServers: Set<String> = emptySet(),
     val readAloudSpeed: Float = 1f,
+    val readAloudFocusMode: Boolean = false,
+    val focusReadingWpm: Int = com.chmouel.liseur.tts.FocusReadingSpeed.DEFAULT_WPM,
+    val focusReadingAutoAdvance: Boolean = false,
     val readAloudSentencesPerRequest: Int = 1,
     val readAloudContext: Boolean = false,
     val deviceVoice: String? = null,
@@ -656,6 +659,9 @@ class AppSettingsRepository(
         val READ_ALOUD_MODEL = stringPreferencesKey("read_aloud_model")
         val READ_ALOUD_PROVIDER = stringPreferencesKey("read_aloud_provider")
         val READ_ALOUD_SPEED = floatPreferencesKey("read_aloud_speed")
+        val READ_ALOUD_FOCUS_MODE = booleanPreferencesKey("read_aloud_focus_mode")
+        val FOCUS_READING_WPM = intPreferencesKey("focus_reading_wpm")
+        val FOCUS_READING_AUTO_ADVANCE = booleanPreferencesKey("focus_reading_auto_advance")
         val READ_ALOUD_SENTENCES_PER_REQUEST = intPreferencesKey("read_aloud_sentences_per_request")
         val READ_ALOUD_CONTEXT = booleanPreferencesKey(READ_ALOUD_CONTEXT_NAME)
         val READ_ALOUD_DEVICE_VOICE = stringPreferencesKey("read_aloud_device_voice")
@@ -792,6 +798,11 @@ class AppSettingsRepository(
             readAloudServerStates = ServerSettings.states(p),
             unsettledReadAloudServers = p[ServerSettings.READ_ALOUD_UNSETTLED].orEmpty(),
             readAloudSpeed = p[Keys.READ_ALOUD_SPEED] ?: 1f,
+            readAloudFocusMode = p[Keys.READ_ALOUD_FOCUS_MODE] ?: false,
+            focusReadingWpm = com.chmouel.liseur.tts.FocusReadingSpeed.of(
+                p[Keys.FOCUS_READING_WPM] ?: com.chmouel.liseur.tts.FocusReadingSpeed.DEFAULT_WPM,
+            ),
+            focusReadingAutoAdvance = p[Keys.FOCUS_READING_AUTO_ADVANCE] ?: false,
             readAloudSentencesPerRequest = (p[Keys.READ_ALOUD_SENTENCES_PER_REQUEST] ?: 1)
                 .coerceIn(AppSettings.SENTENCES_PER_REQUEST),
             readAloudContext = p[Keys.READ_ALOUD_CONTEXT] ?: false,
@@ -1508,6 +1519,18 @@ class AppSettingsRepository(
         store.edit { it[Keys.READ_ALOUD_SPEED] = speed }
     }
 
+    suspend fun setReadAloudFocusMode(enabled: Boolean) {
+        store.edit { it[Keys.READ_ALOUD_FOCUS_MODE] = enabled }
+    }
+
+    suspend fun setFocusReadingWpm(wpm: Int) {
+        store.edit { it[Keys.FOCUS_READING_WPM] = com.chmouel.liseur.tts.FocusReadingSpeed.of(wpm) }
+    }
+
+    suspend fun setFocusReadingAutoAdvance(enabled: Boolean) {
+        store.edit { it[Keys.FOCUS_READING_AUTO_ADVANCE] = enabled }
+    }
+
     suspend fun setReadAloudSentencesPerRequest(count: Int) {
         store.edit { it[Keys.READ_ALOUD_SENTENCES_PER_REQUEST] = count.coerceIn(AppSettings.SENTENCES_PER_REQUEST) }
     }
@@ -1589,6 +1612,9 @@ internal val APP_BACKUP_TYPES = mapOf(
     ServerSettings.READ_ALOUD_SERVER_NAME to BackupValueType.STRING,
     ServerSettings.READ_ALOUD_STATE_NAME to BackupValueType.STRING,
     "read_aloud_speed" to BackupValueType.FLOAT,
+    "read_aloud_focus_mode" to BackupValueType.BOOLEAN,
+    "focus_reading_wpm" to BackupValueType.INT,
+    "focus_reading_auto_advance" to BackupValueType.BOOLEAN,
     "read_aloud_sentences_per_request" to BackupValueType.INT,
     READ_ALOUD_CONTEXT_NAME to BackupValueType.BOOLEAN,
     "read_aloud_device_voice" to BackupValueType.STRING,

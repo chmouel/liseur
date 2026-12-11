@@ -133,7 +133,7 @@ jobs:
             robolectric-${{ runner.os }}-
 
       - name: Unit tests
-        run: ./gradlew testFossDebugUnitTest testPlayDebugUnitTest --console=plain
+        run: ./gradlew testFossDebugUnitTest testPlayDebugUnitTest --max-workers=1 -Pkotlin.daemon.jvmargs=-Xmx5120m --console=plain
 
       - name: Upload test reports
         if: always()
@@ -191,7 +191,7 @@ jobs:
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
 
       - name: Assemble debug APKs
-        run: ./gradlew assembleFossDebug assemblePlayDebug --console=plain
+        run: ./gradlew assembleFossDebug assemblePlayDebug --max-workers=1 -Pkotlin.daemon.jvmargs=-Xmx5120m --console=plain
 
       # The release build is the one people install, and it is the only
       # one that runs R8. Building it on main means a rule that strips

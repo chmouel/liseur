@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.readium.navigator.media.tts.TtsNavigator
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Language
@@ -75,6 +76,44 @@ class UtteranceAlignmentTest {
         assertFalse(target.matches("This one is the one.", textBefore = "Something else entirely. "))
         // Without context on the page side there is nothing to disagree with.
         assertTrue(SelectionTarget(HREF, "isthe", before = "").matches("This one is the one.", "Whatever. "))
+    }
+
+    @Test
+    fun anExactAnchorDistinguishesARepeatedSentenceBeyondItsSharedContext() {
+        val sentence = "The same sentence appears in two places."
+        val shared = "the same final forty characters appear before each repeated sentence"
+        val firstBefore = "First passage. $shared"
+        val selectedBefore = "Second passage. $shared"
+        val selectedLocator = Locator(
+            href = HREF,
+            mediaType = MediaType.XHTML,
+            text = Locator.Text(before = selectedBefore, highlight = sentence),
+        )
+        val anchor = UtteranceAnchor(selectedLocator, sentence)
+        val earlierLocator = selectedLocator.copy(
+            text = Locator.Text(before = firstBefore, highlight = sentence),
+        )
+        val earlier = TtsNavigator.Location(
+            href = HREF,
+            utterance = sentence,
+            range = 0..sentence.lastIndex,
+            textBefore = firstBefore,
+            textAfter = "",
+            utteranceLocator = earlierLocator,
+            tokenLocator = earlierLocator,
+        )
+
+        assertFalse(anchor.isAt(earlier))
+        assertFalse(anchor.startsIn(earlier))
+        val selected = earlier.copy(textBefore = selectedBefore, utteranceLocator = selectedLocator)
+        assertTrue(anchor.startsIn(selected))
+
+        val withFollowing = UtteranceAnchor(
+            selectedLocator.copy(text = selectedLocator.text.copy(after = ". A different ending.")),
+            sentence,
+        )
+        assertFalse(withFollowing.startsIn(selected.copy(textAfter = ". An earlier ending.")))
+        assertTrue(withFollowing.startsIn(selected.copy(textAfter = ". A different ending.")))
     }
 
     @Test
