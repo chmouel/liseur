@@ -61,7 +61,7 @@ import kotlinx.coroutines.withTimeout
 
 /**
  * Google's ML Kit, translating on the phone with language models it
- * downloads once the reader agrees, over Wi-Fi. Passages never leave the
+ * downloads once the reader agrees. Passages never leave the
  * phone; ML Kit itself reports usage to Google, which the privacy notes say.
  */
 internal class MlKitTranslationService(
@@ -212,25 +212,24 @@ internal class MlKitTranslationService(
      * ML Kit's download, which cannot be called back, still guarded and
      * followed by a fresh listing.
      */
-    internal suspend fun download(source: String, target: String) =
+    internal suspend fun download(source: String, target: String, wifiOnly: Boolean = true) =
         guarded(listOf(source, target).filter { it != BUILT_IN && it !in models.value.orEmpty() }, Change.Downloading) {
-            for (code in listOf(source, target)) engine.download(code)
+            for (code in listOf(source, target)) engine.download(code, wifiOnly)
         }
 
-    internal suspend fun download(code: String) = guarded(listOf(code), Change.Downloading) { engine.download(code) }
+    internal suspend fun download(code: String, wifiOnly: Boolean = true) =
+        guarded(listOf(code), Change.Downloading) { engine.download(code, wifiOnly) }
 
     internal suspend fun delete(code: String) = guarded(listOf(code), Change.Deleting) { engine.delete(code) }
 
     /** Starts fetching [code] for the languages page; how it goes shows in [changes]. */
-    internal fun fetch(code: String) {
-        if (!onWifi()) {
-            mark(listOf(code), Change.Failed(Change.Why.Wifi))
-            return
-        }
+    internal fun onWifiNow() = onWifi()
+
+    internal fun fetch(code: String, wifiOnly: Boolean = true) {
         mark(listOf(code), Change.Waiting)
         background.launch {
             try {
-                download(code)
+                download(code, wifiOnly)
             } catch (e: Exception) {
                 // Shown in changes.
             }
@@ -292,6 +291,7 @@ internal class MlKitTranslationService(
         }
         val scope = rememberCoroutineScope()
         var stage by remember(pair) { mutableStateOf<Stage>(Stage.Asking) }
+        var wifiOnly by remember(pair) { mutableStateOf(onWifi()) }
         var missing by remember(pair) { mutableStateOf<List<String>?>(null) }
         LaunchedEffect(pair) {
             missing = try {
@@ -308,13 +308,14 @@ internal class MlKitTranslationService(
         val ui = LocalConfiguration.current.locales[0]
         val listed = names.joinToString { TranslationLanguages.name(MlKitLanguages.tag(it), ui) }
         val go: () -> Unit = {
-            if (!onWifi()) {
-                stage = Stage.NoWifi
+            val nowOnWifi = onWifi()
+            if (wifiOnly && !nowOnWifi) {
+                wifiOnly = false
             } else {
                 stage = Stage.Downloading
                 scope.launch {
                     stage = try {
-                        download(pair.first, pair.second)
+                        download(pair.first, pair.second, nowOnWifi)
                         onReady()
                         Stage.Asking
                     } catch (e: MlKitDownloadFailed) {
@@ -330,10 +331,9 @@ internal class MlKitTranslationService(
             title = { Text(stringResource(R.string.translation_mlkit_download_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.translation_mlkit_download_body, listed))
+                    Text(stringResource(if (wifiOnly) R.string.translation_mlkit_download_body else R.string.translation_mlkit_download_mobile, listed))
                     when (val now = stage) {
                         Stage.Asking -> Unit
-                        Stage.NoWifi -> Text(stringResource(R.string.translation_mlkit_download_wifi), color = MaterialTheme.colorScheme.error)
                         Stage.Unlisted -> Text(stringResource(R.string.translation_mlkit_models_failed), color = MaterialTheme.colorScheme.error)
                         Stage.Downloading -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             BusyIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -362,7 +362,6 @@ internal class MlKitTranslationService(
 
     private sealed interface Stage {
         data object Asking : Stage
-        data object NoWifi : Stage
         data object Unlisted : Stage
         data object Downloading : Stage
         data class Failed(val reason: MlKitDownloadFailed.Reason) : Stage
@@ -463,7 +462,7 @@ internal class MlKitTranslationService(
             if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true
             if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false
             // A VPN hides the network under it; any Wi-Fi with internet will do,
-            // and ML Kit's own Wi-Fi condition still holds the download to it.
+            // and ML Kit's own Wi-Fi condition holds Wi-Fi downloads to it.
             @Suppress("DEPRECATION")
             return manager.allNetworks.any { network ->
                 manager.getNetworkCapabilities(network)?.let {
@@ -482,5 +481,5 @@ internal sealed interface Change {
     data object Deleting : Change
     data class Failed(val why: Why) : Change
 
-    enum class Why { Wifi, Space, Download, Delete }
+    enum class Why { Space, Download, Delete }
 }

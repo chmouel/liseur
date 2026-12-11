@@ -37,10 +37,10 @@
     <string name="translation_mlkit_page_action">Translate the page from here with Google</string>
     <string name="translation_mlkit_credit">Translated by Google</string>
     <string name="translation_mlkit_download_title">Download languages?</string>
-    <string name="translation_mlkit_download_body">To translate on this phone, Google\'s translator needs: %1$s. Each language is about 30 MB and downloads over Wi-Fi only.</string>
-    <string name="translation_mlkit_download_wifi">Connect to Wi-Fi first. Languages download over Wi-Fi only.</string>
+    <string name="translation_mlkit_download_body">To translate on this phone, Google\'s translator needs: %1$s. Each language is about 30 MB.</string>
+    <string name="translation_mlkit_download_mobile">Download %1$s over mobile data? Each language model is about 30 MB.</string>
     <string name="translation_mlkit_downloading">Downloading…</string>
-    <string name="translation_mlkit_download_failed">The download failed. Check the Wi-Fi connection and try again.</string>
+    <string name="translation_mlkit_download_failed">The download failed. Check your connection and try again.</string>
     <string name="translation_mlkit_download_space">There is not enough free space on this phone for these languages.</string>
     <string name="translation_mlkit_download_confirm">Download</string>
     <string name="translation_mlkit_help">Google\'s ML Kit translates on this phone, so book text is not sent to Google. ML Kit does send Google diagnostic and usage data, such as errors and timings.</string>
@@ -53,7 +53,7 @@
     <string name="licences_intro">Liseur is built from free and open-source components, except Google\'s ML Kit translation in this Google Play edition, which Google provides under its own terms.</string>
     <string name="translation_mlkit_acknowledgement">Translations are powered by Google Translate technology, running on this phone through Google\'s ML Kit.</string>
     <string name="translation_mlkit_cloud" translatable="false">Google Cloud Translation</string>
-    <string name="translation_mlkit_consent">Book text stays on this phone. Once you choose it, Google\'s ML Kit starts sending Google diagnostic and usage data about itself, with an identifier for this installation. Language downloads also come from Google, only after you agree and only over Wi-Fi.</string>
+    <string name="translation_mlkit_consent">Book text stays on this phone. Once you choose it, Google\'s ML Kit starts sending Google diagnostic and usage data about itself, with an identifier for this installation. Language downloads also come from Google, only after you agree. On mobile data, you will be asked to confirm a download of about 30 MB per language.</string>
     <string name="translation_mlkit_languages">Languages</string>
     <string name="translation_mlkit_languages_summary">On this phone: %1$d. Available: %2$d.</string>
     <string name="translation_mlkit_languages_downloading">Downloading %1$s…</string>
@@ -61,14 +61,13 @@
     <string name="translation_mlkit_languages_no_match">No language matches this search.</string>
     <string name="translation_mlkit_languages_on_phone">On this phone</string>
     <string name="translation_mlkit_languages_available">Available to download</string>
-    <string name="translation_mlkit_languages_footer">Languages download over Wi-Fi only. Book text never leaves this phone.</string>
+    <string name="translation_mlkit_languages_footer">Languages can download over Wi-Fi or, with your confirmation, mobile data. Book text never leaves this phone.</string>
     <string name="translation_mlkit_try_again">Try again</string>
     <string name="translation_mlkit_language_size">About 30 MB</string>
     <string name="translation_mlkit_language_built_in">Built in</string>
     <string name="translation_mlkit_language_target">Your translation language</string>
     <string name="translation_mlkit_language_waiting">Waiting…</string>
     <string name="translation_mlkit_language_deleting">Deleting…</string>
-    <string name="translation_mlkit_language_wifi">Connect to Wi-Fi first.</string>
     <string name="translation_mlkit_language_space">Not enough free space.</string>
     <string name="translation_mlkit_language_failed">The download failed. Try again.</string>
     <string name="translation_mlkit_language_delete_failed">Could not delete it. Try again.</string>

@@ -25,8 +25,8 @@ internal interface MlKitEngine {
     /** The languages whose models are on the phone. */
     suspend fun downloaded(): Set<String>
 
-    /** Fetches the model for [code], over Wi-Fi only. Throws [MlKitDownloadFailed]. */
-    suspend fun download(code: String)
+    /** Fetches the model for [code]. Throws [MlKitDownloadFailed]. */
+    suspend fun download(code: String, wifiOnly: Boolean)
 
     suspend fun delete(code: String)
 
@@ -81,10 +81,10 @@ internal class SdkMlKitEngine(context: Context) : MlKitEngine {
         throw TranslationError.Failed("models not listed (${e.errorCode})")
     }
 
-    override suspend fun download(code: String) {
-        val wifi = DownloadConditions.Builder().requireWifi().build()
+    override suspend fun download(code: String, wifiOnly: Boolean) {
+        val conditions = DownloadConditions.Builder().apply { if (wifiOnly) requireWifi() }.build()
         try {
-            working { models.download(model(code), wifi).await() }
+            working { models.download(model(code), conditions).await() }
         } catch (e: MlKitException) {
             throw MlKitDownloadFailed(
                 when (e.errorCode) {

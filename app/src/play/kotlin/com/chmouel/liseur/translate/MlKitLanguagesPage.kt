@@ -79,10 +79,14 @@ internal fun MlKitLanguagesPage(service: MlKitTranslationService, target: String
     }
     var query by rememberSaveable { mutableStateOf("") }
     var deleting by remember { mutableStateOf<MlKitLanguages.Entry?>(null) }
+    var confirming by remember { mutableStateOf<MlKitLanguages.Entry?>(null) }
     val targetCode = MlKitLanguages.code(target, service.codes)
     val order = remember(ui) { Collator.getInstance(ui) }
     val entries = remember(have, query, ui) {
         MlKitLanguages.entries(service.codes, have.orEmpty(), { TranslationLanguages.name(MlKitLanguages.tag(it), ui) }, query, order)
+    }
+    val startDownload: (String) -> Unit = { code ->
+        if (service.onWifiNow()) service.fetch(code) else confirming = entries.firstOrNull { it.code == code }
     }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -136,13 +140,13 @@ internal fun MlKitLanguagesPage(service: MlKitTranslationService, target: String
                         if (onPhone.isNotEmpty()) {
                             item { Heading(stringResource(R.string.translation_mlkit_languages_on_phone)) }
                             items(onPhone, key = { it.code }) { entry ->
-                                LanguageRow(entry, busy[entry.code], entry.code == targetCode, onDownload = service::fetch, onDelete = { deleting = entry })
+                                LanguageRow(entry, busy[entry.code], entry.code == targetCode, onDownload = startDownload, onDelete = { deleting = entry })
                             }
                         }
                         if (others.isNotEmpty()) {
                             item { Heading(stringResource(R.string.translation_mlkit_languages_available)) }
                             items(others, key = { it.code }) { entry ->
-                                LanguageRow(entry, busy[entry.code], entry.code == targetCode, onDownload = service::fetch, onDelete = { deleting = entry })
+                                LanguageRow(entry, busy[entry.code], entry.code == targetCode, onDownload = startDownload, onDelete = { deleting = entry })
                             }
                         }
                     }
@@ -179,6 +183,20 @@ internal fun MlKitLanguagesPage(service: MlKitTranslationService, target: String
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
+    confirming?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { confirming = null },
+            title = { Text(stringResource(R.string.translation_mlkit_download_title)) },
+            text = { Text(stringResource(R.string.translation_mlkit_download_mobile, entry.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = null
+                    service.fetch(entry.code, wifiOnly = service.onWifiNow())
+                }) { Text(stringResource(R.string.translation_mlkit_download_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirming = null }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 @Composable
@@ -207,7 +225,6 @@ private fun LanguageRow(
         Change.Deleting -> stringResource(R.string.translation_mlkit_language_deleting)
         is Change.Failed -> stringResource(
             when (change.why) {
-                Change.Why.Wifi -> R.string.translation_mlkit_language_wifi
                 Change.Why.Space -> R.string.translation_mlkit_language_space
                 Change.Why.Download -> R.string.translation_mlkit_language_failed
                 Change.Why.Delete -> R.string.translation_mlkit_language_delete_failed

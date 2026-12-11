@@ -122,6 +122,7 @@ class MlKitTranslationTest {
         val service = MlKitTranslationService(engine, onWifi = { true })
         assertEquals(PairState.NeedsDownload, service.targets("fr")["en"])
         service.download("fr", "en")
+        assertEquals(listOf("fr" to true, "en" to true), engine.downloadRequests)
         assertEquals(PairState.Ready, service.targets("fr")["en"])
         assertEquals("[fr>en] Bonjour", service.translate("Bonjour", "fr", "en"))
         assertEquals(1, engine.closed)
@@ -255,15 +256,24 @@ class MlKitTranslationTest {
         service.fetch("de")
         withTimeout(5_000) { while (service.models.value?.contains("de") != true || service.changes.value.isNotEmpty()) delay(10) }
         assertEquals(setOf("en", "de"), engine.downloaded)
+        assertEquals(listOf("de" to true), engine.downloadRequests)
     }
 
     @Test
-    fun `without Wi-Fi the page asks for it and nothing downloads`() = runBlocking {
+    fun `a confirmed mobile download from the page has no Wi-Fi restriction`() = runBlocking {
+        val engine = FakeEngine(mutableSetOf("en"))
+        val service = MlKitTranslationService(engine, onWifi = { false }, background = CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        service.fetch("de", wifiOnly = false)
+        withTimeout(5_000) { while (service.models.value?.contains("de") != true || service.changes.value.isNotEmpty()) delay(10) }
+        assertEquals(listOf("de" to false), engine.downloadRequests)
+    }
+
+    @Test
+    fun `a confirmed mobile download of a pair has no Wi-Fi restriction`() = runBlocking {
         val engine = FakeEngine(mutableSetOf("en"))
         val service = MlKitTranslationService(engine, onWifi = { false })
-        service.fetch("de")
-        assertEquals(Change.Failed(Change.Why.Wifi), service.changes.value["de"])
-        assertEquals(0, engine.downloads)
+        service.download("fr", "de", wifiOnly = false)
+        assertEquals(listOf("fr" to false, "de" to false), engine.downloadRequests)
     }
 
     @Test
@@ -324,6 +334,7 @@ class MlKitTranslationTest {
         val downloadGate: CompletableDeferred<Unit>? = null,
     ) : MlKitEngine {
         var downloads = 0
+        val downloadRequests = mutableListOf<Pair<String, Boolean>>()
         var opened = 0
         var closed = 0
 
@@ -336,8 +347,9 @@ class MlKitTranslationTest {
 
         var failDownload: MlKitDownloadFailed.Reason? = null
 
-        override suspend fun download(code: String) {
+        override suspend fun download(code: String, wifiOnly: Boolean) {
             downloads++
+            downloadRequests += code to wifiOnly
             downloadGate?.await()
             failDownload?.let { throw MlKitDownloadFailed(it) }
             downloaded += code

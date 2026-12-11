@@ -523,7 +523,8 @@ Translation, and agree to the notice shown at that point.
 The passages and pages you translate with it stay on your device; it
 does not send book text, titles or reading positions anywhere. It needs
 a language model for each language, about 30 MB each, which it downloads
-from Google only after you agree, and only over Wi-Fi. You can delete
+from Google only after you agree. Downloads use Wi-Fi when available. On
+mobile data, Liseur asks you to confirm the download first. You can delete
 those models in Settings, Translation. English is built in.
 
 Google's SDK sends Google diagnostic and usage data about itself,
