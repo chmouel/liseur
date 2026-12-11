@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -710,12 +711,16 @@ private fun AutoScrollSpeedControl(
                 },
             )
 
+            val trackRange = AutoScrollPreference.MIN_STEP.toFloat()..AutoScrollPreference.MAX_STEP.toFloat()
+            val steps = AutoScrollPreference.MAX_STEP - AutoScrollPreference.MIN_STEP - 1
+            val sliderState = remember(steps, trackRange) {
+                SliderState(sliderValue, steps, trackRange)
+            }
+            sliderState.value = sliderValue
             Slider(
-                value = sliderValue,
+                state = sliderState,
                 onValueChange = { sliderValue = AutoScrollPreference.snap(it) },
                 onValueChangeFinished = { onChanged(AutoScrollPreference.snap(sliderValue)) },
-                valueRange = AutoScrollPreference.MIN_STEP.toFloat()..AutoScrollPreference.MAX_STEP.toFloat(),
-                steps = AutoScrollPreference.MAX_STEP - AutoScrollPreference.MIN_STEP - 1,
                 colors = SliderDefaults.colors(
                     thumbColor = palette.accent,
                     activeTrackColor = palette.accent,
@@ -729,8 +734,8 @@ private fun AutoScrollSpeedControl(
                     )
                 },
                 track = { sliderState ->
-                    val fraction = ((sliderState.value - sliderState.valueRange.start) /
-                        (sliderState.valueRange.endInclusive - sliderState.valueRange.start))
+                    val fraction = ((sliderState.value - sliderState.trackRange.start) /
+                        (sliderState.trackRange.endInclusive - sliderState.trackRange.start))
                         .coerceIn(0f, 1f)
                     Canvas(
                         modifier = Modifier

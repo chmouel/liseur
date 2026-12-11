@@ -24,10 +24,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 @RunWith(RobolectricTestRunner::class)
 class ReportingTest {
+    private val captureSuccess = """{"results":{}}"""
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
 
     private fun assertOnlyEvent(server: MockWebServer, reports: PostHogUsageReporting, expected: String, capture: Boolean = true) {
-        server.enqueue(MockResponse(code = 200, body = "{}"))
+        server.enqueue(MockResponse(code = 200, body = captureSuccess))
         if (capture) reports.capture(UsageEvent.BOOK_FINISHED)
         var request: mockwebserver3.RecordedRequest? = null
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
@@ -140,7 +141,7 @@ class ReportingTest {
         val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
         try {
             reports.capture(UsageEvent.TRANSLATION_REQUESTED)
-            server.enqueue(MockResponse(code = 200, body = "{}"))
+            server.enqueue(MockResponse(code = 200, body = captureSuccess))
             reports.providersReady(mapOf("translation_provider" to "gemini"))
             reports.flush()
             val batch = JSONObject(checkNotNull(server.takeRequest(10, TimeUnit.SECONDS)).body!!.utf8()).getJSONArray("batch")
@@ -174,7 +175,7 @@ class ReportingTest {
         val server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
         val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString(), loadProviders = false)
         try {
-            server.enqueue(MockResponse(code = 200, body = "{}"))
+            server.enqueue(MockResponse(code = 200, body = captureSuccess))
             repeat(65) { reports.capture(UsageEvent.TRANSLATION_REQUESTED) }
             reports.flush()
             val batch = JSONObject(checkNotNull(server.takeRequest(10, TimeUnit.SECONDS)).body!!.utf8()).getJSONArray("batch")
@@ -313,7 +314,7 @@ class ReportingTest {
         val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString())
         try {
             reports.setScreen("Library")
-            server.enqueue(MockResponse.Builder().headersDelay(10, TimeUnit.SECONDS).body("{}").build())
+            server.enqueue(MockResponse.Builder().headersDelay(10, TimeUnit.SECONDS).body(captureSuccess).build())
             reports.capture(UsageEvent.BOOK_OPENED)
             reports.flush()
             assertNotNull(server.takeRequest(10, TimeUnit.SECONDS))
@@ -362,14 +363,20 @@ class ReportingTest {
             val host = server.url("/").toString()
             val reports = PostHogUsageReporting(context, token = "phc_test", host = host)
             val first = ReportingPreference(context.noBackupFilesDir).read().installation
-            server.enqueue(MockResponse(code = 200, body = "{}"))
+            server.enqueue(MockResponse(code = 200, body = captureSuccess))
             reports.capture(UsageEvent.BOOK_OPENED)
             reports.flush()
-            val sent = JSONObject(server.takeRequest(10, TimeUnit.SECONDS)!!.body!!.utf8())
+            val request = checkNotNull(server.takeRequest(10, TimeUnit.SECONDS))
+            assertEquals("POST", request.method)
+            assertEquals("/i/v1/analytics/events", request.url.encodedPath)
+            assertEquals("Bearer phc_test", request.headers["Authorization"])
+            val sent = JSONObject(request.body!!.utf8())
+            assertFalse(sent.has("api_key"))
             val event = sent.getJSONArray("batch").getJSONObject(0)
             assertEquals("book_opened", event.getString("event"))
             assertEquals(first, event.getString("distinct_id"))
-            assertEquals(setOf("app_version", "distribution", "feature", "\$process_person_profile"),
+            assertEquals(false, event.getJSONObject("options").get("process_person_profile"))
+            assertEquals(setOf("app_version", "distribution", "feature"),
                 event.getJSONObject("properties").keys().asSequence().toSet())
 
             // Unreachable: the event stays queued on disk until reporting is turned off.
@@ -388,7 +395,7 @@ class ReportingTest {
             reports.setEnabled(true)
             val second = ReportingPreference(context.noBackupFilesDir).read().installation
             assertNotEquals(first, second)
-            server.enqueue(MockResponse(code = 200, body = "{}"))
+            server.enqueue(MockResponse(code = 200, body = captureSuccess))
             reports.capture(UsageEvent.READ_ALOUD_STARTED)
             reports.flush()
             val resent = JSONObject(server.takeRequest(10, TimeUnit.SECONDS)!!.body!!.utf8()).getJSONArray("batch")
@@ -415,7 +422,7 @@ class ReportingTest {
             UsageEvent.VOCABULARY_REVIEW_UNDONE,
         )
         try {
-            repeat(events.size) { server.enqueue(MockResponse(code = 200, body = "{}")) }
+            repeat(events.size) { server.enqueue(MockResponse(code = 200, body = captureSuccess)) }
             events.forEach(reports::capture)
             val expected = events.map { it.wireName }.toSet()
             val received = mutableSetOf<String>()
@@ -431,7 +438,7 @@ class ReportingTest {
                     received += name
                     val properties = sent.getJSONObject("properties")
                     assertEquals("vocabulary", properties.getString("feature"))
-                    assertEquals(setOf("app_version", "distribution", "feature", "\$process_person_profile"), properties.keys().asSequence().toSet())
+                    assertEquals(setOf("app_version", "distribution", "feature"), properties.keys().asSequence().toSet())
                 }
             }
             assertEquals(expected, received)
@@ -457,7 +464,7 @@ class ReportingTest {
             before(UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED)
             disabled(UsageEvent.READING_SESSION_30_PLUS_MIN)
             val current = reports.beginSession()
-            server.enqueue(MockResponse(code = 200, body = "{}"))
+            server.enqueue(MockResponse(code = 200, body = captureSuccess))
             current(UsageEvent.BOOK_FINISHED)
             var request: mockwebserver3.RecordedRequest? = null
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
@@ -554,7 +561,7 @@ class ReportingTest {
         server.start(InetAddress.getByName("127.0.0.1"), 0)
         val reports = PostHogUsageReporting(context, token = "phc_test", host = server.url("/").toString())
         try {
-            server.enqueue(MockResponse(code = 200, body = "{}"))
+            server.enqueue(MockResponse(code = 200, body = captureSuccess))
             reports.capture(
                 UsageEvent.APP_FOREGROUNDED,
                 mapOf(
@@ -572,7 +579,7 @@ class ReportingTest {
             assertEquals("liseur_sync", properties.getString(SERVER_TYPE_PROPERTY))
             assertEquals("gemini", properties.getString("translation_provider"))
             assertEquals(
-                setOf("app_version", "distribution", "feature", "\$process_person_profile", SERVER_TYPE_PROPERTY),
+                setOf("app_version", "distribution", "feature", SERVER_TYPE_PROPERTY),
                 properties.keys().asSequence().toSet() - ReportedProviders.properties,
             )
             assertFalse(properties.toString().contains("private.example"))

@@ -47,6 +47,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1725,8 +1726,14 @@ internal fun CompactSpacingControl(
             }
             val inactiveTrackColor = palette.hairline
 
+            val trackRange = range.min.toFloat()..range.max.toFloat()
+            val steps = range.steps
+            val sliderState = remember(steps, trackRange) {
+                SliderState(thumb, steps, trackRange)
+            }
+            sliderState.value = thumb
             Slider(
-                value = thumb,
+                state = sliderState,
                 enabled = enabled,
                 onValueChange = {
                     scrubbing = true
@@ -1738,8 +1745,6 @@ internal fun CompactSpacingControl(
                     currentValue = committed
                     onChanged(committed)
                 },
-                valueRange = range.min.toFloat()..range.max.toFloat(),
-                steps = range.steps,
                 colors = SliderDefaults.colors(
                     thumbColor = activeTrackColor,
                     activeTrackColor = activeTrackColor,
@@ -1753,8 +1758,8 @@ internal fun CompactSpacingControl(
                     )
                 },
                 track = { sliderState ->
-                    val fraction = ((sliderState.value - sliderState.valueRange.start) /
-                        (sliderState.valueRange.endInclusive - sliderState.valueRange.start))
+                    val fraction = ((sliderState.value - sliderState.trackRange.start) /
+                        (sliderState.trackRange.endInclusive - sliderState.trackRange.start))
                         .coerceIn(0f, 1f)
                     Canvas(
                         modifier = Modifier

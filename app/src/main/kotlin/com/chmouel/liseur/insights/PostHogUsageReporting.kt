@@ -180,7 +180,7 @@ internal class PostHogUsageReporting(
         val http = OkHttpClient.Builder()
             .callTimeout(5, TimeUnit.SECONDS)
             .addInterceptor { chain ->
-                if (!sending.get() || crashing.get() || chain.request().url.encodedPath !in setOf("/batch/", "/batch")) {
+                if (!sending.get() || crashing.get() || chain.request().url.encodedPath != "/i/v1/analytics/events") {
                     throw IOException("Reporting disabled")
                 }
                 chain.proceed(chain.request())
@@ -190,7 +190,6 @@ internal class PostHogUsageReporting(
             projectToken = token,
             host = host,
             preloadFeatureFlags = false,
-            remoteConfig = false,
             personProfiles = PersonProfiles.NEVER,
             setDefaultPersonProperties = false,
             sessionReplay = false,

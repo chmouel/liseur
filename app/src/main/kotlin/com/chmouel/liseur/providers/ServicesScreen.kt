@@ -30,6 +30,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -38,7 +40,6 @@ import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -396,7 +397,7 @@ private fun ServerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             // Typing in the field leaves the list closed: only its arrow opens it.
-                            .menuAnchor(MenuAnchorType.PrimaryEditable, enabled = false)
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = false)
                             .focusRequester(urlFocus)
                             .onLeaving { commit() },
                         singleLine = true,
@@ -408,7 +409,7 @@ private fun ServerScreen(
                                 // Before the anchor, whose own generic label would win.
                                 modifier = Modifier
                                     .semantics { contentDescription = presetsLabel }
-                                    .menuAnchor(MenuAnchorType.SecondaryEditable),
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.SecondaryEditable),
                             )
                         },
                         supportingText = when {
