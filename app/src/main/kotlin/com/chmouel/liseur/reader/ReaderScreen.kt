@@ -6365,6 +6365,11 @@ private fun ReaderSheetHost(
             onFontSelected = onPrefsAction.setFont,
             onFontSizeChanged = onPrefsAction.setFontSize,
             onThemeSelected = onPrefsAction.setTheme,
+            onLightThemeSelected = onPrefsAction.setLightTheme,
+            onDarkThemeSelected = onPrefsAction.setDarkTheme,
+            onAutoNightModeChanged = onPrefsAction.setAutoNightMode,
+            onNightScheduleChanged = onPrefsAction.setNightSchedule,
+            onCustomAccentChanged = onPrefsAction.setCustomAccent,
             onBrightnessChanged = onPrefsAction.setBrightness,
             onOpenAdvanced = {
                 onAdvancedOpenedFromMoreChanged(false)
@@ -6670,6 +6675,11 @@ class ReaderPrefsActions(
     val setFont: (ReadingFont) -> Unit,
     val setFontSize: (Double) -> Unit,
     val setTheme: (ReaderThemeChoice) -> Unit,
+    val setLightTheme: (ReaderTheme.Preset) -> Unit = {},
+    val setDarkTheme: (ReaderTheme.Preset) -> Unit = {},
+    val setAutoNightMode: (Boolean) -> Unit = {},
+    val setNightSchedule: (Int, Int) -> Unit = { _, _ -> },
+    val setCustomAccent: (Int?) -> Unit = {},
     val setLineHeight: (Double?) -> Unit,
     val setPageMargins: (Double?) -> Unit,
     val setTopMargin: (Double?) -> Unit,

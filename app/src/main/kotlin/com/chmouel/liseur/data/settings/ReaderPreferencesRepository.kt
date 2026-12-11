@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -22,6 +23,10 @@ private val Context.readerPrefsStore: DataStore<Preferences> by preferencesDataS
 internal val READER_BACKUP_TYPES = mapOf(
     "font" to BackupValueType.STRING, "font_size" to BackupValueType.DOUBLE,
     "theme" to BackupValueType.STRING, "custom_theme" to BackupValueType.STRING,
+    "light_theme" to BackupValueType.STRING, "dark_theme" to BackupValueType.STRING,
+    "auto_night_mode" to BackupValueType.BOOLEAN,
+    "night_start_minutes" to BackupValueType.INT, "night_end_minutes" to BackupValueType.INT,
+    "custom_accent" to BackupValueType.STRING,
     "line_height" to BackupValueType.DOUBLE,
     "page_margins" to BackupValueType.DOUBLE, "top_margin" to BackupValueType.DOUBLE,
     "bottom_margin" to BackupValueType.DOUBLE, "sync_vertical_margins" to BackupValueType.BOOLEAN,
@@ -74,6 +79,12 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
         val FONT_SIZE = doublePreferencesKey("font_size")
         val THEME = stringPreferencesKey("theme")
         val CUSTOM_THEME = stringPreferencesKey("custom_theme")
+        val LIGHT_THEME = stringPreferencesKey("light_theme")
+        val DARK_THEME = stringPreferencesKey("dark_theme")
+        val AUTO_NIGHT_MODE = booleanPreferencesKey("auto_night_mode")
+        val NIGHT_START_MINUTES = intPreferencesKey("night_start_minutes")
+        val NIGHT_END_MINUTES = intPreferencesKey("night_end_minutes")
+        val CUSTOM_ACCENT = stringPreferencesKey("custom_accent")
         val LINE_HEIGHT = doublePreferencesKey("line_height")
         val PAGE_MARGINS = doublePreferencesKey("page_margins")
         val TOP_MARGIN = doublePreferencesKey("top_margin")
@@ -109,11 +120,26 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
     val prefs: Flow<ReaderPrefs> = store.data.map { p ->
         val themeChoice = ReaderThemeChoice.fromId(p[Keys.THEME])
         val customTheme = ReaderTheme.Custom.parsePair(p[Keys.CUSTOM_THEME])
+        val lightTheme = ReaderTheme.Preset.fromId(p[Keys.LIGHT_THEME])
+            ?.takeUnless { it.isDarkPage }
+            ?: ReaderTheme.LIGHT
+        val darkTheme = ReaderTheme.Preset.fromId(p[Keys.DARK_THEME])
+            ?.takeIf { it.isDarkPage }
+            ?: ReaderTheme.DARK
+        val customAccentRgb = p[Keys.CUSTOM_ACCENT]?.let(::parseHexColor)?.let {
+            (it.value shr 32).toInt() and 0xFFFFFF
+        }
         ReaderPrefs(
             font = ReadingFont.fromId(p[Keys.FONT]),
             fontSize = p[Keys.FONT_SIZE] ?: ReaderPrefs.DEFAULT_FONT_SIZE,
             themeChoice = themeChoice,
             customTheme = customTheme,
+            lightTheme = lightTheme,
+            darkTheme = darkTheme,
+            autoNightMode = p[Keys.AUTO_NIGHT_MODE] ?: false,
+            nightStartMinutes = p[Keys.NIGHT_START_MINUTES] ?: ReaderPrefs.DEFAULT_NIGHT_START_MINUTES,
+            nightEndMinutes = p[Keys.NIGHT_END_MINUTES] ?: ReaderPrefs.DEFAULT_NIGHT_END_MINUTES,
+            customAccentRgb = customAccentRgb,
             lineHeight = p[Keys.LINE_HEIGHT],
             pageMargins = p[Keys.PAGE_MARGINS],
             topMargin = p[Keys.TOP_MARGIN],
@@ -146,11 +172,18 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
         store.edit { it[Keys.FONT_SIZE] = TypographyRange.FONT_SIZE.require(size) }
     }
 
-    suspend fun setTheme(theme: ReaderThemeChoice, rememberCustom: Boolean = true) {
+    suspend fun setTheme(
+        theme: ReaderThemeChoice,
+        rememberCustom: Boolean = true,
+        clearAutoNightMode: Boolean = rememberCustom,
+    ) {
         store.edit {
             it[Keys.THEME] = theme.id
             if (rememberCustom && theme is ReaderThemeChoice.Custom) {
                 it[Keys.CUSTOM_THEME] = theme.theme.pairId
+            }
+            if (clearAutoNightMode) {
+                it[Keys.AUTO_NIGHT_MODE] = false
             }
         }
     }
@@ -158,6 +191,66 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
     suspend fun setCustomTheme(custom: ReaderTheme.Custom?) {
         store.edit {
             if (custom == null) it.remove(Keys.CUSTOM_THEME) else it[Keys.CUSTOM_THEME] = custom.pairId
+        }
+    }
+
+    suspend fun setLightTheme(preset: ReaderTheme.Preset) {
+        val safe = if (preset.isDarkPage) ReaderTheme.LIGHT else preset
+        store.edit { it[Keys.LIGHT_THEME] = safe.id }
+    }
+
+    suspend fun setDarkTheme(preset: ReaderTheme.Preset) {
+        val safe = if (preset.isDarkPage) preset else ReaderTheme.DARK
+        store.edit { it[Keys.DARK_THEME] = safe.id }
+    }
+
+    suspend fun setAutoNightMode(enabled: Boolean, normalizeTheme: Boolean = true) {
+        store.edit {
+            it[Keys.AUTO_NIGHT_MODE] = enabled
+            if (enabled && normalizeTheme) {
+                val currentChoice = ReaderThemeChoice.fromId(it[Keys.THEME])
+                if (currentChoice == ReaderThemeChoice.FOLLOW_APP || currentChoice is ReaderThemeChoice.Custom) {
+                    val lightTheme = ReaderTheme.Preset.fromId(it[Keys.LIGHT_THEME])
+                        ?.takeUnless { preset -> preset.isDarkPage }
+                        ?: ReaderTheme.LIGHT
+                    val darkTheme = ReaderTheme.Preset.fromId(it[Keys.DARK_THEME])
+                        ?.takeIf { preset -> preset.isDarkPage }
+                        ?: ReaderTheme.DARK
+                    val fallbackPreset = if (
+                        currentChoice is ReaderThemeChoice.Custom && currentChoice.theme.isDarkPage
+                    ) {
+                        darkTheme
+                    } else {
+                        lightTheme
+                    }
+                    it[Keys.THEME] = fallbackPreset.id
+                }
+            }
+        }
+    }
+
+    suspend fun setNightSchedule(startMinutes: Int, endMinutes: Int) {
+        store.edit {
+            it[Keys.NIGHT_START_MINUTES] = startMinutes.coerceIn(0, 1439)
+            it[Keys.NIGHT_END_MINUTES] = endMinutes.coerceIn(0, 1439)
+        }
+    }
+
+    suspend fun setNightStartMinutes(minutes: Int) {
+        store.edit { it[Keys.NIGHT_START_MINUTES] = minutes.coerceIn(0, 1439) }
+    }
+
+    suspend fun setNightEndMinutes(minutes: Int) {
+        store.edit { it[Keys.NIGHT_END_MINUTES] = minutes.coerceIn(0, 1439) }
+    }
+
+    suspend fun setCustomAccent(rgb: Int?) {
+        store.edit {
+            if (rgb == null) {
+                it.remove(Keys.CUSTOM_ACCENT)
+            } else {
+                it[Keys.CUSTOM_ACCENT] = "%06X".format(java.util.Locale.ROOT, rgb and 0xFFFFFF)
+            }
         }
     }
 

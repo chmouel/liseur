@@ -69,6 +69,11 @@ fun TypographySheet(
     onFontSelected: (ReadingFont) -> Unit,
     onFontSizeChanged: (Double) -> Unit,
     onThemeSelected: (ReaderThemeChoice) -> Unit,
+    onLightThemeSelected: (ReaderTheme.Preset) -> Unit = {},
+    onDarkThemeSelected: (ReaderTheme.Preset) -> Unit = {},
+    onAutoNightModeChanged: (Boolean) -> Unit = {},
+    onNightScheduleChanged: (Int, Int) -> Unit = { _, _ -> },
+    onCustomAccentChanged: (Int?) -> Unit = {},
     onBrightnessChanged: (Float?) -> Unit,
     onOpenAdvanced: () -> Unit,
     onDismiss: () -> Unit,
@@ -86,10 +91,14 @@ fun TypographySheet(
             val reshapeable = readingCss.honoursAnything
             if (!reshapeable) FixedLayoutNotice()
             ReadingThemeRow(
-                selected = prefs.themeChoice,
+                prefs = prefs,
                 resolved = readingTheme,
-                customTheme = prefs.customTheme,
                 onSelected = onThemeSelected,
+                onLightThemeSelected = onLightThemeSelected,
+                onDarkThemeSelected = onDarkThemeSelected,
+                onAutoNightModeChanged = onAutoNightModeChanged,
+                onNightScheduleChanged = onNightScheduleChanged,
+                onCustomAccentChanged = onCustomAccentChanged,
             )
             ReadingFontSizeSlider(
                 value = prefs.fontSize,

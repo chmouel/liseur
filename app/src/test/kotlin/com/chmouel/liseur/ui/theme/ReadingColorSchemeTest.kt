@@ -245,6 +245,12 @@ class ReadingColorSchemeTest {
 
     @Test
     fun `body text is readable on every surface it can land on`() {
+        assertContrast(
+            "Nocturne page ink on background",
+            ReaderTheme.NOCTURNE.foreground,
+            ReaderTheme.NOCTURNE.background,
+            10.0,
+        )
         eachScheme { where, s ->
             for ((name, surface) in surfacesOf(s)) {
                 assertContrast("$where onSurface on $name", s.onSurface, surface, TEXT)
@@ -349,6 +355,12 @@ class ReadingColorSchemeTest {
         // this change.
         eachScheme { where, s ->
             assertContrast("$where onPrimary on primary", s.onPrimary, s.primary, TEXT)
+            assertContrast(
+                "$where onPrimaryContainer on primaryContainer",
+                s.onPrimaryContainer,
+                s.primaryContainer,
+                TEXT,
+            )
             assertContrast("$where onError on error", s.onError, s.error, TEXT)
         }
     }
@@ -445,6 +457,82 @@ class ReadingColorSchemeTest {
             borderline,
             loadingAccentOn(page, borderline, pageAccent(page, BrandPalette)),
         )
+    }
+
+    @Test
+    fun `custom accent applies when contrast is safe and falls back on e-ink or low contrast`() {
+        val safeDarkAccent = Color(0xFF80CBC4)
+        val darkWithAccent = readingColorScheme(
+            light = BrandPalette.light,
+            dark = BrandPalette.dark,
+            page = ReaderTheme.DARK,
+            eInk = false,
+            customAccent = safeDarkAccent,
+        )
+        assertEquals(safeDarkAccent, darkWithAccent.primary)
+        assertEquals(Color.Black, darkWithAccent.onPrimary)
+
+        val eInkIgnored = readingColorScheme(
+            light = MonoPalette.light,
+            dark = MonoPalette.dark,
+            page = ReaderTheme.DARK,
+            eInk = true,
+            customAccent = safeDarkAccent,
+        )
+        assertEquals(MonoPalette.dark.primary, eInkIgnored.primary)
+
+        // Low-contrast accent against dark page (#202020 on #1F1F1F) falls back to palette primary
+        val unreadableAccent = Color(0xFF202020)
+        val fallbackDark = readingColorScheme(
+            light = BrandPalette.light,
+            dark = BrandPalette.dark,
+            page = ReaderTheme.DARK,
+            eInk = false,
+            customAccent = unreadableAccent,
+        )
+        assertEquals(BrandPalette.dark.primary, fallbackDark.primary)
+
+        // Accepted custom accents keep onPrimaryContainer >= 4.5 on custom themes and dim presets
+        val customBorderlineInk = ReaderTheme.Custom(0xFFFFFF, 0x767676)
+        val customWithBlackAccent = readingColorScheme(
+            light = BrandPalette.light,
+            dark = BrandPalette.dark,
+            page = customBorderlineInk,
+            eInk = false,
+            customAccent = Color.Black,
+        )
+        assertEquals(Color.Black, customWithBlackAccent.primary)
+        assertContrast(
+            "custom(FFFFFF,767676) with Black accent onPrimaryContainer",
+            customWithBlackAccent.onPrimaryContainer,
+            customWithBlackAccent.primaryContainer,
+            TEXT,
+        )
+
+        val accents = listOf(
+            Color.Black,
+            Color.White,
+            Color(0xFF80CBC4),
+            Color(0xFF4CAF50),
+            Color(0xFFE91E63),
+        )
+        for (page in customPages + listOf(customBorderlineInk, ReaderTheme.NIGHT_RED)) {
+            for (accent in accents) {
+                val s = readingColorScheme(
+                    light = BrandPalette.light,
+                    dark = BrandPalette.dark,
+                    page = page,
+                    eInk = false,
+                    customAccent = accent,
+                )
+                assertContrast(
+                    "$page with accent $accent onPrimaryContainer on primaryContainer",
+                    s.onPrimaryContainer,
+                    s.primaryContainer,
+                    TEXT,
+                )
+            }
+        }
     }
 
     @Test

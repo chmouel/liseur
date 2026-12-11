@@ -152,6 +152,11 @@ sealed interface ReaderTheme {
     ) : ReaderTheme {
         LIGHT("light", "Light", Color(0xFFFFFFFF), Color(0xFF1A1A1A)),
         SEPIA("sepia", "Sepia", Color(0xFFF6EFDF), Color(0xFF3D3229)),
+        DAY("day", "Day", Color(0xFFF8F8F8), Color(0xFF222222)),
+        WARM_PAPER("warm_paper", "Warm paper", Color(0xFFFAF5EB), Color(0xFF2B2520)),
+        PARCHMENT("parchment", "Parchment", Color(0xFFEBDCC0), Color(0xFF3B2E1E)),
+        SAND("sand", "Sand", Color(0xFFE8DFD1), Color(0xFF332B24)),
+        SAGE("sage", "Sage", Color(0xFFDFF2DF), Color(0xFF1E3520)),
         DARK("dark", "Dark", Color(0xFF1F1F1F), Color(0xFFCECECE)),
         BLACK("black", "Black", Color(0xFF000000), Color(0xFFB8B8B8)),
 
@@ -163,6 +168,10 @@ sealed interface ReaderTheme {
         AMBER("amber", "Amber", Color(0xFF18120C), Color(0xFFD4A373)),
         NIGHT_RED("night_red", "Night red", Color(0xFF000000), Color(0xFFC8605A)),
         CHARCOAL("charcoal", "Charcoal", Color(0xFF211E1A), Color(0xFFC9BEAD)),
+        TWILIGHT("twilight", "Twilight", Color(0xFF2B2730), Color(0xFFC4BFC9)),
+        CONSOLE("console", "Console", Color(0xFF0D1117), Color(0xFF58C472)),
+        MIDNIGHT("midnight", "Midnight", Color(0xFF1A2233), Color(0xFFC8D3E6)),
+        NOCTURNE("nocturne", "Nocturne", Color(0xFF14131C), Color(0xFFD8CBB8)),
         ;
 
         override val chromeForeground: Color
@@ -180,8 +189,8 @@ sealed interface ReaderTheme {
          */
         override val isDarkPage: Boolean
             get() = when (this) {
-                LIGHT, SEPIA -> false
-                DARK, BLACK, AMBER, NIGHT_RED, CHARCOAL -> true
+                LIGHT, SEPIA, DAY, WARM_PAPER, PARCHMENT, SAND, SAGE -> false
+                DARK, BLACK, AMBER, NIGHT_RED, CHARCOAL, TWILIGHT, CONSOLE, MIDNIGHT, NOCTURNE -> true
             }
 
         /**
@@ -192,8 +201,8 @@ sealed interface ReaderTheme {
          */
         override val isHued: Boolean
             get() = when (this) {
-                LIGHT, SEPIA, DARK, BLACK -> false
-                AMBER, NIGHT_RED, CHARCOAL -> true
+                LIGHT, SEPIA, DAY, WARM_PAPER, PARCHMENT, SAND, DARK, BLACK -> false
+                SAGE, AMBER, NIGHT_RED, CHARCOAL, TWILIGHT, CONSOLE, MIDNIGHT, NOCTURNE -> true
             }
 
         /**
@@ -206,6 +215,13 @@ sealed interface ReaderTheme {
          */
         override val isDim: Boolean
             get() = this == NIGHT_RED
+
+        companion object {
+            val lightPresets: List<Preset> = entries.filterNot { it.isDarkPage }
+            val darkPresets: List<Preset> = entries.filter { it.isDarkPage }
+
+            fun fromId(id: String?): Preset? = entries.firstOrNull { it.id == id }
+        }
     }
 
     /**
@@ -278,17 +294,26 @@ sealed interface ReaderTheme {
     }
 
     companion object {
-        val LIGHT = Preset.LIGHT
-        val SEPIA = Preset.SEPIA
-        val DARK = Preset.DARK
-        val BLACK = Preset.BLACK
-        val AMBER = Preset.AMBER
-        val NIGHT_RED = Preset.NIGHT_RED
-        val CHARCOAL = Preset.CHARCOAL
+        val LIGHT get() = Preset.LIGHT
+        val SEPIA get() = Preset.SEPIA
+        val DAY get() = Preset.DAY
+        val WARM_PAPER get() = Preset.WARM_PAPER
+        val PARCHMENT get() = Preset.PARCHMENT
+        val SAND get() = Preset.SAND
+        val SAGE get() = Preset.SAGE
+        val DARK get() = Preset.DARK
+        val BLACK get() = Preset.BLACK
+        val AMBER get() = Preset.AMBER
+        val NIGHT_RED get() = Preset.NIGHT_RED
+        val CHARCOAL get() = Preset.CHARCOAL
+        val TWILIGHT get() = Preset.TWILIGHT
+        val CONSOLE get() = Preset.CONSOLE
+        val MIDNIGHT get() = Preset.MIDNIGHT
+        val NOCTURNE get() = Preset.NOCTURNE
 
-        val entries: List<Preset> = Preset.entries
+        val entries: List<Preset> get() = Preset.entries
 
-        val Default: ReaderTheme = LIGHT
+        val Default: ReaderTheme get() = Preset.LIGHT
 
         fun fromId(id: String?): ReaderTheme =
             entries.firstOrNull { it.id == id } ?: Custom.fromId(id) ?: Default
@@ -330,11 +355,20 @@ sealed interface ReaderThemeChoice {
         FOLLOW_APP("follow_app", null),
         LIGHT("light", ReaderTheme.LIGHT),
         SEPIA("sepia", ReaderTheme.SEPIA),
+        DAY("day", ReaderTheme.DAY),
+        WARM_PAPER("warm_paper", ReaderTheme.WARM_PAPER),
+        PARCHMENT("parchment", ReaderTheme.PARCHMENT),
+        SAND("sand", ReaderTheme.SAND),
+        SAGE("sage", ReaderTheme.SAGE),
         DARK("dark", ReaderTheme.DARK),
         BLACK("black", ReaderTheme.BLACK),
         AMBER("amber", ReaderTheme.AMBER),
         NIGHT_RED("night_red", ReaderTheme.NIGHT_RED),
         CHARCOAL("charcoal", ReaderTheme.CHARCOAL),
+        TWILIGHT("twilight", ReaderTheme.TWILIGHT),
+        CONSOLE("console", ReaderTheme.CONSOLE),
+        MIDNIGHT("midnight", ReaderTheme.MIDNIGHT),
+        NOCTURNE("nocturne", ReaderTheme.NOCTURNE),
     }
 
     data class Custom(val theme: ReaderTheme.Custom) : ReaderThemeChoice {
@@ -362,38 +396,79 @@ sealed interface ReaderThemeChoice {
         if (eInk && chosen is ReaderTheme.Custom) {
             return if (chosen.isDarkPage) ReaderTheme.BLACK else ReaderTheme.LIGHT
         }
-        if (eInk && chosen.isHued) return ReaderTheme.BLACK
+        if (eInk && chosen.isHued) {
+            return if (chosen.isDarkPage) ReaderTheme.BLACK else ReaderTheme.LIGHT
+        }
         return chosen
     }
 
     /** Whether the picker offers this choice on the current screen. */
     fun offeredOn(eInk: Boolean): Boolean = !(eInk && palette?.isHued == true)
 
-    /** A warm night palette, offered behind the theme row's "Low light" swatch. */
-    val isLowLight: Boolean get() = this is Preset && palette?.isHued == true
-
     companion object {
         val FOLLOW_APP = Preset.FOLLOW_APP
         val LIGHT = Preset.LIGHT
         val SEPIA = Preset.SEPIA
+        val DAY = Preset.DAY
+        val WARM_PAPER = Preset.WARM_PAPER
+        val PARCHMENT = Preset.PARCHMENT
+        val SAND = Preset.SAND
+        val SAGE = Preset.SAGE
         val DARK = Preset.DARK
         val BLACK = Preset.BLACK
         val AMBER = Preset.AMBER
         val NIGHT_RED = Preset.NIGHT_RED
         val CHARCOAL = Preset.CHARCOAL
+        val TWILIGHT = Preset.TWILIGHT
+        val CONSOLE = Preset.CONSOLE
+        val MIDNIGHT = Preset.MIDNIGHT
+        val NOCTURNE = Preset.NOCTURNE
 
         val Default: ReaderThemeChoice = FOLLOW_APP
 
         val entries: List<Preset> = Preset.entries
 
-        val everyday: List<ReaderThemeChoice> = entries.filterNot { it.isLowLight }
-
-        val lowLight: List<ReaderThemeChoice> = entries.filter { it.isLowLight }
+        fun fromPreset(preset: ReaderTheme.Preset): Preset =
+            entries.first { it.palette == preset }
 
         fun fromId(id: String?): ReaderThemeChoice =
             entries.firstOrNull { it.id == id }
                 ?: ReaderTheme.Custom.fromId(id)?.let(::Custom)
                 ?: Default
+    }
+}
+
+/**
+ * Minutes elapsed since midnight in the device's current time zone, `0..1439`.
+ */
+fun currentMinutesOfDay(): Int {
+    val now = java.time.LocalTime.now()
+    return now.hour * 60 + now.minute
+}
+
+/**
+ * Formats minutes since midnight (`0..1439`) as zero-padded `HH:mm`.
+ */
+fun formatMinutesOfDay(minutes: Int): String {
+    val clamped = minutes.coerceIn(0, 1439)
+    return "%02d:%02d".format(Locale.ROOT, clamped / 60, clamped % 60)
+}
+
+/**
+ * Whether [nowMinutes] falls inside the scheduled night window `[startMinutes, endMinutes)`.
+ *
+ * When `startMinutes > endMinutes` the window spans midnight (`now >= start || now < end`);
+ * when `startMinutes < endMinutes` it stays within one day (`now in start until end`);
+ * when equal the window is empty (`false`).
+ */
+fun isNightTime(nowMinutes: Int, startMinutes: Int, endMinutes: Int): Boolean {
+    val now = nowMinutes.coerceIn(0, 1439)
+    val start = startMinutes.coerceIn(0, 1439)
+    val end = endMinutes.coerceIn(0, 1439)
+    return when {
+        start == end -> false
+        start < end -> now in start until end
+        else -> now >= start || now < end
     }
 }
 
@@ -1080,6 +1155,12 @@ data class ReaderPrefs(
     val fontSize: Double = DEFAULT_FONT_SIZE,
     val themeChoice: ReaderThemeChoice = ReaderThemeChoice.Default,
     val customTheme: ReaderTheme.Custom? = null,
+    val lightTheme: ReaderTheme.Preset = ReaderTheme.LIGHT,
+    val darkTheme: ReaderTheme.Preset = ReaderTheme.DARK,
+    val autoNightMode: Boolean = false,
+    val nightStartMinutes: Int = DEFAULT_NIGHT_START_MINUTES,
+    val nightEndMinutes: Int = DEFAULT_NIGHT_END_MINUTES,
+    val customAccentRgb: Int? = null,
     val lineHeight: Double? = null,
     val pageMargins: Double? = null,
     val topMargin: Double? = null,
@@ -1099,9 +1180,39 @@ data class ReaderPrefs(
     val wordSpacing: Double? = null,
     val paragraphSpacing: Double? = null,
 ) {
+    val customAccent: Color?
+        get() = customAccentRgb?.let { Color((it and RGB_MASK) or OPAQUE_ALPHA) }
+
+    fun resolveTheme(
+        appIsDark: Boolean,
+        nowMinutes: Int = currentMinutesOfDay(),
+        eInk: Boolean = false,
+    ): ReaderTheme {
+        val safeLight = if (lightTheme.isDarkPage) ReaderTheme.LIGHT else lightTheme
+        val safeDark = if (darkTheme.isDarkPage) darkTheme else ReaderTheme.DARK
+        return when {
+            themeChoice is ReaderThemeChoice.Custom -> themeChoice.resolve(appIsDark, eInk)
+            autoNightMode -> {
+                val chosen = if (isNightTime(nowMinutes, nightStartMinutes, nightEndMinutes)) {
+                    safeDark
+                } else {
+                    safeLight
+                }
+                ReaderThemeChoice.fromPreset(chosen).resolve(appIsDark, eInk)
+            }
+            themeChoice == ReaderThemeChoice.FOLLOW_APP -> {
+                val chosen = if (appIsDark) safeDark else safeLight
+                ReaderThemeChoice.fromPreset(chosen).resolve(appIsDark, eInk)
+            }
+            else -> themeChoice.resolve(appIsDark, eInk)
+        }
+    }
+
     companion object {
         const val MIN_FONT_SIZE = 0.6
         const val MAX_FONT_SIZE = 2.5
+        const val DEFAULT_NIGHT_START_MINUTES = 18 * 60
+        const val DEFAULT_NIGHT_END_MINUTES = 6 * 60
 
         /**
          * How many sizes the reader can actually choose between.
@@ -1145,6 +1256,11 @@ data class ReaderPrefs(
  */
 fun ReaderPrefs.sanitized(): ReaderPrefs = copy(
     fontSize = TypographyRange.FONT_SIZE.require(fontSize),
+    lightTheme = if (lightTheme.isDarkPage) ReaderTheme.LIGHT else lightTheme,
+    darkTheme = if (darkTheme.isDarkPage) darkTheme else ReaderTheme.DARK,
+    nightStartMinutes = nightStartMinutes.coerceIn(0, 1439),
+    nightEndMinutes = nightEndMinutes.coerceIn(0, 1439),
+    customAccentRgb = customAccentRgb?.and(RGB_MASK),
     lineHeight = TypographyRange.LINE_HEIGHT.sanitize(lineHeight),
     pageMargins = TypographyRange.PAGE_MARGINS.sanitize(pageMargins),
     topMargin = TypographyRange.VERTICAL_MARGINS.sanitize(topMargin),

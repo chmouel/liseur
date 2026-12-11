@@ -381,4 +381,95 @@ class ReaderPreferencesRepositoryTest {
         assertEquals(ReaderThemeChoice.Custom(custom), repo.prefs.first().themeChoice)
         assertNull(repo.prefs.first().customTheme)
     }
+
+    @Test
+    fun `light, dark, night schedule, and custom accent round-trip and sanitize`() = runTest {
+        val data = store()
+        val repo = ReaderPreferencesRepository(data)
+
+        repo.setLightTheme(ReaderTheme.WARM_PAPER)
+        repo.setDarkTheme(ReaderTheme.MIDNIGHT)
+        repo.setAutoNightMode(true)
+        repo.setNightSchedule(21 * 60 + 30, 6 * 60 + 15)
+        repo.setCustomAccent(0x4CAF50)
+
+        val prefs = repo.prefs.first()
+        assertEquals(ReaderTheme.WARM_PAPER, prefs.lightTheme)
+        assertEquals(ReaderTheme.MIDNIGHT, prefs.darkTheme)
+        assertTrue(prefs.autoNightMode)
+        assertEquals(21 * 60 + 30, prefs.nightStartMinutes)
+        assertEquals(6 * 60 + 15, prefs.nightEndMinutes)
+        assertEquals(0x4CAF50, prefs.customAccentRgb)
+
+        // Mismatched presets coerce to safe defaults
+        repo.setLightTheme(ReaderTheme.BLACK)
+        repo.setDarkTheme(ReaderTheme.SEPIA)
+        repo.setCustomAccent(null)
+        val after = repo.prefs.first()
+        assertEquals(ReaderTheme.LIGHT, after.lightTheme)
+        assertEquals(ReaderTheme.DARK, after.darkTheme)
+        assertNull(after.customAccentRgb)
+    }
+
+    @Test
+    fun `enabling auto night mode from custom, follow system, or manual presets activates scheduling atomically`() = runTest {
+        val data = store()
+        val repo = ReaderPreferencesRepository(data)
+        val custom = ReaderTheme.Custom(0x002B36, 0xA8B5B5)
+
+        repo.setLightTheme(ReaderTheme.WARM_PAPER)
+        repo.setDarkTheme(ReaderTheme.MIDNIGHT)
+
+        // Custom -> Auto night mode replaces active themeChoice with preset while preserving customTheme
+        repo.setTheme(ReaderThemeChoice.Custom(custom))
+        assertFalse(repo.prefs.first().autoNightMode)
+        repo.setAutoNightMode(true)
+        val fromCustom = repo.prefs.first()
+        assertTrue(fromCustom.autoNightMode)
+        assertEquals(ReaderThemeChoice.MIDNIGHT, fromCustom.themeChoice)
+        assertEquals(custom, fromCustom.customTheme)
+        assertEquals(ReaderTheme.WARM_PAPER, fromCustom.resolveTheme(appIsDark = true, nowMinutes = 12 * 60))
+        assertEquals(ReaderTheme.MIDNIGHT, fromCustom.resolveTheme(appIsDark = false, nowMinutes = 23 * 60))
+
+        // Switching to Follow System atomically turns off Auto night mode, and re-enabling switches off Follow System
+        repo.setTheme(ReaderThemeChoice.FOLLOW_APP)
+        val atFollow = repo.prefs.first()
+        assertFalse(atFollow.autoNightMode)
+        assertEquals(ReaderThemeChoice.FOLLOW_APP, atFollow.themeChoice)
+        assertEquals(custom, atFollow.customTheme)
+
+        repo.setAutoNightMode(true)
+        val fromFollow = repo.prefs.first()
+        assertTrue(fromFollow.autoNightMode)
+        assertEquals(ReaderThemeChoice.WARM_PAPER, fromFollow.themeChoice)
+        assertEquals(custom, fromFollow.customTheme)
+        assertEquals(ReaderTheme.WARM_PAPER, fromFollow.resolveTheme(appIsDark = true, nowMinutes = 12 * 60))
+        assertEquals(ReaderTheme.MIDNIGHT, fromFollow.resolveTheme(appIsDark = false, nowMinutes = 23 * 60))
+
+        // Switching to Light or Dark preset atomically turns off Auto night mode, and re-enabling works
+        repo.setTheme(ReaderThemeChoice.SEPIA)
+        val atLight = repo.prefs.first()
+        assertFalse(atLight.autoNightMode)
+        assertEquals(ReaderThemeChoice.SEPIA, atLight.themeChoice)
+
+        repo.setAutoNightMode(true)
+        val fromLight = repo.prefs.first()
+        assertTrue(fromLight.autoNightMode)
+        assertEquals(ReaderThemeChoice.SEPIA, fromLight.themeChoice)
+        assertEquals(ReaderTheme.WARM_PAPER, fromLight.resolveTheme(appIsDark = true, nowMinutes = 12 * 60))
+        assertEquals(ReaderTheme.MIDNIGHT, fromLight.resolveTheme(appIsDark = false, nowMinutes = 23 * 60))
+
+        repo.setTheme(ReaderThemeChoice.DARK)
+        val atDark = repo.prefs.first()
+        assertFalse(atDark.autoNightMode)
+        assertEquals(ReaderThemeChoice.DARK, atDark.themeChoice)
+
+        repo.setAutoNightMode(true)
+        repo.setTheme(ReaderThemeChoice.NOCTURNE)
+        val atNocturne = repo.prefs.first()
+        assertFalse(atNocturne.autoNightMode)
+        assertEquals(ReaderThemeChoice.NOCTURNE, atNocturne.themeChoice)
+        assertEquals(ReaderTheme.NOCTURNE, atNocturne.resolveTheme(appIsDark = false, nowMinutes = 12 * 60))
+        assertEquals(ReaderTheme.BLACK, atNocturne.resolveTheme(appIsDark = false, nowMinutes = 12 * 60, eInk = true))
+    }
 }

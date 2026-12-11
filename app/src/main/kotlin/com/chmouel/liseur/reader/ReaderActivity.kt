@@ -59,6 +59,7 @@ import com.chmouel.liseur.data.settings.readingCssFor
 import com.chmouel.liseur.reader.footnotes.SameDocumentClicks
 import com.chmouel.liseur.reader.footnotes.sameDocumentDestination
 import com.chmouel.liseur.ui.reading.FineTypographyActions
+import com.chmouel.liseur.ui.reading.rememberCurrentMinutesOfDay
 import org.readium.r2.shared.publication.Layout
 import org.readium.r2.shared.publication.ReadingProgression as PublicationReadingProgression
 import com.chmouel.liseur.ui.UploadBookOfferDialog
@@ -251,10 +252,15 @@ class ReaderActivity : FragmentActivity() {
             val settings = appSettings ?: AppSettings()
             val appIsDark = settings.themeMode.isDark()
             val eInkDevice = remember { isEInkDevice(packageManager) }
+            val nowMinutes = rememberCurrentMinutesOfDay(readerPrefs?.autoNightMode == true)
             val readingPage = if (appSettings == null) {
                 null
             } else {
-                readerPrefs?.themeChoice?.resolve(appIsDark, settings.eInkMode.resolve(eInkDevice))
+                readerPrefs?.resolveTheme(
+                    appIsDark = appIsDark,
+                    nowMinutes = nowMinutes,
+                    eInk = settings.eInkMode.resolve(eInkDevice),
+                )
             }
             SystemBarIcons(dark = readingPage?.isDarkPage ?: appIsDark)
             LaunchedEffect(readingPage?.isDarkPage) { readingPage?.let(::showPagesAs) }
@@ -265,6 +271,7 @@ class ReaderActivity : FragmentActivity() {
                     eInk = LocalEInk.current,
                     colorEInk = settings.colorEInk,
                     readingPage = readingPage,
+                    customAccent = readerPrefs?.customAccent,
                 ) {
                     // One rule for both spinners below. They are the same
                     // wait seen from either side of the preferences
@@ -681,6 +688,11 @@ class ReaderActivity : FragmentActivity() {
                                             setFont = viewModel::setFont,
                                             setFontSize = viewModel::setFontSize,
                                             setTheme = viewModel::setTheme,
+                                            setLightTheme = viewModel::setLightTheme,
+                                            setDarkTheme = viewModel::setDarkTheme,
+                                            setAutoNightMode = viewModel::setAutoNightMode,
+                                            setNightSchedule = viewModel::setNightSchedule,
+                                            setCustomAccent = viewModel::setCustomAccent,
                                             setLineHeight = viewModel::setLineHeight,
                                             setPageMargins = viewModel::setPageMargins,
                                             setTopMargin = viewModel::setTopMargin,

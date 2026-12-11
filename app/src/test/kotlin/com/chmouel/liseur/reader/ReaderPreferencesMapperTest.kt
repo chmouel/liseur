@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader
 
+import androidx.compose.ui.graphics.toArgb
 import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ReaderPrefs
@@ -136,6 +137,35 @@ class ReaderPreferencesMapperTest {
         assertEquals(Theme.DARK, dark.theme)
         assertEquals(Theme.DARK, black.theme)
         assertNotEquals(dark.backgroundColor, black.backgroundColor)
+    }
+
+    @Test
+    fun `new ReadEra presets map to Readium themes with exact colours`() {
+        val expectations = listOf(
+            ReaderTheme.DAY to Theme.LIGHT,
+            ReaderTheme.WARM_PAPER to Theme.LIGHT,
+            ReaderTheme.SAGE to Theme.LIGHT,
+            ReaderTheme.PARCHMENT to Theme.SEPIA,
+            ReaderTheme.SAND to Theme.SEPIA,
+            ReaderTheme.TWILIGHT to Theme.DARK,
+            ReaderTheme.CONSOLE to Theme.DARK,
+            ReaderTheme.MIDNIGHT to Theme.DARK,
+            ReaderTheme.NOCTURNE to Theme.DARK,
+        )
+        for ((preset, expectedTheme) in expectations) {
+            val prefs = ReaderPrefs().toEpubPreferences(preset)
+            assertEquals("theme of $preset", expectedTheme, prefs.theme)
+            assertEquals(
+                "backgroundColor of $preset",
+                org.readium.r2.navigator.preferences.Color(preset.background.toArgb()),
+                prefs.backgroundColor,
+            )
+            assertEquals(
+                "textColor of $preset",
+                org.readium.r2.navigator.preferences.Color(preset.foreground.toArgb()),
+                prefs.textColor,
+            )
+        }
     }
 
     @Test
