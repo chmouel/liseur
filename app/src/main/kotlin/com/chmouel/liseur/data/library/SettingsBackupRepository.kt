@@ -1644,6 +1644,8 @@ class SettingsBackupRepository internal constructor(
         }
         validateIds(reader, mapOf(
             "font" to com.chmouel.liseur.data.settings.ReaderFont.entries.map { it.id }.toSet(),
+            "light_theme" to com.chmouel.liseur.data.settings.ReaderTheme.Preset.lightPresets.map { it.id }.toSet(),
+            "dark_theme" to com.chmouel.liseur.data.settings.ReaderTheme.Preset.darkPresets.map { it.id }.toSet(),
             "page_turn_style" to com.chmouel.liseur.data.settings.PageTurnStyle.entries.map { it.id }.toSet(),
             "footer_mode" to com.chmouel.liseur.data.settings.FooterMode.entries.map { it.id }.toSet(),
             "footer_left" to com.chmouel.liseur.data.settings.FooterField.entries.map { it.id }.toSet(),
@@ -1663,6 +1665,14 @@ class SettingsBackupRepository internal constructor(
             com.chmouel.liseur.data.settings.ReaderTheme.Custom.parsePair(reader.getString("custom_theme")) == null
         ) {
             throw IllegalArgumentException("Unsupported setting value: custom_theme")
+        }
+        if (reader.has("custom_accent")) {
+            val rawAccent = reader.getString("custom_accent")
+            val parsed = com.chmouel.liseur.data.settings.parseHexColor(rawAccent)
+            val canonical = parsed?.let { com.chmouel.liseur.data.settings.formatHex(it).removePrefix("#") }
+            if (canonical == null || canonical != rawAccent) {
+                throw IllegalArgumentException("Unsupported setting value: custom_accent")
+            }
         }
         validateReaderNumbers(reader)
     }
@@ -1720,6 +1730,14 @@ class SettingsBackupRepository internal constructor(
                 abs(speed - speed.roundToInt()) > NUMBER_EPSILON
             ) {
                 throw IllegalArgumentException("Invalid auto-scroll speed")
+            }
+        }
+        for (key in listOf("night_start_minutes", "night_end_minutes")) {
+            if (reader.has(key)) {
+                val minutes = reader.getDouble(key)
+                if (minutes !in 0.0..1439.0 || abs(minutes - minutes.roundToInt()) > NUMBER_EPSILON) {
+                    throw IllegalArgumentException("Invalid $key")
+                }
             }
         }
     }

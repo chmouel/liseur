@@ -70,6 +70,7 @@ import com.chmouel.liseur.ui.reading.previewLetterSpacing
 import com.chmouel.liseur.ui.reading.previewParagraphGapSp
 import com.chmouel.liseur.ui.reading.previewTextAlign
 import com.chmouel.liseur.ui.reading.readingFamily
+import com.chmouel.liseur.ui.reading.rememberCurrentMinutesOfDay
 import com.chmouel.liseur.ui.reading.rememberFontLibrary
 import com.chmouel.liseur.ui.reading.resetAppearanceTab
 import com.chmouel.liseur.ui.reading.resolveAdvancedPalette
@@ -100,6 +101,11 @@ fun ReadingAppearanceScreen(
     prefs: ReaderPrefs,
     appIsDark: Boolean,
     onTheme: (ReaderThemeChoice) -> Unit,
+    onLightTheme: (ReaderTheme.Preset) -> Unit = {},
+    onDarkTheme: (ReaderTheme.Preset) -> Unit = {},
+    onAutoNightMode: (Boolean) -> Unit = {},
+    onNightSchedule: (Int, Int) -> Unit = { _, _ -> },
+    onCustomAccent: (Int?) -> Unit = {},
     onFont: (ReadingFont) -> Unit,
     onFontSize: (Double) -> Unit,
     onLineHeight: (Double?) -> Unit,
@@ -118,7 +124,8 @@ fun ReadingAppearanceScreen(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val eInk = LocalEInk.current
-    val resolved = prefs.themeChoice.resolve(appIsDark, eInk)
+    val nowMinutes = rememberCurrentMinutesOfDay(prefs.autoNightMode)
+    val resolved = prefs.resolveTheme(appIsDark, nowMinutes, eInk)
     val palette = resolveAdvancedPalette(MaterialTheme.colorScheme, eInk)
 
     Scaffold(
@@ -157,10 +164,14 @@ fun ReadingAppearanceScreen(
                     ) {
                         Column(Modifier.settingsAnchor(SettingsEntries.ReaderTheme)) {
                             ReadingThemeRow(
-                                selected = prefs.themeChoice,
+                                prefs = prefs,
                                 resolved = resolved,
-                                customTheme = prefs.customTheme,
                                 onSelected = onTheme,
+                                onLightThemeSelected = onLightTheme,
+                                onDarkThemeSelected = onDarkTheme,
+                                onAutoNightModeChanged = onAutoNightMode,
+                                onNightScheduleChanged = onNightSchedule,
+                                onCustomAccentChanged = onCustomAccent,
                             )
                         }
                         Column(Modifier.settingsAnchor(SettingsEntries.FontSize)) {

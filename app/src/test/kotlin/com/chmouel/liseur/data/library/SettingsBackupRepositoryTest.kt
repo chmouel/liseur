@@ -984,7 +984,13 @@ class SettingsBackupRepositoryTest {
                 "reader",
                 JSONObject()
                     .put("theme", "custom:002B36:A8B5B5")
-                    .put("custom_theme", "002B36:A8B5B5"),
+                    .put("custom_theme", "002B36:A8B5B5")
+                    .put("light_theme", "warm_paper")
+                    .put("dark_theme", "nocturne")
+                    .put("auto_night_mode", true)
+                    .put("night_start_minutes", 1200)
+                    .put("night_end_minutes", 360)
+                    .put("custom_accent", "4CAF50"),
             )
         val backup = archive("custom-theme.zip", payload)
 
@@ -997,6 +1003,12 @@ class SettingsBackupRepositoryTest {
             reader.prefs.first().themeChoice.id,
         )
         assertEquals("002B36:A8B5B5", reader.prefs.first().customTheme?.pairId)
+        assertEquals("warm_paper", reader.prefs.first().lightTheme.id)
+        assertEquals("nocturne", reader.prefs.first().darkTheme.id)
+        assertTrue(reader.prefs.first().autoNightMode)
+        assertEquals(1200, reader.prefs.first().nightStartMinutes)
+        assertEquals(360, reader.prefs.first().nightEndMinutes)
+        assertEquals(0x4CAF50, reader.prefs.first().customAccentRgb)
     }
 
     @Test
@@ -1014,6 +1026,12 @@ class SettingsBackupRepositoryTest {
             JSONObject().put("custom_theme", "002B36:FFF"),
             JSONObject().put("custom_theme", "FF002B36:A8B5B5"),
             JSONObject().put("custom_theme", "002B36:FFA8B5B5"),
+            JSONObject().put("light_theme", "midnight"),
+            JSONObject().put("light_theme", "nocturne"),
+            JSONObject().put("dark_theme", "warm_paper"),
+            JSONObject().put("night_start_minutes", 1440),
+            JSONObject().put("night_end_minutes", -1),
+            JSONObject().put("custom_accent", "#4CAF50"),
         )
 
         invalidReaderSettings.forEachIndexed { index, readerSettings ->

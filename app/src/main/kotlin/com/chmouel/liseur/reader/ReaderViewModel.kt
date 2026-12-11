@@ -3397,6 +3397,21 @@ class ReaderViewModel(
 
     fun setTheme(theme: ReaderThemeChoice) = viewModelScope.launch { prefsRepo.setTheme(theme) }
 
+    fun setLightTheme(preset: com.chmouel.liseur.data.settings.ReaderTheme.Preset) =
+        viewModelScope.launch { prefsRepo.setLightTheme(preset) }
+
+    fun setDarkTheme(preset: com.chmouel.liseur.data.settings.ReaderTheme.Preset) =
+        viewModelScope.launch { prefsRepo.setDarkTheme(preset) }
+
+    fun setAutoNightMode(enabled: Boolean) =
+        viewModelScope.launch { prefsRepo.setAutoNightMode(enabled) }
+
+    fun setNightSchedule(startMinutes: Int, endMinutes: Int) =
+        viewModelScope.launch { prefsRepo.setNightSchedule(startMinutes, endMinutes) }
+
+    fun setCustomAccent(rgb: Int?) =
+        viewModelScope.launch { prefsRepo.setCustomAccent(rgb) }
+
     fun setLineHeight(value: Double?) = typography(
         shared = { prefsRepo.setLineHeight(value) },
         own = { it.copy(lineHeight = TypographyRange.LINE_HEIGHT.sanitize(value)) },

@@ -1222,6 +1222,13 @@ private fun LiseurApp(
                             prefs = readerPrefs,
                             appIsDark = appIsDark,
                             onTheme = { scope.launch { readerPreferences.setTheme(it) } },
+                            onLightTheme = { scope.launch { readerPreferences.setLightTheme(it) } },
+                            onDarkTheme = { scope.launch { readerPreferences.setDarkTheme(it) } },
+                            onAutoNightMode = { scope.launch { readerPreferences.setAutoNightMode(it) } },
+                            onNightSchedule = { start, end ->
+                                scope.launch { readerPreferences.setNightSchedule(start, end) }
+                            },
+                            onCustomAccent = { scope.launch { readerPreferences.setCustomAccent(it) } },
                             onFont = { scope.launch { readerPreferences.setFont(it) } },
                             onFontSize = { scope.launch { readerPreferences.setFontSize(it) } },
                             onLineHeight = { scope.launch { readerPreferences.setLineHeight(it) } },

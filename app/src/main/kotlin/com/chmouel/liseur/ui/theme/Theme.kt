@@ -307,6 +307,7 @@ fun LiseurTheme(
      * [readingColorScheme].
      */
     readingPage: ReaderTheme? = null,
+    customAccent: Color? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -318,6 +319,7 @@ fun LiseurTheme(
             dark = pair.dark,
             page = readingPage,
             eInk = eInk,
+            customAccent = customAccent,
         )
     } else {
         schemeFor(dark = darkTheme, eInk = palette, dynamicColor = dynamicColor)

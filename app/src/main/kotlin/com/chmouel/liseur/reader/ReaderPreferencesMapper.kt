@@ -72,10 +72,17 @@ fun ReaderPrefs.toEpubPreferences(
         fontSize = prefs.fontSize,
         scroll = scroll,
         theme = when (theme) {
-            ReaderTheme.Preset.LIGHT -> Theme.LIGHT
-            ReaderTheme.Preset.SEPIA -> Theme.SEPIA
+            ReaderTheme.Preset.LIGHT, ReaderTheme.Preset.DAY,
+            ReaderTheme.Preset.WARM_PAPER, ReaderTheme.Preset.SAGE,
+            -> Theme.LIGHT
+            ReaderTheme.Preset.SEPIA, ReaderTheme.Preset.PARCHMENT,
+            ReaderTheme.Preset.SAND,
+            -> Theme.SEPIA
             ReaderTheme.Preset.DARK, ReaderTheme.Preset.BLACK,
-            ReaderTheme.Preset.AMBER, ReaderTheme.Preset.NIGHT_RED, ReaderTheme.Preset.CHARCOAL,
+            ReaderTheme.Preset.AMBER, ReaderTheme.Preset.NIGHT_RED,
+            ReaderTheme.Preset.CHARCOAL, ReaderTheme.Preset.TWILIGHT,
+            ReaderTheme.Preset.CONSOLE, ReaderTheme.Preset.MIDNIGHT,
+            ReaderTheme.Preset.NOCTURNE,
             -> Theme.DARK
             is ReaderTheme.Custom -> if (theme.isDarkPage) Theme.DARK else Theme.LIGHT
         },

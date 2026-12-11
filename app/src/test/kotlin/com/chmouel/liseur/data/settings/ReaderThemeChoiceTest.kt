@@ -42,14 +42,15 @@ class ReaderThemeChoiceTest {
     }
 
     @Test
-    fun `a warm page on electronic paper falls back to Black`() {
+    fun `a warm page on electronic paper falls back to Black or Light`() {
         // The hue is the whole point of these pages, and e-paper draws it
         // as one more grey.
         val hued = ReaderThemeChoice.entries.filter { it.palette?.isHued == true }
-        assertEquals(3, hued.size)
+        assertEquals(8, hued.size)
         for (choice in hued) {
             assertEquals(choice.palette, choice.resolve(appIsDark = false))
-            assertEquals(ReaderTheme.BLACK, choice.resolve(appIsDark = false, eInk = true))
+            val expectedEInk = if (choice.palette!!.isDarkPage) ReaderTheme.BLACK else ReaderTheme.LIGHT
+            assertEquals(expectedEInk, choice.resolve(appIsDark = false, eInk = true))
             assertFalse(choice.offeredOn(eInk = true))
             assertTrue(choice.offeredOn(eInk = false))
         }
@@ -57,6 +58,117 @@ class ReaderThemeChoiceTest {
             assertEquals(choice.resolve(true), choice.resolve(true, eInk = true))
             assertTrue(choice.offeredOn(eInk = true))
         }
+    }
+
+    @Test
+    fun `lightPresets and darkPresets partition all presets cleanly`() {
+        val lights = ReaderTheme.Preset.lightPresets
+        val darks = ReaderTheme.Preset.darkPresets
+        assertEquals(
+            listOf(
+                ReaderTheme.LIGHT,
+                ReaderTheme.SEPIA,
+                ReaderTheme.DAY,
+                ReaderTheme.WARM_PAPER,
+                ReaderTheme.PARCHMENT,
+                ReaderTheme.SAND,
+                ReaderTheme.SAGE,
+            ),
+            lights,
+        )
+        assertEquals(
+            listOf(
+                ReaderTheme.DARK,
+                ReaderTheme.BLACK,
+                ReaderTheme.AMBER,
+                ReaderTheme.NIGHT_RED,
+                ReaderTheme.CHARCOAL,
+                ReaderTheme.TWILIGHT,
+                ReaderTheme.CONSOLE,
+                ReaderTheme.MIDNIGHT,
+                ReaderTheme.NOCTURNE,
+            ),
+            darks,
+        )
+        assertTrue(lights.none { it.isDarkPage })
+        assertTrue(darks.all { it.isDarkPage })
+        assertEquals(ReaderThemeChoice.NOCTURNE, ReaderThemeChoice.fromPreset(ReaderTheme.NOCTURNE))
+        assertEquals(ReaderThemeChoice.NOCTURNE, ReaderThemeChoice.fromId("nocturne"))
+        assertEquals(ReaderTheme.BLACK, ReaderThemeChoice.NOCTURNE.resolve(appIsDark = true, eInk = true))
+        assertFalse(ReaderThemeChoice.NOCTURNE.offeredOn(eInk = true))
+    }
+
+    @Test
+    fun `isNightTime handles overnight, same-day, and equal windows`() {
+        // Overnight 18:00 (1080) to 06:00 (360)
+        assertTrue(isNightTime(18 * 60, 18 * 60, 6 * 60))
+        assertTrue(isNightTime(23 * 60 + 59, 18 * 60, 6 * 60))
+        assertTrue(isNightTime(0, 18 * 60, 6 * 60))
+        assertTrue(isNightTime(5 * 60 + 59, 18 * 60, 6 * 60))
+        assertFalse(isNightTime(6 * 60, 18 * 60, 6 * 60))
+        assertFalse(isNightTime(12 * 60, 18 * 60, 6 * 60))
+        assertFalse(isNightTime(17 * 60 + 59, 18 * 60, 6 * 60))
+
+        // Same-day 01:00 (60) to 05:00 (300)
+        assertFalse(isNightTime(59, 60, 300))
+        assertTrue(isNightTime(60, 60, 300))
+        assertTrue(isNightTime(180, 60, 300))
+        assertFalse(isNightTime(300, 60, 300))
+
+        // Equal start and end
+        assertFalse(isNightTime(600, 600, 600))
+    }
+
+    @Test
+    fun `resolveTheme honours Custom, Auto night mode, Follow system, and explicit presets`() {
+        val custom = ReaderTheme.Custom(0x002B36, 0xA8B5B5)
+        val customPrefs = ReaderPrefs(
+            themeChoice = ReaderThemeChoice.Custom(custom),
+            autoNightMode = true,
+            lightTheme = ReaderTheme.SEPIA,
+            darkTheme = ReaderTheme.AMBER,
+        )
+        assertEquals(custom, customPrefs.resolveTheme(appIsDark = false, nowMinutes = 12 * 60))
+        assertEquals(ReaderTheme.BLACK, customPrefs.resolveTheme(appIsDark = false, nowMinutes = 12 * 60, eInk = true))
+
+        val autoNightPrefs = ReaderPrefs(
+            themeChoice = ReaderThemeChoice.LIGHT,
+            autoNightMode = true,
+            lightTheme = ReaderTheme.WARM_PAPER,
+            darkTheme = ReaderTheme.MIDNIGHT,
+            nightStartMinutes = 18 * 60,
+            nightEndMinutes = 6 * 60,
+        )
+        assertEquals(ReaderTheme.WARM_PAPER, autoNightPrefs.resolveTheme(appIsDark = true, nowMinutes = 12 * 60))
+        assertEquals(ReaderTheme.MIDNIGHT, autoNightPrefs.resolveTheme(appIsDark = false, nowMinutes = 21 * 60))
+        assertEquals(ReaderTheme.BLACK, autoNightPrefs.resolveTheme(appIsDark = false, nowMinutes = 21 * 60, eInk = true))
+
+        val followAppPrefs = ReaderPrefs(
+            themeChoice = ReaderThemeChoice.FOLLOW_APP,
+            autoNightMode = false,
+            lightTheme = ReaderTheme.PARCHMENT,
+            darkTheme = ReaderTheme.CHARCOAL,
+        )
+        assertEquals(ReaderTheme.PARCHMENT, followAppPrefs.resolveTheme(appIsDark = false, nowMinutes = 21 * 60))
+        assertEquals(ReaderTheme.CHARCOAL, followAppPrefs.resolveTheme(appIsDark = true, nowMinutes = 12 * 60))
+        assertEquals(ReaderTheme.BLACK, followAppPrefs.resolveTheme(appIsDark = true, nowMinutes = 12 * 60, eInk = true))
+    }
+
+    @Test
+    fun `sanitized clamps schedule minutes and coerces mismatched light or dark presets`() {
+        val raw = ReaderPrefs(
+            lightTheme = ReaderTheme.DARK,
+            darkTheme = ReaderTheme.SEPIA,
+            nightStartMinutes = -50,
+            nightEndMinutes = 2000,
+            customAccentRgb = 0xFF123456.toInt(),
+        ).sanitized()
+        assertEquals(ReaderTheme.LIGHT, raw.lightTheme)
+        assertEquals(ReaderTheme.DARK, raw.darkTheme)
+        assertEquals(0, raw.nightStartMinutes)
+        assertEquals(1439, raw.nightEndMinutes)
+        assertEquals(0x123456, raw.customAccentRgb)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF123456), raw.customAccent)
     }
 
     @Test
@@ -105,7 +217,6 @@ class ReaderThemeChoiceTest {
 
         val darkChoice = ReaderThemeChoice.fromId(darkCustom.id)
         assertEquals(ReaderThemeChoice.Custom(darkCustom), darkChoice)
-        assertFalse(darkChoice.isLowLight)
         assertFalse(darkChoice.offeredOn(eInk = true))
         assertEquals(darkCustom, darkChoice.resolve(appIsDark = false, eInk = false))
         assertEquals(ReaderTheme.BLACK, darkChoice.resolve(appIsDark = false, eInk = true))
