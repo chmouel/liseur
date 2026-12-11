@@ -171,7 +171,7 @@ sealed interface ReaderTheme {
         TWILIGHT("twilight", "Twilight", Color(0xFF2B2730), Color(0xFFC4BFC9)),
         CONSOLE("console", "Console", Color(0xFF0D1117), Color(0xFF58C472)),
         MIDNIGHT("midnight", "Midnight", Color(0xFF1A2233), Color(0xFFC8D3E6)),
-        NOCTURNE("nocturne", "Nocturne", Color(0xFF14131C), Color(0xFFD8CBB8)),
+        NOCTURNE("nocturne", "Nocturne", Color(0xFF000000), Color(0xFFA6845E)),
         ;
 
         override val chromeForeground: Color
@@ -208,13 +208,13 @@ sealed interface ReaderTheme {
         /**
          * Whether the ink is kept dim on purpose.
          *
-         * Red cannot be bright without turning orange, so the Night red ink
-         * sits close to the body-text contrast minimum. Chrome on it uses the
-         * full ink where other pages use a softened step of it, or secondary
-         * text and outlines would fall below what can be read.
+         * Night red and Nocturne sit close to the body-text contrast minimum
+         * to keep OLED glare low. Chrome on these pages uses the full ink
+         * where other pages use a softened step of it, or secondary text and
+         * outlines would fall below 4.5:1 contrast.
          */
         override val isDim: Boolean
-            get() = this == NIGHT_RED
+            get() = this == NIGHT_RED || this == NOCTURNE
 
         companion object {
             val lightPresets: List<Preset> = entries.filterNot { it.isDarkPage }
@@ -1120,6 +1120,52 @@ private fun isRtlLanguage(language: String?): Boolean {
     return code == "ar" || code == "fa" || code == "he" || code == "zh-hant" || code == "zh-tw"
 }
 
+enum class BrightnessSlot { DAY, DARK, NIGHT }
+
+fun brightnessSlotFor(theme: ReaderTheme): BrightnessSlot = when {
+    !theme.isDarkPage -> BrightnessSlot.DAY
+    theme.isDim || theme == ReaderTheme.AMBER -> BrightnessSlot.NIGHT
+    else -> BrightnessSlot.DARK
+}
+
+sealed interface BrightnessOverride {
+    data object Unset : BrightnessOverride
+    data object System : BrightnessOverride
+    data class Level(val value: Float) : BrightnessOverride
+
+    fun toStoredString(): String? = when (this) {
+        Unset -> null
+        System -> SYSTEM_VALUE
+        is Level -> value.takeIf { it.isFinite() }?.coerceIn(0f, 1f)?.toString()
+    }
+
+    companion object {
+        const val SYSTEM_VALUE = "system"
+
+        fun isValidStoredBrightness(raw: String): Boolean {
+            if (raw != raw.trim()) return false
+            if (raw == SYSTEM_VALUE) return true
+            val v = raw.toFloatOrNull() ?: return false
+            return v.isFinite() && v in 0f..1f
+        }
+
+        fun fromStoredString(raw: String?): BrightnessOverride {
+            val trimmed = raw?.trim() ?: return Unset
+            if (trimmed == SYSTEM_VALUE) return System
+            val v = trimmed.toFloatOrNull()
+            return if (v != null && v.isFinite() && v in 0f..1f) Level(v) else Unset
+        }
+
+        fun sanitize(override: BrightnessOverride): BrightnessOverride = when (override) {
+            Unset -> Unset
+            System -> System
+            is Level -> override.value.takeIf { it.isFinite() }
+                ?.let { Level(it.coerceIn(0f, 1f)) }
+                ?: Unset
+        }
+    }
+}
+
 /**
  * User reading preferences.
  *
@@ -1167,6 +1213,9 @@ data class ReaderPrefs(
     val bottomMargin: Double? = null,
     val syncVerticalMargins: Boolean = true,
     val brightness: Float? = null,
+    val darkBrightness: BrightnessOverride = BrightnessOverride.Unset,
+    val nightBrightness: BrightnessOverride = BrightnessOverride.Unset,
+    val dimImagesInDark: Boolean = true,
     val pageTurnStyle: PageTurnStyle = PageTurnStyle.Default,
     val footerMode: FooterMode = FooterMode.Default,
     val footerLeft: FooterField = FooterField.defaultFor(FooterSlot.LEFT),
@@ -1182,6 +1231,21 @@ data class ReaderPrefs(
 ) {
     val customAccent: Color?
         get() = customAccentRgb?.let { Color((it and RGB_MASK) or OPAQUE_ALPHA) }
+
+    fun effectiveBrightness(theme: ReaderTheme, eInk: Boolean = false): Float? =
+        when (brightnessSlotFor(theme)) {
+            BrightnessSlot.DAY -> brightness
+            BrightnessSlot.DARK -> when (val b = darkBrightness) {
+                is BrightnessOverride.Level -> b.value
+                BrightnessOverride.System -> null
+                BrightnessOverride.Unset -> brightness
+            }
+            BrightnessSlot.NIGHT -> when (val b = nightBrightness) {
+                is BrightnessOverride.Level -> b.value
+                BrightnessOverride.System -> null
+                BrightnessOverride.Unset -> if (eInk) null else DEFAULT_NIGHT_BRIGHTNESS
+            }
+        }
 
     fun resolveTheme(
         appIsDark: Boolean,
@@ -1213,6 +1277,7 @@ data class ReaderPrefs(
         const val MAX_FONT_SIZE = 2.5
         const val DEFAULT_NIGHT_START_MINUTES = 18 * 60
         const val DEFAULT_NIGHT_END_MINUTES = 6 * 60
+        const val DEFAULT_NIGHT_BRIGHTNESS = 0.12f
 
         /**
          * How many sizes the reader can actually choose between.
@@ -1269,6 +1334,8 @@ fun ReaderPrefs.sanitized(): ReaderPrefs = copy(
     wordSpacing = TypographyRange.WORD_SPACING.sanitize(wordSpacing),
     paragraphSpacing = TypographyRange.PARAGRAPH_SPACING.sanitize(paragraphSpacing),
     brightness = brightness?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+    darkBrightness = BrightnessOverride.sanitize(darkBrightness),
+    nightBrightness = BrightnessOverride.sanitize(nightBrightness),
     autoScrollSpeed = AutoScrollPreference.sanitize(autoScrollSpeed),
 )
 

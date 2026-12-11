@@ -249,7 +249,7 @@ class ReadingColorSchemeTest {
             "Nocturne page ink on background",
             ReaderTheme.NOCTURNE.foreground,
             ReaderTheme.NOCTURNE.background,
-            10.0,
+            6.0,
         )
         eachScheme { where, s ->
             for ((name, surface) in surfacesOf(s)) {

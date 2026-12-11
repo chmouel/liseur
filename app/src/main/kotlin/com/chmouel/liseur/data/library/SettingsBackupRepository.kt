@@ -9,6 +9,7 @@ import com.chmouel.liseur.data.settings.AppSettingsRepository
 import com.chmouel.liseur.data.settings.APP_BACKUP_TYPES
 import com.chmouel.liseur.data.settings.AutoScrollPreference
 import com.chmouel.liseur.data.settings.BackupValueType
+import com.chmouel.liseur.data.settings.BrightnessOverride
 import com.chmouel.liseur.data.settings.ImportResult as FontImportResult
 import com.chmouel.liseur.data.settings.READER_BACKUP_TYPES
 import com.chmouel.liseur.data.settings.ReaderPreferencesRepository
@@ -1672,6 +1673,11 @@ class SettingsBackupRepository internal constructor(
             val canonical = parsed?.let { com.chmouel.liseur.data.settings.formatHex(it).removePrefix("#") }
             if (canonical == null || canonical != rawAccent) {
                 throw IllegalArgumentException("Unsupported setting value: custom_accent")
+            }
+        }
+        for (key in listOf("dark_brightness", "night_brightness")) {
+            if (reader.has(key) && !BrightnessOverride.isValidStoredBrightness(reader.getString(key))) {
+                throw IllegalArgumentException("Unsupported setting value: $key")
             }
         }
         validateReaderNumbers(reader)

@@ -767,10 +767,15 @@
     <string name="reader_size_decrease">减小字号</string>
     <string name="reader_size_increase">增大字号</string>
     <string name="reader_brightness">亮度</string>
+    <string name="reader_brightness_dark">亮度 · 深色</string>
+    <string name="reader_brightness_night">亮度 · 夜间</string>
+    <string name="reader_brightness_status_system">系统</string>
+    <string name="reader_brightness_extra_dim">极暗</string>
     <string name="reader_brightness_decrease">降低亮度</string>
     <string name="reader_brightness_increase">提高亮度</string>
     <string name="reader_brightness_system">跟随系统亮度</string>
     <string name="reader_brightness_level">亮度 %1$d%%</string>
+    <string name="reader_brightness_level_extra_dim">亮度 %1$d%%，极暗</string>
     <string name="reader_brightness_edge">沿页面的这一侧边缘上下滑动即可调节亮度。</string>
     <string name="brightness_edge_off">关闭</string>
     <string name="brightness_edge_left">左侧</string>
@@ -888,6 +893,9 @@
     <string name="reader_theme_section_accent">强调色</string>
     <string name="reader_theme_use_custom_accent">使用自定义强调色</string>
     <string name="reader_theme_accent_hex">强调色十六进制值</string>
+    <string name="reader_theme_section_night_reading">夜间阅读</string>
+    <string name="reader_theme_dim_images">在深色模式下调暗插图</string>
+    <string name="reader_theme_dim_images_detail">使用深色或夜间主题时，降低明亮图片和图表的亮度</string>
     <string name="reader_theme_color_wheel">色轮</string>
     <string name="reader_theme_color_brightness">亮度</string>
     <string name="reader_theme_ok">确定</string>

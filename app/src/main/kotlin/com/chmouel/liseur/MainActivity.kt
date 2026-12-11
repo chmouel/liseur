@@ -1229,6 +1229,9 @@ private fun LiseurApp(
                                 scope.launch { readerPreferences.setNightSchedule(start, end) }
                             },
                             onCustomAccent = { scope.launch { readerPreferences.setCustomAccent(it) } },
+                            onDimImagesInDark = {
+                                scope.launch { readerPreferences.setDimImagesInDark(it) }
+                            },
                             onFont = { scope.launch { readerPreferences.setFont(it) } },
                             onFontSize = { scope.launch { readerPreferences.setFontSize(it) } },
                             onLineHeight = { scope.launch { readerPreferences.setLineHeight(it) } },
@@ -1239,7 +1242,9 @@ private fun LiseurApp(
                             onSyncVerticalMargins = {
                                 scope.launch { readerPreferences.setSyncVerticalMargins(it) }
                             },
-                            onBrightness = { scope.launch { readerPreferences.setBrightness(it) } },
+                            onBrightness = { slot, value ->
+                                scope.launch { readerPreferences.setBrightness(slot, value) }
+                            },
                             onColumnMode = { scope.launch { readerPreferences.setColumnMode(it) } },
                             onFooterMode = { scope.launch { readerPreferences.setFooterMode(it) } },
                             onFooterField = { slot, field ->

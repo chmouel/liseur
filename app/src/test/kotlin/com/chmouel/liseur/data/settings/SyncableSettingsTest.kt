@@ -109,6 +109,7 @@ class SyncableSettingsTest {
                 "reader.night_start_minutes",
                 "reader.night_end_minutes",
                 "reader.custom_accent",
+                "reader.dim_images_in_dark",
                 "reader.line_height",
                 "reader.page_margins",
                 "reader.top_margin",
@@ -150,6 +151,9 @@ class SyncableSettingsTest {
             "app.volume_keys",
             "app.keep_screen_on",
             "reader.column_mode",
+            "reader.brightness",
+            "reader.dark_brightness",
+            "reader.night_brightness",
             "app.eink_mode",
             "app.color_eink",
             "app.dynamic_color",
@@ -478,12 +482,14 @@ class SyncableSettingsTest {
         // Typography is the obvious half, and the prefix carries it,
         // except for the saved custom swatch palette, which does not
         // change the open book unless reader.theme also selects it.
+        val liveReaderKeys = setOf("reader.custom_theme", "reader.dim_images_in_dark")
         for ((key, entry) in entries) {
-            if (key.startsWith("reader.") && key != "reader.custom_theme") {
+            if (key.startsWith("reader.") && key !in liveReaderKeys) {
                 assertTrue("$key should be held back under an open book", entry.affectsOpenBook)
             }
         }
         assertFalse(entries.getValue("reader.custom_theme").affectsOpenBook)
+        assertFalse(entries.getValue("reader.dim_images_in_dark").affectsOpenBook)
 
         // Scrolling is not typography and is not named like it, but
         // turning it on rebuilds the page under the reader all the same.
@@ -573,6 +579,7 @@ class SyncableSettingsTest {
         r.setAutoNightMode(true)
         r.setNightSchedule(1200, 420)
         r.setCustomAccent(0x4CAF50)
+        r.setDimImagesInDark(false)
         r.setLineHeight(1.6)
         r.setPageMargins(1.3)
         r.setHyphens(true)

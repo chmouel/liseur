@@ -693,6 +693,7 @@ class ReaderActivity : FragmentActivity() {
                                             setAutoNightMode = viewModel::setAutoNightMode,
                                             setNightSchedule = viewModel::setNightSchedule,
                                             setCustomAccent = viewModel::setCustomAccent,
+                                            setDimImagesInDark = viewModel::setDimImagesInDark,
                                             setLineHeight = viewModel::setLineHeight,
                                             setPageMargins = viewModel::setPageMargins,
                                             setTopMargin = viewModel::setTopMargin,

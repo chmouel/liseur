@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chmouel.liseur.R
+import com.chmouel.liseur.data.settings.BrightnessSlot
 import com.chmouel.liseur.data.settings.ColumnMode
+import com.chmouel.liseur.data.settings.brightnessSlotFor
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
 import com.chmouel.liseur.data.settings.FooterSlot
@@ -106,6 +108,7 @@ fun ReadingAppearanceScreen(
     onAutoNightMode: (Boolean) -> Unit = {},
     onNightSchedule: (Int, Int) -> Unit = { _, _ -> },
     onCustomAccent: (Int?) -> Unit = {},
+    onDimImagesInDark: (Boolean) -> Unit = {},
     onFont: (ReadingFont) -> Unit,
     onFontSize: (Double) -> Unit,
     onLineHeight: (Double?) -> Unit,
@@ -114,7 +117,7 @@ fun ReadingAppearanceScreen(
     onBottomMargin: (Double?) -> Unit,
     onVerticalMargins: (Double?) -> Unit,
     onSyncVerticalMargins: (Boolean) -> Unit,
-    onBrightness: (Float?) -> Unit,
+    onBrightness: (BrightnessSlot, Float?) -> Unit,
     onColumnMode: (ColumnMode) -> Unit,
     onFooterMode: (FooterMode) -> Unit,
     onFooterField: (FooterSlot, FooterField) -> Unit,
@@ -172,6 +175,7 @@ fun ReadingAppearanceScreen(
                                 onAutoNightModeChanged = onAutoNightMode,
                                 onNightScheduleChanged = onNightSchedule,
                                 onCustomAccentChanged = onCustomAccent,
+                                onDimImagesInDarkChanged = onDimImagesInDark,
                             )
                         }
                         Column(Modifier.settingsAnchor(SettingsEntries.FontSize)) {
@@ -182,7 +186,12 @@ fun ReadingAppearanceScreen(
                             )
                         }
                         Column(Modifier.settingsAnchor(SettingsEntries.Brightness)) {
-                            ReadingBrightnessSlider(value = prefs.brightness, onChanged = onBrightness)
+                            val brightnessSlot = brightnessSlotFor(resolved)
+                            ReadingBrightnessSlider(
+                                value = prefs.effectiveBrightness(resolved, eInk),
+                                slot = brightnessSlot,
+                                onChanged = { onBrightness(brightnessSlot, it) },
+                            )
                         }
                         Column(Modifier.settingsAnchor(SettingsEntries.Font)) {
                             ReadingFontDropdown(

@@ -155,7 +155,9 @@ import com.chmouel.liseur.translate.startPageTranslation
 import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.data.db.AnnotationKind
 import com.chmouel.liseur.data.db.BookAnnotation
+import com.chmouel.liseur.data.settings.BrightnessSlot
 import com.chmouel.liseur.data.settings.DefinitionTarget
+import com.chmouel.liseur.data.settings.brightnessSlotFor
 import com.chmouel.liseur.reader.annotations.BookmarkRibbon
 import com.chmouel.liseur.reader.annotations.DECORATION_GROUP
 import com.chmouel.liseur.reader.annotations.HighlightPalette
@@ -251,6 +253,7 @@ import com.chmouel.liseur.reader.chrome.shownResource
 import com.chmouel.liseur.reader.chrome.visibleWebView
 import com.chmouel.liseur.reader.chrome.visibleWebViewCache
 import com.chmouel.liseur.reader.chrome.CachedLookup
+import com.chmouel.liseur.reader.chrome.attachedWebViews
 import com.chmouel.liseur.reader.chrome.layoutPasses
 import com.chmouel.liseur.reader.chrome.ChromeEdgeFade
 import com.chmouel.liseur.reader.chrome.ReadingScrubber
@@ -311,6 +314,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import java.io.IOException
@@ -325,6 +329,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -810,27 +815,33 @@ internal fun ReaderScreen(
     // failed to recognise, or not on one we wrongly did, gets the
     // gesture back by setting E-ink mode themselves. That is the only
     // reason the mode keeps a manual override (ADR 22).
-    val pinchToResizeNow by rememberUpdatedState(pinchToResize && !LocalEInk.current)
+    val eInk = LocalEInk.current
+    val eInkNow by rememberUpdatedState(eInk)
+    val pinchToResizeNow by rememberUpdatedState(pinchToResize && !eInk)
     val fontSizeNow by rememberUpdatedState(prefs.fontSize)
     val setFontSizeNow by rememberUpdatedState(onPrefsAction.setFontSize)
     val touch = remember { TouchProbe() }
+    val activeBrightnessSlot = brightnessSlotFor(readingTheme)
+    val activeBrightness = prefs.effectiveBrightness(readingTheme, eInk)
     // The brightness an edge swipe is showing, ahead of the saved one.
     // Kept until the store holds the value and the screen has read it
     // back, so the page does not drop to the old brightness for a frame
     // (ADR 64).
-    var brightnessPreview by remember { mutableStateOf<Float?>(null) }
+    var brightnessPreview by remember { mutableStateOf<BrightnessPreview?>(null) }
     var brightnessSwiping by remember { mutableStateOf(false) }
+    LaunchedEffect(activeBrightnessSlot) { brightnessPreview = null }
     val edgeBrightnessNow by rememberUpdatedState(screenHandling.edgeBrightness)
-    val brightnessNow by rememberUpdatedState(prefs.brightness)
+    val brightnessNow by rememberUpdatedState(activeBrightness)
+    val brightnessSlotNow by rememberUpdatedState(activeBrightnessSlot)
     val commitBrightnessNow by rememberUpdatedState(onPrefsAction.commitBrightness)
     // The pointer loop runs in a restricted suspension scope, so taking
     // the brightness from the finger to the screen happens here.
-    suspend fun settleBrightness(target: Float) {
-        commitBrightnessNow(target)
+    suspend fun settleBrightness(slot: BrightnessSlot, target: Float) {
+        commitBrightnessNow(slot, target)
         withTimeoutOrNull(BRIGHTNESS_SETTLE_MS) {
-            snapshotFlow { brightnessNow }.first { it == target }
+            snapshotFlow { brightnessSlotNow != slot || brightnessNow == target }.first { it }
         }
-        if (brightnessPreview == target) brightnessPreview = null
+        if (brightnessPreview == BrightnessPreview(slot, target)) brightnessPreview = null
     }
     val systemGestures = WindowInsets.systemGestures
     var viewedImage by remember { mutableStateOf<ViewedImage?>(null) }
@@ -1357,8 +1368,6 @@ internal fun ReaderScreen(
         effectScope.launch { navigate(nav, locator, event, verify) }
     }
 
-    val eInk = LocalEInk.current
-    val eInkNow by rememberUpdatedState(eInk)
     val pageCurlSupportedOnDevice = remember {
         isPageCurlSupportedOnDevice(
             manufacturer = Build.MANUFACTURER.orEmpty(),
@@ -1913,6 +1922,54 @@ internal fun ReaderScreen(
                 }
                 measureSectionScreens(nav, webViews, layoutGeneration)
             }
+        }
+    }
+
+    val imageDimFactor = imageDimFactor(readingTheme, prefs.dimImagesInDark, eInk)
+    val dimmedWebViews = remember(navigator) { WeakHashMap<WebView, Pair<String?, Float?>?>() }
+    var everDimmed by remember(navigator) { mutableStateOf(false) }
+    LaunchedEffect(navigator, imageDimFactor) {
+        val dimming = imageDimFactor < NightImageDim.FULL_BRIGHTNESS_EPSILON
+        if (!dimming && !everDimmed) return@LaunchedEffect
+        if (dimming) everDimmed = true
+        val nav = navigator ?: return@LaunchedEffect
+        val root = nav.publicationViewOrNull ?: return@LaunchedEffect
+        val script = NightImageDim.scriptFor(imageDimFactor)
+        suspend fun applyToAll(): Boolean {
+            var needsRetry = false
+            for (web in attachedWebViews(root)) {
+                val url = web.url
+                if (url.isNullOrBlank() || url == "about:blank") {
+                    if (dimming) needsRetry = true
+                    continue
+                }
+                val target = url to imageDimFactor
+                val cached = dimmedWebViews[web]
+                if (cached == target) continue
+                val before = cached
+                dimmedWebViews[web] = url to null
+                val result = web.evaluateJsResult(script)
+                val value = result.getOrNull()
+                when {
+                    value == "\"ok\"" -> dimmedWebViews[web] = target
+                    // Keep cancelled/in-flight inserts eligible for an immediate retry.
+                    value == "\"loading\"" || result.isFailure || value == null -> {
+                        if (dimming || before != null) needsRetry = true
+                    }
+                }
+            }
+            return needsRetry
+        }
+        suspend fun applyWithRetry() {
+            var attempt = 0
+            while (applyToAll() && attempt < NIGHT_IMAGE_DIM_MAX_RETRIES) {
+                attempt++
+                delay(NIGHT_IMAGE_DIM_RETRY_MS)
+            }
+        }
+        applyWithRetry()
+        merge(nav.currentLocator.map { }, layoutPasses(root)).collectLatest {
+            applyWithRetry()
         }
     }
 
@@ -3595,8 +3652,9 @@ internal fun ReaderScreen(
     }
     // Back, while a source is shown, goes back to where the reader asked.
     BackHandler(enabled = companionPeek != null) { returnToAsking() }
+    val activeBrightnessPreview = brightnessPreview?.takeIf { it.slot == activeBrightnessSlot }?.value
     val resolvedBrightness = resolveScreenBrightness(
-        brightness = brightnessPreview ?: prefs.brightness,
+        brightness = activeBrightnessPreview ?: activeBrightness,
         eInk = eInk,
     )
     ScreenBrightness(
@@ -3969,21 +4027,34 @@ internal fun ReaderScreen(
                         // early outs so the lift always ends it.
                         touch.edgeSwipe?.let { swipe ->
                             event.changes.forEach { it.consume() }
-                            event.changes.firstOrNull { it.id == swipe.pointer && it.pressed }?.let {
-                                brightnessPreview = BrightnessSwipe.valueFor(
-                                    swipe.value,
-                                    it.position.y - swipe.y,
-                                    boxSize.height.toFloat(),
-                                )
+                            if (swipe.slot != brightnessSlotNow) {
+                                swipe.aborted = true
+                            }
+                            if (swipe.aborted) {
+                                brightnessSwiping = false
+                                brightnessPreview = null
+                            } else {
+                                event.changes.firstOrNull { it.id == swipe.pointer && it.pressed }?.let {
+                                    brightnessPreview = BrightnessPreview(
+                                        slot = swipe.slot,
+                                        value = BrightnessSwipe.valueFor(
+                                            swipe.value,
+                                            it.position.y - swipe.y,
+                                            boxSize.height.toFloat(),
+                                        ),
+                                    )
+                                }
                             }
                             if (down.isEmpty()) {
                                 touch.edgeSwipe = null
                                 brightnessSwiping = false
-                                brightnessPreview?.let { target ->
-                                    // Saved once, on lift, and the preview
-                                    // stays until the screen reads the
-                                    // stored value back (ADR 64).
-                                    effectScope.launch { settleBrightness(target) }
+                                if (!swipe.aborted) {
+                                    brightnessPreview?.takeIf { it.slot == swipe.slot }?.let { preview ->
+                                        // Saved once, on lift, and the preview
+                                        // stays until the screen reads the
+                                        // stored value back (ADR 64).
+                                        effectScope.launch { settleBrightness(swipe.slot, preview.value) }
+                                    }
                                 }
                             }
                             continue
@@ -4068,10 +4139,11 @@ internal fun ReaderScreen(
                                     longPressMs = longPressMs,
                                 )
                             ) {
-                                val start = brightnessPreview ?: brightnessNow
+                                val slot = brightnessSlotNow
+                                val start = brightnessPreview?.takeIf { it.slot == slot }?.value ?: brightnessNow
                                     ?: readerBrightnessForWindow(systemBrightness(view.context), eInkNow)
-                                touch.edgeSwipe = EdgeSwipe(finger.id, finger.position.y, start)
-                                brightnessPreview = start
+                                touch.edgeSwipe = EdgeSwipe(finger.id, finger.position.y, start, slot)
+                                brightnessPreview = BrightnessPreview(slot, start)
                                 brightnessSwiping = true
                                 event.changes.forEach { it.consume() }
                                 continue
@@ -4932,7 +5004,7 @@ internal fun ReaderScreen(
             pinchRefused = { pinchRefused },
             pinchTarget = { pinchTarget },
             brightnessSwiping = { brightnessSwiping },
-            brightnessPreview = { brightnessPreview },
+            brightnessPreview = { brightnessPreview?.takeIf { it.slot == activeBrightnessSlot }?.value },
             theme = readingTheme,
             modifier = Modifier.fillMaxSize().then(behindViewer),
         )
@@ -6370,6 +6442,7 @@ private fun ReaderSheetHost(
             onAutoNightModeChanged = onPrefsAction.setAutoNightMode,
             onNightScheduleChanged = onPrefsAction.setNightSchedule,
             onCustomAccentChanged = onPrefsAction.setCustomAccent,
+            onDimImagesInDarkChanged = onPrefsAction.setDimImagesInDark,
             onBrightnessChanged = onPrefsAction.setBrightness,
             onOpenAdvanced = {
                 onAdvancedOpenedFromMoreChanged(false)
@@ -6680,16 +6753,17 @@ class ReaderPrefsActions(
     val setAutoNightMode: (Boolean) -> Unit = {},
     val setNightSchedule: (Int, Int) -> Unit = { _, _ -> },
     val setCustomAccent: (Int?) -> Unit = {},
+    val setDimImagesInDark: (Boolean) -> Unit = {},
     val setLineHeight: (Double?) -> Unit,
     val setPageMargins: (Double?) -> Unit,
     val setTopMargin: (Double?) -> Unit,
     val setBottomMargin: (Double?) -> Unit,
     val setVerticalMargins: (Double?) -> Unit,
     val setSyncVerticalMargins: (Boolean) -> Unit,
-    val setBrightness: (Float?) -> Unit,
+    val setBrightness: (BrightnessSlot, Float?) -> Unit,
     // Saves the value an edge swipe reached, and returns once the store
     // has it, so the preview can stay up until then (ADR 64).
-    val commitBrightness: suspend (Float) -> Unit,
+    val commitBrightness: suspend (BrightnessSlot, Float) -> Unit,
     val setPageTurnStyle: (PageTurnStyle) -> Unit,
     val setColumnMode: (ColumnMode) -> Unit,
     val setAutoScrollSpeed: (Float) -> Unit,
@@ -7063,5 +7137,34 @@ private class TouchProbe {
     var edgeSwipe: EdgeSwipe? = null
 }
 
-/** A brightness swipe: the finger, where it was taken, and the brightness then. */
-private class EdgeSwipe(val pointer: PointerId, val y: Float, val value: Float)
+private const val NIGHT_IMAGE_DIM_MAX_RETRIES = 4
+private const val NIGHT_IMAGE_DIM_RETRY_MS = 120L
+private const val NIGHT_IMAGE_DIM_EVAL_TIMEOUT_MS = 500L
+
+private suspend fun WebView.evaluateJsResult(script: String): Result<String?> =
+    runCatching {
+        withTimeoutOrNull(NIGHT_IMAGE_DIM_EVAL_TIMEOUT_MS) {
+            suspendCancellableCoroutine { cont ->
+                evaluateJavascript(script) { value ->
+                    if (cont.isActive) cont.resume(value)
+                }
+            }
+        }
+    }.also { result ->
+        val ex = result.exceptionOrNull()
+        if (ex is CancellationException) throw ex
+    }
+
+private data class BrightnessPreview(
+    val slot: BrightnessSlot,
+    val value: Float,
+)
+
+/** A brightness swipe: the finger, where it was taken, the brightness then, and its slot. */
+private class EdgeSwipe(
+    val pointer: PointerId,
+    val y: Float,
+    val value: Float,
+    val slot: BrightnessSlot,
+    var aborted: Boolean = false,
+)

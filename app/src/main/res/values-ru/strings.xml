@@ -745,10 +745,15 @@
     <string name="reader_size_decrease">Уменьшить шрифт</string>
     <string name="reader_size_increase">Увеличить шрифт</string>
     <string name="reader_brightness">Яркость</string>
+    <string name="reader_brightness_dark">Яркость · Тёмная</string>
+    <string name="reader_brightness_night">Яркость · Ночная</string>
+    <string name="reader_brightness_status_system">Системная</string>
+    <string name="reader_brightness_extra_dim">Экстра-затемнение</string>
     <string name="reader_brightness_decrease">Уменьшить яркость</string>
     <string name="reader_brightness_increase">Увеличить яркость</string>
     <string name="reader_brightness_system">Как в системе</string>
     <string name="reader_brightness_level">Яркость %1$d%%</string>
+    <string name="reader_brightness_level_extra_dim">Яркость %1$d%%, экстра-затемнение</string>
     <string name="reader_brightness_edge">Проведите вверх или вниз вдоль этого края страницы, чтобы изменить яркость.</string>
     <string name="brightness_edge_off">Выкл.</string>
     <string name="brightness_edge_left">Слева</string>
@@ -866,6 +871,9 @@
     <string name="reader_theme_section_accent">Акцентный цвет</string>
     <string name="reader_theme_use_custom_accent">Использовать свой акцентный цвет</string>
     <string name="reader_theme_accent_hex">Hex акцента</string>
+    <string name="reader_theme_section_night_reading">Ночное чтение</string>
+    <string name="reader_theme_dim_images">Затемнять иллюстрации в тёмном режиме</string>
+    <string name="reader_theme_dim_images_detail">Приглушает яркие изображения и схемы на тёмных и ночных страницах</string>
     <string name="reader_theme_color_wheel">Цветовой круг</string>
     <string name="reader_theme_color_brightness">Яркость</string>
     <string name="reader_theme_ok">ОК</string>
