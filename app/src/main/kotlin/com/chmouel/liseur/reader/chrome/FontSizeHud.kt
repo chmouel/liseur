@@ -2,6 +2,7 @@ package com.chmouel.liseur.reader.chrome
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -96,20 +97,40 @@ fun FixedLayoutPinchHud(theme: ReaderTheme) {
  */
 @Composable
 fun BrightnessHud(brightness: Float, theme: ReaderTheme) {
+    val eInk = LocalEInk.current
     val ink = theme.chromeForeground
+    val percent = (brightness * 100).roundToInt()
+    val extraDim = !eInk && brightness < ULTRA_DIM_THRESHOLD
+    val spoken = if (extraDim) {
+        stringResource(R.string.reader_brightness_level_extra_dim, percent)
+    } else {
+        stringResource(R.string.reader_brightness_level, percent)
+    }
     HudPill(theme) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clearAndSetSemantics { contentDescription = spoken },
+        ) {
             Icon(
                 Icons.Outlined.BrightnessMedium,
                 contentDescription = null,
                 tint = ink,
             )
             Spacer(Modifier.width(12.dp))
-            Text(
-                text = stringResource(R.string.reader_brightness_level, (brightness * 100).roundToInt()),
-                color = ink,
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Column {
+                Text(
+                    text = stringResource(R.string.reader_brightness_level, percent),
+                    color = ink,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (extraDim) {
+                    Text(
+                        text = stringResource(R.string.reader_brightness_extra_dim),
+                        color = ink,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
         }
     }
 }

@@ -633,6 +633,10 @@ class SettingsBackupRepositoryTest {
         sourceApp.setTapSideWidth(15)
         sourceReader.setFontSize(1.75)
         sourceReader.setHyphens(true)
+        val preciseDark = 0.33333334f
+        sourceReader.setBrightness(com.chmouel.liseur.data.settings.BrightnessSlot.DARK, preciseDark)
+        sourceReader.setBrightness(com.chmouel.liseur.data.settings.BrightnessSlot.NIGHT, null)
+        sourceReader.setDimImagesInDark(false)
 
         val backup = File(folder.root, "settings.zip")
         val uri = Uri.fromFile(backup)
@@ -640,7 +644,7 @@ class SettingsBackupRepositoryTest {
 
         assertEquals(SettingsBackupExportResult.Exported(0), source.exportTo(uri))
         val inspected = source.inspect(uri) as SettingsBackupInspection.Ready
-        assertEquals(SettingsBackupPreview(settingCount = 5, fontCount = 0), inspected.preview)
+        assertEquals(SettingsBackupPreview(settingCount = 8, fontCount = 0), inspected.preview)
         source.discardInspection(inspected.archiveId)
 
         val settings = ZipFile(backup).use { zip ->
@@ -660,6 +664,15 @@ class SettingsBackupRepositoryTest {
         assertEquals(15, restoredApp.settings.first().tapSideWidth)
         assertEquals(1.75, restoredReader.prefs.first().fontSize, 0.0)
         assertEquals(true, restoredReader.prefs.first().hyphens)
+        assertEquals(
+            com.chmouel.liseur.data.settings.BrightnessOverride.Level(preciseDark),
+            restoredReader.prefs.first().darkBrightness,
+        )
+        assertEquals(
+            com.chmouel.liseur.data.settings.BrightnessOverride.System,
+            restoredReader.prefs.first().nightBrightness,
+        )
+        assertEquals(false, restoredReader.prefs.first().dimImagesInDark)
     }
 
     @Test
@@ -990,7 +1003,10 @@ class SettingsBackupRepositoryTest {
                     .put("auto_night_mode", true)
                     .put("night_start_minutes", 1200)
                     .put("night_end_minutes", 360)
-                    .put("custom_accent", "4CAF50"),
+                    .put("custom_accent", "4CAF50")
+                    .put("dark_brightness", "0.345678")
+                    .put("night_brightness", "system")
+                    .put("dim_images_in_dark", false),
             )
         val backup = archive("custom-theme.zip", payload)
 
@@ -1009,6 +1025,15 @@ class SettingsBackupRepositoryTest {
         assertEquals(1200, reader.prefs.first().nightStartMinutes)
         assertEquals(360, reader.prefs.first().nightEndMinutes)
         assertEquals(0x4CAF50, reader.prefs.first().customAccentRgb)
+        assertEquals(
+            com.chmouel.liseur.data.settings.BrightnessOverride.Level(0.345678f),
+            reader.prefs.first().darkBrightness,
+        )
+        assertEquals(
+            com.chmouel.liseur.data.settings.BrightnessOverride.System,
+            reader.prefs.first().nightBrightness,
+        )
+        assertFalse(reader.prefs.first().dimImagesInDark)
     }
 
     @Test
@@ -1032,6 +1057,13 @@ class SettingsBackupRepositoryTest {
             JSONObject().put("night_start_minutes", 1440),
             JSONObject().put("night_end_minutes", -1),
             JSONObject().put("custom_accent", "#4CAF50"),
+            JSONObject().put("dark_brightness", " system"),
+            JSONObject().put("dark_brightness", "0.5 "),
+            JSONObject().put("dark_brightness", "NaN"),
+            JSONObject().put("dark_brightness", "Infinity"),
+            JSONObject().put("dark_brightness", "1.2"),
+            JSONObject().put("night_brightness", "-0.1"),
+            JSONObject().put("night_brightness", "junk"),
         )
 
         invalidReaderSettings.forEachIndexed { index, readerSettings ->

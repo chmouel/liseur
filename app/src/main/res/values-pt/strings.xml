@@ -719,10 +719,15 @@
     <string name="reader_size_decrease">Diminuir o tamanho da fonte</string>
     <string name="reader_size_increase">Aumentar o tamanho da fonte</string>
     <string name="reader_brightness">Brilho</string>
+    <string name="reader_brightness_dark">Brilho · Escuro</string>
+    <string name="reader_brightness_night">Brilho · Noite</string>
+    <string name="reader_brightness_status_system">Sistema</string>
+    <string name="reader_brightness_extra_dim">Extra escuro</string>
     <string name="reader_brightness_decrease">Diminuir o brilho</string>
     <string name="reader_brightness_increase">Aumentar o brilho</string>
     <string name="reader_brightness_system">Seguir o brilho do sistema</string>
     <string name="reader_brightness_level">Brilho em %1$d%%</string>
+    <string name="reader_brightness_level_extra_dim">Brilho em %1$d%%, extra escuro</string>
     <string name="reader_brightness_edge">Deslize para cima ou para baixo nesta borda da página para alterar o brilho.</string>
     <string name="brightness_edge_off">Desativado</string>
     <string name="brightness_edge_left">Esquerda</string>
@@ -840,6 +845,9 @@
     <string name="reader_theme_section_accent">Cor de destaque</string>
     <string name="reader_theme_use_custom_accent">Usar cor de destaque personalizada</string>
     <string name="reader_theme_accent_hex">Hex de destaque</string>
+    <string name="reader_theme_section_night_reading">Leitura noturna</string>
+    <string name="reader_theme_dim_images">Escurecer ilustrações no modo escuro</string>
+    <string name="reader_theme_dim_images_detail">Suaviza imagens e diagramas claros em páginas escuras e noturnas</string>
     <string name="reader_theme_color_wheel">Roda de cores</string>
     <string name="reader_theme_color_brightness">Brilho</string>
     <string name="reader_theme_ok">OK</string>

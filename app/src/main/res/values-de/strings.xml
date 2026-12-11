@@ -701,10 +701,15 @@
     <string name="reader_size_decrease">Schrift verkleinern</string>
     <string name="reader_size_increase">Schrift vergrößern</string>
     <string name="reader_brightness">Helligkeit</string>
+    <string name="reader_brightness_dark">Helligkeit · Dunkel</string>
+    <string name="reader_brightness_night">Helligkeit · Nacht</string>
+    <string name="reader_brightness_status_system">System</string>
+    <string name="reader_brightness_extra_dim">Extra dunkel</string>
     <string name="reader_brightness_decrease">Helligkeit verringern</string>
     <string name="reader_brightness_increase">Helligkeit erhöhen</string>
     <string name="reader_brightness_system">Systemhelligkeit folgen</string>
     <string name="reader_brightness_level">Helligkeit %1$d %%</string>
+    <string name="reader_brightness_level_extra_dim">Helligkeit %1$d %%, extra dunkel</string>
     <string name="reader_brightness_edge">An diesem Seitenrand nach oben oder unten wischen, um die Helligkeit anzupassen.</string>
     <string name="brightness_edge_off">Aus</string>
     <string name="brightness_edge_left">Links</string>
@@ -824,6 +829,9 @@
     <string name="reader_theme_section_accent">Akzentfarbe</string>
     <string name="reader_theme_use_custom_accent">Eigene Akzentfarbe verwenden</string>
     <string name="reader_theme_accent_hex">Akzent-Hex</string>
+    <string name="reader_theme_section_night_reading">Lesen bei Nacht</string>
+    <string name="reader_theme_dim_images">Illustrationen im Dunkelmodus abdunkeln</string>
+    <string name="reader_theme_dim_images_detail">Reduziert die Helligkeit von Bildern und Diagrammen im Dunkel- und Nachtmodus</string>
     <string name="reader_theme_color_wheel">Farbrad</string>
     <string name="reader_theme_color_brightness">Helligkeit</string>
     <string name="reader_theme_ok">OK</string>

@@ -23,12 +23,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.R
+import com.chmouel.liseur.data.settings.BrightnessSlot
 import com.chmouel.liseur.data.settings.ReadingFont
 import com.chmouel.liseur.data.settings.ReaderPrefs
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.data.settings.ReaderThemeChoice
 import com.chmouel.liseur.data.settings.ReadingCss
+import com.chmouel.liseur.data.settings.brightnessSlotFor
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
+import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.contentWidthCap
 import com.chmouel.liseur.ui.reading.FixedLayoutNotice
 import com.chmouel.liseur.ui.reading.ReadingBrightnessSlider
@@ -74,10 +77,12 @@ fun TypographySheet(
     onAutoNightModeChanged: (Boolean) -> Unit = {},
     onNightScheduleChanged: (Int, Int) -> Unit = { _, _ -> },
     onCustomAccentChanged: (Int?) -> Unit = {},
-    onBrightnessChanged: (Float?) -> Unit,
+    onDimImagesInDarkChanged: (Boolean) -> Unit = {},
+    onBrightnessChanged: (BrightnessSlot, Float?) -> Unit,
     onOpenAdvanced: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val eInk = LocalEInk.current
     LiseurModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
@@ -99,13 +104,19 @@ fun TypographySheet(
                 onAutoNightModeChanged = onAutoNightModeChanged,
                 onNightScheduleChanged = onNightScheduleChanged,
                 onCustomAccentChanged = onCustomAccentChanged,
+                onDimImagesInDarkChanged = onDimImagesInDarkChanged,
             )
             ReadingFontSizeSlider(
                 value = prefs.fontSize,
                 enabled = reshapeable,
                 onChanged = onFontSizeChanged,
             )
-            ReadingBrightnessSlider(value = prefs.brightness, onChanged = onBrightnessChanged)
+            val brightnessSlot = brightnessSlotFor(readingTheme)
+            ReadingBrightnessSlider(
+                value = prefs.effectiveBrightness(readingTheme, eInk),
+                slot = brightnessSlot,
+                onChanged = { onBrightnessChanged(brightnessSlot, it) },
+            )
             val fontLibrary = rememberFontLibrary(onSelected = onFontSelected)
             ReadingFontDropdown(
                 selected = prefs.font,

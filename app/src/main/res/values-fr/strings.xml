@@ -693,10 +693,15 @@
     <string name="reader_size_decrease">Diminuer la taille de police</string>
     <string name="reader_size_increase">Augmenter la taille de police</string>
     <string name="reader_brightness">Luminosité</string>
+    <string name="reader_brightness_dark">Luminosité · Sombre</string>
+    <string name="reader_brightness_night">Luminosité · Nuit</string>
+    <string name="reader_brightness_status_system">Système</string>
+    <string name="reader_brightness_extra_dim">Très sombre</string>
     <string name="reader_brightness_decrease">Diminuer la luminosité</string>
     <string name="reader_brightness_increase">Augmenter la luminosité</string>
     <string name="reader_brightness_system">Suivre la luminosité système</string>
     <string name="reader_brightness_level">Luminosité %1$d %%</string>
+    <string name="reader_brightness_level_extra_dim">Luminosité %1$d %%, très sombre</string>
     <string name="reader_brightness_edge">Glissez vers le haut ou le bas le long de ce bord de la page pour régler la luminosité.</string>
     <string name="brightness_edge_off">Désactivé</string>
     <string name="brightness_edge_left">Gauche</string>
@@ -814,6 +819,9 @@
     <string name="reader_theme_section_accent">Couleur d\'accentuation</string>
     <string name="reader_theme_use_custom_accent">Utiliser une couleur d\'accentuation personnalisée</string>
     <string name="reader_theme_accent_hex">Hex d\'accentuation</string>
+    <string name="reader_theme_section_night_reading">Lecture nocturne</string>
+    <string name="reader_theme_dim_images">Assombrir les illustrations en mode sombre</string>
+    <string name="reader_theme_dim_images_detail">Adoucit les images et schémas lumineux sur les pages sombres et nocturnes</string>
     <string name="reader_theme_color_wheel">Roue chromatique</string>
     <string name="reader_theme_color_brightness">Luminosité</string>
     <string name="reader_theme_ok">OK</string>

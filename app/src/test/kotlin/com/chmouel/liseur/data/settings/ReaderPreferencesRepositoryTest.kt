@@ -472,4 +472,43 @@ class ReaderPreferencesRepositoryTest {
         assertEquals(ReaderTheme.NOCTURNE, atNocturne.resolveTheme(appIsDark = false, nowMinutes = 12 * 60))
         assertEquals(ReaderTheme.BLACK, atNocturne.resolveTheme(appIsDark = false, nowMinutes = 12 * 60, eInk = true))
     }
+
+    @Test
+    fun `per-slot brightness and dimImagesInDark persist independently`() = runTest {
+        val data = store()
+        val repo = ReaderPreferencesRepository(data)
+
+        val initial = repo.prefs.first()
+        assertNull(initial.brightness)
+        assertEquals(BrightnessOverride.Unset, initial.darkBrightness)
+        assertEquals(BrightnessOverride.Unset, initial.nightBrightness)
+        assertTrue(initial.dimImagesInDark)
+
+        val preciseDark = 0.345678f
+        val preciseNight = 0.087654f
+        repo.setBrightness(BrightnessSlot.DAY, 0.8f)
+        repo.setBrightness(BrightnessSlot.DARK, preciseDark)
+        repo.setBrightness(BrightnessSlot.NIGHT, preciseNight)
+        repo.setDimImagesInDark(false)
+
+        val stored = repo.prefs.first()
+        assertEquals(0.8f, stored.brightness)
+        assertEquals(BrightnessOverride.Level(preciseDark), stored.darkBrightness)
+        assertEquals(BrightnessOverride.Level(preciseNight), stored.nightBrightness)
+        assertFalse(stored.dimImagesInDark)
+        assertEquals(preciseDark.toString(), data.data.first()[stringPreferencesKey("dark_brightness")])
+        assertEquals(preciseNight.toString(), data.data.first()[stringPreferencesKey("night_brightness")])
+        assertEquals(false, data.data.first()[booleanPreferencesKey("dim_images_in_dark")])
+
+        repo.setBrightness(BrightnessSlot.DARK, null)
+        repo.setBrightness(BrightnessSlot.NIGHT, null)
+        repo.setBrightness(BrightnessSlot.DAY, null)
+
+        val systemized = repo.prefs.first()
+        assertNull(systemized.brightness)
+        assertEquals(BrightnessOverride.System, systemized.darkBrightness)
+        assertEquals(BrightnessOverride.System, systemized.nightBrightness)
+        assertEquals("system", data.data.first()[stringPreferencesKey("dark_brightness")])
+        assertEquals("system", data.data.first()[stringPreferencesKey("night_brightness")])
+    }
 }

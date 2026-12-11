@@ -26,7 +26,7 @@ class ReaderDisplayModeTest {
 
     @Test
     fun `midpoint below threshold interpolates both window brightness and dim alpha`() {
-        val resolved = resolveScreenBrightness(brightness = 0.075f)
+        val resolved = resolveScreenBrightness(brightness = 0.10f)
         assertEquals(0.005f, resolved.windowBrightness, eps)
         assertEquals(0.325f, resolved.dimAlpha, eps)
     }
@@ -41,7 +41,7 @@ class ReaderDisplayModeTest {
     @Test
     fun `values above threshold scale window brightness linearly with zero dim alpha`() {
         val half = resolveScreenBrightness(brightness = 0.5f)
-        val expectedHalf = 0.01f + ((0.5f - 0.15f) / 0.85f) * 0.99f
+        val expectedHalf = 0.01f + ((0.5f - 0.20f) / 0.80f) * 0.99f
         assertEquals(expectedHalf, half.windowBrightness, eps)
         assertEquals(0f, half.dimAlpha, eps)
 

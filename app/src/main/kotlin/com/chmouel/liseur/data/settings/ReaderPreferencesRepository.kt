@@ -31,6 +31,9 @@ internal val READER_BACKUP_TYPES = mapOf(
     "page_margins" to BackupValueType.DOUBLE, "top_margin" to BackupValueType.DOUBLE,
     "bottom_margin" to BackupValueType.DOUBLE, "sync_vertical_margins" to BackupValueType.BOOLEAN,
     "brightness" to BackupValueType.FLOAT,
+    "dark_brightness" to BackupValueType.STRING,
+    "night_brightness" to BackupValueType.STRING,
+    "dim_images_in_dark" to BackupValueType.BOOLEAN,
     "page_turn_style" to BackupValueType.STRING, "page_turn_animation" to BackupValueType.BOOLEAN,
     "footer_mode" to BackupValueType.STRING, "footer_left" to BackupValueType.STRING,
     "footer_right" to BackupValueType.STRING, "column_mode" to BackupValueType.STRING,
@@ -91,6 +94,9 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
         val BOTTOM_MARGIN = doublePreferencesKey("bottom_margin")
         val SYNC_VERTICAL_MARGINS = booleanPreferencesKey("sync_vertical_margins")
         val BRIGHTNESS = floatPreferencesKey("brightness")
+        val DARK_BRIGHTNESS = stringPreferencesKey("dark_brightness")
+        val NIGHT_BRIGHTNESS = stringPreferencesKey("night_brightness")
+        val DIM_IMAGES_IN_DARK = booleanPreferencesKey("dim_images_in_dark")
         val PAGE_TURN_STYLE = stringPreferencesKey("page_turn_style")
 
         /**
@@ -146,6 +152,9 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
             bottomMargin = p[Keys.BOTTOM_MARGIN],
             syncVerticalMargins = p[Keys.SYNC_VERTICAL_MARGINS] ?: true,
             brightness = p[Keys.BRIGHTNESS],
+            darkBrightness = BrightnessOverride.fromStoredString(p[Keys.DARK_BRIGHTNESS]),
+            nightBrightness = BrightnessOverride.fromStoredString(p[Keys.NIGHT_BRIGHTNESS]),
+            dimImagesInDark = p[Keys.DIM_IMAGES_IN_DARK] ?: true,
             pageTurnStyle = pageTurnStyleFrom(
                 stored = p[Keys.PAGE_TURN_STYLE],
                 legacyAnimation = p[Keys.LEGACY_PAGE_TURN_ANIMATION],
@@ -294,10 +303,26 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
         }
     }
 
-    suspend fun setBrightness(value: Float?) {
+    suspend fun setBrightness(slot: BrightnessSlot, brightness: Float?) {
+        val safe = brightness?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
+        val override = if (safe == null) BrightnessOverride.System else BrightnessOverride.Level(safe)
         store.edit {
-            if (value == null) it.remove(Keys.BRIGHTNESS) else it[Keys.BRIGHTNESS] = value.coerceIn(0f, 1f)
+            when (slot) {
+                BrightnessSlot.DAY -> {
+                    if (safe == null) it.remove(Keys.BRIGHTNESS) else it[Keys.BRIGHTNESS] = safe
+                }
+                BrightnessSlot.DARK -> {
+                    it[Keys.DARK_BRIGHTNESS] = requireNotNull(override.toStoredString())
+                }
+                BrightnessSlot.NIGHT -> {
+                    it[Keys.NIGHT_BRIGHTNESS] = requireNotNull(override.toStoredString())
+                }
+            }
         }
+    }
+
+    suspend fun setDimImagesInDark(enabled: Boolean) {
+        store.edit { it[Keys.DIM_IMAGES_IN_DARK] = enabled }
     }
 
     suspend fun setPageTurnStyle(style: PageTurnStyle) {

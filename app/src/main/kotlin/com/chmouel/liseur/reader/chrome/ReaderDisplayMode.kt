@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.chmouel.liseur.ui.LocalEInk
 
-const val ULTRA_DIM_THRESHOLD = 0.15f
+const val ULTRA_DIM_THRESHOLD = 0.20f
 const val MAX_ULTRA_DIM_ALPHA = 0.65f
 private const val MIN_WINDOW_BRIGHTNESS = 0.01f
 

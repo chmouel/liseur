@@ -280,4 +280,114 @@ class ReaderThemeChoiceTest {
         assertEquals(null, parseHexColor(com.chmouel.liseur.ui.reading.sanitizeHexInput("#002b3g")))
         assertEquals("002B36", com.chmouel.liseur.ui.reading.sanitizeHexInput(" #002b36 "))
     }
+
+    @Test
+    fun `nocturne uses pure OLED black and warm dim amber ink`() {
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF000000), ReaderTheme.NOCTURNE.background)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFA6845E), ReaderTheme.NOCTURNE.foreground)
+        assertTrue(ReaderTheme.NOCTURNE.isDarkPage)
+        assertTrue(ReaderTheme.NOCTURNE.isHued)
+        assertTrue(ReaderTheme.NOCTURNE.isDim)
+    }
+
+    @Test
+    fun `brightnessSlotFor partitions day, dark, and night themes`() {
+        for (light in ReaderTheme.Preset.lightPresets) {
+            assertEquals(BrightnessSlot.DAY, brightnessSlotFor(light))
+        }
+        for (night in listOf(ReaderTheme.NOCTURNE, ReaderTheme.NIGHT_RED, ReaderTheme.AMBER)) {
+            assertEquals(BrightnessSlot.NIGHT, brightnessSlotFor(night))
+        }
+        for (dark in listOf(
+            ReaderTheme.DARK,
+            ReaderTheme.BLACK,
+            ReaderTheme.CHARCOAL,
+            ReaderTheme.TWILIGHT,
+            ReaderTheme.CONSOLE,
+            ReaderTheme.MIDNIGHT,
+        )) {
+            assertEquals(BrightnessSlot.DARK, brightnessSlotFor(dark))
+        }
+        assertEquals(BrightnessSlot.NIGHT, brightnessSlotFor(ReaderTheme.Custom(0x000000, 0x6E5A44)))
+        assertEquals(BrightnessSlot.DARK, brightnessSlotFor(ReaderTheme.Custom(0x000000, 0xFFFFFF)))
+        assertEquals(BrightnessSlot.DAY, brightnessSlotFor(ReaderTheme.Custom(0xFFFFFF, 0x111111)))
+    }
+
+    @Test
+    fun `BrightnessOverride round trips losslessly and validates stored strings strictly`() {
+        assertEquals(null, BrightnessOverride.Unset.toStoredString())
+        assertEquals("system", BrightnessOverride.System.toStoredString())
+        assertEquals(BrightnessOverride.System, BrightnessOverride.fromStoredString("system"))
+        assertEquals(BrightnessOverride.Unset, BrightnessOverride.fromStoredString(null))
+
+        val precise = 0.1234567f
+        val stored = BrightnessOverride.Level(precise).toStoredString()!!
+        assertEquals(precise.toString(), stored)
+        assertEquals(BrightnessOverride.Level(precise), BrightnessOverride.fromStoredString(stored))
+        assertTrue(BrightnessOverride.isValidStoredBrightness(stored))
+        assertTrue(BrightnessOverride.isValidStoredBrightness("system"))
+        assertTrue(BrightnessOverride.isValidStoredBrightness("0.0"))
+        assertTrue(BrightnessOverride.isValidStoredBrightness("1.0"))
+
+        for (invalid in listOf(" system", "system ", " 0.5", "0.5 ", "", "-0.1", "1.1", "NaN", "Infinity", "abc")) {
+            assertFalse("expected invalid: '$invalid'", BrightnessOverride.isValidStoredBrightness(invalid))
+        }
+        assertEquals(BrightnessOverride.Unset, BrightnessOverride.fromStoredString("NaN"))
+        assertEquals(BrightnessOverride.Unset, BrightnessOverride.fromStoredString("Infinity"))
+        assertEquals(BrightnessOverride.Unset, BrightnessOverride.fromStoredString("1.5"))
+        assertEquals(BrightnessOverride.Unset, BrightnessOverride.fromStoredString("-0.2"))
+    }
+
+    @Test
+    fun `effectiveBrightness resolves per slot with dark fallback and night default`() {
+        val defaults = ReaderPrefs(brightness = 0.7f)
+        assertEquals(0.7f, defaults.effectiveBrightness(ReaderTheme.LIGHT))
+        assertEquals(0.7f, defaults.effectiveBrightness(ReaderTheme.DARK))
+        assertEquals(ReaderPrefs.DEFAULT_NIGHT_BRIGHTNESS, defaults.effectiveBrightness(ReaderTheme.NOCTURNE))
+        assertEquals(null, defaults.effectiveBrightness(ReaderTheme.NOCTURNE, eInk = true))
+
+        val explicit = ReaderPrefs(
+            brightness = 0.7f,
+            darkBrightness = BrightnessOverride.Level(0.35f),
+            nightBrightness = BrightnessOverride.System,
+        )
+        assertEquals(0.7f, explicit.effectiveBrightness(ReaderTheme.LIGHT))
+        assertEquals(0.35f, explicit.effectiveBrightness(ReaderTheme.DARK))
+        assertEquals(null, explicit.effectiveBrightness(ReaderTheme.NOCTURNE))
+
+        val darkSystem = ReaderPrefs(
+            brightness = 0.7f,
+            darkBrightness = BrightnessOverride.System,
+            nightBrightness = BrightnessOverride.Level(0.08f),
+        )
+        assertEquals(null, darkSystem.effectiveBrightness(ReaderTheme.DARK))
+        assertEquals(0.08f, darkSystem.effectiveBrightness(ReaderTheme.NIGHT_RED))
+
+        val dirty = ReaderPrefs(
+            darkBrightness = BrightnessOverride.Level(Float.NaN),
+            nightBrightness = BrightnessOverride.Level(1.8f),
+        ).sanitized()
+        assertEquals(BrightnessOverride.Unset, dirty.darkBrightness)
+        assertEquals(BrightnessOverride.Level(1.0f), dirty.nightBrightness)
+    }
+
+    @Test
+    fun `eInk resolveTheme maps hued night presets to BLACK and uses DARK brightness slot`() {
+        val prefs = ReaderPrefs(
+            themeChoice = ReaderThemeChoice.NOCTURNE,
+            brightness = 0.7f,
+            darkBrightness = BrightnessOverride.Level(0.45f),
+            nightBrightness = BrightnessOverride.Level(0.08f),
+        )
+        val resolved = prefs.resolveTheme(appIsDark = true, eInk = true)
+        assertEquals(ReaderTheme.BLACK, resolved)
+        assertEquals(BrightnessSlot.DARK, brightnessSlotFor(resolved))
+        assertEquals(0.45f, prefs.effectiveBrightness(resolved, eInk = true))
+
+        val unsetPrefs = ReaderPrefs(themeChoice = ReaderThemeChoice.NOCTURNE)
+        val unsetResolved = unsetPrefs.resolveTheme(appIsDark = true, eInk = true)
+        assertEquals(ReaderTheme.BLACK, unsetResolved)
+        assertEquals(null, unsetPrefs.effectiveBrightness(unsetResolved, eInk = true))
+        assertEquals(null, unsetPrefs.effectiveBrightness(ReaderTheme.NOCTURNE, eInk = true))
+    }
 }

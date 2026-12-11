@@ -763,10 +763,15 @@
     <string name="reader_size_decrease">Zmenšit písmo</string>
     <string name="reader_size_increase">Zvětšit písmo</string>
     <string name="reader_brightness">Jas</string>
+    <string name="reader_brightness_dark">Jas · Tmavý</string>
+    <string name="reader_brightness_night">Jas · Noc</string>
+    <string name="reader_brightness_status_system">Systém</string>
+    <string name="reader_brightness_extra_dim">Extra ztlumení</string>
     <string name="reader_brightness_decrease">Snížit jas</string>
     <string name="reader_brightness_increase">Zvýšit jas</string>
     <string name="reader_brightness_system">Použít systémový jas</string>
     <string name="reader_brightness_level">Jas: %1$d%%</string>
+    <string name="reader_brightness_level_extra_dim">Jas: %1$d%%, extra ztlumení</string>
     <string name="reader_brightness_edge">Přejetím prstem nahoru nebo dolů podél tohoto okraje stránky změníš jas.</string>
     <string name="brightness_edge_off">Vypnuto</string>
     <string name="brightness_edge_left">Levý</string>
@@ -888,6 +893,9 @@
     <string name="reader_theme_section_accent">Doplňková barva</string>
     <string name="reader_theme_use_custom_accent">Použít vlastní doplňkovou barvu</string>
     <string name="reader_theme_accent_hex">Hex doplňkové barvy</string>
+    <string name="reader_theme_section_night_reading">Noční čtení</string>
+    <string name="reader_theme_dim_images">Ztlumit ilustrace v tmavém režimu</string>
+    <string name="reader_theme_dim_images_detail">Zjemní jasné obrázky a diagramy na tmavých a nočních stránkách</string>
     <string name="reader_theme_color_wheel">Barevné kolo</string>
     <string name="reader_theme_color_brightness">Jas</string>
     <string name="reader_theme_ok">OK</string>

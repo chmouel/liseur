@@ -62,6 +62,7 @@ import com.chmouel.liseur.data.library.LocalLibraryRepository
 import com.chmouel.liseur.data.library.shareLatest
 import com.chmouel.liseur.data.library.ReadingSessionManager
 import com.chmouel.liseur.data.settings.AppSettingsRepository
+import com.chmouel.liseur.data.settings.BrightnessSlot
 import com.chmouel.liseur.data.settings.DefinitionTarget
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
@@ -3478,16 +3479,20 @@ class ReaderViewModel(
     fun setParagraphSpacing(value: Double?) =
         viewModelScope.launch { prefsRepo.setParagraphSpacing(value) }
 
-    fun setBrightness(value: Float?) = viewModelScope.launch { prefsRepo.setBrightness(value) }
+    fun setBrightness(slot: BrightnessSlot, value: Float?) =
+        viewModelScope.launch { prefsRepo.setBrightness(slot, value) }
 
     /**
      * Saves a brightness an edge swipe reached, and returns once it is
      * stored. The write belongs to the view model's scope, so the screen
      * going away in the middle of it does not take the value with it.
      */
-    suspend fun commitBrightness(value: Float) {
-        viewModelScope.async { prefsRepo.setBrightness(value) }.await()
+    suspend fun commitBrightness(slot: BrightnessSlot, value: Float) {
+        viewModelScope.async { prefsRepo.setBrightness(slot, value) }.await()
     }
+
+    fun setDimImagesInDark(enabled: Boolean) =
+        viewModelScope.launch { prefsRepo.setDimImagesInDark(enabled) }
 
     fun setPageTurnStyle(style: PageTurnStyle) =
         viewModelScope.launch { prefsRepo.setPageTurnStyle(style) }

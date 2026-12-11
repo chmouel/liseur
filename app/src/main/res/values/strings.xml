@@ -721,10 +721,15 @@
     <string name="reader_size_decrease">Decrease font size</string>
     <string name="reader_size_increase">Increase font size</string>
     <string name="reader_brightness">Brightness</string>
+    <string name="reader_brightness_dark">Brightness · Dark</string>
+    <string name="reader_brightness_night">Brightness · Night</string>
+    <string name="reader_brightness_status_system">System</string>
+    <string name="reader_brightness_extra_dim">Extra dim</string>
     <string name="reader_brightness_decrease">Decrease brightness</string>
     <string name="reader_brightness_increase">Increase brightness</string>
     <string name="reader_brightness_system">Follow system brightness</string>
     <string name="reader_brightness_level">Brightness %1$d%%</string>
+    <string name="reader_brightness_level_extra_dim">Brightness %1$d%%, extra dim</string>
     <string name="reader_brightness_edge">Swipe up or down along this edge of the page to change the brightness.</string>
     <string name="brightness_edge_off">Off</string>
     <string name="brightness_edge_left">Left</string>
@@ -846,6 +851,9 @@
     <string name="reader_theme_section_accent">Accent color</string>
     <string name="reader_theme_use_custom_accent">Use custom accent color</string>
     <string name="reader_theme_accent_hex">Accent hex</string>
+    <string name="reader_theme_section_night_reading">Night reading</string>
+    <string name="reader_theme_dim_images">Dim illustrations in dark mode</string>
+    <string name="reader_theme_dim_images_detail">Softens bright images and diagrams on dark and night pages</string>
     <string name="reader_theme_color_wheel">Color wheel</string>
     <string name="reader_theme_color_brightness">Brightness</string>
     <string name="reader_theme_ok">OK</string>

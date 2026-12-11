@@ -181,6 +181,12 @@ fun syncableSettings(
         },
     ),
     SyncableSetting(
+        key = "reader.dim_images_in_dark",
+        read = { reader.prefs.first().dimImagesInDark.toString() },
+        write = { raw -> writeBoolean(raw) { reader.setDimImagesInDark(it) } },
+        affectsOpenBook = false,
+    ),
+    SyncableSetting(
         key = "reader.line_height",
         read = { reader.prefs.first().lineHeight.orUnset() },
         write = { raw ->
