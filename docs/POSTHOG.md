@@ -5,7 +5,7 @@ start with reporting off and require an explicit opt-in from the welcome
 screen or Settings. Both use a separate no-backup preference, never the
 settings archive or account sync. Turning reporting off deletes queued events.
 
-The pinned `com.posthog:posthog-android:3.76.2` SDK is MIT licensed. Its runtime
+The pinned `com.posthog:posthog-android:4.1.0` SDK is MIT licensed. Its runtime
 closure adds the MIT core SDK and Apache-2.0 Kotlin, AndroidX, Curtains, Gson,
 OkHttp and Okio dependencies. The Android SDK core client is configured directly
 so no Android automatic capture integrations are installed. Its license is
@@ -17,8 +17,13 @@ fixed server and provider categories, and
 sanitized JVM exceptions (with the
 active screen tag and JVM heap used/max in megabytes) may enter the queue.
 Events omit `$geoip_disable` so ingestion can add a location. The before-send
-allowlist removes SDK context enrichment. A transport gate rejects all paths
-except batch ingestion. Disable closes that gate, cancels calls, persists the
+allowlist removes SDK context enrichment. The transport gate allows only
+`/i/v1/analytics/events` for usage and crash batches. The SDK sends the project
+token in the Bearer authorization header and moves `$process_person_profile`
+to `options.process_person_profile` with the value `false`. A successful response
+must include a `results` object so the SDK can identify events to retry.
+
+Disable closes that gate, cancels calls, persists the
 preference, drains queue deletion and discards the installation ID. An HTTP
 request already delivered cannot be recalled. The uncaught handler waits at
 most two seconds for crash persistence before calling Android's prior handler.

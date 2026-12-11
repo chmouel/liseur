@@ -47,7 +47,9 @@ if (officialPlayRelease) {
 
 android {
     namespace = "com.chmouel.liseur"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         buildConfigField("String", "REPORTING_PROJECT_TOKEN", "\"\"")

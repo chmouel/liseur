@@ -9,7 +9,7 @@ repeating its rationale, history or examples there.
 
 Roadmap: [`docs/ROADMAP.md`](docs/ROADMAP.md). Per-server features and
 gaps: [`docs/SERVER_CAPABILITIES.md`](docs/SERVER_CAPABILITIES.md).
-Needs JDK 17+ and a recent Android SDK (SDK 37); use the Gradle wrapper.
+Use JDK 17+, Android SDK Platform 37.1 and the Gradle wrapper.
 
 ```bash
 ./gradlew assemblePlayDebug    # debug APK with Gemini and ML Kit

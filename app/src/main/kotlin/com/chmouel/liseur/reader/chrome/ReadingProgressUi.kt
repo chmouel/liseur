@@ -48,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -1011,8 +1012,10 @@ fun ReadingScrubber(
                         onLongClick = { goTo(GoToOpening.CHAPTERS) },
                     )
                 }
+                val sliderState = remember { SliderState(value) }
+                sliderState.value = value
                 Slider(
-                    value = value,
+                    state = sliderState,
                     onValueChange = { raw ->
                         val inset = with(density) { SCRUBBER_THUMB_INSET.toPx() }
                         val usable = trackWidth - inset * 2
