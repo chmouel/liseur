@@ -1414,7 +1414,6 @@
     <string name="reader_menu_scroll_mode">滚动模式</string>
     <string name="reader_menu_auto_scroll">自动滚动</string>
     <string name="reader_menu_translate">翻译</string>
-    <string name="reader_menu_whole_book">整本书</string>
     <string name="reader_menu_read_aloud">朗读</string>
     <string name="reader_menu_sync">同步</string>
     <string name="reader_menu_book_info">书籍信息</string>
@@ -1939,7 +1938,7 @@
         <item quantity="other">要将 %1$d 章的文本发送到 %2$s 进行回顾吗？</item>
     </plurals>
     <string name="whole_book_title">整本书翻译</string>
-    <string name="whole_book_none">长按书籍封面并选择“翻译”，即可准备离线阅读。</string>
+    <string name="whole_book_none">长按书籍封面并选择%1$s → %2$s，即可准备离线阅读。</string>
     <string name="whole_book_scanning">正在本地检查书籍。检查期间不会发送书籍文本。</string>
     <string name="whole_book_opening">正在打开并验证书籍…</string>
     <string name="whole_book_validating">正在检查书籍章节…</string>

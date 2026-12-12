@@ -150,7 +150,6 @@ import com.chmouel.liseur.translate.MemoryPageTranslationCache
 import com.chmouel.liseur.translate.MemoryPageTranslationModes
 import com.chmouel.liseur.translate.PageTranslationCache
 import com.chmouel.liseur.translate.PageTranslationModes
-import com.chmouel.liseur.translate.WholeBookTranslationScreen
 import com.chmouel.liseur.translate.TranslateFeature
 import com.chmouel.liseur.translate.startPageTranslation
 import com.chmouel.liseur.readaloud.ReadAloudFeature
@@ -591,8 +590,8 @@ internal fun ReaderScreen(
     pageTranslationModes: PageTranslationModes = remember { MemoryPageTranslationModes() },
     // Forgets this book's saved translations, here and on the account; null where nothing is saved.
     onClearTranslations: (() -> Unit)? = null,
-    // The book whole-book translation is prepared for from the ⋮ menu; null leaves the long press out.
-    wholeBook: ReaderWholeBook? = null,
+    // The book URL scopes saved page and word translations.
+    bookUrl: String? = null,
     // Who a selected name is, from the chapters before; null leaves the action out.
     companion: ReaderCompanion? = null,
     foldPosture: ReaderFoldPosture = ReaderFoldPosture.Flat,
@@ -618,7 +617,6 @@ internal fun ReaderScreen(
     // with: it saves a voice or the settings, and reading starts from the
     // menu afterwards.
     var readAloudSetup by remember { mutableStateOf(false) }
-    var wholeBookOpen by remember { mutableStateOf(false) }
     var searchHit by remember { mutableStateOf<Locator?>(null) }
     var sheet by remember { mutableStateOf(ReaderSheet.NONE) }
     var advancedOpenedFromMore by remember { mutableStateOf(false) }
@@ -921,7 +919,7 @@ internal fun ReaderScreen(
     val view = LocalView.current
     val context = LocalContext.current
     val vocabulary = context.container.vocabulary
-    val vocabularyBookId = wholeBook?.bookUrl ?: readAloud?.bookId.orEmpty()
+    val vocabularyBookId = bookUrl ?: readAloud?.bookId.orEmpty()
     val vocabularyPrefs = context.container.appSettings
     val autoSaveVocabularyNow by remember(vocabularyPrefs) {
         vocabularyPrefs.settings.map { it.vocabularyAutoSave }.distinctUntilChanged()
@@ -3132,7 +3130,7 @@ internal fun ReaderScreen(
         return startPageTranslation(
             open = {
                 shared?.translations?.takeIf { it.acquire() }
-                    ?: translate.openPage(source, target, wholeBook?.bookUrl ?: readAloud?.bookId)?.let {
+                    ?: translate.openPage(source, target, bookUrl ?: readAloud?.bookId)?.let {
                         SentenceTranslations(it, pageTranslations, PublicationContext.preceding(publication, source), bookFacts)
                     }
             },
@@ -6287,7 +6285,7 @@ internal fun ReaderScreen(
             translate.Sheet(
                 passage = passage.word,
                 declared = listOfNotNull(passage.language),
-                bookUrl = wholeBook?.bookUrl ?: readAloud?.bookId,
+                bookUrl = bookUrl ?: readAloud?.bookId,
                 onDismiss = { dictionaryTranslation = null },
             )
         }
@@ -6295,7 +6293,7 @@ internal fun ReaderScreen(
         translatePassage?.let { passage ->
             translate.Sheet(
                 passage = passage.text,
-                bookUrl = wholeBook?.bookUrl ?: readAloud?.bookId,
+                bookUrl = bookUrl ?: readAloud?.bookId,
                 declared = publication.metadata.languages,
                 onDismiss = { translatePassage = null },
                 // A fixed-layout page's text sits where its picture put it.
@@ -6371,22 +6369,7 @@ internal fun ReaderScreen(
             }
         }
 
-        wholeBook?.takeIf { wholeBookOpen }?.let { book ->
-            WholeBookTranslationScreen(
-                bookUrl = book.bookUrl,
-                previewPosition = {
-                    navigatorNow?.let { nav ->
-                        if (effectiveScrollingNow) scrolledPlace(nav) else capture(nav, nav.currentLocator.value)
-                    }
-                },
-                onDismiss = { wholeBookOpen = false },
-                onOpenSettings = { wholeBookOpen = false; translationSettingsOpen = true },
-            )
-        }
-
         val uiLocale = LocalConfiguration.current.locales[0]
-        val wholeBookSavedFlow = remember(wholeBook) { wholeBook?.saved ?: flowOf(false) }
-        val wholeBookSaved by wholeBookSavedFlow.collectAsStateWithLifecycle(false)
         val translateEntry by produceState<ReaderTranslateEntry?>(
             null,
             chromeVisible,
@@ -6395,7 +6378,6 @@ internal fun ReaderScreen(
             pageTranslated,
             uiLocale,
             translationSettingsOpen,
-            wholeBookSaved,
         ) {
             if (translationSettingsOpen) return@produceState
             val languages = if (translate.isAvailable && translateReady && !pageTranslated && reflowableText) {
@@ -6408,8 +6390,6 @@ internal fun ReaderScreen(
                 reflowable = reflowableText,
                 translated = pageTranslated,
                 languages = languages,
-                wholeBookEligible = wholeBook != null && translate.translatesWholeBooks(),
-                wholeBookSaved = wholeBookSaved,
             )
         }
         val translateFromHere: (PageTranslationModes.Mode) -> Unit = { languages ->
@@ -6498,7 +6478,6 @@ internal fun ReaderScreen(
             },
             onOpenTranslationSettings = { translationSettingsOpen = true },
             onStopTranslatingBook = ::stopTranslatingBook,
-            onOpenWholeBook = { wholeBookOpen = true },
             listening = listening != null,
             hasReadAloudFromHere = readAloudFromHere != null,
             narrateEntry = narrateEntry,
@@ -6742,7 +6721,6 @@ private fun ReaderSheetHost(
     onTranslateFromHere: (PageTranslationModes.Mode) -> Unit,
     onOpenTranslationSettings: () -> Unit,
     onStopTranslatingBook: () -> Unit,
-    onOpenWholeBook: () -> Unit,
     listening: Boolean,
     hasReadAloudFromHere: Boolean,
     narrateEntry: ReaderNarrateEntry?,
@@ -6786,7 +6764,6 @@ private fun ReaderSheetHost(
             onTranslateFromHere = onTranslateFromHere,
             onOpenTranslationSettings = onOpenTranslationSettings,
             onStopTranslatingBook = onStopTranslatingBook,
-            onOpenWholeBook = onOpenWholeBook,
             listening = listening,
             hasReadAloudFromHere = hasReadAloudFromHere,
             narrateEntry = narrateEntry,

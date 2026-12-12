@@ -1634,7 +1634,6 @@
     <string name="reader_menu_scroll_mode">Posouvání</string>
     <string name="reader_menu_auto_scroll">Automatický posun</string>
     <string name="reader_menu_translate">Přeložit</string>
-    <string name="reader_menu_whole_book">Celá kniha</string>
     <string name="reader_menu_read_aloud">Číst nahlas</string>
     <string name="reader_menu_sync">Synchronizovat</string>
     <string name="reader_menu_book_info">Informace o knize</string>
@@ -2204,7 +2203,7 @@
         <item quantity="other">Odeslat text %1$d kapitol službě %2$s ke shrnutí?</item>
     </plurals>
     <string name="whole_book_title">Překlady celých knih</string>
-    <string name="whole_book_none">Podrž obálku knihy a vyber Překlad, aby byla připravena pro čtení offline.</string>
+    <string name="whole_book_none">Podrž obálku knihy a vyber %1$s → %2$s, aby byla připravena pro čtení offline.</string>
     <string name="whole_book_scanning">Místní kontrola knihy. Během ní se žádný text neodesílá.</string>
     <string name="whole_book_opening">Otevírání a ověřování knihy…</string>
     <string name="whole_book_validating">Kontrola oddílů knihy…</string>

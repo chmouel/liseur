@@ -1476,7 +1476,6 @@
     <string name="reader_menu_scroll_mode">Scorrimento</string>
     <string name="reader_menu_auto_scroll">Scorrimento auto</string>
     <string name="reader_menu_translate">Traduci</string>
-    <string name="reader_menu_whole_book">Libro intero</string>
     <string name="reader_menu_read_aloud">Leggi ad alta voce</string>
     <string name="reader_menu_sync">Sincronizza</string>
     <string name="reader_menu_book_info">Info libro</string>
@@ -2016,7 +2015,7 @@
         <item quantity="other">Inviare il testo di %1$d capitoli a %2$s per riepilogarli?</item>
     </plurals>
     <string name="whole_book_title">Traduzioni di libri interi</string>
-    <string name="whole_book_none">Tieni premuta la copertina di un libro e scegli Traduzione per prepararlo alla lettura offline.</string>
+    <string name="whole_book_none">Tieni premuta la copertina di un libro e scegli %1$s → %2$s per prepararlo alla lettura offline.</string>
     <string name="whole_book_scanning">Verifica locale del libro. Durante la verifica non viene inviato alcun testo del libro.</string>
     <string name="whole_book_opening">Apertura e verifica del libro…</string>
     <string name="whole_book_validating">Verifica delle sezioni del libro…</string>

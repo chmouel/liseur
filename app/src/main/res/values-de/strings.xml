@@ -1488,7 +1488,6 @@
     <string name="reader_menu_scroll_mode">Scroll-Modus</string>
     <string name="reader_menu_auto_scroll">Auto-Scroll</string>
     <string name="reader_menu_translate">Übersetzen</string>
-    <string name="reader_menu_whole_book">Ganzes Buch</string>
     <string name="reader_menu_read_aloud">Vorlesen</string>
     <string name="reader_menu_sync">Synchronisieren</string>
     <string name="reader_menu_book_info">Buchinfos</string>
@@ -2028,7 +2027,7 @@
         <item quantity="other">Den Text von %1$d Kapiteln an %2$s senden, um sie zusammenzufassen?</item>
     </plurals>
     <string name="whole_book_title">Übersetzungen ganzer Bücher</string>
-    <string name="whole_book_none">Halte ein Buchcover gedrückt und wähle Übersetzung, um das Buch zum Offline-Lesen vorzubereiten.</string>
+    <string name="whole_book_none">Halte ein Buchcover gedrückt und wähle %1$s → %2$s, um das Buch zum Offline-Lesen vorzubereiten.</string>
     <string name="whole_book_scanning">Das Buch wird lokal geprüft. Dabei wird kein Buchtext gesendet.</string>
     <string name="whole_book_opening">Buch wird geöffnet und überprüft…</string>
     <string name="whole_book_validating">Buchabschnitte werden geprüft…</string>

@@ -67,17 +67,14 @@ import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.reader.ReaderNarrateEntry
 import com.chmouel.liseur.reader.ReaderTranslateEntry
 import com.chmouel.liseur.reader.ReaderTranslateMenuItem
-import com.chmouel.liseur.reader.ReaderWholeBook
 import com.chmouel.liseur.reader.progress.BookScreenEstimate
 import com.chmouel.liseur.reader.progress.ReaderProgress
 import com.chmouel.liseur.reader.progress.SectionScreens
 import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.translate.PageTranslationModes
 import com.chmouel.liseur.translate.TranslateFeature
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 
@@ -236,7 +233,6 @@ internal fun ReaderTopBarOverlay(
     translateReady: Boolean,
     pageTranslated: Boolean,
     translationSettingsOpen: Boolean,
-    wholeBook: ReaderWholeBook?,
     readAloudEnabled: Boolean,
     readAloudFeature: ReadAloudFeature,
     readAloudConfigured: Boolean,
@@ -256,7 +252,6 @@ internal fun ReaderTopBarOverlay(
     onTranslateFromHere: (PageTranslationModes.Mode) -> Unit,
     onOpenTranslationSettings: () -> Unit,
     onStopTranslatingBook: () -> Unit,
-    onOpenWholeBook: () -> Unit,
     onReadAloudFromHere: () -> Unit,
     onStopReadAloud: () -> Unit,
     onOpenReadAloudSetup: () -> Unit,
@@ -287,8 +282,6 @@ internal fun ReaderTopBarOverlay(
     ) {
         var moreOpen by remember { mutableStateOf(false) }
         val uiLocale = LocalConfiguration.current.locales[0]
-        val wholeBookSavedFlow = remember(wholeBook) { wholeBook?.saved ?: flowOf(false) }
-        val wholeBookSaved by wholeBookSavedFlow.collectAsStateWithLifecycle(false)
         val translateEntry by produceState<ReaderTranslateEntry?>(
             null,
             chromeVisible,
@@ -296,7 +289,6 @@ internal fun ReaderTopBarOverlay(
             pageTranslated,
             uiLocale,
             translationSettingsOpen,
-            wholeBookSaved,
         ) {
             if (translationSettingsOpen) return@produceState
             val languages = if (translate.isAvailable && translateReady && !pageTranslated && reflowableText) {
@@ -309,8 +301,6 @@ internal fun ReaderTopBarOverlay(
                 reflowable = reflowableText,
                 translated = pageTranslated,
                 languages = languages,
-                wholeBookEligible = wholeBook != null && translate.translatesWholeBooks(),
-                wholeBookSaved = wholeBookSaved,
             )
         }
         val narrateEntry = if (readAloudEnabled) {
@@ -407,13 +397,9 @@ internal fun ReaderTopBarOverlay(
                                         moreOpen = false
                                         when (entry) {
                                             is ReaderTranslateEntry.Into -> onTranslateFromHere(entry.languages)
-                                            is ReaderTranslateEntry.SetUp -> onOpenTranslationSettings()
+                                            ReaderTranslateEntry.SetUp -> onOpenTranslationSettings()
                                             ReaderTranslateEntry.Stop -> onStopTranslatingBook()
                                         }
-                                    },
-                                    onLongClick = {
-                                        moreOpen = false
-                                        onOpenWholeBook()
                                     },
                                 )
                             }

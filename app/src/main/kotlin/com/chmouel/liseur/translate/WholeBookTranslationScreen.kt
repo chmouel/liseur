@@ -77,7 +77,6 @@ internal fun WholeBookTranslationScreen(
     onDismiss: () -> Unit,
     onBack: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
-    previewPosition: (suspend () -> org.readium.r2.shared.publication.Locator?)? = null,
 ) {
     Dialog(
         onDismissRequest = onBack ?: onDismiss,
@@ -89,7 +88,7 @@ internal fun WholeBookTranslationScreen(
     ) {
         Surface(Modifier.fillMaxSize()) {
             SystemBarIcons(dark = isDarkSurface(MaterialTheme.colorScheme.surface))
-            WholeBookTranslationContent(bookUrl, onDismiss, onBack, onOpenSettings, previewPosition)
+            WholeBookTranslationContent(bookUrl, onDismiss, onBack, onOpenSettings)
         }
     }
 }
@@ -101,7 +100,6 @@ private fun WholeBookTranslationContent(
     onDismiss: () -> Unit,
     onBack: (() -> Unit)?,
     onOpenSettings: (() -> Unit)?,
-    previewPosition: (suspend () -> org.readium.r2.shared.publication.Locator?)?,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -269,7 +267,7 @@ private fun WholeBookTranslationContent(
                     )
                 }
                 if (target != null) {
-                    BookTranslationPreferencesEditor(container, bookUrl, target, previewPosition) {
+                    BookTranslationPreferencesEditor(container, bookUrl, target) {
                         jobs.invalidatePreparation(bookUrl)
                         refresh++
                     }

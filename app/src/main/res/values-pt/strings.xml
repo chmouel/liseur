@@ -1526,7 +1526,6 @@
     <string name="reader_menu_scroll_mode">Modo rolagem</string>
     <string name="reader_menu_auto_scroll">Rolagem automática</string>
     <string name="reader_menu_translate">Traduzir</string>
-    <string name="reader_menu_whole_book">Livro inteiro</string>
     <string name="reader_menu_read_aloud">Ler em voz alta</string>
     <string name="reader_menu_sync">Sincronizar</string>
     <string name="reader_menu_book_info">Info do livro</string>
@@ -2079,7 +2078,7 @@
         <item quantity="many">Enviar o texto de %1$d capítulos a %2$s para resumi-los?</item>
     </plurals>
     <string name="whole_book_title">Traduções de livros inteiros</string>
-    <string name="whole_book_none">Mantenha a capa de um livro pressionada e escolha Tradução para prepará-lo para leitura offline.</string>
+    <string name="whole_book_none">Mantenha a capa de um livro pressionada e escolha %1$s → %2$s para prepará-lo para leitura offline.</string>
     <string name="whole_book_scanning">Verificando o livro localmente. Nenhum texto do livro é enviado nesta etapa.</string>
     <string name="whole_book_opening">Abrindo e verificando o livro…</string>
     <string name="whole_book_validating">Verificando seções do livro…</string>

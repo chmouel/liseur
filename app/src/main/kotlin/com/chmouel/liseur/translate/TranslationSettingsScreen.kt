@@ -294,7 +294,11 @@ private fun WholeBookTranslationsGroup() {
     SettingsGroup(stringResource(R.string.whole_book_title)) {
         if (records.isEmpty()) {
             Text(
-                stringResource(R.string.whole_book_none),
+                stringResource(
+                    R.string.whole_book_none,
+                    stringResource(R.string.book_actions_manage),
+                    stringResource(R.string.reader_translate_book),
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

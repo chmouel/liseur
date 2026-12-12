@@ -1771,12 +1771,11 @@ changing reader behavior.
   saves them, waits for the book's words to come back, and starts the run
   again from the first sentence on screen, remembering the per-book
   languages. While setup or a language choice is needed the ⋮ item
-  reads "Translate book" and opens Translation settings; it is hidden on
-  a translated page (`ReaderTranslateEntry`). Long-pressing it opens
-  whole-book translation when the chosen service can prepare one
-  (`TranslateFeature.translatesWholeBooks`) or the book already has one;
-  whole-book preparation is also in the cover's long-press actions and
-  Translation settings.
+  reads "Translate" and opens Translation settings. On a translated page
+  it becomes "Stop translating" (`ReaderTranslateEntry`). Long-press a
+  cover and choose Manage book > On this device > Translate book.
+  For an existing translation the same row shows "Manage translation"
+  with its status and progress, as in Translation settings.
 - `PageTranslation` walks with `PublicationUtteranceCursor`, keeps a
   bounded number ahead of the screen, restarts on a jump, skips walked
   sentences behind the screen, and asks one at a time through a
