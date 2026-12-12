@@ -105,6 +105,10 @@ class SpeechTtsEngineTest {
             override fun onWaiting(requestId: TtsEngine.RequestId, waiting: Boolean) =
                 waits.put("${if (waiting) "waiting" else "done waiting"} ${requestId.value}")
 
+            override fun onSilentCompletion(requestId: TtsEngine.RequestId) {
+                events.put("passed ${requestId.value}")
+            }
+
             override val skips get() = skipCount
         },
     ).apply {
@@ -149,8 +153,10 @@ class SpeechTtsEngineTest {
     fun silentRequestsFinishOnceWithoutAudioAndVisibleTextStillPlays() {
         silentIds += listOf("1", "2")
         speak("1", "Same words.")
+        assertEquals("passed 1", nextEvent())
         assertEquals("done 1@main", nextEvent())
         speak("2", "Another hidden sentence.")
+        assertEquals("passed 2", nextEvent())
         assertEquals("done 2@main", nextEvent())
         assertTrue(requests.isEmpty())
         assertTrue(plays.isEmpty())
@@ -161,6 +167,7 @@ class SpeechTtsEngineTest {
         assertEquals("done 3@main", nextEvent())
         silentIds += "4"
         speak("4", "Same words.")
+        assertEquals("passed 4", nextEvent())
         assertEquals("done 4@main", nextEvent())
         assertTrue(requests.isEmpty())
         assertTrue(plays.isEmpty())

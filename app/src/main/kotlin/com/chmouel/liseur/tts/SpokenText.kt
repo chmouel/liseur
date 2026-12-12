@@ -62,6 +62,8 @@ internal class SpokenText(html: String) {
         fun append(node: Node, skip: Boolean) {
             if (node is TextNode) {
                 val value = node.getWholeText()
+                // Readium omits whitespace-only nodes before joining its text runs.
+                if (value.isBlank()) return
                 raw.append(value)
                 repeat(value.length) { excluded.add(skip) }
                 return
@@ -101,6 +103,7 @@ internal class SpokenText(html: String) {
         val result = StringBuilder()
         val offsets = ArrayList<Int>()
         value.forEachIndexed { index, char ->
+            if (char == '\u200B' || char == '\u00AD') return@forEachIndexed
             if (char.isWhitespace()) {
                 if (result.isNotEmpty() && result.last() != ' ') {
                     result.append(' ')

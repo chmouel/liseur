@@ -139,7 +139,7 @@ class ReadAloudPlaybackTest {
     private fun translationOf(key: SpeechKey) = "T[${key.text}]#${key.place?.before.orEmpty().length}"
 
     /** Reads the book translated: each request translated by a fake, where it is, before its audio. */
-    private fun readTranslated(prefetch: Boolean = false, repeatedCount: Int? = null) {
+    private fun readTranslated(prefetch: Boolean = false, repeatedCount: Int? = null, silent: String? = null) {
         runBlocking(main) { playback.close() }
         if (repeatedCount != null) {
             publication.close()
@@ -165,7 +165,10 @@ class ReadAloudPlaybackTest {
         } else {
             null
         }
-        playback = newPlayback(prefetcher, anchored = true)
+        val keyBuilder: (suspend (String, Locator, String?, String?) -> SpeechKey)? = silent?.let { skipped ->
+            { text, locator, tId, cId -> SpeechKey.at(text, locator, tId, cId).copy(silent = text == skipped) }
+        }
+        playback = newPlayback(prefetcher, anchored = true, keyBuilder = keyBuilder)
     }
 
     private lateinit var cache: SpeechCache
@@ -184,6 +187,7 @@ class ReadAloudPlaybackTest {
         prefetcher: UtterancePrefetcher<Locator>? = null,
         anchored: Boolean = false,
         contextIdentity: suspend () -> String? = { null },
+        keyBuilder: (suspend (String, Locator, String?, String?) -> SpeechKey)? = null,
     ): ReadAloudPlayback {
         val context = ApplicationProvider.getApplicationContext<Application>()
         return runBlocking(main) {
@@ -206,6 +210,7 @@ class ReadAloudPlaybackTest {
                 onChapterEnded = { chapterStops.incrementAndGet() },
                 anchored = anchored,
                 contextIdentity = contextIdentity,
+                keyBuilder = keyBuilder,
             )
         }
     }
@@ -1052,6 +1057,17 @@ class ReadAloudPlaybackTest {
         Thread.sleep(300)
         assertEquals(1, played.size)
         assertEquals(FIRST, playback.heard.value?.text?.highlight)
+    }
+
+    @Test
+    fun silentSentenceAdvancesTheSavedPlaceWhileTheNextTranslationWaits() {
+        readTranslated(silent = SECOND)
+        translationHolds[THIRD] = CompletableDeferred()
+        runBlocking(main) { playback.start(chapterStart) }
+        awaitPlayed(1)
+        awaitWaiting(true)
+        assertEquals(SECOND, playback.heard.value?.text?.highlight)
+        assertEquals(listOf(FIRST, THIRD), translatedKeys.map { it.text })
     }
 
     @Test

@@ -130,7 +130,7 @@ class ReadAloudPlayback(
     private val mutableHeard = MutableStateFlow<Locator?>(null)
 
     /**
-     * The last sentence whose audio began to play. The navigator's place
+     * The last sentence whose audio began to play or which completed silently. The navigator's place
      * moves on as soon as a sentence is asked for, which, waiting on a
      * translation or its audio, can be well before it is heard.
      */
@@ -486,6 +486,10 @@ class ReadAloudPlayback(
         if (requestId !in spoken) return
         mutablePlayed.tryEmit(failures)
         mutableHeard.value = places[requestId] ?: mutableNavigator.value?.location?.value?.utteranceLocator ?: return
+    }
+
+    override fun onSilentCompletion(requestId: TtsEngine.RequestId) {
+        places[requestId]?.let(::noteHeard)
     }
 
     override fun onFailure(requestId: TtsEngine.RequestId, error: SpeechTtsEngine.Error) {
