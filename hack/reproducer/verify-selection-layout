@@ -151,9 +151,16 @@ function page(direction) {
   const earlier = document.caretRangeFromPoint(pixels / 2, y);
   const completed = lock.project(pixels / 2, y, pixels, true);
   const reverse = selection.getRangeAt(0);
+  const popup = currentEndpoint(), rects = reverse.getClientRects();
+  const startRect = rects[0], endRect = rects[rects.length - 1];
+  const endVisible = endRect && endRect.width >= 1 && endRect.height >= 1 && endRect.left >= 0 &&
+      endRect.right <= innerWidth && endRect.top >= 0 && endRect.bottom <= innerHeight;
+  const followsVisibleStart = popup && startRect && !endVisible &&
+      Math.abs(popup[0] - startRect.left) < 1 && Math.abs(popup[1] - startRect.top) < 1;
   return completed && reverse.startContainer === earlier.startContainer &&
       reverse.startOffset === earlier.startOffset && reverse.endContainer === end.endContainer &&
-      reverse.endOffset === end.endOffset && !lock.anchor && !lock.project && !lock.previewStyle;
+      reverse.endOffset === end.endOffset && followsVisibleStart &&
+      !lock.anchor && !lock.project && !lock.previewStyle;
 }
 const edges = page('ltr') && page('rtl');
 document.querySelector('output').textContent = ok && ranges && handles && edges ? 'PASS' : 'FAIL';

@@ -145,7 +145,15 @@ internal class SelectionExtension private constructor(
             function () {
               var s = getSelection();
               if (!s || s.isCollapsed || s.rangeCount !== 1) return null;
-              return ($ENDPOINT)(s.getRangeAt(0), true);
+              var range = s.getRangeAt(0), rects = range.getClientRects();
+              if (!rects.length) return null;
+              var start = rects[0], end = rects[rects.length - 1];
+              var visible = function (r) {
+                return r.width >= 1 && r.height >= 1 && r.left >= 0 && r.right <= innerWidth &&
+                    r.top >= 0 && r.bottom <= innerHeight;
+              };
+              var forward = visible(end) || !visible(start);
+              return ($ENDPOINT)(range, forward);
             }
         """
 
