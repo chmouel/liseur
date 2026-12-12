@@ -65,11 +65,15 @@ window only when the value changes and hands it back to the system only
 when the reader closes. Brightness is not a Readium setting, so a change
 never reflows the page.
 
-A swipe crosses the whole range in 60% of the page's height. The value is
-rounded to the percent the pill shows. When the reader follows the system
-brightness, a swipe starts from the system setting read as 0-255. That is
-approximate, since some phones use another scale and Android maps it on a
-curve, but it is close enough not to jump.
+A swipe crosses the whole range in 60% of the page's height. A quadratic
+curve gives more travel to low brightness levels. Only the pill rounds
+to a whole percent. The window and extra-dim overlay follow a weighted
+average of the last three frames unless system animations are disabled.
+Lifting saves the finger's final target at full precision.
+
+When the reader follows system brightness, a swipe starts from the
+system setting read as 0-255. This is approximate because some phones
+use another scale and Android maps it on a curve.
 
 ## Ruled out
 

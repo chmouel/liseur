@@ -3914,16 +3914,6 @@ internal fun ReaderScreen(
         selection = null
     }
     BackHandler(enabled = extending != null, onBack = ::cancelExtension)
-    val activeBrightnessPreview = brightnessPreview?.takeIf { it.slot == activeBrightnessSlot }?.value
-    val resolvedBrightness = resolveScreenBrightness(
-        brightness = activeBrightnessPreview ?: activeBrightness,
-        eInk = eInk,
-    )
-    ScreenBrightness(
-        windowBrightness = resolvedBrightness.windowBrightness,
-        dimAlpha = resolvedBrightness.dimAlpha,
-        imageViewerOpen = viewedImage != null,
-    )
     // Auto-scroll implies it: a page that carries itself past a screen
     // timeout is a page nobody is reading. The reader's own switch still
     // decides everything else, and this adds nothing once the page stops.
@@ -6669,7 +6659,14 @@ internal fun ReaderScreen(
     // Above everything the reader window draws, side panes included, so
     // opening one at the lowest brightness does not light the screen back
     // up. It takes no touches.
-    UltraDimOverlay(dimAlpha = resolvedBrightness.dimAlpha)
+    ReaderBrightness(
+        slot = activeBrightnessSlot,
+        saved = activeBrightness,
+        preview = { brightnessPreview?.takeIf { it.slot == activeBrightnessSlot }?.value },
+        eInk = eInk,
+        motionRemoved = motionRemoved,
+        imageViewerOpen = viewedImage != null,
+    )
 }
 
 @Composable
@@ -7212,6 +7209,46 @@ private fun ImmersiveMode(hideSystemBars: Boolean) {
                 .show(WindowInsetsCompat.Type.systemBars())
         }
     }
+}
+
+@Composable
+private fun ReaderBrightness(
+    slot: BrightnessSlot,
+    saved: Float?,
+    preview: () -> Float?,
+    eInk: Boolean,
+    motionRemoved: Boolean,
+    imageViewerOpen: Boolean,
+) {
+    // Sample the latest finger position once per frame. Only the display
+    // is smoothed, so lifting always saves the exact target.
+    val level = if (motionRemoved) {
+        preview()
+    } else {
+        var displayed by remember(slot) { mutableStateOf<Float?>(null) }
+        val savedNow by rememberUpdatedState(saved)
+        LaunchedEffect(slot) {
+            snapshotFlow { preview() }.collect { requested ->
+                val start = displayed ?: savedNow
+                if (requested == null || start == null || requested == start) {
+                    displayed = requested
+                    return@collect
+                }
+                val smoother = BrightnessSwipe.Smoother(start)
+                var target: Float = requested
+                do {
+                    withFrameNanos {
+                        target = preview() ?: savedNow ?: target
+                        displayed = smoother.step(target)
+                    }
+                } while (displayed != target)
+            }
+        }
+        displayed
+    }
+    val resolved = resolveScreenBrightness(level ?: saved, eInk)
+    ScreenBrightness(resolved.windowBrightness, resolved.dimAlpha, imageViewerOpen)
+    UltraDimOverlay(dimAlpha = resolved.dimAlpha)
 }
 
 /**

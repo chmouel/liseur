@@ -55,14 +55,43 @@ class BrightnessSwipeTest {
     @Test
     fun `up is brighter and the ends hold`() {
         val span = height * BrightnessSwipe.FULL_RANGE_OF_HEIGHT
-        assertEquals(0.75f, BrightnessSwipe.valueFor(0.5f, -span / 4, height), 0f)
-        assertEquals(0.25f, BrightnessSwipe.valueFor(0.5f, span / 4, height), 0f)
+        assertTrue(BrightnessSwipe.valueFor(0.5f, -span / 4, height) > 0.5f)
+        assertTrue(BrightnessSwipe.valueFor(0.5f, span / 4, height) < 0.5f)
+        assertEquals(1f, BrightnessSwipe.valueFor(0f, -span, height), 0f)
+        assertEquals(0f, BrightnessSwipe.valueFor(1f, span, height), 0f)
         assertEquals(1f, BrightnessSwipe.valueFor(0.5f, -span * 2, height), 0f)
         assertEquals(0f, BrightnessSwipe.valueFor(0.5f, span * 2, height), 0f)
     }
 
     @Test
     fun `the value follows the finger back to where it started`() {
-        assertEquals(0.42f, BrightnessSwipe.valueFor(0.42f, 0f, height), 0f)
+        assertEquals(0.4235f, BrightnessSwipe.valueFor(0.4235f, 0f, height), 0f)
+    }
+
+    @Test
+    fun `one pixel changes brightness by less than a percent with finer control near dark`() {
+        val dim = BrightnessSwipe.valueFor(0.1f, -1f, height) - 0.1f
+        val bright = BrightnessSwipe.valueFor(0.8f, -1f, height) - 0.8f
+        assertTrue(0f < dim && dim < bright && bright < 0.01f)
+    }
+
+    @Test
+    fun `splitting a swipe across two touches follows the same curve`() {
+        val first = BrightnessSwipe.valueFor(0.12f, -200f, height)
+        val second = BrightnessSwipe.valueFor(first, -400f, height)
+        assertEquals(BrightnessSwipe.valueFor(0.12f, -600f, height), second, 0.000001f)
+        assertEquals(0.12f, BrightnessSwipe.valueFor(second, 600f, height), 0.000001f)
+    }
+
+    @Test
+    fun `display follows a moving target and settles exactly in two more frames`() {
+        val smoother = BrightnessSwipe.Smoother(0f)
+        assertEquals(0.25f, smoother.step(0.5f), 0f)
+        val target = 0.8137f
+        val moving = smoother.step(target)
+        val settling = smoother.step(target)
+        assertTrue(0.25f < moving && moving < settling && settling < target)
+        assertEquals(target, smoother.step(target), 0f)
+        assertEquals(target, smoother.step(target), 0f)
     }
 }
