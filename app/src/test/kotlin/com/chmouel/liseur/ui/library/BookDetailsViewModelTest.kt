@@ -11,6 +11,7 @@ import com.chmouel.liseur.domain.MetadataSnapshot
 import com.chmouel.liseur.domain.MetadataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -20,6 +21,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -55,9 +57,16 @@ class BookDetailsViewModelTest {
             body()
         } finally {
             // A collector still running would hand Room's IO-thread
-            // emissions to Main while it is being reset.
-            models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
-            Dispatchers.resetMain()
+            // emissions to Main while it is being reset. A timeout has
+            // already cancelled this test, so the joins need to run
+            // unprotected, and Main must be reset even if one throws.
+            try {
+                withContext(NonCancellable) {
+                    models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
+                }
+            } finally {
+                Dispatchers.resetMain()
+            }
         }
     }
 
