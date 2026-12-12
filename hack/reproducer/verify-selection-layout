@@ -16,14 +16,15 @@ def javascript(file, name):
 
 
 script = javascript("SelectionHandleFix.kt", "SCRIPT")
-endpoint = javascript("SelectionExtension.kt", "ENDPOINT")
+viewport_width = javascript("SelectionExtension.kt", "VIEWPORT_WIDTH")
+endpoint = javascript("SelectionExtension.kt", "ENDPOINT").replace("$VIEWPORT_WIDTH", viewport_width)
 current_endpoint = javascript("SelectionExtension.kt", "CURRENT_ENDPOINT").replace("$ENDPOINT", endpoint)
 join = javascript("SelectionExtension.kt", "JOIN").replace("$ENDPOINT", endpoint)
 clear = javascript("SelectionEdgeDrag.kt", "CLEAR")
-handle_forward = javascript("SelectionEdgeDrag.kt", "HANDLE_FORWARD")
-project = javascript("SelectionEdgeDrag.kt", "PROJECT").replace("$CLEAR", clear).replace("${SelectionExtension.ENDPOINT}", endpoint)
-step = javascript("SelectionEdgeDrag.kt", "STEP").replace("$PROJECT", project)
-viewport = javascript("SelectionEdgeDrag.kt", "VIEWPORT")
+handle_forward = javascript("SelectionEdgeDrag.kt", "HANDLE_FORWARD").replace("${SelectionExtension.VIEWPORT_WIDTH}", viewport_width)
+project = javascript("SelectionEdgeDrag.kt", "PROJECT").replace("$CLEAR", clear).replace("${SelectionExtension.ENDPOINT}", endpoint).replace("${SelectionExtension.VIEWPORT_WIDTH}", viewport_width)
+step = javascript("SelectionEdgeDrag.kt", "STEP").replace("$PROJECT", project).replace("${SelectionExtension.VIEWPORT_WIDTH}", viewport_width)
+viewport = javascript("SelectionEdgeDrag.kt", "VIEWPORT").replace("${SelectionExtension.VIEWPORT_WIDTH}", viewport_width)
 browser = shutil.which("google-chrome-stable") or shutil.which("chromium")
 if not browser:
     raise SystemExit("Chrome or Chromium is required")
@@ -64,6 +65,7 @@ const join = (JOIN);
 const currentEndpoint = (CURRENT_ENDPOINT);
 const handleForward = (HANDLE_FORWARD);
 const project = (PROJECT);
+const viewportWidth = (VIEWPORT_WIDTH);
 const viewport = (VIEWPORT);
 function word(index, text) {
   const node = document.querySelectorAll('p')[index].firstChild;
@@ -139,11 +141,11 @@ function page(direction) {
   if (step(-1, false, 0, pixels, pointX, pointY) || lock.project || scrollX) return false;
   const moved = step(1, false, 0, pixels, pointX, pointY);
   const nativeViewport = viewport(pixels);
-  const rootWidth = document.documentElement.clientWidth || innerWidth;
+  const rootWidth = viewportWidth();
   const expectedX = Math.round((direction === 'rtl'
     ? document.scrollingElement.scrollWidth - 2 * rootWidth : rootWidth) * pixels / rootWidth);
   if (!moved || !nativeViewport || nativeViewport[0] !== expectedX || nativeViewport[1] !== 0 ||
-      Math.abs(scrollX - (direction === 'rtl' ? -innerWidth : innerWidth)) > 1) return false;
+      Math.abs(scrollX - (direction === 'rtl' ? -rootWidth : rootWidth)) > 1) return false;
   const point = document.caretRangeFromPoint(x, y);
   const result = lock.project(pointX, pointY, pixels, true);
   const range = selection.getRangeAt(0);
@@ -173,19 +175,21 @@ function page(direction) {
 }
 function marginViewport() {
   const root = document.documentElement;
+  window.__marginDebug = {stage:'begin'};
   root.style.cssText = 'overflow:hidden;height:100vh;column-width:100vw;column-gap:0;margin:0 24px;';
   document.body.style.cssText = 'width:auto;margin:0;font:20px/32px serif;';
   root.dir = document.body.dir = 'ltr';
   document.querySelector('p').textContent = 'Again the same words. '.repeat(1800);
   selection.removeAllRanges();
   const start = document.caretRangeFromPoint(innerWidth / 2, innerHeight / 2);
+  window.__marginDebug.stage = 'start';
   if (!start || start.startContainer.nodeType !== 3) return false;
   const anchor = new Range();
   anchor.setStart(start.startContainer, start.startOffset);
   anchor.setEnd(start.startContainer, start.startOffset + 6);
   selection.addRange(anchor.cloneRange());
-  const pixels = innerWidth * 2, viewportWidth = root.clientWidth || innerWidth;
-  const scale = pixels / viewportWidth, lock = window.__liseurLead;
+  const pixels = innerWidth * 2, width = viewportWidth();
+  const scale = pixels / width, lock = window.__liseurLead;
   const first = anchor.cloneRange(), last = anchor.cloneRange();
   first.collapse(true);
   last.collapse(false);
@@ -200,14 +204,17 @@ function marginViewport() {
   const pointX = innerWidth * 1.5, pointY = innerHeight;
   const moved = step(1, false, 0, pixels, pointX, pointY);
   const nativeViewport = viewport(pixels);
+  window.__marginDebug = {stage:'forward',moved,nativeViewport,scrollX,innerWidth,pixels,width};
   if (!moved || !nativeViewport || !forward || scrollX !== innerWidth || moved[0] !== pixels ||
       nativeViewport[0] !== pixels || nativeViewport[1] !== 0) return false;
   if (!step(-1, false, 0, pixels, pointX, pointY) || scrollX !== 0) return false;
+  window.__marginDebug = {stage:'backward',scrollX};
   const point = document.caretRangeFromPoint(pointX / scale, pointY / scale);
   const answer = lock.project(pointX, pointY, pixels, true);
   const range = selection.getRangeAt(0);
-  return root.getBoundingClientRect().width < innerWidth && viewportWidth === innerWidth &&
-      endpointBefore && endpointBefore[4] === viewportWidth && answer && answer[4] === viewportWidth &&
+  window.__marginDebug = {rect:root.getBoundingClientRect().width,innerWidth,width,client:root.clientWidth,endpointBefore: endpointBefore && endpointBefore[4],answer:answer && answer[4],point:!!point,startMatches:range.endContainer === (point && point.startContainer),offset:range.endOffset,pointOffset:point && point.startOffset};
+  return root.getBoundingClientRect().width < innerWidth &&
+      endpointBefore && endpointBefore[4] === width && answer && answer[4] === width &&
       point && range.endContainer === point.startContainer && range.endOffset === point.startOffset &&
       !lock.anchor && !lock.project;
 }
@@ -220,13 +227,43 @@ function verticalViewport() {
   window.scrollTo(0, 0);
   window.scrollTo(0, 400);
   const pixels = innerWidth * 2, current = viewport(pixels);
-  const viewportWidth = root.clientWidth || innerWidth;
-  const expectedY = Math.round(window.scrollY * pixels / viewportWidth);
+  const width = viewportWidth();
+  const expectedY = Math.round(window.scrollY * pixels / width);
   return root.getBoundingClientRect().width < innerWidth && window.scrollY === 400 && current &&
       current[0] === 0 && current[1] === expectedY;
 }
-const edges = page('ltr') && page('rtl') && marginViewport() && verticalViewport();
-document.querySelector('output').textContent = ok && ranges && handles && edges ? 'PASS' : 'FAIL';
+function fractionalStride() {
+  const root = document.documentElement, el = document.scrollingElement;
+  root.style.cssText = 'overflow:hidden;height:100vh;column-width:100vw;column-gap:0;margin:0;';
+  document.body.style.cssText = 'width:auto;margin:0;font:20px/32px serif;';
+  root.dir = document.body.dir = 'ltr';
+  document.querySelector('p').textContent = 'Again the same words. '.repeat(24000);
+  const reported = el.clientWidth || innerWidth, span = el.scrollWidth;
+  const screens = Math.round(span / reported), width = viewportWidth();
+  window.__fractionalDebug = {reported, span, screens, width, column:getComputedStyle(root).columnWidth, bodyWidth:getComputedStyle(document.body).width, innerWidth};
+  const pixels = innerWidth * 2, pointX = innerWidth, pointY = innerHeight;
+  const lock = window.__liseurLead, anchor = word(0, 'Again');
+  selection.removeAllRanges(); selection.addRange(anchor.cloneRange());
+  lock.anchor = anchor; lock.selectionX = 0;
+  if (!(width > reported + 0.01) || screens < 151 || Math.abs(width - span / screens) > 0.01) return false;
+  for (let index = 1; index <= 150; index++) {
+    const moved = step(1, false, 0, pixels, pointX, pointY);
+    if (!moved || Math.abs(scrollX - index * width) > 1 || Math.abs(moved[0] - index * pixels) > 1) {
+      window.__fractionalDebug.failedAt = {index, scrollX, moved};
+      return false;
+    }
+  }
+  return Math.abs(scrollX - 150 * width) <= 1;
+}
+const output = document.querySelector('output');
+if (location.hash === '#fractional') {
+  const fractional = fractionalStride();
+  output.textContent = fractional ? 'FRACTIONAL_PASS' : 'FRACTIONAL_FAIL ' + JSON.stringify(window.__fractionalDebug);
+} else {
+  const pageLtr = page('ltr'), pageRtl = page('rtl'), margin = marginViewport(), vertical = verticalViewport();
+  const edges = pageLtr && pageRtl && margin && vertical;
+  output.textContent = ok && ranges && handles && edges ? 'PASS' : 'FAIL ' + JSON.stringify({ok,ranges,handles,pageLtr,pageRtl,margin,vertical,marginDebug:window.__marginDebug});
+}
 </script>"""
 with tempfile.TemporaryDirectory() as temp:
     case = Path(temp) / "selection.html"
@@ -236,15 +273,26 @@ with tempfile.TemporaryDirectory() as temp:
                     .replace("(CURRENT_ENDPOINT)", "(" + current_endpoint + ")")
                     .replace("(HANDLE_FORWARD)", "(" + handle_forward + ")")
                     .replace("(PROJECT)", "(" + project + ")")
+                    .replace("(VIEWPORT_WIDTH)", "(" + viewport_width + ")")
                     .replace("(VIEWPORT)", "(" + viewport + ")")
                     .replace("(STEP)", "(" + step + ")"))
     dom = subprocess.check_output([browser, "--headless", "--window-size=800,1300", "--disable-gpu",
                                    "--user-data-dir=" + temp + "/profile",
                                    "--dump-dom", case.as_uri()], text=True,
                                   stderr=subprocess.DEVNULL)
+    fractional_dom = subprocess.check_output([browser, "--headless", "--window-size=800,1300",
+                                              "--force-device-scale-factor=2.625", "--disable-gpu",
+                                              "--user-data-dir=" + temp + "/fractional-profile",
+                                              "--dump-dom", case.as_uri() + "#fractional"], text=True,
+                                             stderr=subprocess.DEVNULL)
 if "<output>PASS</output>" not in dom:
     failure = re.search(r"<output>(.*?)</output>", dom)
     if failure:
         print("FAIL details:", failure.group(1))
     raise SystemExit("FAIL: selection range, paragraph markers or glyph geometry changed unexpectedly")
-print("PASS: live popup endpoints, forward/backward selection, endpoint shrinking, crossed handles, LTR/RTL turns, margin-inset viewport offsets, paragraph markers and glyph geometry")
+if "<output>FRACTIONAL_PASS</output>" not in fractional_dom:
+    failure = re.search(r"<output>(.*?)</output>", fractional_dom)
+    if failure:
+        print("FAIL fractional details:", failure.group(1))
+    raise SystemExit("FAIL: fractional viewport stride drifted while turning pages")
+print("PASS: live popup endpoints, forward/backward selection, endpoint shrinking, crossed handles, LTR/RTL turns, fractional page stride, margin-inset viewport offsets, paragraph markers and glyph geometry")
