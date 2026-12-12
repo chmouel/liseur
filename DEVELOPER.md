@@ -1400,6 +1400,11 @@ changing reader behavior.
 - Selection bar actions re-read the page's live selection before acting
   (`liveSelection`): the settled selection trails a handle drag, and a tap
   in that gap would act on the long-pressed word (#388).
+- Extend selection and held-edge turns stay in one live EPUB document.
+  Both finish with a native range and leave the paragraph markers and
+  hyphenation in `SelectionHandleFix` intact. Check glyph positions and
+  ranges with `hack/reproducer/verify-selection-layout`, then use
+  `hack/reproducer/make-selection-book` to test Android handles (#596).
 - The selection bar keeps one height; Translate and Read aloud stay in its
   scrolling action row, not behind More
   ([ADR 0049](docs/adr/0049-selection-actions-stay-in-main-row.md), which

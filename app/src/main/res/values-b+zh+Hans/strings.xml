@@ -617,6 +617,12 @@
     <string name="colour_pink">粉色</string>
     <string name="colour_purple">紫色</string>
     <string name="colour_orange">橙色</string>
+    <string name="selection_extend">扩展选区</string>
+    <string name="selection_hold_other_end">长按另一端的词</string>
+    <string name="selection_return_to_start">返回选区起点</string>
+    <string name="selection_cancel">取消选择</string>
+    <string name="selection_section_changed">已到章节边界，选择已结束。</string>
+    <string name="selection_extended">选区已扩展</string>
     <string name="annotation_note">批注</string>
     <string name="annotation_note_title">批注</string>
     <string name="annotation_note_hint">这句话让您想到了什么？</string>

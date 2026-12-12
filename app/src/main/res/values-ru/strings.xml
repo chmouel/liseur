@@ -583,6 +583,12 @@
     <string name="colour_pink">Розовый</string>
     <string name="colour_purple">Фиолетовый</string>
     <string name="colour_orange">Оранжевый</string>
+    <string name="selection_extend">Расширить выделение</string>
+    <string name="selection_hold_other_end">Нажмите и удерживайте другое слово</string>
+    <string name="selection_return_to_start">К началу выделения</string>
+    <string name="selection_cancel">Отменить выделение</string>
+    <string name="selection_section_changed">Выделение завершено на границе раздела.</string>
+    <string name="selection_extended">Выделение расширено</string>
     <string name="annotation_note">Заметка</string>
     <string name="annotation_note_title">Заметка</string>
     <string name="annotation_note_hint">О чём это заставило подумать?</string>

@@ -8,7 +8,20 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
 source = root / "app/src/main/kotlin/com/chmouel/liseur/reader/SelectionHandleFix.kt"
-script = re.search(r'const val SCRIPT: String = """(.*?)"""', source.read_text(), re.S)[1]
+
+
+def javascript(file, name):
+    text = source.with_name(file).read_text()
+    return re.search(r'const val ' + name + r'(?:: String)? = """(.*?)"""', text, re.S)[1].strip()
+
+
+script = javascript("SelectionHandleFix.kt", "SCRIPT")
+endpoint = javascript("SelectionExtension.kt", "ENDPOINT")
+join = javascript("SelectionExtension.kt", "JOIN").replace("$ENDPOINT", endpoint)
+clear = javascript("SelectionEdgeDrag.kt", "CLEAR")
+handle_forward = javascript("SelectionEdgeDrag.kt", "HANDLE_FORWARD")
+project = javascript("SelectionEdgeDrag.kt", "PROJECT").replace("$CLEAR", clear).replace("${SelectionExtension.ENDPOINT}", endpoint)
+step = javascript("SelectionEdgeDrag.kt", "STEP").replace("$PROJECT", project)
 browser = shutil.which("google-chrome-stable") or shutil.which("chromium")
 if not browser:
     raise SystemExit("Chrome or Chromium is required")
@@ -18,6 +31,8 @@ body{font:20px serif;width:210px}p{text-align:justify}
 .indent{text-indent:1.5em}.pre{white-space:pre-wrap}
 .drop::first-letter{float:left;font-size:2em}.author::before{content:"*"}
 </style><p>I was on a conference call with several people that morning.</p>
+<p>   Leading spaces precede the same repeated word.</p>
+<p>&nbsp;Leading nonbreaking space and hy&shy;phens.</p>
 <p class="indent">Supercalifragilisticexpialidocious is a long first word.</p>
 <p class="drop">“I was just about to call,” she said as she opened the door.</p>
 <p lang="zh">這是用來測試中文段落在兩端對齊時是否改變文字位置的句子。</p>
@@ -42,15 +57,112 @@ const marked = p => p.hasAttribute(window.__liseurLead.attr);
 const ok = Array.from(document.querySelectorAll('p:not(.author):not(.pre):not(.verse):not(.vertical)')).every(marked)
   && !marked(document.querySelector('.verse')) && !marked(document.querySelector('.vertical')) && !marked(document.querySelector('.pre')) && !marked(document.querySelector('.author')) && apply() === "stable"
   && JSON.stringify(glyphs()) === before;
-document.querySelector('output').textContent = ok ? 'PASS' : 'FAIL';
+const join = (JOIN);
+const handleForward = (HANDLE_FORWARD);
+const project = (PROJECT);
+function word(index, text) {
+  const node = document.querySelectorAll('p')[index].firstChild;
+  const r = new Range(), start = node.data.indexOf(text);
+  r.setStart(node, start); r.setEnd(node, start + text.length);
+  return r;
+}
+const selection = getSelection();
+function combine(anchor, end) {
+  selection.removeAllRanges();
+  selection.addRange(end);
+  const rect = join({range: anchor, text: anchor.toString()});
+  return rect && selection.getRangeAt(0).toString();
+}
+const expected = new Range();
+expected.setStart(word(1, 'Leading').startContainer, 3);
+const last = word(2, 'space');
+expected.setEnd(last.endContainer, last.endOffset);
+const ranges = combine(word(1, 'Leading'), word(2, 'space')) === expected.toString()
+  && combine(word(2, 'space'), word(1, 'Leading')) === expected.toString()
+  && combine(word(1, 'Leading spaces'), word(1, 'Leading')) === 'Leading spaces'
+  && !join({range: word(2, 'Leading'), text: 'stale'})
+  && JSON.stringify(glyphs()) === before;
+function projectCase(start, end, handleOffset, movingForward, targetOffset) {
+  const node = document.querySelector('p').firstChild;
+  const anchor = new Range();
+  anchor.setStart(node, start); anchor.setEnd(node, end);
+  function pointAt(offset) {
+    const r = new Range(); r.setStart(node, offset); r.setEnd(node, offset + 1);
+    const b = r.getBoundingClientRect(); return [(b.left + b.right) / 2, (b.top + b.bottom) / 2];
+  }
+  const handle = pointAt(handleOffset), target = pointAt(targetOffset);
+  const forward = handleForward(anchor, handle[0], handle[1], innerWidth);
+  if (forward !== movingForward) return false;
+  const caret = document.caretRangeFromPoint(target[0], target[1]);
+  if (!caret || caret.startContainer !== node) return false;
+  const fixed = anchor.cloneRange(); fixed.collapse(forward);
+  const before = caret.compareBoundaryPoints(Range.START_TO_START, fixed) < 0;
+  const wantedStart = before ? caret.startOffset : fixed.startOffset;
+  const wantedEnd = before ? fixed.startOffset : caret.startOffset;
+  const lock = window.__liseurLead;
+  lock.anchor = anchor; lock.forward = forward; lock.project = project;
+  selection.removeAllRanges(); selection.addRange(anchor.cloneRange());
+  const answer = project(target[0], target[1], innerWidth, true);
+  if (!answer || !selection.rangeCount) return false;
+  const actual = selection.getRangeAt(0);
+  return actual.startContainer === node && actual.startOffset === wantedStart
+      && actual.endContainer === node && actual.endOffset === wantedEnd;
+}
+const handles = projectCase(2, 20, 2, false, 8) // Shrink from the start.
+  && projectCase(2, 20, 19, true, 14) // Shrink from the end.
+  && projectCase(2, 10, 2, false, 15) // Cross the fixed end.
+  && projectCase(10, 20, 19, true, 5); // Cross the fixed start.
+// The native range can still point into the previous column on lift.
+const step = (STEP), lock = window.__liseurLead;
+function page(direction) {
+  selection.removeAllRanges();
+  document.documentElement.style.cssText = 'overflow:hidden;height:100vh;column-width:100vw;column-gap:0;';
+  document.body.style.cssText = 'width:auto;margin:0;font:20px/32px serif;';
+  document.body.dir = document.documentElement.dir = direction;
+  const paragraph = document.querySelector('p');
+  paragraph.textContent = 'Again the same words. '.repeat(1800);
+  const a = word(0, 'Again');
+  selection.addRange(a.cloneRange());
+  lock.anchor = a;
+  lock.selectionX = 0;
+  const pixels = innerWidth, y = innerHeight / 2;
+  if (step(-1, false, 0, pixels, pixels / 2, y) || lock.project || scrollX) return false;
+  const moved = step(1, false, 0, pixels, pixels / 2, y);
+  if (!moved || Math.abs(scrollX - (direction === 'rtl' ? -pixels : pixels)) > 1) return false;
+  const point = document.caretRangeFromPoint(pixels / 2, y);
+  const result = lock.project(pixels / 2, y, pixels, true);
+  const range = selection.getRangeAt(0);
+  const valid = result && range.startContainer === a.startContainer && range.startOffset === a.startOffset
+      && range.endContainer === point.startContainer && range.endOffset === point.startOffset
+      && range.endOffset > 100 && !lock.previewStyle;
+  if (!valid) return false;
+  const end = point.cloneRange();
+  end.setEnd(end.startContainer, end.startOffset + 1);
+  selection.removeAllRanges();
+  selection.addRange(end.cloneRange());
+  lock.anchor = end;
+  if (!step(-1, false, 0, pixels, pixels / 2, y) || scrollX) return false;
+  const earlier = document.caretRangeFromPoint(pixels / 2, y);
+  const completed = lock.project(pixels / 2, y, pixels, true);
+  const reverse = selection.getRangeAt(0);
+  return completed && reverse.startContainer === earlier.startContainer &&
+      reverse.startOffset === earlier.startOffset && reverse.endContainer === end.endContainer &&
+      reverse.endOffset === end.endOffset && !lock.anchor && !lock.project && !lock.previewStyle;
+}
+const edges = page('ltr') && page('rtl');
+document.querySelector('output').textContent = ok && ranges && handles && edges ? 'PASS' : 'FAIL';
 </script>"""
 with tempfile.TemporaryDirectory() as temp:
     case = Path(temp) / "selection.html"
-    case.write_text(fixture.replace("return SCRIPT", "return " + script.strip()))
-    dom = subprocess.check_output([browser, "--headless", "--disable-gpu",
+    case.write_text(fixture.replace("return SCRIPT", "return " + script)
+                    .replace("(JOIN)", "(" + join + ")")
+                    .replace("(HANDLE_FORWARD)", "(" + handle_forward + ")")
+                    .replace("(PROJECT)", "(" + project + ")")
+                    .replace("(STEP)", "(" + step + ")"))
+    dom = subprocess.check_output([browser, "--headless", "--window-size=800,1300", "--disable-gpu",
                                    "--user-data-dir=" + temp + "/profile",
                                    "--dump-dom", case.as_uri()], text=True,
                                   stderr=subprocess.DEVNULL)
 if "<output>PASS</output>" not in dom:
-    raise SystemExit("FAIL: paragraph markers or glyph geometry changed unexpectedly")
-print("PASS: paragraph markers and glyph geometry")
+    raise SystemExit("FAIL: selection range, paragraph markers or glyph geometry changed unexpectedly")
+print("PASS: forward and backward selection, endpoint shrinking, crossed handles, LTR/RTL turns, paragraph markers and glyph geometry")

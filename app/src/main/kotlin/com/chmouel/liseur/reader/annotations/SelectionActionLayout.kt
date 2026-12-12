@@ -9,7 +9,8 @@ enum class SelectionAction(
     val defaultIcon: SelectionActionIcon,
     val defaultStyle: SelectionActionStyle = SelectionActionStyle.ICON,
 ) {
-    NOTE("note", SelectionActionIcon.NOTE), LOOK_UP("look_up", SelectionActionIcon.BOOK),
+    NOTE("note", SelectionActionIcon.NOTE), EXTEND("extend", SelectionActionIcon.RANGE),
+    LOOK_UP("look_up", SelectionActionIcon.BOOK),
     SAVE_VOCABULARY("save_vocabulary", SelectionActionIcon.BOOKMARK),
     COMPANION("companion", SelectionActionIcon.COMPANION), SEARCH("search", SelectionActionIcon.SEARCH),
     DELETE("delete", SelectionActionIcon.DELETE), TRANSLATE("translate", SelectionActionIcon.TRANSLATE),
@@ -25,7 +26,7 @@ enum class SelectionAction(
 }
 
 enum class SelectionActionIcon(val id: String) {
-    NOTE("note"), BOOK("book"), COMPANION("companion"), SEARCH("search"),
+    NOTE("note"), RANGE("range"), BOOK("book"), COMPANION("companion"), SEARCH("search"),
     DELETE("delete"), TRANSLATE("translate"), READ_ALOUD("read_aloud"), SHARE("share"),
     COPY("copy"), QUOTE("quote"), OPEN_WITH("open_with"), GLOBE("globe"),
     STAR("star"), BOOKMARK("bookmark"), HEART("heart"), CHECK("check"),

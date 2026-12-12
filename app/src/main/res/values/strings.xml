@@ -557,6 +557,12 @@
     <string name="colour_pink">Pink</string>
     <string name="colour_purple">Purple</string>
     <string name="colour_orange">Orange</string>
+    <string name="selection_extend">Extend selection</string>
+    <string name="selection_hold_other_end">Long-press the other word</string>
+    <string name="selection_return_to_start">Return to selection start</string>
+    <string name="selection_cancel">Cancel selection</string>
+    <string name="selection_section_changed">Selection ended at the section boundary.</string>
+    <string name="selection_extended">Selection extended</string>
     <string name="annotation_note">Note</string>
     <string name="annotation_note_title">Note</string>
     <string name="annotation_note_hint">What did this make you think?</string>
