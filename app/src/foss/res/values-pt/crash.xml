@@ -1,0 +1,6 @@
+<resources>
+    <string name="crash_title">O Liseur fechou inesperadamente</string>
+    <string name="crash_description">Ajude a corrigir o problema enviando um relatório para %1$s. Nada é enviado automaticamente. Ao dispensar, o relatório local é excluído.</string>
+    <string name="crash_view">Ver relatório</string>
+    <string name="crash_email">Enviar por e-mail</string>
+</resources>

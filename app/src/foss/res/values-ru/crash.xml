@@ -1,0 +1,6 @@
+<resources>
+    <string name="crash_title">Приложение Liseur неожиданно закрылось</string>
+    <string name="crash_description">Помогите исправить ошибку, отправив отчёт на %1$s. Ничего не отправляется автоматически. При закрытии локальный отчёт удаляется.</string>
+    <string name="crash_view">Посмотреть отчёт</string>
+    <string name="crash_email">Отправить по почте</string>
+</resources>

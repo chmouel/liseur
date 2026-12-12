@@ -1,0 +1,6 @@
+<resources>
+    <string name="crash_title">Liseur wurde unerwartet beendet</string>
+    <string name="crash_description">Hilf bei der Fehlerbehebung und sende einen Absturzbericht an %1$s. Es wird nichts automatisch gesendet. Beim Schließen wird der lokale Bericht gelöscht.</string>
+    <string name="crash_view">Bericht ansehen</string>
+    <string name="crash_email">Per E-Mail senden</string>
+</resources>

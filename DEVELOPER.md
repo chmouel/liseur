@@ -18,7 +18,7 @@ Use JDK 17+, Android SDK Platform 37.1 and the Gradle wrapper.
 ```
 
 - `foss` is what F-Droid reproduces and the GitHub release carries.
-- Only `play` includes [PostHog](docs/POSTHOG.md). Release builds enable
+- Only `play` includes [PostHog](docs/POSTHOG.md). Play releases enable
   reporting by default and respect the opt-out in Settings.
 - `play` adds Gemini read-aloud voices, Gemini translation and the
   companion on Gemini (book text goes to a non-free Google service), and
@@ -2665,8 +2665,9 @@ it can sync a book that came off an SD card.
 - Dependencies are all FOSS, from Maven Central or Google's Maven. Never
   add `readium-lcp` (pulls proprietary liblcp). The user-visible list is
   in `LicencesScreen.kt`.
-- `foss` excludes PostHog, usage and crash reporting, and Google Play
-  services. Outbound traffic goes only to
+- `foss` excludes PostHog, automatic reporting and Google Play services.
+  It saves one sanitized JVM crash locally for manual sharing. Retrace
+  with the matching `fossRelease` mapping. Outbound traffic goes only to
   the user's calibre-web, Komga, BookOrbit or
   liseur-sync server, to a user-chosen dictionary site when online lookup
   is enabled, and to reader.dict when the user explicitly downloads an

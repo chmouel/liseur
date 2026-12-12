@@ -1,9 +1,11 @@
 # Usage and crash reporting
 
-Only Play releases send reports. It defaults on and respects an
-existing opt-out. F-Droid and GitHub share the `foss` build, which excludes
-the SDK, reporter and settings. Play excludes the reporting preference
-from backups, settings archives and account sync. Turning reporting off deletes queued events.
+Only Play releases send reports automatically. Reporting is on by default
+and respects an existing opt-out. F-Droid and GitHub share the `foss` build,
+which has no PostHog SDK or automatic reporting. It lets you share a
+sanitized JVM crash report yourself. Play stores the reporting preference
+outside backups, settings archives and account sync. Turning reporting off
+deletes queued events.
 
 The pinned `com.posthog:posthog-android:4.1.0` SDK is MIT licensed. Its runtime
 closure adds the MIT core SDK and Apache-2.0 Kotlin, AndroidX, Curtains, Gson,
