@@ -2497,6 +2497,18 @@ internal fun ReaderScreen(
             },
         )
     }
+    LaunchedEffect(navigator, selection, extensionEnd != null) {
+        val active = selection ?: return@LaunchedEffect
+        if (extensionEnd == null) return@LaunchedEffect
+        val nav = navigator ?: return@LaunchedEffect
+        val web = nav.view?.let(::visibleWebView) ?: return@LaunchedEffect
+        val serial = touch.serial
+        val endpoint = SelectionExtension.visibleEndpoint(web)
+        if (nav === navigatorNow && selection === active && serial == touch.serial && extensionEnd != null) {
+            endpoint?.offset(-boxInWindow.x, -boxInWindow.y)
+            extensionEnd = endpoint
+        }
+    }
 
     // Keep the hit you jumped to marked on the page, so the eye lands on
     // it rather than hunting the paragraph for the word that matched.

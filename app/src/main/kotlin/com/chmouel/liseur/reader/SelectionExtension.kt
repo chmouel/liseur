@@ -55,13 +55,7 @@ internal class SelectionExtension private constructor(
 
     companion object {
         fun restoreHandles(web: WebView, answer: String): RectF? {
-            val bounds = runCatching { JSONArray(answer) }.getOrNull() ?: return null
-            val scale = web.width / bounds.optDouble(4).toFloat()
-            val r = RectF(
-                bounds.optDouble(0).toFloat() * scale, bounds.optDouble(1).toFloat() * scale,
-                bounds.optDouble(2).toFloat() * scale, bounds.optDouble(3).toFloat() * scale,
-            )
-            if (!(r.centerX() in 0f..web.width.toFloat() && r.centerY() in 0f..web.height.toFloat())) return null
+            val r = rangeRect(web, answer) ?: return null
             // Changing a live Range hides Chromium's draggable handles. A tap inside the
             // selected word restores them without starting another long-press gesture.
             val time = SystemClock.uptimeMillis()
@@ -71,6 +65,29 @@ internal class SelectionExtension private constructor(
             web.getLocationInWindow(origin)
             r.offset(origin[0].toFloat(), origin[1].toFloat())
             return r
+        }
+
+        suspend fun visibleEndpoint(web: WebView): RectF? {
+            val answer = web.evaluateSelection("($CURRENT_ENDPOINT)()") ?: return null
+            val r = rangeRect(web, answer) ?: return null
+            val origin = IntArray(2)
+            web.getLocationInWindow(origin)
+            r.offset(origin[0].toFloat(), origin[1].toFloat())
+            return r
+        }
+
+        private fun rangeRect(web: WebView, answer: String): RectF? {
+            val bounds = runCatching { JSONArray(answer) }.getOrNull() ?: return null
+            val pageWidth = bounds.optDouble(4).toFloat()
+            if (web.width <= 0 || pageWidth <= 0f) return null
+            val scale = web.width / pageWidth
+            val r = RectF(
+                bounds.optDouble(0).toFloat() * scale, bounds.optDouble(1).toFloat() * scale,
+                bounds.optDouble(2).toFloat() * scale, bounds.optDouble(3).toFloat() * scale,
+            )
+            return r.takeIf {
+                it.centerX() in 0f..web.width.toFloat() && it.centerY() in 0f..web.height.toFloat()
+            }
         }
 
         suspend fun begin(nav: EpubNavigatorFragment, locator: Locator): SelectionExtension? {
@@ -105,8 +122,6 @@ internal class SelectionExtension private constructor(
             }
         }
 
-        // Use the endpoint still on screen for the tap and popup. The union of the
-        // selected rects can span many columns, with its centre outside the WebView.
         const val ENDPOINT = """
             function (range, forward) {
               var rects = range.getClientRects();
@@ -121,6 +136,16 @@ internal class SelectionExtension private constructor(
                 return [r.left, r.top, r.right, r.bottom, document.documentElement.getBoundingClientRect().width];
               }
               return null;
+            }
+        """
+
+        // Use the endpoint still on screen for the popup. The union of the
+        // selected rects can span many columns, with its centre outside the WebView.
+        const val CURRENT_ENDPOINT = """
+            function () {
+              var s = getSelection();
+              if (!s || s.isCollapsed || s.rangeCount !== 1) return null;
+              return ($ENDPOINT)(s.getRangeAt(0), true);
             }
         """
 
