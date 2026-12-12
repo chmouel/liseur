@@ -559,6 +559,12 @@
     <string name="colour_pink">Rosa</string>
     <string name="colour_purple">Roxo</string>
     <string name="colour_orange">Laranja</string>
+    <string name="selection_extend">Estender seleção</string>
+    <string name="selection_hold_other_end">Pressione e segure a outra palavra</string>
+    <string name="selection_return_to_start">Voltar ao início da seleção</string>
+    <string name="selection_cancel">Cancelar seleção</string>
+    <string name="selection_section_changed">A seleção terminou no limite da seção.</string>
+    <string name="selection_extended">Seleção estendida</string>
     <string name="annotation_note">Nota</string>
     <string name="annotation_note_title">Nota</string>
     <string name="annotation_note_hint">O que este trecho fez você pensar?</string>

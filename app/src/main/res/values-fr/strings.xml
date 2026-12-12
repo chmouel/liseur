@@ -535,6 +535,12 @@
     <string name="colour_pink">Rose</string>
     <string name="colour_purple">Violet</string>
     <string name="colour_orange">Orange</string>
+    <string name="selection_extend">Étendre la sélection</string>
+    <string name="selection_hold_other_end">Appui long sur l’autre mot</string>
+    <string name="selection_return_to_start">Revenir au début de la sélection</string>
+    <string name="selection_cancel">Annuler la sélection</string>
+    <string name="selection_section_changed">La sélection s’arrête à la limite de la section.</string>
+    <string name="selection_extended">Sélection étendue</string>
     <string name="annotation_note">Note</string>
     <string name="annotation_note_title">Note</string>
     <string name="annotation_note_hint">Qu\'est-ce que cela vous a fait penser ?</string>

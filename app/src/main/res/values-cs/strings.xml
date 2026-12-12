@@ -595,6 +595,12 @@
     <string name="colour_pink">Růžová</string>
     <string name="colour_purple">Fialová</string>
     <string name="colour_orange">Oranžová</string>
+    <string name="selection_extend">Rozšířit výběr</string>
+    <string name="selection_hold_other_end">Podržte druhé slovo</string>
+    <string name="selection_return_to_start">Zpět na začátek výběru</string>
+    <string name="selection_cancel">Zrušit výběr</string>
+    <string name="selection_section_changed">Výběr skončil na hranici oddílu.</string>
+    <string name="selection_extended">Výběr rozšířen</string>
     <string name="annotation_note">Poznámka</string>
     <string name="annotation_note_title">Poznámka</string>
     <string name="annotation_note_hint">Co tě při čtení napadlo?</string>

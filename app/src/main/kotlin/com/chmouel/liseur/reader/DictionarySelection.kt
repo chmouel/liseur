@@ -32,7 +32,7 @@ internal class DictionarySelection private constructor(
     suspend fun restore(nav: EpubNavigatorFragment, stillWanted: () -> Boolean): Boolean {
         if (!stillShows(nav) || !stillWanted()) return false
         web.requestFocus()
-        val result = evaluate(web, """
+        val result = web.evaluateSelection("""
             (function () {
               var saved = window[$key];
               if (!saved || !saved.range.startContainer.isConnected ||
@@ -73,7 +73,7 @@ internal class DictionarySelection private constructor(
             touch(MotionEvent.ACTION_UP)
             pressStarted = null
             if (!stillWanted()) return false
-            return evaluate(web, """
+            return web.evaluateSelection("""
                 (function () {
                   var saved = window[$key];
                   delete window[$key];
@@ -94,25 +94,7 @@ internal class DictionarySelection private constructor(
 
     private fun touch(action: Int) {
         val started = pressStarted ?: return
-        val pointer = MotionEvent.PointerProperties().apply {
-            id = 0
-            toolType = MotionEvent.TOOL_TYPE_FINGER
-        }
-        val coords = MotionEvent.PointerCoords().apply {
-            x = pressX
-            y = pressY
-            pressure = 1f
-            size = 1f
-        }
-        val event = MotionEvent.obtain(
-            started, SystemClock.uptimeMillis(), action, 1, arrayOf(pointer), arrayOf(coords),
-            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
-        )
-        try {
-            web.onTouchEvent(event)
-        } finally {
-            event.recycle()
-        }
+        web.selectionTouch(started, action, pressX, pressY)
     }
 
     private fun cancelPress() {
@@ -136,7 +118,7 @@ internal class DictionarySelection private constructor(
             val saved = DictionarySelection(web, url, key)
             var retained = false
             try {
-                val result = evaluate(web, """
+                val result = web.evaluateSelection("""
                     (function () {
                       var selection = window.getSelection();
                       if (!selection || selection.isCollapsed || !selection.rangeCount) return false;
@@ -154,13 +136,35 @@ internal class DictionarySelection private constructor(
                 if (!retained) saved.discard()
             }
         }
+    }
+}
 
-        private suspend fun evaluate(web: WebView, script: String): String? = withTimeoutOrNull(500L) {
-            suspendCancellableCoroutine { continuation ->
-                web.evaluateJavascript(script) {
-                    if (continuation.isActive) continuation.resume(it) { _, _, _ -> }
-                }
-            }
+internal suspend fun WebView.evaluateSelection(script: String): String? = withTimeoutOrNull(500L) {
+    suspendCancellableCoroutine { continuation ->
+        evaluateJavascript(script) {
+            if (continuation.isActive) continuation.resume(it) { _, _, _ -> }
         }
+    }
+}
+
+internal fun WebView.selectionTouch(started: Long, action: Int, xPos: Float, yPos: Float) {
+    val pointer = MotionEvent.PointerProperties().apply {
+        id = 0
+        toolType = MotionEvent.TOOL_TYPE_FINGER
+    }
+    val coords = MotionEvent.PointerCoords().apply {
+        x = xPos
+        y = yPos
+        pressure = 1f
+        size = 1f
+    }
+    val event = MotionEvent.obtain(
+        started, SystemClock.uptimeMillis(), action, 1, arrayOf(pointer), arrayOf(coords),
+        0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+    )
+    try {
+        onTouchEvent(event)
+    } finally {
+        event.recycle()
     }
 }

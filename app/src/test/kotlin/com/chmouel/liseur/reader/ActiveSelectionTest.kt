@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader
 
+import android.graphics.RectF
 import com.chmouel.liseur.data.db.AnnotationKind
 import com.chmouel.liseur.data.db.BookAnnotation
 import com.chmouel.liseur.reader.annotations.locator
@@ -55,6 +56,15 @@ class ActiveSelectionTest {
         assertEquals(original.id, tapped.existing?.id)
         assertNull(refreshed.existing)
         assertEquals("sea", refreshed.text)
+    }
+
+    @Test
+    fun `a multi-page popup follows the visible endpoint and leaves room for its handle`() {
+        val passage = ActiveSelection(locator("passage", 0.3), RectF(-900f, -300f, 1600f, 2500f))
+        val top = RectF(40f, 20f, 200f, 80f)
+        val bottom = RectF(40f, 1700f, 200f, 1760f)
+        assertEquals(144, passage.popupOffset(2f, top, 1800).y)
+        assertEquals(1548, passage.popupOffset(2f, bottom, 1800).y)
     }
 
     private fun paragraphNote(): BookAnnotation {

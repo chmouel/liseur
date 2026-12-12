@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -230,6 +231,7 @@ import com.chmouel.liseur.reader.chrome.AutoScrollTicker
 import com.chmouel.liseur.reader.chrome.FocusReadingOverlay
 import com.chmouel.liseur.reader.chrome.autoScrollControlsShown
 import com.chmouel.liseur.ui.reading.readingFamily
+import com.chmouel.liseur.reader.chrome.ExtendSelectionPill
 import com.chmouel.liseur.reader.chrome.JumpBackPill
 import com.chmouel.liseur.reader.chrome.PageCurl
 import com.chmouel.liseur.reader.chrome.isPageCurlSupportedOnDevice
@@ -469,6 +471,7 @@ private const val SCREEN_SETTLE_POLLS = 12
 private enum class ReaderSheet { NONE, TYPOGRAPHY, ADVANCED, SELECTION_TOOLBAR, MORE, BOOK_INFO }
 
 @OptIn(
+    androidx.compose.ui.ExperimentalComposeUiApi::class,
     ExperimentalMaterial3Api::class,
     ExperimentalReadiumApi::class,
     ExperimentalLayoutApi::class,
@@ -874,6 +877,10 @@ internal fun ReaderScreen(
     // started. This gives it a window onto the current value.
     val noteShowing by rememberUpdatedState(footnote != null)
     var selection by remember { mutableStateOf<ActiveSelection?>(null) }
+    var extending by remember { mutableStateOf<SelectionExtension?>(null) }
+    var extensionAtTop by remember(extending) { mutableStateOf(false) }
+    var anchorVisible by remember { mutableStateOf(true) }
+    var extensionEnd by remember { mutableStateOf<RectF?>(null) }
     var automaticSelection by remember { mutableStateOf<ActiveSelection?>(null) }
     var retainedDictionarySelection by remember { mutableStateOf<DictionarySelection?>(null) }
     val lookupGesture = remember(navigator) { SelectionLookupGesture() }
@@ -1741,6 +1748,33 @@ internal fun ReaderScreen(
         }
     }
 
+    DisposableEffect(extending) {
+        val anchor = extending
+        onDispose { anchor?.discard() }
+    }
+    LaunchedEffect(navigator, layoutGeneration, pageTranslatedTurns) {
+        if (extending != null) {
+            extending = null
+            Toast.makeText(context, R.string.selection_text_unavailable, Toast.LENGTH_SHORT).show()
+        }
+        extensionEnd = null
+    }
+    LaunchedEffect(extending) {
+        val anchor = extending ?: return@LaunchedEffect
+        val nav = navigator ?: return@LaunchedEffect
+        nav.currentLocator.collectLatest { here ->
+            if (here.href != anchor.start.href || !anchor.current(nav)) {
+                extending = null
+                Toast.makeText(context, R.string.selection_section_changed, Toast.LENGTH_SHORT).show()
+            } else {
+                anchorVisible = anchor.visible() ?: run {
+                    extending = null
+                    true
+                }
+            }
+        }
+    }
+
     // Where the navigator says it is, told to the record of moves so a
     // move can be seen to have landed.
     //
@@ -2390,6 +2424,38 @@ internal fun ReaderScreen(
     // waiting on, which matters most on electronic paper — it does nothing
     // about the platform's own magnifier and selection handles, which an
     // app hosting a web view has no say over at all.
+    val selectionDrag = remember(navigator) {
+        navigator?.publicationViewOrNull?.let { root ->
+            SelectionEdgeDrag(
+                root = root,
+                enabled = {
+                    extending == null && reflowableTextNow && !verticalText && !focusReadingActiveNow &&
+                        !showingEndNow && !isPinching() && !touch.claimed && touch.edgeSwipe == null &&
+                        sheet == ReaderSheet.NONE && !showToc && searchFor == null &&
+                        viewedImageNow == null && !openingImageNow && footnote == null &&
+                        automaticSelection == null && defineWord == null &&
+                        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                },
+                scrolling = { effectiveScrollingNow },
+                eInk = { eInkNow },
+                onEndpoint = { rect ->
+                    rect.offset(-boxInWindow.x, -boxInWindow.y)
+                    extensionEnd = rect
+                    lookupGesture.selectText()
+                },
+            )
+        }
+    }
+    DisposableEffect(selectionDrag, lifecycle, layoutGeneration) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) selectionDrag?.cancel()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            selectionDrag?.selectionChanged(false)
+        }
+    }
     LaunchedEffect(navigator, selectionEvents) {
         tappedSelection = null
         // Cleared for the page being left, not only for the absence of
@@ -2405,6 +2471,7 @@ internal fun ReaderScreen(
             return@LaunchedEffect
         }
         selectionEvents.onEach {
+            selectionDrag?.selectionChanged(it == SelectionEvent.CHANGED)
             when (it) {
                 SelectionEvent.CHANGED -> {
                     selectionActive = true
@@ -2416,6 +2483,7 @@ internal fun ReaderScreen(
             settleMs = SELECTION_SETTLE_MS,
             read = { nav.currentSelection() },
             onSelection = { current ->
+                if (current == null) extensionEnd = null
                 if (current == null && automaticSelection == null) {
                     pendingLookup = null
                     lookupGesture.clear()
@@ -3233,6 +3301,8 @@ internal fun ReaderScreen(
                     onSelectionDismissed()
                     nav.clearSelection()
                     selection = null
+                    extending = null
+                    extensionEnd = null
                     tappedSelection = ActiveSelection(locator, rect, annotation)
                     tappedAt = SystemClock.elapsedRealtime()
                     chromeVisible = false
@@ -3336,6 +3406,7 @@ internal fun ReaderScreen(
     val storyAvailable = companion?.storyAvailable?.collectAsStateWithLifecycle()?.value == true
     val companionPeek = companion?.peek?.collectAsStateWithLifecycle()?.value
     val canAutoScroll = autoScrollArmed &&
+        extending == null &&
         !autoScrollPaused &&
         effectiveScrolling &&
         !chromeVisible &&
@@ -3826,6 +3897,13 @@ internal fun ReaderScreen(
     }
     // Back, while a source is shown, goes back to where the reader asked.
     BackHandler(enabled = companionPeek != null) { returnToAsking() }
+    fun cancelExtension() {
+        extending = null
+        onSelectionDismissed()
+        navigatorNow?.clearSelection()
+        selection = null
+    }
+    BackHandler(enabled = extending != null, onBack = ::cancelExtension)
     val activeBrightnessPreview = brightnessPreview?.takeIf { it.slot == activeBrightnessSlot }?.value
     val resolvedBrightness = resolveScreenBrightness(
         brightness = activeBrightnessPreview ?: activeBrightness,
@@ -4552,7 +4630,8 @@ internal fun ReaderScreen(
                                     },
                                 )
                         },
-                    ),
+                    )
+                    .motionEventSpy { selectionDrag?.touch(it) },
             ) { fragment ->
                 builtNavigator.value = fragment
                 fragment.view?.let(::consumeInsetsForReadium)
@@ -4694,6 +4773,26 @@ internal fun ReaderScreen(
             }
         }
 
+        val extensionPill: @Composable (Modifier) -> Unit = { modifier ->
+            extending?.let { anchor ->
+                ExtendSelectionPill(
+                    theme = readingTheme,
+                    excerpt = anchor.start.text.highlight?.take(64)?.takeUnless { anchorVisible },
+                    atTop = extensionAtTop && !chromeVisible,
+                    onMove = {
+                        extensionAtTop = chromeVisible || !extensionAtTop
+                        chromeVisible = false
+                    },
+                    onReturn = { navigateLater(anchor.start, NavigatorPositionEvent.LOCAL_JUMP) },
+                    onCancel = ::cancelExtension,
+                    modifier = modifier,
+                )
+            }
+        }
+        if (extensionAtTop && !chromeVisible && !showingEnd) {
+            extensionPill(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.displayCutout))
+        }
+
         // The bars come and go with the chrome, so this corner takes the
         // live navigation-bar inset: it lifts the pills clear of a bar
         // that is actually there, and asks for nothing when there is
@@ -4736,7 +4835,8 @@ internal fun ReaderScreen(
                         modifier = Modifier.align(Alignment.CenterHorizontally),
                     )
                 }
-                jumpBack?.let { target ->
+                if (!extensionAtTop || chromeVisible) extensionPill(Modifier.align(Alignment.CenterHorizontally))
+                jumpBack?.takeIf { extending == null }?.let { target ->
                     JumpBackPill(
                         position = target.position,
                         fromSync = target.fromSync,
@@ -4751,7 +4851,7 @@ internal fun ReaderScreen(
                 }
                 // The way back outranks the way forward: a jump that just
                 // happened is the fresher offer, and two pills is a quiz.
-                if (jumpBack == null) {
+                if (jumpBack == null && extending == null) {
                     catchUp?.let { offer ->
                         CatchUpPill(
                             position = offer.position,
@@ -4906,7 +5006,7 @@ internal fun ReaderScreen(
         // says, and a scrolled page runs under this corner, so a footer
         // left drawn there prints itself over the text. The figures are
         // one tap away with the rest of the chrome.
-        val footerDrawn = footerShowing && !showingEnd && !chromeVisible &&
+        val footerDrawn = footerShowing && !showingEnd && !chromeVisible && extending == null &&
             !effectiveScrolling && jumpBack == null && catchUp == null && !translationResumedCue
         // The clock and the battery are read when the footer is drawn,
         // and on electronic paper nothing else nudges them, so a page
@@ -5227,6 +5327,7 @@ internal fun ReaderScreen(
     // so the same event is raised here first, where it cancels that read
     // instead of racing it.
     fun dismissSelection() {
+        extensionEnd = null
         retainedDictionarySelection?.discard()
         retainedDictionarySelection = null
         automaticSelection = null
@@ -5445,6 +5546,61 @@ internal fun ReaderScreen(
         return selection
     }
 
+    fun beginExtension(active: ActiveSelection) {
+        val nav = navigatorNow ?: return
+        val serial = touch.serial
+        val layout = layoutGeneration
+        effectScope.launch {
+            val live = liveSelection(active, strict = true) ?: return@launch
+            val anchor = SelectionExtension.begin(nav, live.locator)
+            if (nav !== navigatorNow || selection !== live || serial != touch.serial ||
+                layout != layoutGeneration || pageTranslated || extending != null
+            ) {
+                anchor?.discard()
+                return@launch
+            }
+            if (anchor == null) {
+                Toast.makeText(context, R.string.selection_text_unavailable, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            anchorVisible = true
+            extending = anchor
+            dismissSelection()
+        }
+    }
+
+    // Wait for the second long press to finish before changing its range.
+    // Replacing a range can restart ActionMode, so its intermediate CLEARED
+    // must not cancel the pending join or arm a new dictionary lookup.
+    LaunchedEffect(extending) {
+        val anchor = extending ?: return@LaunchedEffect
+        val nav = navigator ?: return@LaunchedEffect
+        while (extending === anchor) {
+            snapshotFlow { selection != null && !fingerDown }.first { it }
+            val serial = touch.serial
+            fun wanted() = extending === anchor && nav === navigatorNow && serial == touch.serial &&
+                !fingerDown && !pageTranslated && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            val endpoint = anchor.finish(nav, ::wanted)
+            if (!wanted()) break
+            if (endpoint != null) {
+                withFrameNanos { }
+                val combined = nav.currentSelection()
+                if (!wanted()) break
+                if (combined != null && anchor.current(nav)) {
+                    lookupGesture.selectText()
+                    endpoint.offset(-boxInWindow.x, -boxInWindow.y)
+                    extensionEnd = endpoint
+                    selection = ActiveSelection(combined.locator, combined.rect)
+                    break
+                }
+            }
+            dismissSelection()
+            Toast.makeText(context, R.string.selection_text_unavailable, Toast.LENGTH_SHORT).show()
+            if (!anchor.current(nav) || anchor.visible() == null) break
+        }
+        if (extending === anchor) extending = null
+    }
+
     // One set of actions for the bar and for the definition sheet a long
     // press opens. The sheet acts on the selection it was opened for and
     // closes first.
@@ -5517,6 +5673,9 @@ internal fun ReaderScreen(
         }
         return SelectionActions(
             layout = selectionActionLayout,
+            onExtend = if (!inSheet && active.existing == null && reflowableText && !verticalText && !pageTranslated) {
+                { beginExtension(active) }
+            } else null,
             onWebsite = { entry -> actOnShownText(withLanguage = true) { text, language ->
                 val here = progressFlow.value
                 val shownPage = footerPages(reflowableText, sectionScreens, here, bookScreens)
@@ -5771,7 +5930,7 @@ internal fun ReaderScreen(
     val selectionLocale = LocalConfiguration.current.locales[0]
     LaunchedEffect(selection, dictionary.onLongPress, dictionary.target) {
         val active = selection ?: return@LaunchedEffect
-        if (!dictionary.onLongPress || dictionary.target != DefinitionTarget.BUILT_IN ||
+        if (extending != null || !dictionary.onLongPress || dictionary.target != DefinitionTarget.BUILT_IN ||
             tappedSelection != null || automaticSelection != null || defineWord != null ||
             active.existing != null || pendingLookup != null || lookupGesture.handled
         ) return@LaunchedEffect
@@ -5886,7 +6045,7 @@ internal fun ReaderScreen(
             }
 
         (tappedSelection ?: selection)
-            ?.takeIf { viewedImage == null && notedTap == null && automaticSelection == null && pendingLookup == null }
+            ?.takeIf { extending == null && viewedImage == null && notedTap == null && automaticSelection == null && pendingLookup == null }
             ?.let { active ->
                 val translationRun = if (pageTranslated) {
                     pageTranslation ?: restoringPageTranslation
@@ -5901,11 +6060,13 @@ internal fun ReaderScreen(
                     onActionInvoked = ::dismissSelection,
                 )
                 SelectionPopup(
-                    offset = active.popupOffset(density),
+                    offset = active.popupOffset(density, extensionEnd, boxSize.height),
+                    extended = extensionEnd != null,
                     activeTint = active.existing?.tint?.let(HighlightTint::fromName),
                     palette = highlightPalette,
                     actions = remember(
                         active,
+                        verticalText,
                         dictionary,
                         translateReady,
                         translateLabel,
@@ -6792,11 +6953,14 @@ internal data class ActiveSelection(
      * Where to put the action bar: above the selection when it fits, below
      * it otherwise, so the words being acted on are never covered.
      */
-    fun popupOffset(density: Float): IntOffset {
-        val r = rect ?: return IntOffset(0, 0)
+    fun popupOffset(density: Float, endpoint: RectF? = null, height: Int = 0): IntOffset {
+        val r = endpoint ?: rect ?: return IntOffset(0, 0)
         val above = r.top - POPUP_HEIGHT_DP * density - POPUP_GAP_PX
-        val y = if (above > 0) above else r.bottom + POPUP_GAP_PX
-        return IntOffset(0, y.toInt())
+        val gap = if (endpoint != null) 32 * density else POPUP_GAP_PX
+        val y = if (above > 0) above else r.bottom + gap
+        if (endpoint == null || height <= 0) return IntOffset(0, y.toInt())
+        val maxY = (height - POPUP_HEIGHT_DP * density).coerceAtLeast(0f)
+        return IntOffset(0, y.coerceIn(0f, maxY).toInt())
     }
 }
 

@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Build a local EPUB for first-word handles and cross-page selection.
+
+Long-press each opening word, then grow and shrink at both ends. Try
+extending from Lantern to a numbered crossing on a different page and
+backwards. Repeat with scrolling enabled. The last section is a separate
+document where the pending selection must stop.
+"""
+from pathlib import Path
+from zipfile import ZipFile
+
+output = Path(__file__).resolve().parents[2] / "tmp/books/selection-fixture.epub"
+output.parent.mkdir(parents=True, exist_ok=True)
+passage = """
+<p>Lantern light travelled across the water. The boat slipped quietly past
+the breakwater and the old lighthouse.</p>
+<p>   Three spaces precede this sentence. The captain read the weather report.</p>
+<p>&#160;One nonbreaking space precedes this one.</p>
+<p style="text-indent:2em">“Where are we going?” asked the navigator.</p>
+<p><a id="start"></a><em>North</em> was the answer. The sky was clear.</p>
+<p style="white-space:pre-wrap">  Two spaces stay here.</p>
+<p dir="rtl" lang="ar">كان البحر هادئًا في ضوء القمر.</p>
+<p lang="zh">船在月光下静静地航行。</p>
+<p>Departure """ + " ".join(
+    f"Crossing {n}. The un&#173;mis&#173;tak&#173;able contours of the coast "
+    "appeared again in the distance. The lighthouse flashed twice."
+    for n in range(1, 41)
+) + "</p>"
+with ZipFile(output, "w") as book:
+    book.writestr("mimetype", "application/epub+zip")
+    book.writestr("META-INF/container.xml", """<container version="1.0"
+ xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>
+ <rootfile full-path="package.opf" media-type="application/oebps-package+xml"/>
+ </rootfiles></container>""")
+    book.writestr("package.opf", """<package xmlns="http://www.idpf.org/2007/opf"
+ version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+ <dc:identifier id="id">urn:uuid:a58bac1c-11c1-412b-b1c6-322a2bc98908</dc:identifier>
+ <dc:title>Selection fixture</dc:title><dc:language>en</dc:language>
+ <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta></metadata>
+ <manifest><item id="sea" href="sea.xhtml" media-type="application/xhtml+xml"/>
+ <item id="land" href="land.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+ </manifest><spine><itemref idref="sea"/><itemref idref="land"/></spine></package>""")
+    for title, body in [
+        ("sea", passage),
+        ("land", '<nav epub:type="toc"><ol><li><a href="sea.xhtml">At sea</a></li></ol></nav>'),
+    ]:
+        book.writestr(f"{title}.xhtml", f"""<html xmlns="http://www.w3.org/1999/xhtml"
+ xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en"><head><title>{title}</title>
+ </head><body>{body}</body></html>""")
+print(output)
