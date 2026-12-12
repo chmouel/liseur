@@ -71,4 +71,27 @@ class SpokenTextTest {
         assertEquals("", filter.resolve("Again.", at("#one", before = "Again. ")))
         assertEquals("Again.", filter.resolve("Again.", at("#one", before = "Again. Again. ")))
     }
+
+    @Test
+    fun `before matches resource-wide preceding text across blocks`() {
+        val filter = SpokenText("""<p>Again.</p><p id="one">Again. <span hidden>Again.</span></p>""")
+        assertEquals("Again.", filter.resolve("Again.", at("#one", before = "Again.")))
+        assertEquals("", filter.resolve("Again.", at("#one", before = "Again.Again. ")))
+    }
+
+    @Test
+    fun `preserves visible whitespace when collapsing across excluded and visible text`() {
+        val filter = SpokenText("""<p id="one">Some<a epub:type="noteref">1 </a> thing.</p>""")
+        assertEquals("Some thing.", filter.resolve("Some1 thing.", at("#one")))
+    }
+
+    @Test
+    fun `removes bare superscript note links while keeping ordinary superscripts and links`() {
+        val bracketed = SpokenText("""<p id="one">text<sup>[<a href="#n3">3</a>]</sup> more</p>""")
+        assertEquals("text more", bracketed.resolve("text[3] more", at("#one")))
+        val nested = SpokenText("""<p id="one">text<a href="#n4"><sup>*</sup></a> more</p>""")
+        assertEquals("text more", nested.resolve("text* more", at("#one")))
+        val ordinary = SpokenText("""<p id="one">E = mc<sup>2</sup>, see <a href="#c2">chapter two</a></p>""")
+        assertEquals("E = mc2, see chapter two", ordinary.resolve("E = mc2, see chapter two", at("#one")))
+    }
 }

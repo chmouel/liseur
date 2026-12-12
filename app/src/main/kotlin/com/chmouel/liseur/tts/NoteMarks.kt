@@ -1,7 +1,6 @@
 package com.chmouel.liseur.tts
 
 import com.chmouel.liseur.reader.footnotes.NoteVocabulary
-import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 
 /**
@@ -21,23 +20,4 @@ internal object NoteMarks {
         val raised = a.closest("sup") != null || a.selectFirst("sup") != null
         return raised && isMarkText(a.text())
     }
-
-    /**
-     * [html] with the text of every note mark taken out, and of the
-     * superscript holding it when that holds nothing else. Elements stay
-     * where they are, so the selectors of what is read still find it on
-     * the page. [html] itself when it has no mark.
-     */
-    fun strip(html: String): String {
-        val document = Jsoup.parse(html)
-        val marks = document.select("a").filter(::isMark)
-        if (marks.isEmpty()) return html
-        for (a in marks) {
-            val target = a.closest("sup")?.takeIf { MARK.matches(it.text().trim()) } ?: a
-            for (element in target.select("*")) element.textNodes().forEach { it.remove() }
-        }
-        document.outputSettings().prettyPrint(false)
-        return document.outerHtml()
-    }
-
 }

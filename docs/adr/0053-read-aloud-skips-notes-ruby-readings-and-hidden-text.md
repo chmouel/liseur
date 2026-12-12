@@ -49,11 +49,13 @@ spoken at all.
 
 ### What is left out
 
-- Elements whose `epub:type` contains `footnote`, `endnote` or
-  `rearnote`, or whose role is `doc-footnote` or `doc-endnote`, with
+- Elements whose `epub:type` contains `footnote`, `endnote`, `rearnote` or
+  `note`, or whose role is `doc-footnote` or `doc-endnote`, with
   everything inside them, unless the resource is a notes resource (below).
 - Elements whose `epub:type` contains `noteref`, or whose role is
-  `doc-noteref`.
+  `doc-noteref`, as well as unlabelled superscript note links matched by
+  `NoteMarks.isMark()` (and an enclosing `<sup>` when it holds nothing
+  else). Ordinary superscripts without qualifying links remain.
 - `rt`, `rp` and `rtc`, so ruby is read as its base text.
 - Elements with the `hidden` attribute, with `aria-hidden="true"`, or
   with `display: none` in their own `style` attribute, with everything
@@ -108,13 +110,15 @@ key as today, naming the book's sentence, so it keeps sharing the
 page's translation; a note marker inside such a sentence is left to the
 translation.
 
-A silent utterance gets a key marked silent. The cache answers it with
-empty audio without a request. The engine sees the mark, skips the
-audio output and sentence repeat (ADR-0056), and finishes the request at
-once with its one terminal call, so Readium moves on. Its location is
-still published, so checkpoints, the chapter-end sleep timer and page
-following see it pass like any other utterance. Translated read aloud
-skips silent utterances the same way, without translating them.
+A silent utterance gets a key marked silent. Prefetching skips silent
+keys in `SpeechCache.prefetch()` without preparing or synthesizing
+anything. The engine sees the mark before calling `cache.claim()`,
+skips audio output, notifies the observer of silent completion, and
+finishes the request at once with its one terminal call, so Readium
+moves on. Its location is still published, so checkpoints, the
+chapter-end sleep timer and page following see it pass like any other
+utterance. Translated read aloud skips silent utterances the same way,
+without translating them.
 
 ### Checks before building
 
@@ -140,13 +144,19 @@ confirms:
 - Each chapter's HTML is parsed once more when read aloud reaches it.
 - The rule for notes resources is a heuristic. A book that marks most
   of a chapter as notes, or none of its notes, is read accordingly.
-- JVM tests cover `SpokenText` on generated HTML: inline markers, note
-  bodies in a chapter and in a notes resource, ruby, the hidden forms,
-  repeated sentences told apart by `before`, and the unchanged fallback.
-- Cache tests cover the same sentence text once inside hidden markup
-  and once visible, met in both orders: the hidden one is never heard
-  and the visible one always is.
-- An engine test runs several silent utterances in a row, one at the
-  end of a resource, with repeat on and off: each finishes once,
-  nothing is written to the output, and reading reaches the next
-  spoken sentence.
+- JVM tests (`SpokenTextTest` and `NoteMarksTest`) cover `SpokenText`
+  and `NoteMarks` on generated HTML: labelled note references, bare
+  superscript note links vs ordinary superscripts/links, note bodies in
+  a chapter and in a notes resource, ruby, the hidden forms, whitespace
+  collapsing across excluded and visible text, repeated sentences told
+  apart by `highlight` and block-local or resource-wide `before`, and
+  the unchanged fallback.
+- Prefetch/cache tests (`UtterancePrefetcherTest`) cover silent keys
+  skipping preparation and synthesis with zero cached bytes while a
+  visible key with identical text still synthesizes and caches, tested
+  in both orders.
+- Engine and playback tests (`SpeechTtsEngineTest` and
+  `ReadAloudPlaybackTest`) cover consecutive silent requests and a
+  silent request sharing text with a visible one finishing once without
+  requesting or playing audio, and translated playback advancing the
+  saved place past a silent sentence without translating it.

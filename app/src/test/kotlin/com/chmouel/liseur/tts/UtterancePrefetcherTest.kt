@@ -382,4 +382,78 @@ class UtterancePrefetcherTest {
         assertEquals(2, prefetcher.restarts)
         assertEquals("Y", synth.calls.last())
     }
+
+    @Test
+    fun prefetchingASilentKeySkipsPreparationAndSynthesisWhileVisibleTextStillCaches() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        scopes += scope
+        val prepared = mutableListOf<SpeechKey>()
+        val synthesized = mutableListOf<String>()
+        val cache = SpeechCache(
+            scope = scope,
+            synthesize = { text ->
+                synthesized += text
+                audio()
+            },
+            prepare = { key, _ ->
+                prepared += key
+                listOf(key.text)
+            },
+        )
+        val silent = SpeechKey("Same words.", silent = true)
+        val visible = SpeechKey("Same words.", silent = false)
+
+        cache.prefetch(silent)
+        advanceUntilIdle()
+        assertTrue(prepared.isEmpty())
+        assertTrue(synthesized.isEmpty())
+        assertEquals(0, cache.requestsMade)
+        assertEquals(0L, cache.cachedBytes)
+
+        cache.prefetch(visible)
+        advanceUntilIdle()
+        assertEquals(listOf(visible), prepared)
+        assertEquals(listOf("Same words."), synthesized)
+        assertEquals(1, cache.requestsMade)
+        assertEquals(4L, cache.cachedBytes)
+        assertEquals(4, cache.claim(visible).await().pcm.size)
+        assertEquals(1, cache.requestsMade)
+    }
+
+    @Test
+    fun prefetchingASilentKeyAfterVisibleTextSkipsWorkWithoutDisturbingCachedAudio() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        scopes += scope
+        val prepared = mutableListOf<SpeechKey>()
+        val synthesized = mutableListOf<String>()
+        val cache = SpeechCache(
+            scope = scope,
+            synthesize = { text ->
+                synthesized += text
+                audio()
+            },
+            prepare = { key, _ ->
+                prepared += key
+                listOf(key.text)
+            },
+        )
+        val visible = SpeechKey("Same words.", silent = false)
+        val silent = SpeechKey("Same words.", silent = true)
+
+        cache.prefetch(visible)
+        advanceUntilIdle()
+        assertEquals(listOf(visible), prepared)
+        assertEquals(listOf("Same words."), synthesized)
+        assertEquals(1, cache.requestsMade)
+        assertEquals(4L, cache.cachedBytes)
+
+        cache.prefetch(silent)
+        advanceUntilIdle()
+        assertEquals(listOf(visible), prepared)
+        assertEquals(listOf("Same words."), synthesized)
+        assertEquals(1, cache.requestsMade)
+        assertEquals(4L, cache.cachedBytes)
+        assertEquals(4, cache.claim(visible).await().pcm.size)
+        assertEquals(1, cache.requestsMade)
+    }
 }
