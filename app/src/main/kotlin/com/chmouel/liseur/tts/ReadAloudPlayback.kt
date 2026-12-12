@@ -79,6 +79,7 @@ class ReadAloudPlayback(
     private val anchored: Boolean = false,
     private val translationIdentity: suspend () -> String? = { null },
     private val contextIdentity: suspend () -> String? = { null },
+    private val keyBuilder: (suspend (String, Locator, String?, String?) -> SpeechKey)? = null,
 ) : SpeechObserver {
 
     /** A sentence that could not be spoken; [anchor] is where resuming starts. */
@@ -418,7 +419,7 @@ class ReadAloudPlayback(
         reusingHeldAudio: Boolean,
     ): SpeechKey? {
         val cId = contextIdentity()
-        if (!anchored && cId == null) return SpeechKey(text)
+        if (!anchored && cId == null && keyBuilder == null) return SpeechKey(text)
         val navigator = mutableNavigator.value ?: return null
         if (requestId !in spoken) return null
         val skipFromPlace = skipOrigins.remove(requestId)
@@ -446,11 +447,12 @@ class ReadAloudPlayback(
             }
         } else null) ?: withTimeoutOrNull(stepTimeoutMillis) {
             navigator.location.first { it.utterance == text }
-        } ?: return null
+        } ?: return if (anchored) null else SpeechKey(text, contextIdentity = cId)
         if (mutableNavigator.value !== navigator || requestId !in spoken) return null
         places[requestId] = location.utteranceLocator
         val tId = if (anchored) translationIdentity() else null
-        return SpeechKey.at(text, location.utteranceLocator, tId, cId)
+        return keyBuilder?.invoke(text, location.utteranceLocator, tId, cId)
+            ?: SpeechKey.at(text, location.utteranceLocator, tId, cId)
     }
 
     override suspend fun refreshKey(

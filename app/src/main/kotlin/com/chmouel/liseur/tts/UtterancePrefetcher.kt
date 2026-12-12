@@ -103,6 +103,7 @@ class SpeechCache(
 
     /** Starts fetching [key], with [previous] the source text before it, unless it is already here or on its way. */
     fun prefetch(key: SpeechKey, previous: String? = null) {
+        if (key.silent) return
         selectIdentity(key)
         val cacheKey = configurationIdentity to key
         if (!hasRoom || entries.containsKey(cacheKey)) return

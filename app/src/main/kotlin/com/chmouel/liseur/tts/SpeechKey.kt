@@ -19,6 +19,7 @@ data class SpeechKey(
     val place: PageSentence? = null,
     val translationIdentity: String? = null,
     val contextIdentity: String? = null,
+    val silent: Boolean = false,
 ) {
     companion object {
         private const val CSS_SELECTOR = "cssSelector"

@@ -1,0 +1,62 @@
+package com.chmouel.liseur.tts
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.mediatype.MediaType
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@Config(sdk = [35], application = android.app.Application::class)
+@RunWith(RobolectricTestRunner::class)
+class SpokenTextTest {
+    private fun at(selector: String, before: String? = null, highlight: String? = null) = Locator(
+        href = Url("chapter.xhtml")!!,
+        mediaType = MediaType.XHTML,
+        locations = Locator.Locations(otherLocations = mapOf("cssSelector" to selector)),
+        text = Locator.Text(before = before, highlight = highlight),
+    )
+
+    @Test
+    fun `removes references ruby and hidden content`() {
+        val filter = SpokenText("""<p id="one">A<a epub:type="noteref">1</a> <ruby>字<rt>ji</rt><rp>(</rp><rtc>reading</rtc></ruby> <span hidden>secret</span>end.</p>""")
+        assertEquals("A 字 end.", filter.resolve("A1 字ji(reading secretend.", at("#one")))
+    }
+
+    @Test
+    fun `keeps ordinary asides and reads dedicated notes resources`() {
+        val chapter = SpokenText("""<body><p id="one">Story.</p><aside id="note" epub:type="footnote">A note.</aside><aside id="plain">Ordinary prose.</aside></body>""")
+        assertEquals("", chapter.resolve("A note.", at("#note")))
+        assertEquals("Ordinary prose.", chapter.resolve("Ordinary prose.", at("#plain")))
+        val notes = SpokenText("""<body><section epub:type="endnotes"><p id="one" epub:type="endnote">A note.</p></section></body>""")
+        assertEquals("A note.", notes.resolve("A note.", at("#one")))
+    }
+
+    @Test
+    fun `ambiguous occurrence stays unchanged`() {
+        val filter = SpokenText("""<p id="one">Again. <span hidden>Again.</span></p>""")
+        assertEquals("Again.", filter.resolve("Again.", at("#one")))
+        assertEquals("", filter.resolve("Again.", at("#one", "Again.")))
+    }
+
+    @Test
+    fun `aligns across line breaks`() {
+        val filter = SpokenText("""<p id="one">First<br>second <span aria-hidden="true">hidden</span> ends.</p>""")
+        assertEquals("First second ends.", filter.resolve("First second hidden ends.", at("#one")))
+    }
+
+    @Test
+    fun `highlight distinguishes repeated words`() {
+        val filter = SpokenText("""<p id="one">Again. <span hidden>Near Again.</span></p>""")
+        assertEquals("", filter.resolve("Again.", at("#one", highlight = "Near Again.")))
+    }
+
+    @Test
+    fun `before places hidden middle occurrence among three identical sentences`() {
+        val filter = SpokenText("""<p id="one">Again. <span hidden>Again.</span> Again.</p>""")
+        assertEquals("", filter.resolve("Again.", at("#one", before = "Again. ")))
+        assertEquals("Again.", filter.resolve("Again.", at("#one", before = "Again. Again. ")))
+    }
+}

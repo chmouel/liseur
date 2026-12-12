@@ -34,12 +34,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.navigator.media.tts.TtsNavigator
 import org.readium.navigator.media.tts.TtsNavigatorFactory
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Language
+import org.readium.r2.shared.util.use
 import org.readium.r2.shared.util.tokenizer.DefaultTextContentTokenizer
 import org.readium.r2.shared.util.tokenizer.TextUnit
 
@@ -122,8 +124,30 @@ internal class ReadAloudSession(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val publication = handle.publication
 
-    // Read translated, the text must stay the page's own: translations are keyed and placed on it.
-    private val spokenPublication = if (translation == null) NoteMarks.withoutMarks(publication) else publication
+    // Both the navigator and the prefetcher use this resource mapping for the session.
+    private val spokenText = mutableMapOf<String, SpokenText?>()
+    private suspend fun speechKey(text: String, locator: Locator, tId: String?, cId: String?): SpeechKey {
+        val href = locator.href.toString()
+        val filter = if (currentVoice == null) null else {
+            if (!spokenText.containsKey(href)) {
+                spokenText[href] = withContext(Dispatchers.IO) {
+                    publication.get(locator.href)?.use { resource ->
+                        resource.read().getOrNull()?.decodeToString()?.let(::SpokenText)
+                    }
+                }
+            }
+            spokenText[href]
+        }
+        val result = if (filter == null) text else withContext(Dispatchers.IO) { filter.resolve(text, locator) }
+        val silent = filter != null && result.none { it.isLetterOrDigit() }
+        return SpeechKey(
+            text = if (translation == null && !silent) result else text,
+            place = if (tId != null || cId != null) SpeechKey.sentenceAt(text, locator) else null,
+            translationIdentity = tId,
+            contextIdentity = cId,
+            silent = silent,
+        )
+    }
     private var currentVoice: SessionVoice? = voice
     var focusMode = focusReading
         private set
@@ -227,7 +251,7 @@ internal class ReadAloudSession(
             val settings = playback.navigator.value?.settings?.value
             val cutIn = textLanguage
             PublicationUtteranceCursor(
-                spokenPublication,
+                publication,
                 locator,
                 currentTokenizerFactory(),
                 settings?.language ?: cutIn ?: publication.metadata.language,
@@ -237,8 +261,8 @@ internal class ReadAloudSession(
         keyOf = { u ->
             val tId = translation?.identity()
             val cId = speechContext.identity()
-            if ((translation != null || cId != null) && u.locator != null) {
-                SpeechKey.at(u.text, u.locator, tId, cId)
+            if (u.locator != null) {
+                speechKey(u.text, u.locator, tId, cId)
             } else {
                 SpeechKey(u.text, translationIdentity = tId, contextIdentity = cId)
             }
@@ -270,7 +294,7 @@ internal class ReadAloudSession(
             }
             TtsNavigatorFactory(
                 application,
-                spokenPublication,
+                publication,
                 provider,
                 currentTokenizerFactory(),
                 ReadAloudMetadata(cover.await()),
@@ -283,6 +307,7 @@ internal class ReadAloudSession(
         anchored = translation != null,
         translationIdentity = { translation?.identity() },
         contextIdentity = speechContext::identity,
+        keyBuilder = ::speechKey,
         onStopRequested = { stop() },
         onChapterEnded = {
             settle()
@@ -641,7 +666,7 @@ internal class ReadAloudSession(
         val cutIn = textLanguage
         val first = try {
             PublicationUtteranceCursor(
-                spokenPublication,
+                publication,
                 utterance.copy(locations = Locator.Locations(), text = Locator.Text()),
                 currentTokenizerFactory(),
                 settings?.language ?: cutIn ?: publication.metadata.language,
