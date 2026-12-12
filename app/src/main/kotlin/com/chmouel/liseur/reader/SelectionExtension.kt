@@ -122,6 +122,25 @@ internal class SelectionExtension private constructor(
             }
         }
 
+        const val VIEWPORT_WIDTH = """
+            function () {
+              var root = document.documentElement, el = document.scrollingElement || root;
+              var reported = el.clientWidth || innerWidth;
+              if (!(reported > 0)) return 0;
+              var view = root.style.getPropertyValue('--USER__view').trim();
+              var scroll = root.style.getPropertyValue('--USER__scroll').trim();
+              var writing = getComputedStyle(root).getPropertyValue('writing-mode') || '';
+              var visual = window.visualViewport && window.visualViewport.width;
+              if (visual > 0) return visual;
+              if (view !== 'readium-scroll-on' && scroll !== 'readium-scroll-on' &&
+                  writing.indexOf('vertical') !== 0) {
+                var span = el.scrollWidth, screens = Math.round(span / reported);
+                if (span > 0 && screens > 1 && screens <= 20000) return span / screens;
+              }
+              return reported;
+            }
+        """
+
         const val ENDPOINT = """
             function (range, forward) {
               var rects = range.getClientRects();
@@ -133,8 +152,7 @@ internal class SelectionExtension private constructor(
                 var hit = document.elementFromPoint(x, y), caret = document.caretRangeFromPoint(x, y);
                 if (!hit || hit.closest('a[href],button,input,textarea,select,[contenteditable]') ||
                     !caret || !range.isPointInRange(caret.startContainer, caret.startOffset)) continue;
-                return [r.left, r.top, r.right, r.bottom,
-                        document.documentElement.clientWidth || innerWidth];
+                return [r.left, r.top, r.right, r.bottom, ($VIEWPORT_WIDTH)()];
               }
               return null;
             }
