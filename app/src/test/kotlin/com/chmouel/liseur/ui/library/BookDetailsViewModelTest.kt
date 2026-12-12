@@ -1,5 +1,6 @@
 package com.chmouel.liseur.ui.library
 
+import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
@@ -10,8 +11,11 @@ import com.chmouel.liseur.domain.MetadataSnapshot
 import com.chmouel.liseur.domain.MetadataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -31,6 +35,7 @@ import org.robolectric.annotation.Config
 class BookDetailsViewModelTest {
 
     private lateinit var db: LiseurDatabase
+    private val models = mutableListOf<BookDetailsViewModel>()
 
     @Before
     fun open() {
@@ -43,104 +48,102 @@ class BookDetailsViewModelTest {
     @After
     fun close() = db.close()
 
-    @Test
-    fun showsTheResolvedSnapshotThenGoesWhenTheBookIsRemoved() = runTest {
+    /** A test with the main dispatcher running on its own scheduler. */
+    private fun scenario(body: suspend TestScope.() -> Unit) = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {
-            val url = "content://books/a.epub"
-            db.bookDao().upsert(
-                Book(
-                    url = url,
-                    title = "A",
-                    author = null,
-                    coverPath = null,
-                    source = null,
-                    addedAt = 1,
-                    lastOpenedAt = null,
-                    remotePageCount = 320,
-                ),
-            )
-            db.bookMetadataDao().upsert(
-                BookMetadata.of(url, MetadataSource.FILE, MetadataSnapshot(description = "From the file")),
-            )
-            val model = BookDetailsViewModel(
-                bookDao = db.bookDao(),
-                metadataDao = db.bookMetadataDao(),
-                progressDao = db.readingProgressDao(),
-                annotationDao = db.annotationDao(),
-                identityDao = db.workIdentityDao(),
-                remoteServerDao = db.remoteServerDao(),
-                folderName = { null },
-                inTransaction = { block -> db.withTransaction { block() } },
-            )
-            val state = model.details(url)
-            val collecting = launch { state.collect {} }
+            body()
+        } finally {
+            // A collector still running would hand Room's IO-thread
+            // emissions to Main while it is being reset.
+            models.forEach { it.viewModelScope.coroutineContext.job.cancelAndJoin() }
+            Dispatchers.resetMain()
+        }
+    }
 
-            val ready = state.first { it is BookDetailsUiState.Ready } as BookDetailsUiState.Ready
-            assertEquals("From the file", ready.details.metadata.description)
-            assertEquals(0, ready.details.annotations)
-            // No catalog row yet, as after an upgrade: the server's count still shows.
-            assertEquals(320, ready.details.metadata.pageCount)
+    @Test
+    fun showsTheResolvedSnapshotThenGoesWhenTheBookIsRemoved() = scenario {
+        val url = "content://books/a.epub"
+        db.bookDao().upsert(
+            Book(
+                url = url,
+                title = "A",
+                author = null,
+                coverPath = null,
+                source = null,
+                addedAt = 1,
+                lastOpenedAt = null,
+                remotePageCount = 320,
+            ),
+        )
+        db.bookMetadataDao().upsert(
+            BookMetadata.of(url, MetadataSource.FILE, MetadataSnapshot(description = "From the file")),
+        )
+        val model = BookDetailsViewModel(
+            bookDao = db.bookDao(),
+            metadataDao = db.bookMetadataDao(),
+            progressDao = db.readingProgressDao(),
+            annotationDao = db.annotationDao(),
+            identityDao = db.workIdentityDao(),
+            remoteServerDao = db.remoteServerDao(),
+            folderName = { null },
+            inTransaction = { block -> db.withTransaction { block() } },
+        ).also(models::add)
+        val state = model.details(url)
+        val collecting = launch { state.collect {} }
 
+        val ready = state.first { it is BookDetailsUiState.Ready } as BookDetailsUiState.Ready
+        assertEquals("From the file", ready.details.metadata.description)
+        assertEquals(0, ready.details.annotations)
+        // No catalog row yet, as after an upgrade: the server's count still shows.
+        assertEquals(320, ready.details.metadata.pageCount)
+
+        db.bookDao().deleteByUrls(listOf(url))
+        assertEquals(BookDetailsUiState.Gone, state.first { it is BookDetailsUiState.Gone })
+        collecting.cancel()
+    }
+
+    @Test
+    fun `stale editors cannot save to removed or replaced books`() = scenario {
+        val url = "content://books/reused.epub"
+        val synced = mutableListOf<String>()
+        val model = evaluationModel(synced)
+        val seed = Book(url = url, title = "Original", author = "Author", coverPath = null,
+            source = null, addedAt = 1, lastOpenedAt = null, workId = "original", fileModifiedAt = 1)
+        val replacements: List<(Book) -> Book?> = listOf(
+            { null },
+            { it.copy(id = 0) },
+            { it.copy(workId = "replacement") },
+            { it.copy(fileModifiedAt = 2) },
+            { it.copy(linkGeneration = it.linkGeneration + 1) },
+        )
+        for (replace in replacements) {
             db.bookDao().deleteByUrls(listOf(url))
-            assertEquals(BookDetailsUiState.Gone, state.first { it is BookDetailsUiState.Gone })
-            collecting.cancel()
-        } finally {
-            Dispatchers.resetMain()
-        }
-    }
-
-    @Test
-    fun `stale editors cannot save to removed or replaced books`() = runTest {
-        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        try {
-            val url = "content://books/reused.epub"
-            val synced = mutableListOf<String>()
-            val model = evaluationModel(synced)
-            val seed = Book(url = url, title = "Original", author = "Author", coverPath = null,
-                source = null, addedAt = 1, lastOpenedAt = null, workId = "original", fileModifiedAt = 1)
-            val replacements: List<(Book) -> Book?> = listOf(
-                { null },
-                { it.copy(id = 0) },
-                { it.copy(workId = "replacement") },
-                { it.copy(fileModifiedAt = 2) },
-                { it.copy(linkGeneration = it.linkGeneration + 1) },
-            )
-            for (replace in replacements) {
-                db.bookDao().deleteByUrls(listOf(url))
-                db.bookDao().upsert(seed)
-                val original = db.bookDao().getByUrl(url)!!
-                val replacement = replace(original)
-                if (replacement == null || replacement.id == 0L) db.bookDao().deleteByUrls(listOf(url))
-                replacement?.let { db.bookDao().upsert(it) }
-                model.setEvaluation(original, "review", "Original book's private review").join()
-                assertNull(db.bookEvaluationDao().get(url, "review"))
-                assertEquals(emptyList<String>(), synced)
-            }
-        } finally {
-            Dispatchers.resetMain()
-        }
-    }
-
-    @Test
-    fun `evaluation saves use current display metadata and request sync after commit`() = runTest {
-        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        try {
-            val url = "content://books/a.epub"
-            db.bookDao().upsert(Book(url = url, title = "Original", author = "Author", coverPath = null,
-                source = null, addedAt = 1, lastOpenedAt = null))
+            db.bookDao().upsert(seed)
             val original = db.bookDao().getByUrl(url)!!
-            db.bookDao().upsert(original.copy(title = "Corrected title", author = "Corrected author", lastOpenedAt = 2))
-            val synced = mutableListOf<String>()
-            evaluationModel(synced).setEvaluation(original, "review", "Private review").join()
-            val saved = db.bookEvaluationDao().get(url, "review")!!
-            assertEquals("Private review", saved.value)
-            assertEquals("Corrected title", saved.title)
-            assertEquals("Corrected author", saved.author)
-            assertEquals(listOf(url), synced)
-        } finally {
-            Dispatchers.resetMain()
+            val replacement = replace(original)
+            if (replacement == null || replacement.id == 0L) db.bookDao().deleteByUrls(listOf(url))
+            replacement?.let { db.bookDao().upsert(it) }
+            model.setEvaluation(original, "review", "Original book's private review").join()
+            assertNull(db.bookEvaluationDao().get(url, "review"))
+            assertEquals(emptyList<String>(), synced)
         }
+    }
+
+    @Test
+    fun `evaluation saves use current display metadata and request sync after commit`() = scenario {
+        val url = "content://books/a.epub"
+        db.bookDao().upsert(Book(url = url, title = "Original", author = "Author", coverPath = null,
+            source = null, addedAt = 1, lastOpenedAt = null))
+        val original = db.bookDao().getByUrl(url)!!
+        db.bookDao().upsert(original.copy(title = "Corrected title", author = "Corrected author", lastOpenedAt = 2))
+        val synced = mutableListOf<String>()
+        evaluationModel(synced).setEvaluation(original, "review", "Private review").join()
+        val saved = db.bookEvaluationDao().get(url, "review")!!
+        assertEquals("Private review", saved.value)
+        assertEquals("Corrected title", saved.title)
+        assertEquals("Corrected author", saved.author)
+        assertEquals(listOf(url), synced)
     }
 
     private fun evaluationModel(synced: MutableList<String>) = BookDetailsViewModel(
@@ -151,5 +154,5 @@ class BookDetailsViewModelTest {
             check(!db.inTransaction())
             synced += it
         },
-    )
+    ).also(models::add)
 }
