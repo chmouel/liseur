@@ -14,29 +14,21 @@ class ReaderTranslateEntryTest {
         reflowable: Boolean = true,
         translated: Boolean = false,
         languages: PageTranslationModes.Mode? = french,
-        eligible: Boolean = false,
-        saved: Boolean = false,
-    ) = ReaderTranslateEntry.of(available, reflowable, translated, languages, eligible, saved)
+    ) = ReaderTranslateEntry.of(available, reflowable, translated, languages)
 
     @Test
     fun `ready languages translate into the target`() {
-        assertEquals(ReaderTranslateEntry.Into(french, wholeBook = false), entry())
+        assertEquals(ReaderTranslateEntry.Into(french), entry())
     }
 
     @Test
     fun `nothing set up still offers translating the book`() {
-        assertEquals(ReaderTranslateEntry.SetUp(wholeBook = false), entry(languages = null))
-    }
-
-    @Test
-    fun `long press needs an eligible service or a saved whole-book translation`() {
-        assertEquals(ReaderTranslateEntry.Into(french, wholeBook = true), entry(eligible = true))
-        assertEquals(ReaderTranslateEntry.SetUp(wholeBook = true), entry(languages = null, saved = true))
+        assertEquals(ReaderTranslateEntry.SetUp, entry(languages = null))
     }
 
     @Test
     fun `stop translating replaces the translation action on a translated page`() {
-        assertEquals(ReaderTranslateEntry.Stop, entry(translated = true, eligible = true, saved = true))
+        assertEquals(ReaderTranslateEntry.Stop, entry(translated = true))
         assertEquals(ReaderTranslateEntry.Stop, entry(available = false, translated = true))
     }
 

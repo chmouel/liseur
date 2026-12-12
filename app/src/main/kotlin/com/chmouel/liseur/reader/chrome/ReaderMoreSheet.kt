@@ -5,10 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -34,7 +32,6 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,7 +67,6 @@ private class MoreToolItem(
     val subtitle: String?,
     val icon: ImageVector,
     val onClick: () -> Unit,
-    val trailing: (@Composable () -> Unit)? = null,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,7 +85,6 @@ internal fun ReaderMoreSheet(
     onTranslateFromHere: (PageTranslationModes.Mode) -> Unit,
     onOpenTranslationSettings: () -> Unit,
     onStopTranslatingBook: () -> Unit,
-    onOpenWholeBook: () -> Unit,
     listening: Boolean,
     hasReadAloudFromHere: Boolean,
     narrateEntry: ReaderNarrateEntry?,
@@ -130,7 +125,7 @@ internal fun ReaderMoreSheet(
                         Locale.forLanguageTag(target).getDisplayName(uiLocale).ifBlank { target },
                     )
                 }
-                is ReaderTranslateEntry.SetUp -> stringResource(R.string.reader_menu_translate)
+                ReaderTranslateEntry.SetUp -> stringResource(R.string.reader_menu_translate)
                 ReaderTranslateEntry.Stop -> stringResource(R.string.translation_page_stop)
             }
             val subtitle = when (entry) {
@@ -151,28 +146,9 @@ internal fun ReaderMoreSheet(
                         onDismiss()
                         when (entry) {
                             is ReaderTranslateEntry.Into -> onTranslateFromHere(entry.languages)
-                            is ReaderTranslateEntry.SetUp -> onOpenTranslationSettings()
+                            ReaderTranslateEntry.SetUp -> onOpenTranslationSettings()
                             ReaderTranslateEntry.Stop -> onStopTranslatingBook()
                         }
-                    },
-                    trailing = if (entry.wholeBook) {
-                        {
-                            FilledTonalButton(
-                                onClick = {
-                                    onDismiss()
-                                    onOpenWholeBook()
-                                },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.defaultMinSize(minHeight = 36.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.reader_menu_whole_book),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        }
-                    } else {
-                        null
                     },
                 ),
             )
@@ -292,7 +268,6 @@ internal fun ReaderMoreSheet(
                                 icon = item.icon,
                                 eInk = eInk,
                                 onClick = item.onClick,
-                                trailing = item.trailing,
                             )
                         }
                     }
@@ -437,7 +412,6 @@ private fun MoreToolRow(
     icon: ImageVector,
     eInk: Boolean,
     onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -485,16 +459,12 @@ private fun MoreToolRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        if (trailing != null) {
-            trailing()
-        } else {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
-        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }
 

@@ -837,15 +837,7 @@ class ReaderActivity : FragmentActivity() {
                                     } else {
                                         null
                                     },
-                                    wholeBook = remember(target?.id) {
-                                        val bookUrl = checkNotNull(target).id
-                                        ReaderWholeBook(
-                                            bookUrl,
-                                            container.wholeBookRecords
-                                                .map { records -> records.any { it.bookUrl == bookUrl } }
-                                                .distinctUntilChanged(),
-                                        )
-                                    },
+                                    bookUrl = target?.id,
                                     companion = companion,
                                     foldPosture = foldPosture,
                                     initialEditAnnotationId = target?.editAnnotationId,

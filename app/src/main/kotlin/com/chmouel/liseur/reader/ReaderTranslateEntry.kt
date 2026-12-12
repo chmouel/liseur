@@ -2,20 +2,16 @@ package com.chmouel.liseur.reader
 
 import com.chmouel.liseur.translate.PageTranslationModes
 
-/** The translation item in the reader's ⋮ menu; [wholeBook] is whether a long press opens whole-book translation. */
+/** The page-translation action in the reader's ⋮ menu. */
 internal sealed interface ReaderTranslateEntry {
-    val wholeBook: Boolean
-
     /** "Translate into ‹target›": nothing is left to choose. */
-    data class Into(val languages: PageTranslationModes.Mode, override val wholeBook: Boolean) : ReaderTranslateEntry
+    data class Into(val languages: PageTranslationModes.Mode) : ReaderTranslateEntry
 
-    /** "Translate book": opens Translation settings, since something has to be set up or chosen first. */
-    data class SetUp(override val wholeBook: Boolean) : ReaderTranslateEntry
+    /** "Translate": opens Translation settings until a page translation can start. */
+    data object SetUp : ReaderTranslateEntry
 
     /** "Stop translating": restores the book's words and clears its saved translated mode. */
-    data object Stop : ReaderTranslateEntry {
-        override val wholeBook = false
-    }
+    data object Stop : ReaderTranslateEntry
 
     companion object {
         /**
@@ -27,14 +23,11 @@ internal sealed interface ReaderTranslateEntry {
             reflowable: Boolean,
             translated: Boolean,
             languages: PageTranslationModes.Mode?,
-            wholeBookEligible: Boolean,
-            wholeBookSaved: Boolean,
         ): ReaderTranslateEntry? {
             if (!reflowable) return null
             if (translated) return Stop
             if (!available) return null
-            val wholeBook = wholeBookEligible || wholeBookSaved
-            return languages?.let { Into(it, wholeBook) } ?: SetUp(wholeBook)
+            return languages?.let { Into(it) } ?: SetUp
         }
     }
 }

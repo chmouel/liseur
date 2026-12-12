@@ -81,7 +81,6 @@ import com.chmouel.liseur.ui.library.BookDetailsScreen
 import com.chmouel.liseur.ui.library.BookDetailsUiState
 import com.chmouel.liseur.ui.library.BookDetailsViewModel
 import com.chmouel.liseur.ui.library.canDownload
-import com.chmouel.liseur.translate.WholeBookTranslationScreen
 import com.chmouel.liseur.ui.library.BrowseLibrariesRoute
 import com.chmouel.liseur.ui.library.ConfirmLocalDeleteDialog
 import com.chmouel.liseur.ui.library.ConfirmRemoveDownloadDialog
@@ -1719,7 +1718,6 @@ private fun LibraryRoute(
     }
 
     var seriesSheetBook by remember { mutableStateOf<com.chmouel.liseur.data.db.Book?>(null) }
-    var seriesTranslationBook by remember { mutableStateOf<com.chmouel.liseur.data.db.Book?>(null) }
     var seriesServerDelete by remember { mutableStateOf<com.chmouel.liseur.data.db.Book?>(null) }
     var seriesLocalDelete by remember { mutableStateOf<com.chmouel.liseur.data.db.Book?>(null) }
     var seriesRemoveDownload by remember { mutableStateOf<com.chmouel.liseur.data.db.Book?>(null) }
@@ -1795,7 +1793,7 @@ private fun LibraryRoute(
                 onEditDetails = { onEditBookDetails(book); seriesSheetBook = null },
                 onShareFile = { bookFiles.share(book); seriesSheetBook = null },
                 onSaveCopy = { bookFiles.save(book); seriesSheetBook = null },
-                onOpenTranslation = { seriesTranslationBook = book; seriesSheetBook = null },
+                onOpenTranslationSettings = onOpenTranslation,
                 // Refiling from inside a series is chiefly how a volume
                 // that landed on the wrong shelf gets off it, so it is
                 // offered here as well as on the shelf.
@@ -1816,14 +1814,6 @@ private fun LibraryRoute(
                     viewModel.uploadToServer(book)
                     seriesSheetBook = null
                 },
-            )
-        }
-        seriesTranslationBook?.let { book ->
-            WholeBookTranslationScreen(
-                bookUrl = book.url,
-                onDismiss = { seriesTranslationBook = null },
-                onBack = { seriesTranslationBook = null; seriesSheetBook = book },
-                onOpenSettings = { seriesTranslationBook = null; onOpenTranslation() },
             )
         }
         seriesSheetRefile?.let { book ->

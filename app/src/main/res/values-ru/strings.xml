@@ -1602,7 +1602,6 @@
     <string name="reader_menu_scroll_mode">Режим прокрутки</string>
     <string name="reader_menu_auto_scroll">Автопрокрутка</string>
     <string name="reader_menu_translate">Перевести</string>
-    <string name="reader_menu_whole_book">Вся книга</string>
     <string name="reader_menu_read_aloud">Читать вслух</string>
     <string name="reader_menu_sync">Синхронизировать</string>
     <string name="reader_menu_book_info">О книге</string>
@@ -2172,7 +2171,7 @@
         <item quantity="other">Отправить текст %1$d главы в %2$s для пересказа?</item>
     </plurals>
     <string name="whole_book_title">Переводы целых книг</string>
-    <string name="whole_book_none">Нажмите и удерживайте обложку книги, затем выберите «Перевод», чтобы подготовить её для чтения без интернета.</string>
+    <string name="whole_book_none">Нажмите и удерживайте обложку книги, затем выберите %1$s → %2$s, чтобы подготовить её для чтения без интернета.</string>
     <string name="whole_book_scanning">Локальная проверка книги. Во время проверки текст книги никуда не отправляется.</string>
     <string name="whole_book_opening">Открытие и проверка книги…</string>
     <string name="whole_book_validating">Проверка разделов книги…</string>

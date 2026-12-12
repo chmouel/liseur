@@ -29,14 +29,12 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import org.readium.r2.shared.publication.Locator
 
 @Composable
 internal fun BookTranslationPreferencesEditor(
     container: AppContainer,
     bookUrl: String,
     target: String,
-    position: (suspend () -> Locator?)?,
     onApplied: () -> Unit,
 ) {
     val feature = container.translate as? ServiceTranslate ?: return
@@ -80,7 +78,7 @@ internal fun BookTranslationPreferencesEditor(
     LaunchedEffect(open, appSettings?.codexEnabled) {
         names = emptyList()
         if (open && supported) {
-            names = try { container.cachedTranslationNames(bookUrl, position?.invoke()) }
+            names = try { container.cachedTranslationNames(bookUrl, null) }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { emptyList() }
         }
@@ -137,7 +135,7 @@ internal fun BookTranslationPreferencesEditor(
             TextButton(onClick = {
                 request?.cancel()
                 request = scope.launch {
-                    val valid = try { container.cachedTranslationNames(bookUrl, position?.invoke()) }
+                    val valid = try { container.cachedTranslationNames(bookUrl, null) }
                         catch (e: CancellationException) { throw e }
                         catch (_: Exception) { emptyList() }
                     currentCoroutineContext().ensureActive()
@@ -154,7 +152,7 @@ internal fun BookTranslationPreferencesEditor(
             busy = true
             request = scope.launch {
                 try {
-                    val (source, passage) = container.translationPassage(bookUrl, position?.invoke())
+                    val (source, passage) = container.translationPassage(bookUrl, null)
                     if (source != null && TranslationLanguages.same(source, target)) throw TranslationError.Unsupported()
                     val s = container.appSettings.settings.first()
                     val service = feature.service.first()
