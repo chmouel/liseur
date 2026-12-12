@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,5 +29,13 @@ class PcmOutputTest {
         } finally {
             output.release()
         }
+    }
+
+    @Test
+    fun `the pcm buffer is sized for the fastest speed`() {
+        val minimumBytes = 1928
+        val bytes = speechBufferBytes(minimumBytes)
+        assertEquals(0, bytes % 2)
+        assertTrue(bytes / 2 >= minimumBytes / 2 * ReadAloudSpeed.MAX)
     }
 }

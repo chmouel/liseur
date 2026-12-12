@@ -30,7 +30,9 @@ class ReadAloudMediaControlsTest {
         assertEquals(1.5f, nextReadAloudSpeed(1.25f))
         assertEquals(1.75f, nextReadAloudSpeed(1.5f))
         assertEquals(2f, nextReadAloudSpeed(1.75f))
-        assertEquals(0.75f, nextReadAloudSpeed(2f))
+        assertEquals(2.5f, nextReadAloudSpeed(2f))
+        assertEquals(3f, nextReadAloudSpeed(2.5f))
+        assertEquals(0.75f, nextReadAloudSpeed(3f))
         assertEquals(1.5f, nextReadAloudSpeed(1.3f))
     }
 

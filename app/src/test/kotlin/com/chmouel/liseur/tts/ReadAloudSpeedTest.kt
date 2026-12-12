@@ -9,7 +9,8 @@ class ReadAloudSpeedTest {
     fun `a stored speed plays at the nearest one offered`() {
         assertEquals(1.25f, ReadAloudSpeed.of(1.25f))
         assertEquals(1.25f, ReadAloudSpeed.of(1.3f))
-        assertEquals(2f, ReadAloudSpeed.of(5f))
+        assertEquals(2.5f, ReadAloudSpeed.of(2.4f))
+        assertEquals(3f, ReadAloudSpeed.of(5f))
         assertEquals(0.75f, ReadAloudSpeed.of(0f))
         assertEquals(1f, ReadAloudSpeed.of(Float.NaN))
     }
