@@ -1888,8 +1888,6 @@ private fun LibraryRoute(
     val translate = context.container.translate
     val translateReady by translate.ready.collectAsStateWithLifecycle()
     val translationChosen by translate.chosen.collectAsStateWithLifecycle()
-    val usageReporting = context.container.usageReporting
-    val usageReportingEnabled by usageReporting.enabled.collectAsStateWithLifecycle()
     var settingUpTranslation by rememberSaveable { mutableStateOf(false) }
     if (settingUpTranslation) {
         translate.SetupSheet(onDismiss = { settingUpTranslation = false }, onMore = onOpenTranslation)
@@ -1938,8 +1936,6 @@ private fun LibraryRoute(
             )
         },
         onOpenTranslationSettings = onOpenTranslation,
-        usageReportingEnabled = usageReportingEnabled,
-        onSetUsageReportingEnabled = usageReporting::setEnabled,
         onSetUpTranslation = { settingUpTranslation = true }.takeIf {
             com.chmouel.liseur.translate.shouldOfferTranslationSetup(
                 translate.offersSetup,
