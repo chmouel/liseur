@@ -239,6 +239,13 @@ class SpeechTtsEngine(
                 fail(request, Error.Unplaced())
                 return@launch
             }
+            if (key.silent) {
+                request.audio?.cancel()
+                request.audio = null
+                request.key = key
+                finish(request) { onDone(requestId) }
+                return@launch
+            }
             if (request.audio != null && request.key != key) {
                 request.audio?.cancel()
                 request.audio = null
