@@ -2,7 +2,7 @@ package com.chmouel.liseur.reader.chrome
 
 import com.chmouel.liseur.data.settings.EdgeBrightness
 import kotlin.math.abs
-import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * The arithmetic behind swiping up or down the edge of a paginated page
@@ -78,13 +78,28 @@ object BrightnessSwipe {
 
     /**
      * The brightness a swipe has reached, from [start] after travelling
-     * [dy] pixels down a page [height] tall. Up is brighter. Rounded to
-     * the percent shown, so the window and the pill agree and a finger
-     * resting still writes nothing new.
+     * [dy] pixels down a page [height] tall. Up is brighter. Travel on
+     * the curve b = (x + x²) / 2 gives the dim end finer control. Invert
+     * it first so lifting and starting again keeps the same sensitivity.
      */
     fun valueFor(start: Float, dy: Float, height: Float): Float {
-        if (height <= 0f) return start
-        val raw = start - dy / (height * FULL_RANGE_OF_HEIGHT)
-        return (raw.coerceIn(0f, 1f) * 100f).roundToInt() / 100f
+        if (height <= 0f || dy == 0f) return start
+        val origin = (sqrt(1f + 8f * start) - 1f) / 2f
+        val x = (origin - dy / (height * FULL_RANGE_OF_HEIGHT)).coerceIn(0f, 1f)
+        return x * (1f + x) / 2f
+    }
+
+    /** Weight the latest frame most and settle exactly after two more frames. */
+    class Smoother(start: Float) {
+        private var previous = start
+        private var older = start
+
+        fun step(target: Float): Float {
+            if (previous == target && older == target) return target
+            val value = (2f * target + previous + older) / 4f
+            older = previous
+            previous = target
+            return value
+        }
     }
 }
