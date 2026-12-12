@@ -9,14 +9,31 @@ title: Liseur Privacy Policy
 **Last updated:** 12 December 2026
 
 Liseur is an open-source ebook reader with no advertising or Liseur account.
-F-Droid and GitHub builds contain no PostHog SDK and send no usage or JVM
-crash reports. The Google Play build includes the optional ML Kit translator
+F-Droid and GitHub builds include no PostHog SDK or usage reporting. They keep
+the latest sanitized JVM crash report on the device until you choose to share
+or delete it. The Google Play build includes the optional ML Kit translator
 described under “Google on this phone”.
 
 ## Usage and crash reports
 
-Only Google Play releases include reporting. It is on by default unless
-you previously disabled it. Turn off “Share anonymous usage and crash
+### F-Droid and GitHub
+
+After an uncaught JVM exception, Liseur saves the latest crash report in
+private storage excluded from backups. It contains the app version and build,
+Android API level, exception types, stack frames and a short hash of the
+trace to group similar crashes. It excludes exception messages, filenames,
+book content, account information and device identifiers.
+
+When you next open the library, you can review or copy the report, share it
+with an app you choose, or open an email draft to chmouel@chmouel.com.
+Sending email reveals your email address to the recipient. The selected app
+controls what happens to a shared report. Dismissing the prompt deletes the
+local copy. A new crash replaces the previous report.
+
+### Google Play
+
+Only Google Play releases include automatic reporting. It is on by default
+unless you previously opted out. Turn off “Share anonymous usage and crash
 reports” in Settings > Advanced to stop collection
 and delete unsent reports. The preference stays on this device and is not
 backed up or synced. Re-enabling creates a new random installation identifier
@@ -721,14 +738,14 @@ You can turn this off in your device's backup settings.
 
 ## Children
 
-Liseur is not directed at children. Only Google Play releases send usage
-and crash reports, and you can turn them off. These reports carry no name,
+Liseur is not directed at children. Only Google Play releases automatically send
+usage and crash reports, and you can turn them off. These reports carry no name,
 contact or account. The Play build’s optional Google translator sends Google
 the diagnostic data described above.
 
 ## Sharing
 
-Nothing is sold. If reporting is enabled, the developer receives only the
+Nothing is sold. If automatic reporting is enabled on Google Play, the developer receives only the
 usage and crash reports described above, through PostHog acting as a service
 provider. If you choose Google's on-phone translator, Google receives the
 diagnostic data described above under its own terms.
