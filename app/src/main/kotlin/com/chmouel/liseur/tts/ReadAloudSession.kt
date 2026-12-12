@@ -739,7 +739,7 @@ internal class ReadAloudSession(
 
     // The failed sentence was never heard, but it is where resuming starts.
     // Read translated, a sentence can wait long on its translation: the
-    // place is the last one heard, never one only asked for.
+    // place is the last one heard or completed silently.
     private fun place(): Locator? = playback.failure.value?.anchor?.locator
         ?: playback.heard.value?.takeIf { translation != null }
         ?: playback.navigator.value?.location?.value?.utteranceLocator

@@ -21,8 +21,8 @@ class SpokenTextTest {
 
     @Test
     fun `removes references ruby and hidden content`() {
-        val filter = SpokenText("""<p id="one">A<a epub:type="noteref">1</a> <ruby>字<rt>ji</rt><rp>(</rp><rtc>reading</rtc></ruby> <span hidden>secret</span>end.</p>""")
-        assertEquals("A 字 end.", filter.resolve("A1 字ji(reading secretend.", at("#one")))
+        val filter = SpokenText("""<p id="one">A<a epub:type="noteref">1</a><ruby> 字<rt>ji</rt><rp>(</rp><rtc>reading</rtc></ruby><span hidden> secret</span> end.</p>""")
+        assertEquals("A 字 end.", filter.resolve("A1 字ji(reading secret end.", at("#one")))
     }
 
     @Test
@@ -45,6 +45,18 @@ class SpokenTextTest {
     fun `aligns across line breaks`() {
         val filter = SpokenText("""<p id="one">First<br>second <span aria-hidden="true">hidden</span> ends.</p>""")
         assertEquals("First second ends.", filter.resolve("First second hidden ends.", at("#one")))
+    }
+
+    @Test
+    fun `aligns when Readium drops whitespace-only nodes`() {
+        val filter = SpokenText("""<p id="one"><span>Some</span><span> </span><span hidden>secret</span><span>thing.</span></p>""")
+        assertEquals("Something.", filter.resolve("Somesecretthing.", at("#one")))
+    }
+
+    @Test
+    fun `aligns when Readium drops invisible characters`() {
+        val filter = SpokenText("""<p id="one">A soft&shy;hyphen and a zero&#8203;width space<span hidden> secret</span>.</p>""")
+        assertEquals("A softhyphen and a zerowidth space.", filter.resolve("A softhyphen and a zerowidth space secret.", at("#one")))
     }
 
     @Test
