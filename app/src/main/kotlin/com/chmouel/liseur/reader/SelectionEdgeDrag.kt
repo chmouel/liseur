@@ -112,9 +112,23 @@ internal class SelectionEdgeDrag(
                 if (owns()) web.evaluateJavascript(CLEAR, null)
                 return@post
             }
-            web.evaluateJavascript("($PROJECT)($x, $y, ${web.width}, true)") { answer ->
-                if (!current() || answer == null || !answer.startsWith("[")) return@evaluateJavascript
-                SelectionExtension.restoreHandles(web, answer)?.let(onEndpoint)
+            // STEP may move the DOM before its offset callback loses a gesture race.
+            // Sync the native scroll before hit-testing the released endpoint.
+            web.evaluateJavascript("($VIEWPORT)(${web.width})") viewportCallback@{ value ->
+                if (!current()) {
+                    if (owns()) web.evaluateJavascript(CLEAR, null)
+                    return@viewportCallback
+                }
+                val viewport = runCatching { JSONArray(value) }.getOrNull()
+                if (viewport == null) {
+                    web.evaluateJavascript(CLEAR, null)
+                    return@viewportCallback
+                }
+                web.scrollTo(viewport.optInt(0, web.scrollX), viewport.optInt(1, web.scrollY))
+                web.evaluateJavascript("($PROJECT)($x, $y, ${web.width}, true)") projectCallback@{ answer ->
+                    if (!current() || answer == null || !answer.startsWith("[")) return@projectCallback
+                    SelectionExtension.restoreHandles(web, answer)?.let(onEndpoint)
+                }
             }
         }
     }
@@ -379,6 +393,18 @@ internal class SelectionEdgeDrag(
               lock.selectionX = window.scrollX;
               lock.project(x, y, pixels, false);
               return [Math.round((window.scrollX + (rtl ? el.scrollWidth - width : 0)) * scale), null];
+            }
+        """
+
+        const val VIEWPORT = """
+            function (pixels) {
+              var root = document.documentElement, el = document.scrollingElement;
+              var width = root.getBoundingClientRect().width;
+              if (!el || !width || !pixels) return null;
+              var scale = pixels / width;
+              var rtl = getComputedStyle(document.body).direction === 'rtl';
+              return [Math.round((window.scrollX + (rtl ? el.scrollWidth - width : 0)) * scale),
+                      Math.round(window.scrollY * scale)];
             }
         """
     }
