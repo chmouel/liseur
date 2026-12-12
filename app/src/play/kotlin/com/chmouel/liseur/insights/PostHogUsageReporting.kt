@@ -33,8 +33,6 @@ private const val HELD_LIMIT = 64
 internal class PostHogUsageReporting(
     context: Context,
     private val token: String,
-    defaultEnabled: Boolean = true,
-    private val requireFossConsent: Boolean = false,
     private val host: String = "https://eu.i.posthog.com",
     private val beforeAdmission: () -> Unit = {},
     private val beforeDispatch: () -> Unit = {},
@@ -43,7 +41,7 @@ internal class PostHogUsageReporting(
     private val loadProviders: Boolean = true,
 ) : UsageReporting {
     private val preference = ReportingPreference(context.noBackupFilesDir)
-    @Volatile private var choice = preference.read(defaultEnabled, requireFossConsent)
+    @Volatile private var choice = preference.read()
     private val state = MutableStateFlow(choice.enabled)
     override val enabled = state.asStateFlow()
     private val directory = File(context.noBackupFilesDir, "usage-reporting-queue")
@@ -142,11 +140,6 @@ internal class PostHogUsageReporting(
             val next = ReportingChoice(
                 enabled = enabled,
                 installation = UUID.randomUUID().toString(),
-                fossConsent = when {
-                    !enabled -> false
-                    requireFossConsent -> true
-                    else -> choice.fossConsent
-                },
             )
             try {
                 preference.write(next)
@@ -219,7 +212,6 @@ internal class PostHogUsageReporting(
                         exception,
                         crashContext,
                         event.properties ?: emptyMap(),
-                        BuildConfig.FLAVOR,
                     )?.let {
                         PostHogEvent(event.event, installation, it.toMutableMap(), event.timestamp, event.uuid)
                     }
@@ -257,7 +249,6 @@ internal class PostHogUsageReporting(
                                     BuildConfig.VERSION_NAME,
                                     ReportingPayload.exception(error),
                                     crashContext,
-                                    distribution = BuildConfig.FLAVOR,
                                 ),
                             )
                         } catch (_: Throwable) {

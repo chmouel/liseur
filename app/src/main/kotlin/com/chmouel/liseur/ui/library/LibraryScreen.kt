@@ -294,8 +294,6 @@ fun LibraryScreen(
     onTrySampleBook: () -> Unit = {},
     openingSample: Boolean = false,
     onRestoreBackup: () -> Unit = {},
-    usageReportingEnabled: Boolean = false,
-    onSetUsageReportingEnabled: suspend (Boolean) -> Unit = {},
     notice: Notice? = null,
     onNoticeShown: (Long) -> Unit = {},
     widgetBook: Book? = null,
@@ -1104,8 +1102,6 @@ fun LibraryScreen(
                             ?.container
                             ?.librarySync
                             ?: com.chmouel.liseur.sync.LibrarySyncBackend.None,
-                        usageReportingEnabled = usageReportingEnabled,
-                        onSetUsageReportingEnabled = onSetUsageReportingEnabled,
                         modifier = fillAboveBar,
                     )
 

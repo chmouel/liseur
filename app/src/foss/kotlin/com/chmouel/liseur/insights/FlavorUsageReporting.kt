@@ -1,11 +1,16 @@
 package com.chmouel.liseur.insights
 
 import android.content.Context
-import com.chmouel.liseur.BuildConfig
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
-fun createUsageReporting(context: Context): UsageReporting = PostHogUsageReporting(
-    context = context,
-    token = BuildConfig.REPORTING_PROJECT_TOKEN,
-    defaultEnabled = false,
-    requireFossConsent = true,
-)
+private object DisabledReporting : UsageReporting {
+    override val enabled: StateFlow<Boolean> = MutableStateFlow(false).asStateFlow()
+
+    override suspend fun setEnabled(enabled: Boolean) = Unit
+
+    override fun capture(event: UsageEvent, properties: Map<String, String>) = Unit
+}
+
+fun createUsageReporting(context: Context): UsageReporting = DisabledReporting

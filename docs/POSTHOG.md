@@ -1,18 +1,18 @@
 # Usage and crash reporting
 
-Play releases default to reporting on; an existing opt-out wins. FOSS builds
-start with reporting off and require an explicit opt-in from the welcome
-screen or Settings. Both use a separate no-backup preference, never the
-settings archive or account sync. Turning reporting off deletes queued events.
+Only Play releases send reports. It defaults on and respects an
+existing opt-out. F-Droid and GitHub share the `foss` build, which excludes
+the SDK, reporter and settings. Play excludes the reporting preference
+from backups, settings archives and account sync. Turning reporting off deletes queued events.
 
 The pinned `com.posthog:posthog-android:4.1.0` SDK is MIT licensed. Its runtime
 closure adds the MIT core SDK and Apache-2.0 Kotlin, AndroidX, Curtains, Gson,
 OkHttp and Okio dependencies. The Android SDK core client is configured directly
 so no Android automatic capture integrations are installed. Its license is
-shipped in shared assets and listed in About. Re-audit SDK queue and transport
+shipped in Play assets and listed in About. Re-audit SDK queue and transport
 behavior when upgrading: SDK opt-out does not erase the queue, and close flushes.
 
-Only the fixed `UsageEvent` values, build distribution (`foss` or `play`),
+Only the fixed `UsageEvent` values, build distribution (`play`),
 fixed server and provider categories, and
 sanitized JVM exceptions (with the
 active screen tag and JVM heap used/max in megabytes) may enter the queue.
@@ -32,7 +32,7 @@ Native crashes and ANRs are out of scope.
 
 ## Configuration
 
-Play and FOSS releases use the public client token for the Liseur project
+Play releases use the public client token for the Liseur project
 (344562) on PostHog Cloud EU. Debug and dev builds disable reporting.
 
 Official CI uses `-PofficialPlayRelease=true` and requires
@@ -85,8 +85,7 @@ for a successful undo. Collection, rating and undo events run after the
 database transaction commits; repeat lookups, rejected ratings and failed
 undo attempts do not count. Imports do not emit collection events. All four
 use only the fixed `vocabulary` feature category, without word, passage,
-meaning, note or rating data. They follow the reporting preference in both
-distributions; FOSS remains off until the reader opts in.
+meaning, note or rating data.
 
 Reader reports record when a book is opened or marked finished and a closed
 foreground reading session in one of four duration ranges: under 5, 5–15,
@@ -107,8 +106,7 @@ not people.
 
 ## Server kind probe
 
-Every event carries `distribution` (`foss` or `play`) for separating the
-opt-in FOSS population from Play releases in the shared project. The
+Every event carries `distribution=play`. The
 `app_foregrounded` event also carries `server_type`, read from the connected account on
 every foreground: `calibre_web`, `komga`, `bookorbit`, `liseur_sync`, `google_drive` (active Drive sync), `custom`
 (an OPDS catalog, a KOReader sync address or both) or `none` (no primary server
@@ -126,11 +124,10 @@ a kind gets used after being connected. Adding a `ServerKind` without adding a
 
 ## Verification
 
-Run the reporting tests in both flavors:
+Run the Play reporting tests with
 
 ```bash
-./gradlew :app:testFossDebugUnitTest :app:testPlayDebugUnitTest \
-  --tests 'com.chmouel.liseur.insights.*'
+./gradlew :app:testPlayDebugUnitTest --tests 'com.chmouel.liseur.insights.*'
 ```
 
 Also run both flavor lint/debug builds and `assembleFossRelease` plus
@@ -146,13 +143,10 @@ neither marker nor source file, so pick the mapping by the report's version
 (`app_version` on the event) and retrace with it:
 
 ```bash
-./gradlew :app:assembleFossRelease            # use the report's version
+./gradlew :app:assemblePlayRelease            # use the report's version
 tools_path=$ANDROID_HOME/cmdline-tools/latest/bin
-"$tools_path/retrace" app/build/outputs/mapping/fossRelease/mapping.txt trace.txt
+"$tools_path/retrace" app/build/outputs/mapping/playRelease/mapping.txt trace.txt
 ```
-
-For Play reports, use `assemblePlayRelease` and `playRelease/mapping.txt`;
-the bundle also contains the mapping for console retracing.
 
 A mapping rebuilt from a tag comes out identical to the published one, source
 tree and toolchain permitting. The release workflow keeps the FOSS mapping as
@@ -160,11 +154,11 @@ tree and toolchain permitting. The release workflow keeps the FOSS mapping as
 `r8-mapping-<versionCode>`; Play also embeds its mapping in the bundle. Do
 not match input and output frames by index: retrace omits frames it cannot
 place and expands inlined calls, so retrace the whole stack, and a frame on
-its own only when that answer matters. Inspect
-`fossDebugRuntimeClasspath` and the FOSS APK for SDK classes
-and the EU endpoint.
+its own only when that answer matters. Verify that `fossReleaseRuntimeClasspath`
+and the FOSS APK contain no PostHog dependencies, SDK classes, project token
+or EU endpoint.
 
-On a disposable emulator running a release build with reporting enabled, capture all
+On a disposable emulator running a Play release with reporting enabled, capture all
 five events, generate an uncaught test exception containing a private
 sentinel, restart, and inspect received event JSON. `adb shell am crash <pid>`
 on the main process raises a JVM exception; `am crash <package>` hits the
