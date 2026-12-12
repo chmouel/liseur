@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
+import kotlin.math.ceil
 
 /** Where decoded speech is heard. */
 interface PcmOutput {
@@ -30,6 +31,21 @@ interface PcmOutput {
 }
 
 class PcmOutputException(message: String) : Exception(message)
+
+/**
+ * The bytes to give the [AudioTrack] that plays up to [ReadAloudSpeed.MAX].
+ *
+ * The framework refuses a playback rate whose stretched audio would not fit
+ * the track's buffer, and a stretched track spends the same audio in less
+ * time, so what it needs is the minimum buffer scaled by the speed. Doubling
+ * [AudioTrack.getMinBufferSize] (the earlier sizing) held up to 2×, which is
+ * why faster speeds were refused outright. The tenth over leaves room for
+ * rounding. [minimumBytes] is the mono 16-bit minimum, so two bytes a frame.
+ */
+internal fun speechBufferBytes(minimumBytes: Int): Int =
+    ceil(minimumBytes / 2.0 * ReadAloudSpeed.MAX * BUFFER_SLACK).toInt() * 2
+
+private const val BUFFER_SLACK = 1.1
 
 /**
  * One [AudioTrack] reused for every sentence.
@@ -88,7 +104,7 @@ class AudioTrackPcmOutput(
                         .build(),
                 )
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(minimum * 2)
+                .setBufferSizeInBytes(speechBufferBytes(minimum))
                 .build()
                 .also {
                     if (it.state != AudioTrack.STATE_INITIALIZED) {
