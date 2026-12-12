@@ -83,6 +83,11 @@ internal class SelectionEdgeDrag(
             (function (x, y, pixels, chooseEndpoint) {
               var s = getSelection(), lock = window.__liseurLead;
               if (!lock) return;
+              if (lock.previewStyle) {
+                CSS.highlights.delete(lock.previewName);
+                lock.previewStyle.remove();
+              }
+              lock.previewStyle = lock.project = null;
               lock.anchor = s && !s.isCollapsed && s.rangeCount
                 ? s.getRangeAt(0).cloneRange() : null;
               lock.forward = null;
@@ -98,12 +103,13 @@ internal class SelectionEdgeDrag(
         val resource = web.url
         val x = event.rawX - origin[0]
         val y = event.rawY - origin[1]
-        fun current() = generation == serial && web.isAttachedToWindow &&
-            web.url == resource && enabled() && shown.current() === web
+        fun owns() = generation == serial && web.isAttachedToWindow &&
+            web.url == resource && shown.current() === web
+        fun current() = owns() && enabled()
         // Let the real UP reach Chromium before restoring a stale endpoint.
         web.post {
             if (!current()) {
-                web.evaluateJavascript(CLEAR, null)
+                if (owns()) web.evaluateJavascript(CLEAR, null)
                 return@post
             }
             web.evaluateJavascript("($PROJECT)($x, $y, ${web.width}, true)") { answer ->

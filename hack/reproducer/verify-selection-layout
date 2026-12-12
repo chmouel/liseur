@@ -17,6 +17,7 @@ def javascript(file, name):
 
 script = javascript("SelectionHandleFix.kt", "SCRIPT")
 endpoint = javascript("SelectionExtension.kt", "ENDPOINT")
+current_endpoint = javascript("SelectionExtension.kt", "CURRENT_ENDPOINT").replace("$ENDPOINT", endpoint)
 join = javascript("SelectionExtension.kt", "JOIN").replace("$ENDPOINT", endpoint)
 clear = javascript("SelectionEdgeDrag.kt", "CLEAR")
 handle_forward = javascript("SelectionEdgeDrag.kt", "HANDLE_FORWARD")
@@ -58,6 +59,7 @@ const ok = Array.from(document.querySelectorAll('p:not(.author):not(.pre):not(.v
   && !marked(document.querySelector('.verse')) && !marked(document.querySelector('.vertical')) && !marked(document.querySelector('.pre')) && !marked(document.querySelector('.author')) && apply() === "stable"
   && JSON.stringify(glyphs()) === before;
 const join = (JOIN);
+const currentEndpoint = (CURRENT_ENDPOINT);
 const handleForward = (HANDLE_FORWARD);
 const project = (PROJECT);
 function word(index, text) {
@@ -105,7 +107,11 @@ function projectCase(start, end, handleOffset, movingForward, targetOffset) {
   const answer = project(target[0], target[1], innerWidth, true);
   if (!answer || !selection.rangeCount) return false;
   const actual = selection.getRangeAt(0);
-  return actual.startContainer === node && actual.startOffset === wantedStart
+  const popup = currentEndpoint();
+  const popupCaret = popup && document.caretRangeFromPoint(
+    (popup[0] + popup[2]) / 2, (popup[1] + popup[3]) / 2);
+  return popupCaret && actual.isPointInRange(popupCaret.startContainer, popupCaret.startOffset)
+      && actual.startContainer === node && actual.startOffset === wantedStart
       && actual.endContainer === node && actual.endOffset === wantedEnd;
 }
 const handles = projectCase(2, 20, 2, false, 8) // Shrink from the start.
@@ -156,6 +162,7 @@ with tempfile.TemporaryDirectory() as temp:
     case = Path(temp) / "selection.html"
     case.write_text(fixture.replace("return SCRIPT", "return " + script)
                     .replace("(JOIN)", "(" + join + ")")
+                    .replace("(CURRENT_ENDPOINT)", "(" + current_endpoint + ")")
                     .replace("(HANDLE_FORWARD)", "(" + handle_forward + ")")
                     .replace("(PROJECT)", "(" + project + ")")
                     .replace("(STEP)", "(" + step + ")"))
@@ -165,4 +172,4 @@ with tempfile.TemporaryDirectory() as temp:
                                   stderr=subprocess.DEVNULL)
 if "<output>PASS</output>" not in dom:
     raise SystemExit("FAIL: selection range, paragraph markers or glyph geometry changed unexpectedly")
-print("PASS: forward and backward selection, endpoint shrinking, crossed handles, LTR/RTL turns, paragraph markers and glyph geometry")
+print("PASS: live popup endpoints, forward/backward selection, endpoint shrinking, crossed handles, LTR/RTL turns, paragraph markers and glyph geometry")
