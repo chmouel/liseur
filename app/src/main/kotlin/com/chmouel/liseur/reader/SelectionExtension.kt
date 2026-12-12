@@ -133,7 +133,8 @@ internal class SelectionExtension private constructor(
                 var hit = document.elementFromPoint(x, y), caret = document.caretRangeFromPoint(x, y);
                 if (!hit || hit.closest('a[href],button,input,textarea,select,[contenteditable]') ||
                     !caret || !range.isPointInRange(caret.startContainer, caret.startOffset)) continue;
-                return [r.left, r.top, r.right, r.bottom, document.documentElement.getBoundingClientRect().width];
+                return [r.left, r.top, r.right, r.bottom,
+                        document.documentElement.clientWidth || innerWidth];
               }
               return null;
             }

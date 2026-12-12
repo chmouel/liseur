@@ -282,7 +282,7 @@ internal class SelectionEdgeDrag(
     companion object {
         private const val HANDLE_FORWARD = """
             function (range, x, y, pixels) {
-              var scale = document.documentElement.getBoundingClientRect().width / pixels;
+              var scale = (document.documentElement.clientWidth || innerWidth) / pixels;
               x *= scale;
               y *= scale;
               function distance(toStart) {
@@ -321,7 +321,7 @@ internal class SelectionEdgeDrag(
               if (!anchor || !anchor.startContainer.isConnected || !anchor.endContainer.isConnected ||
                   !s || s.isCollapsed || !pixels || typeof forward !== 'boolean') return null;
               var range = anchor.cloneRange();
-              var width = document.documentElement.getBoundingClientRect().width;
+              var width = document.documentElement.clientWidth || innerWidth;
               var scale = width / pixels;
               x = Math.max(1, Math.min(width - 1, x * scale));
               y = Math.max(1, Math.min(innerHeight - 1, y * scale));
@@ -364,7 +364,7 @@ internal class SelectionEdgeDrag(
             function (direction, scroll, distance, pixels, x, y) {
               var s = getSelection(), root = document.documentElement, el = document.scrollingElement;
               if (!s || s.isCollapsed || !el || !pixels || getComputedStyle(root).writingMode !== 'horizontal-tb') return null;
-              var width = root.getBoundingClientRect().width, scale = pixels / width;
+              var width = root.clientWidth || innerWidth, scale = pixels / width;
               if (!width) return null;
               if (scroll) {
                 var old = window.scrollY;
@@ -399,7 +399,7 @@ internal class SelectionEdgeDrag(
         const val VIEWPORT = """
             function (pixels) {
               var root = document.documentElement, el = document.scrollingElement;
-              var width = root.getBoundingClientRect().width;
+              var width = root.clientWidth || innerWidth;
               if (!el || !width || !pixels) return null;
               var scale = pixels / width;
               var rtl = getComputedStyle(document.body).direction === 'rtl';
