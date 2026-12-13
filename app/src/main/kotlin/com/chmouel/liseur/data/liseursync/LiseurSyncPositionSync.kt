@@ -148,27 +148,113 @@ class LiseurSyncPositionSync(
 
     override suspend fun syncBook(bookUrl: String): SyncOutcome = run(book = bookUrl)
 
-    /** Imports a new Spotify bookmark into the changes feed before the opening sync pulls it. */
+    /** Imports a Spotify bookmark before the opening sync reads this account's latest position. */
     suspend fun refreshSpotifyOnOpen(bookUrl: String) {
         val book = bookDao.getByUrl(bookUrl) ?: return
         val serverId = book.browseServerId ?: RemoteServer.SINGLE_ID
         val server = serverDao.get(serverId)?.takeIf { it.kind == ServerKind.LISEUR_SYNC } ?: return
-        val credentials = server.credentials ?: return
+        val account = account(server) ?: return
         val id = book.remoteUuid ?: works.catalogIdOf(book) ?: return
         val localRevision = progressDao.get(bookUrl)?.localRevision ?: 0L
-        val ackedRevision = peerStateDao.get(bookUrl, server.accountKey)?.ackedRevision ?: 0L
+        val ackedRevision = peerStateDao.get(bookUrl, account.peerId)?.ackedRevision ?: 0L
         if (localRevision > ackedRevision || !networkAvailability.isAvailable() || localNetwork.blocks(server.baseUrl)) return
+        val deadline = android.os.SystemClock.elapsedRealtime() + SPOTIFY_OPEN_BUDGET_MS
+        val refreshTimeout = remainingSpotifyOpenTimeout(deadline) ?: return
 
         try {
             http.post(
                 LiseurSyncApi.spotify(server.baseUrl, id),
-                credentials,
+                account.credentials,
                 JSONObject().put("action", "refresh"),
-                timeoutMillis = SPOTIFY_OPEN_TIMEOUT_MS,
+                timeoutMillis = minOf(SPOTIFY_OPEN_TIMEOUT_MS, refreshTimeout),
             )
+            if (serverId != RemoteServer.SINGLE_ID) {
+                pullSpotifyPositionOnOpen(book, id, account, deadline)
+            }
         } catch (_: IOException) {
             // This book may have no Spotify link, or the server may be older.
         }
+    }
+
+    /** Pulls one browsed book from the same saved account that refreshed Spotify. */
+    private suspend fun pullSpotifyPositionOnOpen(
+        book: Book,
+        catalogId: String,
+        account: Account,
+        deadline: Long,
+    ) {
+        if (!sameAccount(account) || !hasNoUnsentPosition(book.url, account)) return
+        val resolveTimeout = remainingSpotifyOpenTimeout(deadline) ?: return
+        val alias = when (
+            val resolution = works.resolveCatalogBook(
+                book = book,
+                catalogBookId = catalogId,
+                peerId = account.peerId,
+                baseUrl = account.baseUrl,
+                credentials = account.credentials,
+                timeoutMillis = resolveTimeout,
+            )
+        ) {
+            is WorkResolution.Named -> resolution.alias
+            else -> return
+        }
+        if (!sameAccount(account) || !currentBrowseBookMatches(book, catalogId, alias, account)) return
+        val positionsTimeout = remainingSpotifyOpenTimeout(deadline) ?: return
+        val window = try {
+            latestWindow(account, alias.workId, positionsTimeout)
+        } catch (_: IOException) {
+            return
+        }
+        if (!sameAccount(account) || !currentBrowseBookMatches(book, catalogId, alias, account)) return
+
+        window.status?.let { status ->
+            if (status.shouldLandStatus(account)) {
+                forAccount(account) {
+                    if (hasNoUnsentPosition(book.url, account) &&
+                        currentBrowseBookMatches(book, catalogId, alias, account)
+                    ) land(account, book.url, status)
+                }
+            }
+        }
+        window.op?.let { position ->
+            if (position.deviceId == null || position.deviceId != account.deviceId) {
+                forAccount(account) {
+                    if (hasNoUnsentPosition(book.url, account) &&
+                        currentBrowseBookMatches(book, catalogId, alias, account)
+                    ) land(account, book.url, position)
+                }
+            }
+        }
+        if (!sameAccount(account) || !hasNoUnsentPosition(book.url, account) ||
+            !currentBrowseBookMatches(book, catalogId, alias, account)
+        ) return
+        val currentBook = bookDao.getByUrl(book.url) ?: return
+        val currentAlias = works.cached(currentBook, account.peerId)
+            ?.takeIf { it.usable && it.workId == alias.workId } ?: return
+        reconcile(account, currentBook to currentAlias)
+    }
+
+    private suspend fun currentBrowseBookMatches(
+        book: Book,
+        catalogId: String,
+        alias: WorkAlias,
+        account: Account,
+    ): Boolean {
+        val currentBook = bookDao.getByUrl(book.url) ?: return false
+        if (!currentBook.sameGeneration(book) || currentBook.browseServerId != account.serverId ||
+            currentBook.remoteUuid != catalogId
+        ) return false
+        val currentAlias = works.cached(currentBook, account.peerId) ?: return false
+        return currentAlias.usable && currentAlias.workId == alias.workId
+    }
+
+    private fun remainingSpotifyOpenTimeout(deadline: Long): Long? =
+        (deadline - android.os.SystemClock.elapsedRealtime()).takeIf { it > 0L }
+
+    private suspend fun hasNoUnsentPosition(bookUrl: String, account: Account): Boolean {
+        val localRevision = progressDao.get(bookUrl)?.localRevision ?: 0L
+        val ackedRevision = peerStateDao.get(bookUrl, account.peerId)?.ackedRevision ?: 0L
+        return localRevision <= ackedRevision
     }
 
     /** Topic reads never name files, upload sessions, or claim a full sync. */
@@ -657,6 +743,7 @@ class LiseurSyncPositionSync(
      * Every write checks the row again, in the same transaction.
      */
     private class Account(
+        val serverId: Long,
         val baseUrl: String,
         val credentials: RemoteCredentials,
         /** The key this account's per-book agreements are stored under. */
@@ -691,13 +778,18 @@ class LiseurSyncPositionSync(
      * another phone — reports as [PositionSyncStatus.Unavailable] only
      * from [run]; the quieter callers simply answer "not synced".
      */
-    private suspend fun server(): RemoteServer? =
-        serverDao.get()?.takeIf { it.kind == ServerKind.LISEUR_SYNC }
+    private suspend fun server(serverId: Long = RemoteServer.SINGLE_ID): RemoteServer? =
+        serverDao.get(serverId)?.takeIf { it.kind == ServerKind.LISEUR_SYNC }
 
     private suspend fun account(): Account? {
         val server = server() ?: return null
+        return account(server)
+    }
+
+    private suspend fun account(server: RemoteServer): Account? {
         val credentials = server.credentials ?: return null
         return Account(
+            serverId = server.id,
             baseUrl = server.baseUrl,
             credentials = credentials,
             peerId = server.accountKey,
@@ -729,6 +821,7 @@ class LiseurSyncPositionSync(
             return SyncOutcome.Failure(SyncFailure.Offline)
         }
         val account = Account(
+            serverId = server.id,
             baseUrl = server.baseUrl,
             credentials = credentials,
             peerId = server.accountKey,
@@ -926,7 +1019,7 @@ class LiseurSyncPositionSync(
         return if (firstFailure == null) {
             // A fresh stamp would hold off the foreground sync that finishes the catch-up
             val allCaughtUp = caughtUp && !moreEvaluations && !moreMetadataOverrides && !moreVocabulary
-            if (allCaughtUp) forAccount(account) { serverDao.setPositionSyncedAt(at) }
+            if (allCaughtUp) forAccount(account) { serverDao.setPositionSyncedAt(at, account.serverId) }
             reporting.report(PositionSyncStatus.Synced(at))
             if (allCaughtUp) named.outcome() else SyncOutcome.Incomplete
         } else {
@@ -1605,7 +1698,7 @@ class LiseurSyncPositionSync(
                     }
                 }
             }
-            serverDao.setSyncCursor(cursor)
+            serverDao.setSyncCursor(cursor, account.serverId)
         }
     }
 
@@ -2925,10 +3018,15 @@ class LiseurSyncPositionSync(
      */
     private data class LatestWindow(val op: SyncOp?, val status: SyncOp?, val seen: Long)
 
-    private suspend fun latestWindow(account: Account, workId: String): LatestWindow {
+    private suspend fun latestWindow(
+        account: Account,
+        workId: String,
+        timeoutMillis: Long? = null,
+    ): LatestWindow {
         val response = http.get(
             LiseurSyncApi.positions(account.baseUrl, workId, limit = LATEST_WINDOW),
             account.credentials,
+            timeoutMillis = timeoutMillis,
         )
         observeResponse(account, response, workId)
         val ops = feed(response.optJSONArray("ops"))
@@ -3003,7 +3101,7 @@ class LiseurSyncPositionSync(
         }
     }
 
-    private suspend fun sameAccount(account: Account): Boolean = serverDao.get()?.let {
+    private suspend fun sameAccount(account: Account): Boolean = serverDao.get(account.serverId)?.let {
         it.accountKey == account.accountKey && it.credentials == account.credentials &&
             it.accountId == account.deviceId && it.addedAt == account.connectionStamp
     } == true
@@ -3087,6 +3185,7 @@ class LiseurSyncPositionSync(
 
     private companion object {
         const val SPOTIFY_OPEN_TIMEOUT_MS = 1_250L
+        const val SPOTIFY_OPEN_BUDGET_MS = 2_500L
 
         /**
          * The answers to a session batch that say something about one

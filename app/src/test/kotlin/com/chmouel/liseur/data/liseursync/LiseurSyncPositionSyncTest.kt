@@ -32,6 +32,7 @@ import com.chmouel.liseur.sync.PositionSyncCoordinator
 import com.chmouel.liseur.sync.SyncScope
 import java.io.File
 import java.net.InetAddress
+import java.util.concurrent.TimeUnit
 import javax.crypto.KeyGenerator
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.runBlocking
@@ -123,12 +124,93 @@ class LiseurSyncPositionSyncTest {
         )
         db.bookDao().upsert(local().copy(remoteUuid = "browse-1", browseServerId = 2L))
         server.enqueue(json("""{"reading":0.4,"updated":false}"""))
+        resolved("browse-work")
+        server.enqueue(json("""{"ops":[],"status":[],"furthest":[]}"""))
 
         sync().refreshSpotifyOnOpen(LOCAL)
 
-        val request = requests().single()
+        val request = requests().first()
         assertEquals("/v1/books/browse-1/spotify", request.target)
         assertEquals("Bearer browse-secret", request.headers["Authorization"])
+    }
+
+    @Test
+    fun `Spotify refresh on a saved browse account pulls its position without moving either cursor`() = runTest {
+        connect(cursor = 5, deviceId = "main-device", stableAccountId = "main-account")
+        val browse = MockWebServer()
+        browse.start(InetAddress.getByName("127.0.0.1"), 0)
+        try {
+            val browseUrl = browse.url("/").toString().removeSuffix("/")
+            val browseAccount = db.remoteServerDao().get()!!.copy(
+                id = 2L,
+                baseUrl = browseUrl,
+                catalogUrl = browseUrl,
+                accountId = "browse-device",
+                liseurAccountId = "browse-account",
+                liseurTokenCipher = CredentialCipher.encrypt("browse-secret"),
+                syncCursorSeq = 12L,
+            )
+            db.remoteServerDao().upsert(browseAccount)
+            db.bookDao().upsert(local().copy(remoteUuid = "browse-1", browseServerId = browseAccount.id))
+            browse.enqueue(json("""{"reading":0.75,"updated":true}"""))
+            browse.enqueue(json("""{"work_id":"browse-work","confidence":"high","created":false}"""))
+            browse.enqueue(json("""{"ops":[{"op_id":"browse-op-9","work_id":"browse-work","seq":9,"progression":0.75,"client_ts":"${SyncOps.formatTime(NOW)}","device_id":"browse-other"}],"status":[],"furthest":[],"furthest_floor":0}"""))
+
+            sync().refreshSpotifyOnOpen(LOCAL)
+
+            assertEquals(0.75, db.readingProgressDao().get(LOCAL)!!.totalProgression!!, 0.0)
+            assertEquals(5L, db.remoteServerDao().get()!!.syncCursorSeq)
+            assertEquals(12L, db.remoteServerDao().get(browseAccount.id)!!.syncCursorSeq)
+            assertNotNull(db.workIdentityDao().alias(LOCAL, browseAccount.accountKey))
+            assertNull(db.syncPeerStateDao().get(LOCAL, db.remoteServerDao().get()!!.accountKey))
+
+            val sent = List(3) { browse.takeRequest() }
+            assertEquals("/v1/books/browse-1/spotify", sent[0].target)
+            assertEquals("/v1/books/browse-1/resolve", sent[1].target)
+            assertTrue(sent[2].target.startsWith("/v1/works/browse-work/positions?limit="))
+            assertTrue(sent.all { it.headers["Authorization"] == "Bearer browse-secret" })
+            assertTrue(requests().isEmpty())
+        } finally {
+            browse.close()
+        }
+    }
+
+    @Test
+    fun `Spotify browse catalog resolution is bounded by the opening budget`() = runTest {
+        connect()
+        val browse = MockWebServer()
+        browse.start(InetAddress.getByName("127.0.0.1"), 0)
+        try {
+            val browseUrl = browse.url("/").toString().removeSuffix("/")
+            val browseAccount = db.remoteServerDao().get()!!.copy(
+                id = 2L,
+                baseUrl = browseUrl,
+                catalogUrl = browseUrl,
+                accountId = "browse-device",
+                liseurAccountId = "browse-account",
+                liseurTokenCipher = CredentialCipher.encrypt("browse-secret"),
+            )
+            db.remoteServerDao().upsert(browseAccount)
+            db.bookDao().upsert(local().copy(remoteUuid = "browse-1", browseServerId = browseAccount.id))
+            browse.enqueue(json("""{"reading":0.75,"updated":true}"""))
+            browse.enqueue(
+                MockResponse.Builder()
+                    .headersDelay(5, TimeUnit.SECONDS)
+                    .body("{}")
+                    .build(),
+            )
+
+            val startedAt = System.nanoTime()
+            sync().refreshSpotifyOnOpen(LOCAL)
+            val elapsedMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+
+            assertTrue("browse refresh took ${elapsedMillis}ms", elapsedMillis < 4_000L)
+            assertEquals("/v1/books/browse-1/spotify", browse.takeRequest().target)
+            assertEquals("/v1/books/browse-1/resolve", browse.takeRequest().target)
+            assertNull(db.readingProgressDao().get(LOCAL))
+        } finally {
+            browse.close()
+        }
     }
 
     @Test

@@ -123,7 +123,8 @@ class LiseurSyncHttp(private val http: RemoteHttp = RemoteHttp()) {
         url: String,
         credentials: RemoteCredentials?,
         expected: Set<Int> = emptySet(),
-    ): JSONObject = send(Request.Builder().url(url).get(), credentials, expected)
+        timeoutMillis: Long? = null,
+    ): JSONObject = send(Request.Builder().url(url).get(), credentials, expected, timeoutMillis)
 
     suspend fun post(
         url: String,
