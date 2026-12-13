@@ -214,6 +214,25 @@ class WorkResolver(
         return resolveByIdentifiers(book, existing, peerId, baseUrl, credentials)
     }
 
+    /** Resolves a book by the catalog id supplied by the account that owns it. */
+    suspend fun resolveCatalogBook(
+        book: Book,
+        catalogBookId: String,
+        peerId: String,
+        baseUrl: String,
+        credentials: RemoteCredentials,
+        timeoutMillis: Long? = null,
+    ): WorkResolution {
+        val existing = dao.alias(book.url, peerId)
+        existing?.let {
+            when {
+                it.usable -> return WorkResolution.Named(it)
+                it.confidence == WorkAlias.REJECTED -> return WorkResolution.Unresolved(cause = null)
+            }
+        }
+        return resolveCatalog(book, catalogBookId, existing, peerId, baseUrl, credentials, timeoutMillis)
+    }
+
     /**
      * Names a book this server already catalogs.
      *
@@ -230,6 +249,7 @@ class WorkResolver(
         peerId: String,
         baseUrl: String,
         credentials: RemoteCredentials,
+        timeoutMillis: Long? = null,
     ): WorkResolution {
         val answer = try {
             http.post(
@@ -241,6 +261,7 @@ class WorkResolver(
                     if (existing?.confirmed == true) put("confirmed", true)
                 },
                 expected = setOf(LiseurSyncHttp.CONFLICT),
+                timeoutMillis = timeoutMillis,
             )
         } catch (rejection: LiseurSyncRejection) {
             return ambiguous(book, peerId, rejection)
