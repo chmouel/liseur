@@ -1,12 +1,14 @@
 package com.chmouel.liseur.data.liseursync
 
 import com.chmouel.liseur.data.remote.RemoteCredentials
+import com.chmouel.liseur.data.remote.SpotifyAction
 import com.chmouel.liseur.domain.Contributor
 import com.chmouel.liseur.domain.Identifier
 import java.net.InetAddress
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +43,25 @@ class LiseurSyncCatalogClientTest {
     @After
     fun close() {
         server.close()
+    }
+
+    @Test
+    fun `Spotify alignment confirms the displayed positions and resume can open an episode`() = runTest {
+        val link = "https://open.spotify.com/episode/abc?t=45"
+        server.enqueue(json("""{"reading":0.4137,"checked":"sample","listening":{"name":"Two","offset_ms":45000}}"""))
+        server.enqueue(json("""{"reading":0.4137}"""))
+        server.enqueue(json("""{"reading":0.4137,"played":false,"target":{"url":"$link"}}"""))
+        val source = client()
+        val preview = source.spotify(BASE, credentials, "b-1", SpotifyAction.CHECK)
+        assertEquals("Two", preview.chapter)
+        assertEquals(45000L, preview.offsetMs)
+        assertTrue(server.takeRequest().target.endsWith("/v1/books/b-1/spotify"))
+        source.spotify(BASE, credentials, "b-1", SpotifyAction.ALIGN, preview)
+        val confirm = JSONObject(server.takeRequest().body!!.utf8())
+        assertEquals("align", confirm.getString("action"))
+        assertEquals("sample", confirm.getString("checked"))
+        assertEquals(0.4137, confirm.getDouble("reading"), 0.0)
+        assertEquals(link, source.spotify(BASE, credentials, "b-1", SpotifyAction.RESUME).openUrl)
     }
 
     @Test

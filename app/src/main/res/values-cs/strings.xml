@@ -2667,4 +2667,12 @@
     <string name="focus_reading_auto">Auto</string>
     <string name="focus_reading_show_controls">Zobrazit ovládací prvky</string>
     <string name="focus_reading_hide_controls">Skrýt ovládací prvky</string>
+    <string name="spotify_resume">Pokračovat ve službě %1$s</string>
+    <string name="spotify_align">Zarovnat se službou %1$s</string>
+    <string name="spotify_no_position">Spusťte kapitolu v %1$s, pozastavte ji a zkuste to znovu.</string>
+    <string name="spotify_changed">Pozice se změnila. Zkontrolujte znovu obě pozice.</string>
+    <string name="spotify_failed">Zkontrolujte pozici v %1$s.</string>
+    <string name="spotify_playing">Přehrávání bylo spuštěno na aktivním zařízení služby %1$s.</string>
+    <string name="spotify_aligned">Pozice byly sladěny.</string>
+    <string name="spotify_align_confirm">Propojit pozici %1$d %% v EPUBu s kapitolou %2$s v čase %3$s ve službě %4$s?</string>
 </resources>

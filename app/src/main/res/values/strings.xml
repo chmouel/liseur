@@ -2546,4 +2546,13 @@
     <string name="focus_reading_auto">Auto</string>
     <string name="focus_reading_show_controls">Show controls</string>
     <string name="focus_reading_hide_controls">Hide controls</string>
+    <string name="spotify_brand" translatable="false">Spotify</string>
+    <string name="spotify_resume">Resume in %1$s</string>
+    <string name="spotify_align">Align with %1$s</string>
+    <string name="spotify_no_position">Play a chapter in %1$s, then pause and try again.</string>
+    <string name="spotify_changed">Your position changed. Check both positions again.</string>
+    <string name="spotify_failed">Check your position in %1$s.</string>
+    <string name="spotify_playing">Playback started on your active %1$s device.</string>
+    <string name="spotify_aligned">Positions aligned.</string>
+    <string name="spotify_align_confirm">Match %1$d%% in the EPUB to %2$s at %3$s in %4$s?</string>
 </resources>

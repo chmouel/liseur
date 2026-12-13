@@ -8,6 +8,9 @@ import com.chmouel.liseur.data.remote.RemoteBook
 import com.chmouel.liseur.data.remote.RemoteCredentials
 import com.chmouel.liseur.data.remote.BrowseCategory
 import com.chmouel.liseur.data.remote.RemoteSeriesMembership
+import com.chmouel.liseur.data.remote.SpotifyAction
+import com.chmouel.liseur.data.remote.SpotifyPosition
+import com.chmouel.liseur.data.remote.SpotifySource
 import com.chmouel.liseur.domain.Contributor
 import com.chmouel.liseur.domain.ContributorRoles
 import com.chmouel.liseur.domain.MetadataSnapshot
@@ -27,7 +30,36 @@ import org.json.JSONObject
  */
 class LiseurSyncCatalogClient(
     private val http: LiseurSyncHttp = LiseurSyncHttp(),
-) : CatalogSource {
+) : CatalogSource, SpotifySource {
+    override suspend fun spotify(
+        baseUrl: String,
+        credentials: RemoteCredentials,
+        bookId: String,
+        action: SpotifyAction,
+        proposal: SpotifyPosition?,
+    ): SpotifyPosition {
+        val url = LiseurSyncApi.spotify(baseUrl, bookId)
+        val reply = if (action == SpotifyAction.STATUS) {
+            http.get(url, credentials)
+        } else {
+            val request = JSONObject().put("action", action.name.lowercase())
+            if (action == SpotifyAction.ALIGN) {
+                requireNotNull(proposal)
+                request.put("checked", proposal.checked).put("reading", proposal.reading)
+            }
+            http.post(url, credentials, request)
+        }
+        val fallback = action == SpotifyAction.RESUME && !reply.optBoolean("played")
+        val place = reply.optJSONObject(if (fallback) "target" else "listening")
+        return SpotifyPosition(
+            reading = reply.getDouble("reading"),
+            checked = reply.optString("checked"),
+            chapter = place?.optString("name"),
+            offsetMs = place?.optLong("offset_ms") ?: 0,
+            openUrl = if (fallback) requireNotNull(place).getString("url") else null,
+        )
+    }
+
 
     override suspend fun changes(baseUrl: String, credentials: RemoteCredentials, cursor: String?): CatalogChanges? {
         val path = "/v1/catalog/changes" + (cursor?.let { "?cursor=" + android.net.Uri.encode(it) } ?: "")
