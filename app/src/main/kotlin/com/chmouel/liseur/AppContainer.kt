@@ -933,6 +933,7 @@ class AppContainer(
             settingsSync = liseurSyncSettings,
             readerIsOpen = { ReaderPresence.isOpen },
             inTransaction = { work -> database.withTransaction { work() } },
+            localNetwork = localNetwork,
         )
 
     /**

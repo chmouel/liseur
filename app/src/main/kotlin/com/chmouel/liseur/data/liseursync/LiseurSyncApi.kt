@@ -221,6 +221,9 @@ object LiseurSyncApi {
         url(baseUrl, "/v1/books/$bookId/download")
 
     /** The book itself. */
+    fun spotify(baseUrl: String, bookId: String): String =
+        url(baseUrl, "/v1/books/${pathSegment(bookId)}/spotify")
+
     fun book(baseUrl: String, bookId: String): String =
         url(baseUrl, "/v1/books/$bookId")
 

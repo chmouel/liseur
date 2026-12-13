@@ -2384,4 +2384,12 @@
     <string name="focus_reading_auto">自动</string>
     <string name="focus_reading_show_controls">显示控件</string>
     <string name="focus_reading_hide_controls">隐藏控件</string>
+    <string name="spotify_resume">在 %1$s 中继续</string>
+    <string name="spotify_align">与 %1$s 对齐</string>
+    <string name="spotify_no_position">在 %1$s 中播放一个章节，暂停后再试。</string>
+    <string name="spotify_changed">进度已更改。请重新检查两处进度。</string>
+    <string name="spotify_failed">请在 %1$s 中检查进度。</string>
+    <string name="spotify_playing">已在当前的 %1$s 设备上开始播放。</string>
+    <string name="spotify_aligned">已对齐进度。</string>
+    <string name="spotify_align_confirm">将 EPUB 中的 %1$d%% 与 %4$s 中「%2$s」的 %3$s 对齐？</string>
 </resources>

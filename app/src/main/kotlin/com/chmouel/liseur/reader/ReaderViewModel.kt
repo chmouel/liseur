@@ -203,6 +203,7 @@ class ReaderViewModel(
     private val userFonts: UserFontRepository,
     sessionManager: ReadingSessionManager,
     private val requestBookSync: (String) -> Unit = {},
+    private val refreshSpotifyOnOpen: suspend (String) -> Unit = {},
     private val openBookHandles: OpenBookHandles = OpenBookHandles(),
     val usageReporting: com.chmouel.liseur.insights.UsageReporting? = null,
     val readAloud: ReadAloudFeature = ReadAloudFeature.None,
@@ -1554,6 +1555,7 @@ class ReaderViewModel(
             // or absent server delays the book by a moment at most, never
             // stops it opening.
             val syncFinished = withTimeoutOrNull(OPEN_SYNC_TIMEOUT_MS) {
+                if (openAt == null && !resumeListening) refreshSpotifyOnOpen(bookId)
                 runCatching { positionSync.request(SyncScope.Book(bookId)) }
             } != null
             val afterSync = progressDao.get(bookId)
@@ -3767,6 +3769,7 @@ class ReaderViewModel(
                     userFonts = container.userFonts,
                     sessionManager = container.readingSessions,
                     requestBookSync = container::requestBookSync,
+                    refreshSpotifyOnOpen = container.liseurSync::refreshSpotifyOnOpen,
                     openBookHandles = container.openBookHandles,
                     usageReporting = container.usageReporting,
                     readAloud = container.readAloud,

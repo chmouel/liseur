@@ -2635,4 +2635,12 @@
     <string name="focus_reading_auto">Авто</string>
     <string name="focus_reading_show_controls">Показать элементы управления</string>
     <string name="focus_reading_hide_controls">Скрыть элементы управления</string>
+    <string name="spotify_resume">Продолжить в %1$s</string>
+    <string name="spotify_align">Сопоставить с %1$s</string>
+    <string name="spotify_no_position">Включите главу в %1$s, поставьте на паузу и повторите попытку.</string>
+    <string name="spotify_changed">Позиция изменилась. Проверьте обе позиции ещё раз.</string>
+    <string name="spotify_failed">Проверьте позицию в %1$s.</string>
+    <string name="spotify_playing">Воспроизведение запущено на активном устройстве %1$s.</string>
+    <string name="spotify_aligned">Позиции сопоставлены.</string>
+    <string name="spotify_align_confirm">Связать позицию %1$d %% в EPUB с отметкой %3$s в разделе «%2$s» в %4$s?</string>
 </resources>

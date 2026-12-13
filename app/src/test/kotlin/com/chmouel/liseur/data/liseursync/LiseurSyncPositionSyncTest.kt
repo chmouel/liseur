@@ -93,6 +93,57 @@ class LiseurSyncPositionSyncTest {
     }
 
     @Test
+    fun `Spotify refresh imports a catalog book position through the regular changes feed`() = runTest {
+        connect()
+        db.bookDao().upsert(local().copy(remoteUuid = "catalog-1"))
+        alias(sourceSent = true)
+        server.enqueue(json("""{"reading":0.75,"updated":true}"""))
+        server.enqueue(json("""{"ops":[${op(seq = 9, progression = 0.75)}],"high_water":9}"""))
+
+        val sync = sync()
+        sync.refreshSpotifyOnOpen(LOCAL)
+        assertNull(db.readingProgressDao().get(LOCAL))
+        assertEquals(SyncOutcome.Success, sync.syncBook(LOCAL))
+
+        val sent = requests()
+        assertEquals("/v1/books/catalog-1/spotify", sent.first().target)
+        assertEquals("refresh", JSONObject(sent.first().body!!.utf8()).getString("action"))
+        assertTrue(sent[1].target.startsWith("/v1/changes"))
+        assertEquals(0.75, db.readingProgressDao().get(LOCAL)!!.totalProgression!!, 0.0)
+    }
+
+    @Test
+    fun `Spotify refresh uses the browse server credentials and catalog id`() = runTest {
+        connect()
+        db.remoteServerDao().upsert(
+            db.remoteServerDao().get()!!.copy(
+                id = 2L,
+                liseurTokenCipher = CredentialCipher.encrypt("browse-secret"),
+            ),
+        )
+        db.bookDao().upsert(local().copy(remoteUuid = "browse-1", browseServerId = 2L))
+        server.enqueue(json("""{"reading":0.4,"updated":false}"""))
+
+        sync().refreshSpotifyOnOpen(LOCAL)
+
+        val request = requests().single()
+        assertEquals("/v1/books/browse-1/spotify", request.target)
+        assertEquals("Bearer browse-secret", request.headers["Authorization"])
+    }
+
+    @Test
+    fun `Spotify refresh leaves an unsent local reading position alone`() = runTest {
+        connect()
+        db.bookDao().upsert(local().copy(remoteUuid = "catalog-1"))
+        db.readingProgressDao().recordLocal(LOCAL, LOCATOR, 0.4, null, "reading", NOW)
+
+        sync().refreshSpotifyOnOpen(LOCAL)
+
+        assertTrue(requests().isEmpty())
+        assertEquals(0.4, db.readingProgressDao().get(LOCAL)!!.totalProgression!!, 0.0)
+    }
+
+    @Test
     fun `a book off an SD card syncs, having no catalog server at all`() = runTest {
         // Nothing else in the app would ever sync this book: it came
         // from a folder, not from a server.
@@ -4771,6 +4822,7 @@ class LiseurSyncPositionSyncTest {
         confirmed: Boolean = true,
         peerId: String = peer(deviceId),
         database: LiseurDatabase = db,
+        sourceSent: Boolean = false,
     ) =
         database.workIdentityDao().upsert(
             com.chmouel.liseur.data.db.WorkAlias(
@@ -4780,6 +4832,7 @@ class LiseurSyncPositionSyncTest {
                 confidence = confidence,
                 confirmed = confirmed,
                 seeded = seeded,
+                sourceSent = sourceSent,
                 editionSha = editionSha,
                 resolvedAt = NOW,
             ),

@@ -27,6 +27,7 @@ import com.chmouel.liseur.data.remote.LiveRefresh
 import com.chmouel.liseur.data.remote.LiveTopic
 import com.chmouel.liseur.data.remote.PositionSyncStatus
 import com.chmouel.liseur.data.remote.PreviewOutcome
+import com.chmouel.liseur.data.remote.LocalNetworkAccess
 import com.chmouel.liseur.data.remote.RemoteCredentials
 import com.chmouel.liseur.data.remote.RemoteHttpFailure
 import com.chmouel.liseur.data.remote.serverAnswered
@@ -123,6 +124,7 @@ class LiseurSyncPositionSync(
     private val readerIsOpen: () -> Boolean = { false },
     private val now: () -> Long = System::currentTimeMillis,
     private val inTransaction: suspend (suspend () -> Unit) -> Unit = { it() },
+    private val localNetwork: LocalNetworkAccess = LocalNetworkAccess.Unrestricted,
 ) : PositionSync {
     override val supportsVocabularySync: Boolean get() = vocabulary != null
 
@@ -145,6 +147,29 @@ class LiseurSyncPositionSync(
     override suspend fun syncAll(snapshot: SyncSnapshot?): SyncOutcome = run(book = null)
 
     override suspend fun syncBook(bookUrl: String): SyncOutcome = run(book = bookUrl)
+
+    /** Imports a new Spotify bookmark into the changes feed before the opening sync pulls it. */
+    suspend fun refreshSpotifyOnOpen(bookUrl: String) {
+        val book = bookDao.getByUrl(bookUrl) ?: return
+        val serverId = book.browseServerId ?: RemoteServer.SINGLE_ID
+        val server = serverDao.get(serverId)?.takeIf { it.kind == ServerKind.LISEUR_SYNC } ?: return
+        val credentials = server.credentials ?: return
+        val id = book.remoteUuid ?: works.catalogIdOf(book) ?: return
+        val localRevision = progressDao.get(bookUrl)?.localRevision ?: 0L
+        val ackedRevision = peerStateDao.get(bookUrl, server.accountKey)?.ackedRevision ?: 0L
+        if (localRevision > ackedRevision || !networkAvailability.isAvailable() || localNetwork.blocks(server.baseUrl)) return
+
+        try {
+            http.post(
+                LiseurSyncApi.spotify(server.baseUrl, id),
+                credentials,
+                JSONObject().put("action", "refresh"),
+                timeoutMillis = SPOTIFY_OPEN_TIMEOUT_MS,
+            )
+        } catch (_: IOException) {
+            // This book may have no Spotify link, or the server may be older.
+        }
+    }
 
     /** Topic reads never name files, upload sessions, or claim a full sync. */
     suspend fun refresh(identity: LiveIdentity, topics: Set<LiveTopic>): LiveRefresh {
@@ -3061,6 +3086,8 @@ class LiseurSyncPositionSync(
         restorableLocator(pendingLocatorJson, pendingEditionSha, alias)
 
     private companion object {
+        const val SPOTIFY_OPEN_TIMEOUT_MS = 1_250L
+
         /**
          * The answers to a session batch that say something about one
          * sitting rather than about the credential or the server.

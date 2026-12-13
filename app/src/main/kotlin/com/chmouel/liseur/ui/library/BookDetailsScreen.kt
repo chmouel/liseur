@@ -264,6 +264,7 @@ fun BookDetailsScreen(
                             Column(Modifier.padding(top = 20.dp).widthIn(max = WIDE_ACTIONS_WIDTH)) {
                                 actions()
                                 if (status.isNotEmpty()) ReadingStatusCard(status, Modifier.padding(top = 16.dp))
+                                SpotifyActions(details)
                             }
                         }
                     }
@@ -273,6 +274,7 @@ fun BookDetailsScreen(
                     if (status.isNotEmpty()) {
                         item(key = "status") { ReadingStatusCard(status, section.padding(top = 16.dp)) }
                     }
+                    item(key = "spotify") { Column(section) { SpotifyActions(details) } }
                 }
                 item(key = "evaluation") {
                     PersonalEvaluationCard(details, onSetEvaluation, section.padding(top = 16.dp), publicNote = reviewPublicNote())

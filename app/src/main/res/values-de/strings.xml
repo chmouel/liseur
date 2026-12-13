@@ -2479,4 +2479,12 @@
     <string name="focus_reading_auto">Auto</string>
     <string name="focus_reading_show_controls">Steuerung einblenden</string>
     <string name="focus_reading_hide_controls">Steuerung ausblenden</string>
+    <string name="spotify_resume">In %1$s fortsetzen</string>
+    <string name="spotify_align">Mit %1$s abgleichen</string>
+    <string name="spotify_no_position">Spiele ein Kapitel in %1$s ab, pausiere es und versuche es erneut.</string>
+    <string name="spotify_changed">Deine Position hat sich geändert. Prüfe beide Positionen erneut.</string>
+    <string name="spotify_failed">Prüfe deine Position in %1$s.</string>
+    <string name="spotify_playing">Die Wiedergabe wurde auf deinem aktiven %1$s-Gerät gestartet.</string>
+    <string name="spotify_aligned">Positionen abgeglichen.</string>
+    <string name="spotify_align_confirm">Die EPUB-Position bei %1$d %% mit %2$s bei %3$s in %4$s verknüpfen?</string>
 </resources>
