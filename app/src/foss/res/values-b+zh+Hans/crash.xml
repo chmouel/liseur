@@ -1,0 +1,6 @@
+<resources>
+    <string name="crash_title">Liseur 意外关闭</string>
+    <string name="crash_description">您可以将崩溃报告发送至 %1$s，帮助我们修复问题。应用不会自动发送任何内容。关闭后将删除本地报告。</string>
+    <string name="crash_view">查看报告</string>
+    <string name="crash_email">通过邮件发送</string>
+</resources>

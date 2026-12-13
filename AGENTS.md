@@ -111,8 +111,8 @@ make check   # tests, lint and builds, when a change spans them
 - Dependencies must be FOSS and come from Maven Central or Google's Maven.
   No `readium-lcp`, proprietary blobs, automatic tracking, Google Play
   services or unapproved network endpoints. The PostHog Android SDK is an
-  explicit exception in both builds: reporting defaults off in `foss` and
-  requires opt-in, while `play` defaults on; keep its event allowlist and
+  explicit exception for `play` only. Keep the SDK out of `foss`. Play
+  enables reporting by default. Keep its event allowlist and
   privacy docs in sync (`docs/POSTHOG.md`). ML Kit (`com.google.mlkit:translate`)
   remains Play-only via `playImplementation` under `app/src/play/`, with whatever it brings
   (Play services client libraries, Firebase, datatransport, model

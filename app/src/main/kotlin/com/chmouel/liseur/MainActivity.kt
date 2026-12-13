@@ -59,6 +59,8 @@ import com.chmouel.liseur.domain.ResumeCandidate
 import com.chmouel.liseur.domain.shouldResume
 import com.chmouel.liseur.providers.ServicesEntry
 import com.chmouel.liseur.providers.ServicesScreen
+import com.chmouel.liseur.insights.LocalCrashPrompt
+import com.chmouel.liseur.insights.hasPendingCrashReport
 import com.chmouel.liseur.reader.ReaderActivity
 import com.chmouel.liseur.ui.launchPicker
 import kotlinx.coroutines.launch
@@ -242,6 +244,7 @@ class MainActivity : ComponentActivity() {
                     eInk = LocalEInk.current,
                     colorEInk = settings.colorEInk,
                 ) {
+                    LocalCrashPrompt()
                     val resolution by launchModel.ready.collectAsStateWithLifecycle()
                     LiseurApp(
                         settingsState,
@@ -302,6 +305,8 @@ class MainActivity : ComponentActivity() {
     private suspend fun resumeLastBook(leftFromReader: Boolean) {
         val container = container
         if (!container.appSettings.current().resumeLastBook) return
+        // Reopening the same book could crash again before the report can be reviewed.
+        if (hasPendingCrashReport()) return
         val book = container.database.bookDao().mostRecentlyOpened()
         val stored = book?.let { container.database.readingProgressDao().get(it.url) }
         val candidate = book?.openableUri()?.let { fileUrl ->
@@ -1888,8 +1893,6 @@ private fun LibraryRoute(
     val translate = context.container.translate
     val translateReady by translate.ready.collectAsStateWithLifecycle()
     val translationChosen by translate.chosen.collectAsStateWithLifecycle()
-    val usageReporting = context.container.usageReporting
-    val usageReportingEnabled by usageReporting.enabled.collectAsStateWithLifecycle()
     var settingUpTranslation by rememberSaveable { mutableStateOf(false) }
     if (settingUpTranslation) {
         translate.SetupSheet(onDismiss = { settingUpTranslation = false }, onMore = onOpenTranslation)
@@ -1938,8 +1941,6 @@ private fun LibraryRoute(
             )
         },
         onOpenTranslationSettings = onOpenTranslation,
-        usageReportingEnabled = usageReportingEnabled,
-        onSetUsageReportingEnabled = usageReporting::setEnabled,
         onSetUpTranslation = { settingUpTranslation = true }.takeIf {
             com.chmouel.liseur.translate.shouldOfferTranslationSetup(
                 translate.offersSetup,

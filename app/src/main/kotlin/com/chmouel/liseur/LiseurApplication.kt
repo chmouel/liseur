@@ -16,6 +16,7 @@ import com.chmouel.liseur.data.remote.RemoteAuthInterceptor
 import com.chmouel.liseur.data.remote.matches
 import com.chmouel.liseur.domain.shouldSyncOnForeground
 import com.chmouel.liseur.insights.foregroundProperties
+import com.chmouel.liseur.insights.installLocalCrashHandler
 import com.chmouel.liseur.sync.PositionSyncWorker
 import com.chmouel.liseur.sync.SyncScope
 import com.chmouel.liseur.ui.settings.AppLocales
@@ -41,6 +42,7 @@ class LiseurApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        installLocalCrashHandler(this)
         AppLocales.adoptLegacyChoice(this)
         AppLocales.applyProcessDefault(this)
         container = AppContainer(this)

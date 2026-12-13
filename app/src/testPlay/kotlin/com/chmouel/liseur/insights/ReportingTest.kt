@@ -215,51 +215,12 @@ class ReportingTest {
         assertEquals(first, ReportingPreference(context.noBackupFilesDir).read())
     }
 
-    @Test fun newFossInstallDefaultsOffAndPersistsIdentity() {
-        val first = ReportingPreference(context.noBackupFilesDir).read(
-            defaultEnabled = false,
-            requireFossConsent = true,
-        )
-        assertFalse(first.enabled)
-        assertFalse(first.fossConsent)
-        assertTrue("Play still defaults on after an untouched FOSS install",
-            ReportingPreference(context.noBackupFilesDir).read().enabled)
-        assertEquals(
-            first,
-            ReportingPreference(context.noBackupFilesDir).read(
-                defaultEnabled = false,
-                requireFossConsent = true,
-            ),
-        )
-    }
-
-    @Test fun fossRequiresItsOwnConsentAfterAnExistingPlayPreference() = runBlocking {
-        val playInstallation = "00000000-0000-0000-0000-000000000001"
-        File(context.noBackupFilesDir, "usage-reporting").writeText("true\n$playInstallation")
-        val reports = PostHogUsageReporting(
-            context,
-            token = "",
-            defaultEnabled = false,
-            requireFossConsent = true,
-        )
-        try {
-            assertFalse(reports.enabled.value)
-            assertEquals(
-                playInstallation,
-                ReportingPreference(context.noBackupFilesDir)
-                    .read(defaultEnabled = false, requireFossConsent = true)
-                    .installation,
-            )
-
-            reports.setEnabled(true)
-            assertTrue(reports.enabled.value)
-            val optedIn = ReportingPreference(context.noBackupFilesDir)
-                .read(defaultEnabled = false, requireFossConsent = true)
-            assertTrue(optedIn.enabled)
-            assertTrue(optedIn.fossConsent)
-        } finally {
-            reports.stop()
-        }
+    @Test fun olderPlayPreferenceIgnoresTheFossConsentField() {
+        val installation = "00000000-0000-0000-0000-000000000001"
+        File(context.noBackupFilesDir, "usage-reporting").writeText("true\n$installation\nfalse")
+        val choice = ReportingPreference(context.noBackupFilesDir).read()
+        assertTrue(choice.enabled)
+        assertEquals(installation, choice.installation)
     }
 
     @Test fun optOutSurvivesRestartAndDiscardsQueue() = runBlocking {
@@ -352,8 +313,7 @@ class ReportingTest {
             assertEquals(setOf("app_version", "distribution", "feature", "\$process_person_profile"),
                 ReportingPayload.properties(event.wireName, "1")!!.keys)
         }
-        assertEquals("foss", ReportingPayload.properties("app_foregrounded", "1", distribution = "foss")!!["distribution"])
-        assertFalse(ReportingPayload.properties("app_foregrounded", "1", distribution = "other")!!.containsKey("distribution"))
+        assertEquals("play", ReportingPayload.properties("app_foregrounded", "1")!!["distribution"])
     }
 
     @Test fun realClientSendsOnlyFixedFieldsAndForgetsEverythingOnOptOut() = runBlocking {

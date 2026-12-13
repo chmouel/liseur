@@ -1,0 +1,6 @@
+<resources>
+    <string name="crash_title">Liseur closed unexpectedly</string>
+    <string name="crash_description">Help fix the problem by emailing a crash report to %1$s. Nothing is sent automatically. Dismiss deletes the local report.</string>
+    <string name="crash_view">View report</string>
+    <string name="crash_email">Email report</string>
+</resources>
