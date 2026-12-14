@@ -1,11 +1,10 @@
 package com.chmouel.liseur.tts
 
+import com.chmouel.liseur.reader.SentenceTokenizer
 import com.chmouel.liseur.translate.SentenceTranslations
 import com.chmouel.liseur.translate.TranslationError
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.util.Language
-import org.readium.r2.shared.util.tokenizer.DefaultTextContentTokenizer
-import org.readium.r2.shared.util.tokenizer.TextUnit
 
 /**
  * A book read aloud in translation: the translations it shares with the
@@ -68,7 +67,7 @@ class TranslatedSpeech(
         fun piecesOf(text: String, language: Language?, max: Int = BoundedSentenceTokenizer.MAX_LENGTH): List<String> {
             if (text.length <= max) return listOf(text)
             val ranges = BoundedSentenceTokenizer(
-                DefaultTextContentTokenizer(TextUnit.Sentence, language),
+                SentenceTokenizer(language),
                 maxLength = max,
             ).tokenize(text)
             val pieces = mutableListOf<String>()

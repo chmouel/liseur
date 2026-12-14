@@ -2,6 +2,7 @@ package com.chmouel.liseur.tts
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import com.chmouel.liseur.reader.PublicationContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +35,7 @@ import org.readium.r2.shared.util.toUrl
 import org.readium.r2.shared.util.tokenizer.DefaultTextContentTokenizer
 import org.readium.r2.shared.util.tokenizer.TextTokenizer
 import org.readium.r2.shared.util.tokenizer.TextUnit
+import org.readium.r2.shared.util.use
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
 import org.robolectric.RobolectricTestRunner
@@ -722,6 +724,46 @@ class ReadAloudPlaybackTest {
     }
 
     @Test
+    fun sentenceBoundariesStayAlignedAcrossFocusAndTranslationInAMultilingualEpub() = runBlocking {
+        val english = listOf(
+            "Mr. Darcy was waiting by the front door for Mrs. Bennet and Dr. Smith.",
+            "She brought something to read while she waited, e.g. Elizabeth's latest letter.",
+            "They had arranged to leave the house together at 5 p.m.",
+            "Darcy asked if she had written the address down as “Mr.”",
+            "Elizabeth laughed at the question and closed the door.",
+        )
+        val chinese = listOf("这是第一句。", "接下来是第二句！")
+        val epub = File(folder.root, "multilingual.epub").also {
+            writeEpub(
+                it,
+                chapterOneBody = """
+                    <p>${english.joinToString(" ")}</p>
+                    <p lang="zh" xml:lang="zh">${chinese.joinToString("")}</p>
+                """.trimIndent(),
+            )
+        }
+        openPublication(epub).use { book ->
+            val start = book.locatorFromLink(book.readingOrder.first())!!
+            val focus = PublicationUtteranceCursor(
+                book,
+                start,
+                BoundedSentenceTokenizer.factory(minLength = 0),
+                Language("en"),
+                overrideContentLanguage = false,
+            )
+            for (sentence in english + chinese) {
+                val (text, locator) = checkNotNull(focus.nextLocated())
+                assertEquals(sentence, text.text)
+                assertEquals(sentence, locator.text.highlight)
+            }
+
+            val page = PublicationContext.sentences(book, start, "en")
+            assertEquals(english, List(english.size) { page.next()?.text })
+            assertEquals(english, TranslatedSpeech.sentencesOf(english.joinToString(" "), Language("en")))
+        }
+    }
+
+    @Test
     fun aSelectionStartsAtTheSentenceItIsIn() {
         val selection = chapterStart.copy(
             text = Locator.Text(
@@ -1108,7 +1150,7 @@ class ReadAloudPlaybackTest {
         assertNotEquals(repeatInstructions[0], repeatInstructions[1])
     }
 
-    private fun writeEpub(target: File, repeatedCount: Int = 2, chapterOneParagraph: String? = null) {
+    private fun writeEpub(target: File, repeatedCount: Int = 2, chapterOneBody: String? = null) {
         ZipOutputStream(target.outputStream()).use { zip ->
             val mimetype = "application/epub+zip".toByteArray()
             zip.setMethod(ZipOutputStream.STORED)
@@ -1156,15 +1198,15 @@ class ReadAloudPlaybackTest {
                   </spine>
                 </package>""",
             )
-            val bodyParagraph = chapterOneParagraph
-                ?: "$FIRST $SECOND $THIRD $FOURTH ${List(repeatedCount) { REPEATED }.joinToString(" ")} $LAST ${TAIL.joinToString(" ")}"
+            val body = chapterOneBody
+                ?: "<p>$FIRST $SECOND $THIRD $FOURTH ${List(repeatedCount) { REPEATED }.joinToString(" ")} $LAST ${TAIL.joinToString(" ")}</p>"
             put(
                 "OEBPS/one.xhtml",
                 """<?xml version="1.0" encoding="UTF-8"?>
                 <html xmlns="http://www.w3.org/1999/xhtml">
                   <head><title>One</title></head>
                   <body>
-                    <p>$bodyParagraph</p>
+                    $body
                   </body>
                 </html>""",
             )

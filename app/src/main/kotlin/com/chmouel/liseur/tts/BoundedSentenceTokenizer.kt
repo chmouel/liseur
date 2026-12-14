@@ -1,11 +1,10 @@
 package com.chmouel.liseur.tts
 
 import com.chmouel.liseur.data.settings.AppSettings
+import com.chmouel.liseur.reader.SentenceTokenizer
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.util.Language
-import org.readium.r2.shared.util.tokenizer.DefaultTextContentTokenizer
 import org.readium.r2.shared.util.tokenizer.TextTokenizer
-import org.readium.r2.shared.util.tokenizer.TextUnit
 
 /**
  * Sentences sized for one speech request each.
@@ -99,7 +98,7 @@ class BoundedSentenceTokenizer(
         /** The one factory both the navigator and the prefetcher are given, so they cut text alike. */
         fun factory(sentencesPerRequest: Int = 1, minLength: Int = MIN_LENGTH): (Language?) -> TextTokenizer = { language ->
             BoundedSentenceTokenizer(
-                DefaultTextContentTokenizer(TextUnit.Sentence, language),
+                SentenceTokenizer(language),
                 minLength = minLength,
                 sentencesPerRequest = sentencesPerRequest,
             )
