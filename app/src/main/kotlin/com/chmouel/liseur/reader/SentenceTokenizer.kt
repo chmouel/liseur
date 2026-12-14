@@ -32,7 +32,7 @@ internal class SentenceTokenizer(language: Language?) : TextTokenizer {
 
     private companion object {
         val ENGLISH_ABBREVIATION = Regex(
-            """(?<![\p{L}\p{N}.])(?:Mr|Mrs|Ms|Dr|e\.g|i\.e)\.(?=\h+[\p{L}\p{N}"'“‘«(])""",
+            """(?<![\p{L}\p{N}.])(?:Mr|Mrs|Ms|Dr|e\.g|i\.e)\.(?=(?:\h+|\h*(?:\r\n?|\n)\h*)[\p{L}\p{N}"'“‘«(])""",
             RegexOption.IGNORE_CASE,
         )
     }

@@ -3,6 +3,7 @@ package com.chmouel.liseur.tts
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.chmouel.liseur.reader.PublicationContext
+import com.chmouel.liseur.reader.SentenceTokenizer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -733,11 +734,12 @@ class ReadAloudPlaybackTest {
             "Elizabeth laughed at the question and closed the door.",
         )
         val chinese = listOf("这是第一句。", "接下来是第二句！")
+        val englishMarkup = english.joinToString(" ").replace("Mr. Darcy", "<span>Mr.</span>\nDarcy")
         val epub = File(folder.root, "multilingual.epub").also {
             writeEpub(
                 it,
                 chapterOneBody = """
-                    <p>${english.joinToString(" ")}</p>
+                    <p>$englishMarkup</p>
                     <p lang="zh" xml:lang="zh">${chinese.joinToString("")}</p>
                 """.trimIndent(),
             )
@@ -761,6 +763,22 @@ class ReadAloudPlaybackTest {
             assertEquals(english, List(english.size) { page.next()?.text })
             assertEquals(english, TranslatedSpeech.sentencesOf(english.joinToString(" "), Language("en")))
         }
+    }
+
+    @Test
+    fun aLineWrapAfterATitleStaysWithinTheSentence() {
+        val tokenizer = SentenceTokenizer(Language("en"))
+        for (lineBreak in listOf("\n", "\r\n")) {
+            val first = "Mr.${lineBreak}Darcy turned away."
+            val text = "$first Elizabeth laughed."
+            assertEquals(listOf(first, "Elizabeth laughed."), tokenizer.tokenize(text).map(text::substring))
+        }
+
+        val paragraphs = "He wrote the title as Mr.\n\nDarcy turned away."
+        assertEquals(
+            listOf("He wrote the title as Mr.", "Darcy turned away."),
+            tokenizer.tokenize(paragraphs).map(paragraphs::substring),
+        )
     }
 
     @Test
