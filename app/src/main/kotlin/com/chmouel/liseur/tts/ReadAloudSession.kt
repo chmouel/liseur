@@ -6,6 +6,7 @@ import com.chmouel.liseur.readaloud.ListeningCheckpoints
 import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.OpenBookHandle
+import com.chmouel.liseur.reader.SentenceTokenizer
 import com.chmouel.liseur.translate.PageSentence
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -39,8 +40,6 @@ import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Language
 import org.readium.r2.shared.util.use
-import org.readium.r2.shared.util.tokenizer.DefaultTextContentTokenizer
-import org.readium.r2.shared.util.tokenizer.TextUnit
 
 /** What a session speaks with: the voice's name, how many sentences to fetch at once, and the service. */
 internal class SessionVoice(val name: String, val maxConcurrent: Int, val configurationIdentity: String = name, val synthesizer: SpeechSynthesizer)
@@ -394,7 +393,7 @@ internal class ReadAloudSession(
         beginMove()
         if (play) claim()
         scope.launch {
-            val sentences = DefaultTextContentTokenizer(TextUnit.Sentence, textLanguage ?: publication.metadata.language)
+            val sentences = SentenceTokenizer(textLanguage ?: publication.metadata.language)
             val target = SelectionTarget.of(selection, sentences)
             val landing = playback.start(
                 locator = selection,
