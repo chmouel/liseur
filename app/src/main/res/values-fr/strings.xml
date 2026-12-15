@@ -2457,11 +2457,16 @@
     <string name="companion_as_of">État à %1$s</string>
     <string name="focus_reading_title">Lecture concentrée</string>
     <string name="focus_reading_menu_detail">Lire une phrase à la fois</string>
+    <string name="focus_reading_exit">Quitter la lecture concentrée</string>
     <string name="focus_reading_enable">Activer la lecture concentrée</string>
     <string name="focus_reading_disable">Désactiver la lecture concentrée</string>
     <string name="focus_reading_enable_audio">Activer la voix</string>
     <string name="focus_reading_mute_audio">Passer en lecture silencieuse</string>
     <string name="focus_reading_speed">Vitesse de lecture</string>
+    <string name="focus_reading_slower">Ralentir</string>
+    <string name="focus_reading_faster">Accélérer</string>
+    <string name="focus_reading_play">Lancer l\'avance automatique</string>
+    <string name="focus_reading_pause">Mettre en pause l\'avance automatique</string>
     <string name="focus_reading_wpm_value">%1$d mpm</string>
     <string name="focus_reading_manual">Manuel</string>
     <string name="focus_reading_auto">Auto</string>

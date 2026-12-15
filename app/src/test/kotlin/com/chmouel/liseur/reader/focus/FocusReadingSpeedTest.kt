@@ -1,4 +1,4 @@
-package com.chmouel.liseur.tts
+package com.chmouel.liseur.reader.focus
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -14,6 +14,14 @@ class FocusReadingSpeedTest {
         assertEquals(300, FocusReadingSpeed.of(310))
         assertEquals(350, FocusReadingSpeed.of(340))
         assertEquals(800, FocusReadingSpeed.of(1200))
+    }
+
+    @Test
+    fun `step moves through offered WPM steps and clamps at bounds`() {
+        assertEquals(250, FocusReadingSpeed.step(300, -1))
+        assertEquals(350, FocusReadingSpeed.step(300, 1))
+        assertEquals(FocusReadingSpeed.MIN_WPM, FocusReadingSpeed.step(FocusReadingSpeed.MIN_WPM, -1))
+        assertEquals(FocusReadingSpeed.MAX_WPM, FocusReadingSpeed.step(FocusReadingSpeed.MAX_WPM, 1))
     }
 
     @Test

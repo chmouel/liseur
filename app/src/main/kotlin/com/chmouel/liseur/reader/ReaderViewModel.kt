@@ -19,6 +19,8 @@ import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.reader.chrome.BookSyncChoice
 import com.chmouel.liseur.reader.chrome.BookSyncVerdict
 import com.chmouel.liseur.reader.chrome.SyncRelation
+import com.chmouel.liseur.reader.focus.FocusReadingController
+import com.chmouel.liseur.reader.focus.FocusReadingState
 import com.chmouel.liseur.data.calibre.BookDownloadRepository
 import com.chmouel.liseur.data.remote.PreviewOutcome
 import com.chmouel.liseur.data.remote.RemoteAccountRepository
@@ -224,6 +226,12 @@ class ReaderViewModel(
 
     private val sessions = sessionManager.recorder(bookId)
     private val timeSpent = sessionManager.observeTotal(bookId)
+
+    val focusReadingController = FocusReadingController(
+        scope = viewModelScope,
+        appSettings = appSettings,
+    )
+    val focusReadingState: StateFlow<FocusReadingState?> = focusReadingController.state
 
     /** Whether [open] got far enough to declare this book being read. */
     @Volatile
@@ -1815,11 +1823,8 @@ class ReaderViewModel(
             (lastLocator ?: publication.readingOrder.firstOrNull()?.let { publication.locatorFromLink(it) })
                 ?.let { placeShown(it, false) }
             viewModelScope.launch {
-                readAloud.session
-                    .map { session ->
-                        val utterance = session?.takeIf { it.bookId == bookId && it.silent }?.utterance
-                        utterance?.let(positions::resolve)?.progression
-                    }
+                focusReadingController.state
+                    .map { state -> state?.locator?.let(positions::resolve)?.progression }
                     .distinctUntilChanged()
                     .filterNotNull()
                     .collect(sessions::onPageTurned)
@@ -1829,7 +1834,7 @@ class ReaderViewModel(
                 // with the reader in front: the page turn that ends it must
                 // not measure the distance listened from the page before.
                 readAloud.session
-                    .map { session -> session?.let { it.bookId == bookId && it.playing && !it.silent } == true }
+                    .map { session -> session?.let { it.bookId == bookId && it.playing } == true }
                     .distinctUntilChanged()
                     .collect { playing ->
                         if (playing) {
@@ -1853,19 +1858,35 @@ class ReaderViewModel(
      * the session saves.
      */
     fun startReadAloud(selection: Locator, reader: Intent, translation: SpeechTranslation? = null) {
+        focusReadingController.stop()
         val handle = prepareListeningStart(translation) ?: return
         readAloud.start(handle, selection, reader, translation)
         usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_STARTED)
     }
 
-    fun startFocusReading(selection: Locator, reader: Intent, translation: SpeechTranslation? = null) {
-        val handle = prepareListeningStart(translation) ?: return
-        readAloud.startSilent(handle, selection, reader, translation)
+    fun startFocusReading(selection: Locator) {
+        val pub = publication ?: return
+        readAloud.stop()
+        viewModelScope.launch {
+            focusReadingController.start(pub, selection)
+        }
     }
 
+    fun stopFocusReading(): Locator? = focusReadingController.stop()
+
     fun stepFocusReading(forward: Boolean) {
-        if (forward) readAloud.skipForward() else readAloud.skipBackward()
+        focusReadingController.step(forward)
     }
+
+    fun playFocusReading() = focusReadingController.play()
+
+    fun pauseFocusReading() = focusReadingController.pause()
+
+    fun pauseFocusReadingForBackground() = focusReadingController.pauseForBackground()
+
+    fun setFocusReadingAutoAdvance(enabled: Boolean) = focusReadingController.setAutoAdvance(enabled)
+
+    fun stepFocusReadingWpm(delta: Int) = focusReadingController.stepWpm(delta)
 
     private fun prepareListeningStart(translation: SpeechTranslation?): OpenBookHandle? {
         val handle = bookHandle
@@ -3606,6 +3627,7 @@ class ReaderViewModel(
     }
 
     override fun onCleared() {
+        focusReadingController.stop()
         readAloud.cancelChoice(bookId)
         readAloud.readerClosed(bookId)
         // Reading on from the opened server place already agreed it with
