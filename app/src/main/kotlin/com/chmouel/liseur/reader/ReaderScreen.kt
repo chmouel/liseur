@@ -3135,7 +3135,9 @@ internal fun ReaderScreen(
         }
 
     // Starts standalone Focus Reading from the current page.
-    val focusReadingFromHere: (() -> Unit)? = if (reflowableText) {
+    // Disabled while page translation is active because FocusReadingCursor
+    // walks the publication's original XHTML rather than translated swaps.
+    val focusReadingFromHere: (() -> Unit)? = if (reflowableText && !pageTranslated) {
         {
             autoScrollArmed = false
             readAloudFeature.stop()
@@ -3197,6 +3199,7 @@ internal fun ReaderScreen(
         val shared = readAloud?.bookId?.let(readAloudFeature::translation)
             ?.takeIf { it.source == source && it.target == target }
         if (shared == null) readAloudFeature.stop()
+        if (focusReadingActiveNow) onFocusReadingActionNow.stop()
         stopTranslatingPage()
         val attempt = pageTranslationStarts.get()
         return startPageTranslation(
