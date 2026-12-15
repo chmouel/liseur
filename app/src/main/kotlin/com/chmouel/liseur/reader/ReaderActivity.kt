@@ -238,7 +238,7 @@ class ReaderActivity : FragmentActivity() {
             }
         }
         lifecycleScope.launch {
-            container.readAloud.session.map { it != null && !it.silent }.distinctUntilChanged().collect {
+            container.readAloud.session.map { it != null }.distinctUntilChanged().collect {
                 readingAloud = it
                 // Paused, nothing is playing, so the keys would otherwise set the ringer.
                 volumeControlStream = if (it) AudioManager.STREAM_MUSIC else AudioManager.USE_DEFAULT_STREAM_TYPE
@@ -685,6 +685,19 @@ class ReaderActivity : FragmentActivity() {
                                     onPageTurnerChanged = { pageTurner = it },
                                     onChromeVisibleChanged = { chromeVisible = it },
                                     onFocusReadingActiveChanged = { focusReadingActive = it },
+                                    focusReadingStateFlow = viewModel.focusReadingState,
+                                    onFocusReadingAction = remember {
+                                        ReaderFocusReadingActions(
+                                            start = viewModel::startFocusReading,
+                                            stop = viewModel::stopFocusReading,
+                                            step = viewModel::stepFocusReading,
+                                            play = viewModel::playFocusReading,
+                                            pause = viewModel::pauseFocusReading,
+                                            pauseForBackground = viewModel::pauseFocusReadingForBackground,
+                                            setAutoAdvance = viewModel::setFocusReadingAutoAdvance,
+                                            stepWpm = viewModel::stepFocusReadingWpm,
+                                        )
+                                    },
                                     onPrefsAction = remember {
                                         ReaderPrefsActions(
                                             setFont = viewModel::setFont,
@@ -803,13 +816,6 @@ class ReaderActivity : FragmentActivity() {
                                             bookId = open.id,
                                             start = { locator, translation ->
                                                 viewModel.startReadAloud(
-                                                    locator,
-                                                    intent(this@ReaderActivity, open.url.toString(), open.id),
-                                                    translation,
-                                                )
-                                            },
-                                            startSilent = { locator, translation ->
-                                                viewModel.startFocusReading(
                                                     locator,
                                                     intent(this@ReaderActivity, open.url.toString(), open.id),
                                                     translation,

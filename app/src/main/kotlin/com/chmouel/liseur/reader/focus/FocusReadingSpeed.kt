@@ -1,10 +1,10 @@
-package com.chmouel.liseur.tts
+package com.chmouel.liseur.reader.focus
 
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
 /**
- * Silent Focus Reading pace in words per minute, with duration calculation
+ * Focus Reading pace in words per minute, with duration calculation
  * that handles space-delimited scripts, RTL scripts, and CJK text.
  */
 object FocusReadingSpeed {
@@ -18,6 +18,14 @@ object FocusReadingSpeed {
     /** The offered WPM nearest [stored], so edited or legacy values still work. */
     fun of(stored: Int): Int =
         if (stored <= 0) DEFAULT_WPM else STEPS.minBy { abs(it - stored) }
+
+    /** Steps one notch slower or faster in [STEPS] from [current]. */
+    fun step(current: Int, delta: Int): Int {
+        val snapped = of(current)
+        val index = STEPS.indexOf(snapped).coerceAtLeast(0)
+        val target = (index + delta).coerceIn(0, STEPS.lastIndex)
+        return STEPS[target]
+    }
 
     /**
      * Effective word count of [text]: space-delimited words count as 1 each,

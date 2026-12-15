@@ -2374,11 +2374,16 @@
     <string name="companion_as_of">截至%1$s</string>
     <string name="focus_reading_title">专注阅读</string>
     <string name="focus_reading_menu_detail">逐句阅读</string>
+    <string name="focus_reading_exit">退出专注阅读</string>
     <string name="focus_reading_enable">开启专注阅读</string>
     <string name="focus_reading_disable">关闭专注阅读</string>
     <string name="focus_reading_enable_audio">开启语音朗读</string>
     <string name="focus_reading_mute_audio">切换为静音阅读</string>
     <string name="focus_reading_speed">阅读速度</string>
+    <string name="focus_reading_slower">降低速度</string>
+    <string name="focus_reading_faster">提高速度</string>
+    <string name="focus_reading_play">开始自动翻句</string>
+    <string name="focus_reading_pause">暂停自动翻句</string>
     <string name="focus_reading_wpm_value">%1$d 词/分</string>
     <string name="focus_reading_manual">手动</string>
     <string name="focus_reading_auto">自动</string>

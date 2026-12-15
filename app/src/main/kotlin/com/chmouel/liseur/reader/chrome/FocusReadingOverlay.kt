@@ -138,7 +138,7 @@ internal fun FocusReadingOverlay(
                 )
             }
             .safeDrawingPadding()
-            .padding(horizontal = 28.dp, vertical = 88.dp),
+            .padding(horizontal = 28.dp, vertical = 96.dp),
         contentAlignment = Alignment.Center,
     ) {
         Crossfade(

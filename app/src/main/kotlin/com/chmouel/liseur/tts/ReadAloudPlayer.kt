@@ -26,9 +26,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.VolumeOff
-import androidx.compose.material.icons.automirrored.outlined.VolumeUp
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
@@ -40,7 +37,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -62,8 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import com.chmouel.liseur.ui.reading.ReferenceLavenderDark
 import com.chmouel.liseur.ui.reading.ReferenceLavenderLight
 import androidx.compose.ui.draw.clip
@@ -240,22 +234,17 @@ internal fun ReadAloudPlayer(
             enter = if (eInk) EnterTransition.None else fadeIn(),
             exit = if (eInk) ExitTransition.None else fadeOut(),
         ) {
-            val isSilent = here?.silent == true
-            val focusActive by feature.focusMode.collectAsStateWithLifecycle()
-            val focusAutoAdvance by feature.focusAutoAdvance.collectAsStateWithLifecycle()
             ChromeCard(theme = theme) {
                 Column(Modifier.padding(vertical = 4.dp)) {
-                    if (!isSilent) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                        ) {
-                            VoiceChip(feature, bookId, Modifier.weight(1f, fill = false)) { openVoice(false, false) }
-                        }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    ) {
+                        VoiceChip(feature, bookId, Modifier.weight(1f, fill = false)) { openVoice(false, false) }
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val requiredWidth = (if (away) 448.dp else 400.dp) +
-                            128.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
+                        val requiredWidth = (if (away) 352.dp else 304.dp) +
+                            96.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
                         val compact = maxWidth < requiredWidth
                         FlowRow(
                             horizontalArrangement = Arrangement.Center,
@@ -263,52 +252,7 @@ internal fun ReadAloudPlayer(
                             itemVerticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         ) {
-                            ControlButton({ feature.setAudioEnabled(isSilent) }) {
-                                Icon(
-                                    if (isSilent) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
-                                    stringResource(
-                                        if (isSilent) R.string.focus_reading_enable_audio else R.string.focus_reading_mute_audio,
-                                    ),
-                                )
-                            }
-                            ControlButton({ feature.setFocusMode(!focusActive) }) {
-                                Icon(
-                                    if (focusActive) Icons.Filled.CenterFocusStrong else Icons.Outlined.CenterFocusStrong,
-                                    stringResource(
-                                        if (focusActive) R.string.focus_reading_disable else R.string.focus_reading_enable,
-                                    ),
-                                )
-                            }
-                            if (isSilent) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Box(Modifier.matchParentSize().padding(vertical = 10.dp)
-                                        .background(LocalContentColor.current.copy(alpha = 0.08f), CircleShape))
-                                    Row(Modifier.selectableGroup()) {
-                                        listOf(R.string.focus_reading_manual, R.string.focus_reading_auto).forEach { label ->
-                                            val auto = label == R.string.focus_reading_auto
-                                            val selected = auto == focusAutoAdvance
-                                            Box(
-                                                Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp)
-                                                    .selectable(selected, role = Role.RadioButton) { feature.setFocusAutoAdvance(auto) },
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    stringResource(label),
-                                                    Modifier.background(
-                                                        if (selected) theme.chromeForeground else androidx.compose.ui.graphics.Color.Transparent,
-                                                        CircleShape,
-                                                    ).padding(horizontal = 7.dp, vertical = 4.dp),
-                                                    color = if (selected) theme.background else LocalContentColor.current,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                FocusSpeedButton(feature)
-                            } else {
-                                SpeedButton(feature)
-                            }
+                            SpeedButton(feature)
                             PlaybackMenu(feature, compact, onReturnToVoice.takeIf { away })
                             if (!compact) {
                                 if (away) ControlButton(onReturnToVoice) {
@@ -592,38 +536,6 @@ private fun VoiceChip(feature: SpeechReadAloud, bookId: String, modifier: Modifi
             modifier = Modifier.size(20.dp),
             tint = LocalContentColor.current.copy(alpha = 0.6f),
         )
-    }
-}
-
-/** Picks how fast silent Focus Reading advances, in words per minute. */
-@Composable
-private fun FocusSpeedButton(feature: SpeechReadAloud) {
-    val scope = rememberCoroutineScope()
-    val wpm by feature.focusWpm.collectAsStateWithLifecycle()
-    val description = stringResource(R.string.focus_reading_speed)
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextControlButton(stringResource(R.string.focus_reading_wpm_value, wpm) + ", " + description, { open = true }) {
-            Text(
-                stringResource(R.string.focus_reading_wpm_value, wpm),
-                modifier = Modifier.background(LocalContentColor.current.copy(alpha = 0.09f), CircleShape)
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            FocusReadingSpeed.STEPS.forEach { step ->
-                MenuItem(
-                    stringResource(R.string.focus_reading_wpm_value, step),
-                    step == wpm,
-                ) {
-                    open = false
-                    scope.launch { feature.setFocusWpm(step) }
-                }
-            }
-        }
     }
 }
 

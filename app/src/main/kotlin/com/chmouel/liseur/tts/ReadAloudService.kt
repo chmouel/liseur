@@ -66,9 +66,7 @@ class ReadAloudService : MediaSessionService() {
                     if (session == null) {
                         flowOf(null)
                     } else {
-                        combine(session.playback.navigator, session.silent) { navigator, silent ->
-                            if (silent) null else session to navigator
-                        }
+                        session.playback.navigator.map { navigator -> session to navigator }
                     }
                 }
                 .collect { current ->
