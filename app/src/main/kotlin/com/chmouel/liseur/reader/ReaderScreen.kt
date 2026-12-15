@@ -2921,6 +2921,10 @@ internal fun ReaderScreen(
                 followDetached = false
                 followedAt = SystemClock.elapsedRealtime()
                 navigate(nav, target, NavigatorPositionEvent.LOCAL_JUMP)
+                // Count this self-issued LOCAL_JUMP so focusExitStillWanted stays true
+                // unless the user moves again while waiting for layout to settle.
+                pendingFocusExitGeneration = moves.generation()
+                pendingFocusExitAppMoves = currentAppMoves
                 delay(READ_ALOUD_CAPTURE_WAIT_MS)
                 settleLayout()
             } else {
