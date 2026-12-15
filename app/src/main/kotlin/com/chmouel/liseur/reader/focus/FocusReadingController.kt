@@ -8,13 +8,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import org.readium.r2.shared.publication.Locator
@@ -46,18 +44,10 @@ class FocusReadingController(
     private val sleep: suspend (Long) -> Unit = ::delay,
 ) {
     private val mutableWpm = MutableStateFlow(FocusReadingSpeed.of(initialWpm))
-    val wpm: StateFlow<Int> = appSettings?.settings
-        ?.map { FocusReadingSpeed.of(it.focusReadingWpm) }
-        ?.distinctUntilChanged()
-        ?.stateIn(scope, SharingStarted.Eagerly, FocusReadingSpeed.of(initialWpm))
-        ?: mutableWpm.asStateFlow()
+    val wpm: StateFlow<Int> = mutableWpm.asStateFlow()
 
     private val mutableAutoAdvance = MutableStateFlow(initialAutoAdvance)
-    val autoAdvance: StateFlow<Boolean> = appSettings?.settings
-        ?.map { it.focusReadingAutoAdvance }
-        ?.distinctUntilChanged()
-        ?.stateIn(scope, SharingStarted.Eagerly, initialAutoAdvance)
-        ?: mutableAutoAdvance.asStateFlow()
+    val autoAdvance: StateFlow<Boolean> = mutableAutoAdvance.asStateFlow()
 
     private val mutableState = MutableStateFlow<FocusReadingState?>(null)
     val state: StateFlow<FocusReadingState?> = mutableState.asStateFlow()
@@ -67,10 +57,34 @@ class FocusReadingController(
     private var stepJob: Job? = null
     private var sessionGeneration = 0L
     private var playRequested = false
+    private var pendingWpmWrites = 0
+    private var pendingAutoWrites = 0
 
     init {
+        if (appSettings != null) {
+            scope.launch {
+                appSettings.settings
+                    .map { FocusReadingSpeed.of(it.focusReadingWpm) }
+                    .distinctUntilChanged()
+                    .collect { persistedWpm ->
+                        if (pendingWpmWrites == 0 && mutableWpm.value != persistedWpm) {
+                            mutableWpm.value = persistedWpm
+                        }
+                    }
+            }
+            scope.launch {
+                appSettings.settings
+                    .map { it.focusReadingAutoAdvance }
+                    .distinctUntilChanged()
+                    .collect { persistedAuto ->
+                        if (pendingAutoWrites == 0 && mutableAutoAdvance.value != persistedAuto) {
+                            mutableAutoAdvance.value = persistedAuto
+                        }
+                    }
+            }
+        }
         scope.launch {
-            wpm.collect { currentWpm ->
+            mutableWpm.collect { currentWpm ->
                 mutableState.value?.let { current ->
                     if (current.wpm != currentWpm) {
                         mutableState.value = current.copy(wpm = currentWpm)
@@ -79,7 +93,7 @@ class FocusReadingController(
             }
         }
         scope.launch {
-            autoAdvance.collect { currentAuto ->
+            mutableAutoAdvance.collect { currentAuto ->
                 val current = mutableState.value ?: return@collect
                 if (current.autoAdvance != currentAuto) {
                     playRequested = false
@@ -195,7 +209,14 @@ class FocusReadingController(
             )
         }
         if (appSettings != null) {
-            scope.launch { appSettings.setFocusReadingAutoAdvance(enabled) }
+            pendingAutoWrites++
+            scope.launch {
+                try {
+                    appSettings.setFocusReadingAutoAdvance(enabled)
+                } finally {
+                    pendingAutoWrites--
+                }
+            }
         }
     }
 
@@ -208,7 +229,14 @@ class FocusReadingController(
             }
         }
         if (appSettings != null) {
-            scope.launch { appSettings.setFocusReadingWpm(snapped) }
+            pendingWpmWrites++
+            scope.launch {
+                try {
+                    appSettings.setFocusReadingWpm(snapped)
+                } finally {
+                    pendingWpmWrites--
+                }
+            }
         }
     }
 
@@ -301,19 +329,13 @@ class FocusReadingController(
     private suspend fun awaitSentenceDuration(text: String) {
         var progress = 0.0
         while (progress < 1.0) {
-            val currentWpm = mutableState.value?.wpm ?: wpm.value
+            val currentWpm = mutableWpm.value
             val totalMs = FocusReadingSpeed.durationMs(text, currentWpm)
             val remainingMs = ((1.0 - progress) * totalMs).toLong().coerceAtLeast(1L)
             val startedAt = nowMs()
             val completed = coroutineScope {
                 val sleeper = async { sleep(remainingMs) }
-                val watcher = async {
-                    if (appSettings != null) {
-                        wpm.first { it != currentWpm }
-                    } else {
-                        mutableWpm.first { it != currentWpm }
-                    }
-                }
+                val watcher = async { mutableWpm.first { it != currentWpm } }
                 try {
                     select<Boolean> {
                         sleeper.onAwait { true }
