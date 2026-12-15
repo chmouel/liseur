@@ -557,12 +557,15 @@ hack/release --no-play --rc   # skip Google Play testing tracks
 
 ### Nightly builds
 
-`.github/workflows/nightly.yml` runs at 03:17 UTC. When its full Gradle
-checks pass on `main`'s head and something under `app/`, `gradle/`
-or the Gradle build files changed since the last nightly (or the last
-final release, if newer), it publishes a signed GitHub prerelease and
-puts the bundle on Play's internal track only. To cut one by hand, even
-without a change:
+`.github/workflows/nightly.yml` runs at 03:17 UTC. It never waits for a
+Gradle build in flight: it reuses the newest completed full build of
+`main` that succeeded and whose shipping files are unchanged up to
+`main`'s head. When such a build exists and something under `app/`,
+`gradle/` or the Gradle build files changed since the last nightly (or
+the last final release, if newer), it publishes a signed GitHub
+prerelease and puts the bundle on Play's internal track only. A head
+whose build is still running, or red, has no green ancestor to reuse and
+that night is skipped. To cut one by hand, even without a change:
 
 ```bash
 gh workflow run nightly.yml -f force=true
@@ -571,7 +574,8 @@ gh workflow run nightly.yml -f force=true
 - `hack/release --nightly` does the deciding, bumping and tagging, then
   the workflow calls `release.yml` with the tag (a tag pushed with the
   workflow token starts no run of its own). It runs no Gradle checks;
-  the nightly workflow's checks and the release build cover that.
+  the reused green `build.yml` run is the gate, and the release build
+  itself is the last line.
 - Tags are `vX.Y.Z-nightly.YYYYMMDD` (UTC date), where X.Y.Z is the
   next patch or a newer version that already has RCs. A further nightly
   of the same version on the same UTC day adds a counter:

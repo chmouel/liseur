@@ -27,7 +27,7 @@ jobs:
     name: Tag the nightly
     if: github.repository == 'chmouel/liseur'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
     permissions:
       contents: write
       actions: read
@@ -39,35 +39,25 @@ jobs:
           ref: main
           fetch-depth: 0
 
+      # Never waits for a run in flight: it reuses the newest *completed,
+      # successful* full main build whose shipping files are identical to
+      # HEAD, which is all a nightly needs to ship. A push whose build is
+      # still running, or red, leaves nothing to reuse and the night is
+      # skipped rather than delaying the tag by up to half an hour.
       - name: Verify the main build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          sha=$(git rev-parse HEAD)
-          run_id=''
-          for attempt in {1..12}; do
-            run_id=$(gh run list --workflow build.yml --commit "$sha" --event push \
-              --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-            [[ -z "$run_id" ]] || break
-            printf 'Waiting for the main build for %s (%d/12).\n' "$sha" "$attempt"
-            sleep 10
-          done
-          if [[ -z "$run_id" ]]; then
-            printf 'No main build found for %s.\n' "$sha" >&2
-            exit 1
-          fi
-          gh run watch "$run_id" --exit-status
-
           validated_sha=''
           declare -A seen=()
-          while IFS=$'\t' read -r candidate_id candidate_sha; do
+          while IFS=$'\t' read -r candidate_id candidate_sha candidate_status candidate_conclusion; do
             [[ -z "${seen[$candidate_id]:-}" ]] || continue
             seen[$candidate_id]=1
+            [[ "$candidate_status" == completed && "$candidate_conclusion" == success ]] || continue
             git merge-base --is-ancestor "$candidate_sha" HEAD || continue
             git diff --quiet "$candidate_sha"..HEAD -- \
               app gradle gradlew gradlew.bat '*.gradle.kts' gradle.properties || continue
-            gh run watch "$candidate_id" --exit-status || continue
 
             jobs=$(gh api --paginate \
               "repos/$GITHUB_REPOSITORY/actions/runs/$candidate_id/jobs?per_page=100" \
@@ -83,10 +73,9 @@ jobs:
             validated_sha=$candidate_sha
             break
           done < <(
-            printf '%s\t%s\n' "$run_id" "$sha"
             gh run list --workflow build.yml --branch main --event push \
-              --limit 100 --json databaseId,headSha \
-              --jq '.[] | [.databaseId, .headSha] | @tsv'
+              --limit 100 --json databaseId,headSha,status,conclusion \
+              --jq '.[] | [.databaseId, .headSha, .status, .conclusion // ""] | @tsv'
           )
 
           if [[ -z "$validated_sha" ]]; then
