@@ -274,4 +274,11 @@
     <string name="drive_sync_delete_from_library_warning_local">“%1$s”将从你的 Google Drive 同步书库中移除，其已上传的 EPUB 将移至 Google Drive 回收站。此设备上的本地文件不受影响。</string>
     <string name="drive_sync_delete_from_library_confirm">从同步书库中删除</string>
     <string name="drive_sync_delete_from_library_failed">无法从同步书库中删除。请重试。</string>
+    <plurals name="rating_milestone">
+        <item quantity="other">已阅读 %1$d 小时</item>
+    </plurals>
+    <string name="rating_subtitle">与 Liseur 一起达成小小的里程碑</string>
+    <string name="rating_message">感谢你使用 Liseur 阅读。在 Google Play 上留下评价，帮助更多读者发现这款应用。</string>
+    <string name="rating_review">在 Google Play 上评价</string>
+    <string name="rating_decline">暂不</string>
 </resources>

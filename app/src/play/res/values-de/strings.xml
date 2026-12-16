@@ -283,4 +283,12 @@
     <string name="drive_sync_delete_from_library_warning_local">„%1$s“ wird aus deiner mit Google Drive synchronisierten Bibliothek entfernt und die hochgeladene EPUB-Datei in den Google-Drive-Papierkorb verschoben. Die lokale Datei auf diesem Gerät bleibt unverändert.</string>
     <string name="drive_sync_delete_from_library_confirm">Aus synchronisierter Bibliothek löschen</string>
     <string name="drive_sync_delete_from_library_failed">Das Löschen aus der synchronisierten Bibliothek ist fehlgeschlagen. Versuche es erneut.</string>
+    <plurals name="rating_milestone">
+        <item quantity="one">%1$d Stunde Lesezeit</item>
+        <item quantity="other">%1$d Stunden Lesezeit</item>
+    </plurals>
+    <string name="rating_subtitle">Ein kleiner Meilenstein mit Liseur</string>
+    <string name="rating_message">Danke, dass du mit Liseur liest. Mit einer Rezension bei Google Play hilfst du anderen, die App zu entdecken.</string>
+    <string name="rating_review">Auf Google Play bewerten</string>
+    <string name="rating_decline">Nicht jetzt</string>
 </resources>
