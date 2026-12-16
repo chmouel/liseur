@@ -26,6 +26,7 @@ import com.chmouel.liseur.data.remote.PreviewOutcome
 import com.chmouel.liseur.data.remote.RemoteAccountRepository
 import com.chmouel.liseur.data.remote.ResolveOutcome
 import com.chmouel.liseur.data.remote.ResumeConfidence
+import com.chmouel.liseur.data.remote.SPOTIFY_ENABLED
 import com.chmouel.liseur.data.remote.SeriesExtrasRepository
 import com.chmouel.liseur.data.remote.SyncPreview
 import com.chmouel.liseur.data.db.AnnotationKind
@@ -3791,7 +3792,7 @@ class ReaderViewModel(
                     userFonts = container.userFonts,
                     sessionManager = container.readingSessions,
                     requestBookSync = container::requestBookSync,
-                    refreshSpotifyOnOpen = container.liseurSync::refreshSpotifyOnOpen,
+                    refreshSpotifyOnOpen = if (SPOTIFY_ENABLED) container.liseurSync::refreshSpotifyOnOpen else { _ -> },
                     openBookHandles = container.openBookHandles,
                     usageReporting = container.usageReporting,
                     readAloud = container.readAloud,

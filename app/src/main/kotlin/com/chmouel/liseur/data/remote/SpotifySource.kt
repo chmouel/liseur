@@ -1,5 +1,8 @@
 package com.chmouel.liseur.data.remote
 
+/** Parked: hides the book details controls and skips the import when a book opens. */
+const val SPOTIFY_ENABLED = false
+
 /** An optional catalog capability. Authentication and playback stay on the server. */
 interface SpotifySource {
     suspend fun spotify(

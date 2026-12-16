@@ -48,6 +48,7 @@ import com.chmouel.liseur.R
 import com.chmouel.liseur.container
 import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.remote.RemoteHttpFailure
+import com.chmouel.liseur.data.remote.SPOTIFY_ENABLED
 import com.chmouel.liseur.data.remote.SpotifyAction
 import com.chmouel.liseur.data.remote.SpotifyPosition
 import com.chmouel.liseur.data.remote.SpotifySource
@@ -61,6 +62,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun SpotifyActions(details: BookDetails) {
+    if (!SPOTIFY_ENABLED) return
     val id = details.book.remoteUuid ?: return
     val container = LocalContext.current.container
     val localNetwork = container.localNetwork
