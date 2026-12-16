@@ -809,7 +809,7 @@ class DrivePhase6CompactionAndResilienceTest {
             }
             .map { it.d }
             .toSet()
-        assertEquals(DriveWireCodec.SUPPORTED_DOMAIN_VERSIONS.keys - setOf(DriveWireCodec.DOMAIN_VOCAB_WORD, DriveWireCodec.DOMAIN_VOCAB_OCCURRENCE, DriveWireCodec.DOMAIN_VOCAB_REVIEW), snapshotDomains)
+        assertEquals(DriveWireCodec.SUPPORTED_DOMAIN_VERSIONS.keys, snapshotDomains)
 
         val statsA = computeStats(devA.liseurDb, baseTime + 10_000_000L)
 

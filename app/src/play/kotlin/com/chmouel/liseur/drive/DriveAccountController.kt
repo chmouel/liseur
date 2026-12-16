@@ -36,10 +36,9 @@ data class LocalLibrarySummary(
     val booksCount: Int,
     val notesCount: Int,
     val readingSessionsCount: Int,
-    val vocabularyWordsCount: Int = 0,
 ) {
     val hasLocalData: Boolean
-        get() = booksCount > 0 || notesCount > 0 || readingSessionsCount > 0 || vocabularyWordsCount > 0
+        get() = booksCount > 0 || notesCount > 0 || readingSessionsCount > 0
 }
 
 /**
@@ -210,6 +209,7 @@ internal class DriveAccountController(
                             database.bookDao().observeAll(),
                         ) { pendingUploads, openConflicts, pausedCursors, _, _ ->
                             val pausedLabels = pausedCursors
+                                .filterNot { it.domain in DriveWireCodec.VOCABULARY_DOMAINS }
                                 .map { it.deviceId }
                                 .distinct()
                                 .map { devId ->
@@ -1038,8 +1038,6 @@ internal class DriveAccountController(
             booksCount = eligibleUrls.size,
             notesCount = notes,
             readingSessionsCount = sessions,
-            // Only unowned words: other accounts' vocabulary is not this library's to disclose.
-            vocabularyWordsCount = database.vocabularyDao().countForOwner(""),
         )
     }
 

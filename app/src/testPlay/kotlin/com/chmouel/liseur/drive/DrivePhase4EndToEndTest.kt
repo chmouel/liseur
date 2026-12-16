@@ -2585,19 +2585,11 @@ class DrivePhase4EndToEndTest {
     }
 
     @Test
-    fun `all v1 domains including Phase 5 are supported in DriveWireCodec while future versions pause`() {
-        val phase5Domains = listOf(
-            DriveWireCodec.DOMAIN_VOCAB_WORD,
-            DriveWireCodec.DOMAIN_VOCAB_OCCURRENCE,
-            DriveWireCodec.DOMAIN_VOCAB_REVIEW,
-            DriveWireCodec.DOMAIN_SESSION,
-        )
-        for (domain in phase5Domains) {
-            assertTrue("$domain must be supported in Phase 5", domain in DriveWireCodec.SUPPORTED_DOMAIN_VERSIONS)
-            assertEquals(DriveSchemaCheck.Supported, DriveWireCodec.checkSchema(1, mapOf(domain to 1)))
-            val futureCheck = DriveWireCodec.checkSchema(1, mapOf(domain to 2))
-            assertTrue(futureCheck is DriveSchemaCheck.UnsupportedDomains)
+    fun `vocabulary domains pause for replay while sessions remain supported`() {
+        for (domain in DriveWireCodec.VOCABULARY_DOMAINS) {
+            assertTrue(DriveWireCodec.checkSchema(1, mapOf(domain to 1)) is DriveSchemaCheck.UnsupportedDomains)
         }
+        assertEquals(DriveSchemaCheck.Supported, DriveWireCodec.checkSchema(1, mapOf(DriveWireCodec.DOMAIN_SESSION to 1)))
     }
 
     @Test
@@ -3167,7 +3159,7 @@ class DrivePhase4EndToEndTest {
             for (domain in phase4Only) {
                 deviceB.driveDb.cursors().upsert(DriveCursor(PERM_ID, "dev-a", domain, appliedSeq = 0L, pausedSchemaVersion = 1))
             }
-            // Phase 5 domain v1 pause should ALSO unpause cleanly now that Phase 5 is supported!
+            // Vocabulary remains paused even at v1.
             deviceB.driveDb.cursors().upsert(
                 DriveCursor(PERM_ID, "dev-a", DriveWireCodec.DOMAIN_VOCAB_WORD, appliedSeq = 0L, pausedSchemaVersion = 1),
             )
@@ -3192,13 +3184,12 @@ class DrivePhase4EndToEndTest {
         val summary = deviceB.changeEngine.sync()
         assertEquals(SyncOutcome.Success, summary.outcome)
 
-        // All Phase 4 + Phase 5 v1 domain pauses are cleared and records are imported from appliedSeq!
+        // Implemented domains replay from their last applied sequence.
         for (domain in listOf(
             DriveWireCodec.DOMAIN_ANNOTATION,
             DriveWireCodec.DOMAIN_METADATA,
             DriveWireCodec.DOMAIN_SERIES,
             DriveWireCodec.DOMAIN_EVALUATION,
-            DriveWireCodec.DOMAIN_VOCAB_WORD,
         )) {
             val cursor = deviceB.driveDb.cursors().get(PERM_ID, "dev-a", domain)!!
             assertNull("Expected pause cleared for $domain", cursor.pausedSchemaVersion)
@@ -3208,6 +3199,10 @@ class DrivePhase4EndToEndTest {
         assertEquals("10", deviceB.liseurDb.bookEvaluationDao().get(stubB, PersonalEvaluation.RATING)!!.value)
         assertEquals("Dune (Upgraded)", deviceB.liseurDb.bookDao().getByUrl(stubB)!!.title)
         assertEquals("Dune Upgraded Series", deviceB.liseurDb.bookDao().getByUrl(stubB)!!.userSeriesName)
+
+        val vocabulary = deviceB.driveDb.cursors().get(PERM_ID, "dev-a", DriveWireCodec.DOMAIN_VOCAB_WORD)!!
+        assertEquals(1, vocabulary.pausedSchemaVersion)
+        assertEquals(0L, vocabulary.appliedSeq)
 
         // Unsupported future version (v2) and unknown future domain cursors remain paused!
         val sessionV2Cursor = deviceB.driveDb.cursors().get(PERM_ID, "dev-a", DriveWireCodec.DOMAIN_SESSION)!!

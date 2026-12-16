@@ -6,7 +6,7 @@ title: Liseur Privacy Policy
 
 **App:** Liseur (`com.chmouel.liseur`)
 **Developer:** Chmouel Boudjnah
-**Last updated:** 12 December 2026
+**Last updated:** 16 December 2026
 
 Liseur is an open-source ebook reader with no advertising or Liseur account.
 F-Droid and GitHub builds include no PostHog SDK or usage reporting. They keep
@@ -645,7 +645,8 @@ Drive scopes:
   catalog entries, edition SHA-256 hashes, reading positions and status,
   highlights, notes, bookmarks, personal ratings and reviews, metadata
   overrides, size-capped custom covers, series membership and ordering,
-  Vocabulary Builder entries and review history, and reading sessions.
+  and reading sessions. Liseur does not sync Vocabulary Builder data
+  through Google Drive.
 - `https://www.googleapis.com/auth/drive.file` — for an app-created
   **Liseur** folder in your Drive holding only the `.epub` files you agree
   to send. EPUB upload is opt-in, and Liseur cannot access unrelated files

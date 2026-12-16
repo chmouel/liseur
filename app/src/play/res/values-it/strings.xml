@@ -195,7 +195,7 @@
     <string name="drive_sync_connecting">Connessione a Google Drive…</string>
     <string name="drive_sync_needs_reconnect_detail">L\'autorizzazione di Google Drive è scaduta o è stata revocata. Riconnettiti per riprendere la sincronizzazione.</string>
     <string name="drive_sync_switch_title">Sincronizzare con %1$s?</string>
-    <string name="drive_sync_switch_body_summary">Liseur sincronizzerà la libreria locale con %1$s: %2$s, %3$s, %4$s e %5$s.</string>
+    <string name="drive_sync_switch_body_summary">Liseur sincronizzerà la libreria locale con %1$s: %2$s, %3$s e %4$s.</string>
     <string name="drive_sync_switch_body_keep_previous">Il tuo account precedente (%1$s) rimarrà in pausa su questo dispositivo mantenendo il proprio stato di sincronizzazione.</string>
     <string name="drive_sync_switch_body_disconnect_server">Il server di libri attuale verrà disconnesso. I libri scaricati, la cronologia di lettura e i cataloghi di sola consultazione verranno conservati.</string>
     <string name="drive_sync_switch_confirm">Sincronizza con questo account</string>
@@ -206,6 +206,7 @@
     <string name="drive_sync_error_auth_failed">Impossibile autorizzare Google Drive.</string>
     <string name="drive_sync_error_token_rejected">Google Drive ha rifiutato il token di autorizzazione.</string>
     <string name="drive_sync_error_unreachable">Impossibile raggiungere Google Drive. Controlla la connessione e riprova.</string>
+    <string name="drive_sync_invalid_file">Liseur non ha potuto verificare un file di sincronizzazione di Google Drive. Alcune modifiche sono ancora in sospeso.</string>
     <string name="drive_sync_error_activate_failed">Impossibile attivare l\'account Google Drive.</string>
     <plurals name="drive_sync_books_count">
         <item quantity="one">%d libro</item>
@@ -218,10 +219,6 @@
     <plurals name="drive_sync_sessions_count">
         <item quantity="one">%d sessione di lettura</item>
         <item quantity="other">%d sessioni di lettura</item>
-    </plurals>
-    <plurals name="drive_sync_vocabulary_count">
-        <item quantity="one">%d parola salvata</item>
-        <item quantity="other">%d parole salvate</item>
     </plurals>
     <plurals name="drive_sync_pending_uploads_count">
         <item quantity="one">%d caricamento in sospeso</item>

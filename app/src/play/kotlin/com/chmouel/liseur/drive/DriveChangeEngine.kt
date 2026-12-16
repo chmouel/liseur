@@ -11,8 +11,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONException
 import org.json.JSONObject
 
 /** Result of a `drive.appdata` sync run. */
@@ -30,6 +32,12 @@ internal data class DriveSyncRunSummary(
 )
 
 private const val OVERSIZED_REPORT_LIMIT = 5
+
+internal const val MALFORMED_DRIVE_FILE = "malformed_drive_file"
+
+private class InactiveDriveAccount : Exception()
+private class MalformedDriveFile : Exception()
+private data class PullResult(val appliedDeltas: Int, val malformed: Boolean)
 
 private data class PublishResult(val batches: Int, val oversized: List<String> = emptyList())
 
@@ -212,6 +220,11 @@ internal class DriveChangeEngine(
         while (true) {
             try {
                 return block(currentToken)
+            } catch (_: InactiveDriveAccount) {
+                return DriveSyncRunSummary(SyncOutcome.NotApplicable)
+            } catch (_: MalformedDriveFile) {
+                accounts.recordError(permissionId, MALFORMED_DRIVE_FILE)
+                return DriveSyncRunSummary(SyncOutcome.Failure(SyncFailure.Malformed))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: DriveAuthExpiredException) {
@@ -287,7 +300,7 @@ internal class DriveChangeEngine(
         }
 
         // 1. Pull remote state (bootstrap or incremental changes.list).
-        val appliedDeltas = if (account.startPageToken.isNullOrBlank() || forceManifestRescan || needsBootstrapForUnpaused) {
+        val pull = if (account.startPageToken.isNullOrBlank() || forceManifestRescan || needsBootstrapForUnpaused) {
             bootstrapPull(permissionId, localDeviceId, accessToken)
         } else {
             try {
@@ -373,7 +386,7 @@ internal class DriveChangeEngine(
             return DriveSyncRunSummary(SyncOutcome.NotApplicable)
         }
 
-        val paused = cursors.pausedForAccount(permissionId).isNotEmpty()
+        val paused = cursors.pausedForAccount(permissionId).any { it.domain !in DriveWireCodec.VOCABULARY_DOMAINS }
         val compacted = compaction.compacted || (pendingRecovery?.compacted == true)
         val prunedDeltas = compaction.prunedDeltaCount + (pendingRecovery?.prunedDeltaCount ?: 0)
         val prunedParts = compaction.prunedSnapshotPartCount + (pendingRecovery?.prunedSnapshotPartCount ?: 0)
@@ -386,7 +399,7 @@ internal class DriveChangeEngine(
             )
             return DriveSyncRunSummary(
                 outcome = SyncOutcome.Partial(SyncFailure.Forbidden),
-                appliedDeltas = appliedDeltas,
+                appliedDeltas = pull.appliedDeltas,
                 publishedBatches = published.batches,
                 pausedBySchemaVersion = paused,
                 oversizedRecords = published.oversized,
@@ -396,13 +409,23 @@ internal class DriveChangeEngine(
                 compactionError = compaction.failureReason,
             )
         }
-        accounts.recordSuccess(permissionId, clock())
-        if (compaction.failureReason != null) {
-            accounts.recordError(permissionId, compaction.failureReason)
+        val outcome = if (pull.malformed) {
+            accounts.recordError(permissionId, MALFORMED_DRIVE_FILE)
+            if (pull.appliedDeltas > 0 || published.batches > 0) {
+                SyncOutcome.Partial(SyncFailure.Malformed)
+            } else {
+                SyncOutcome.Failure(SyncFailure.Malformed)
+            }
+        } else {
+            accounts.recordSuccess(permissionId, clock())
+            if (compaction.failureReason != null) {
+                accounts.recordError(permissionId, compaction.failureReason)
+            }
+            SyncOutcome.Success
         }
         return DriveSyncRunSummary(
-            outcome = SyncOutcome.Success,
-            appliedDeltas = appliedDeltas,
+            outcome = outcome,
+            appliedDeltas = pull.appliedDeltas,
             publishedBatches = published.batches,
             pausedBySchemaVersion = paused,
             compacted = compacted,
@@ -414,6 +437,11 @@ internal class DriveChangeEngine(
 
     private suspend fun isAccountActive(permissionId: String): Boolean =
         accounts.get(permissionId)?.state == DriveAccount.STATE_ACTIVE
+
+    private suspend fun requireActiveAccount(permissionId: String) {
+        currentCoroutineContext().ensureActive()
+        if (!isAccountActive(permissionId)) throw InactiveDriveAccount()
+    }
 
     /**
      * First-connection / expired-token bootstrap (ADR-0078):
@@ -427,7 +455,7 @@ internal class DriveChangeEngine(
         permissionId: String,
         localDeviceId: String,
         accessToken: String,
-    ): Int {
+    ): PullResult {
         // Step 1: capture startPageToken BEFORE listing so concurrent writes aren't missed.
         val pendingStartPageToken = driveApi.getStartPageToken(accessToken)
 
@@ -491,7 +519,7 @@ internal class DriveChangeEngine(
         )
 
         // Step 5: commit startPageToken ONLY after all DB writes succeed.
-        accounts.updateStartPageToken(permissionId, pendingStartPageToken)
+        if (!applied.malformed) accounts.updateStartPageToken(permissionId, pendingStartPageToken)
         return applied
     }
 
@@ -504,7 +532,7 @@ internal class DriveChangeEngine(
         localDeviceId: String,
         accessToken: String,
         startToken: String,
-    ): Int {
+    ): PullResult {
         var pageToken: String? = startToken
         var newStartPageToken: String? = null
 
@@ -542,7 +570,9 @@ internal class DriveChangeEngine(
 
         val applied = processDiscoveredRemoteDevices(permissionId, localDeviceId, accessToken)
 
-        newStartPageToken?.let { accounts.updateStartPageToken(permissionId, it) }
+        if (!applied.malformed && newStartPageToken != null) {
+            accounts.updateStartPageToken(permissionId, newStartPageToken)
+        }
         return applied
     }
 
@@ -566,7 +596,8 @@ internal class DriveChangeEngine(
             return null
         }
         val parsed = runCatching { DriveWireCodec.decodeManifest(bytes.toString(Charsets.UTF_8)) }.getOrNull()
-            ?: return null
+            ?: throw MalformedDriveFile()
+        if (parsed.deviceId != remoteDeviceId) throw MalformedDriveFile()
         observeRemoteHlc(permissionId, parsed.updatedHlc)
         devices.upsert(
             DriveDevice(
@@ -598,8 +629,9 @@ internal class DriveChangeEngine(
         permissionId: String,
         localDeviceId: String,
         accessToken: String,
-    ): Int {
+    ): PullResult {
         var appliedCount = 0
+        var malformed = false
 
         // Discover remote device IDs from manifests and delta files.
         val manifestsByDevice = files.byKind(permissionId, DriveFile.KIND_MANIFEST)
@@ -621,7 +653,7 @@ internal class DriveChangeEngine(
             var appliedAnyRecordThisPass = false
             var advancedAnyCursorThisPass = false
 
-            for (remoteDeviceId in devicesToVisit) {
+            suspend fun processDevice(remoteDeviceId: String) {
                 var manifest = parsedManifests[remoteDeviceId]
                 val manifestFile = manifestsByDevice[remoteDeviceId]
                 if (isFirstPass && manifestFile != null) {
@@ -634,7 +666,7 @@ internal class DriveChangeEngine(
 
                 // Skip downloading snapshot/deltas if the whole device stream is paused due to schemaVersion.
                 val streamCursor = cursors.get(permissionId, remoteDeviceId, DriveWireCodec.STREAM_PAUSE_DOMAIN)
-                if (streamCursor?.pausedSchemaVersion != null) continue
+                if (streamCursor?.pausedSchemaVersion != null) return
 
                 // If manifest advertises a snapshot ahead of our cursor, ingest it idempotently.
                 // If a snapshot part returns 404 (pruned concurrently), re-read the manifest once and retry.
@@ -679,13 +711,13 @@ internal class DriveChangeEngine(
 
                 // Re-check stream pause in case snapshot triggered it.
                 if (cursors.get(permissionId, remoteDeviceId, DriveWireCodec.STREAM_PAUSE_DOMAIN)?.pausedSchemaVersion != null) {
-                    continue
+                    return
                 }
 
                 val deltaFiles = files.byDeviceAndKind(permissionId, remoteDeviceId, DriveFile.KIND_DELTA)
                     .filter { !it.trashed && it.seq != null && it.seq > 0L }
                     .sortedBy { it.seq }
-                if (deltaFiles.isEmpty()) continue
+                if (deltaFiles.isEmpty()) return
 
                 var startingCursor = minAppliedSeq(permissionId, remoteDeviceId)
                 var expectedNextSeq = startingCursor + 1L
@@ -735,7 +767,8 @@ internal class DriveChangeEngine(
                         break
                     }
                     val batch = runCatching { DriveWireCodec.decodeDeltaBatch(bytes.toString(Charsets.UTF_8)) }.getOrNull()
-                        ?: break
+                        ?: throw MalformedDriveFile()
+                    if (batch.deviceId != remoteDeviceId || batch.seq != seq) throw MalformedDriveFile()
                     observeRemoteHlc(permissionId, batch.createdHlc)
 
                     val effectiveDomains = buildMap {
@@ -800,6 +833,7 @@ internal class DriveChangeEngine(
                         }
                     var batchAdvancedAnyCursor = false
                     store.withTransaction {
+                        requireActiveAccount(permissionId)
                         for (domain in domainsToAdvance) {
                             val existing = cursors.get(permissionId, remoteDeviceId, domain)
                             val prevApplied = existing?.appliedSeq ?: 0L
@@ -829,13 +863,22 @@ internal class DriveChangeEngine(
                 }
             }
 
+            for (remoteDeviceId in devicesToVisit) {
+                try {
+                    processDevice(remoteDeviceId)
+                } catch (_: MalformedDriveFile) {
+                    // A broken stream must not block other devices or the local outbox.
+                    malformed = true
+                }
+            }
+
             if (deferredDevices.isEmpty() || !appliedAnyRecordThisPass || !advancedAnyCursorThisPass) {
                 break
             }
             isFirstPass = false
             devicesToVisit = deferredDevices.sorted()
         }
-        return appliedCount
+        return PullResult(appliedCount, malformed)
     }
 
     internal suspend fun applySnapshot(
@@ -858,11 +901,11 @@ internal class DriveChangeEngine(
                 return SnapshotApplyOutcome()
             }
             val part = runCatching { DriveWireCodec.decodeSnapshotPart(bytes.toString(Charsets.UTF_8)) }.getOrNull()
-                ?: return SnapshotApplyOutcome()
-            if (part.partCount > 0 && part.partCount != snapshot.parts.size) {
-                return SnapshotApplyOutcome()
+                ?: throw MalformedDriveFile()
+            if (part.deviceId != remoteDeviceId || part.throughSeq != snapshot.throughSeq) {
+                throw MalformedDriveFile()
             }
-            if (part.throughSeq > 0L && snapshot.throughSeq > 0L && part.throughSeq != snapshot.throughSeq) {
+            if (part.partCount > 0 && part.partCount != snapshot.parts.size) {
                 return SnapshotApplyOutcome()
             }
             observeRemoteHlc(permissionId, part.createdHlc)
@@ -925,6 +968,7 @@ internal class DriveChangeEngine(
         }
         if (allResolutions.isNotEmpty()) {
             store.withTransaction {
+                requireActiveAccount(permissionId)
                 for (res in allResolutions) {
                     if (res.d in pausedDomains || res.d !in DriveWireCodec.SUPPORTED_DOMAIN_VERSIONS) continue
                     resolutions.upsert(
@@ -964,6 +1008,7 @@ internal class DriveChangeEngine(
 
         var advancedAnyCursor = false
         store.withTransaction {
+            requireActiveAccount(permissionId)
             for (domain in DriveWireCodec.SUPPORTED_DOMAIN_VERSIONS.keys) {
                 if (domain in pausedDomains || domain in deferredDomains) continue
                 val existing = cursors.get(permissionId, remoteDeviceId, domain)
@@ -1013,6 +1058,7 @@ internal class DriveChangeEngine(
         observeHlc: Boolean = true,
         replayingHeld: Boolean = false,
     ): Boolean {
+        requireActiveAccount(permissionId)
         if (observeHlc) observeRemoteHlc(permissionId, record.hlc)
         // A malformed record is dropped, not deferred: replaying it would never make it valid.
         if (!DriveWireCodec.bodyMatchesKey(record)) return true
@@ -1562,6 +1608,32 @@ internal class DriveChangeEngine(
         }
     }
 
+    // Keep the allocated sequence even for an empty batch. A gap would stop every later delta.
+    private suspend fun removeFrozenVocabulary(entry: DriveOutbox): DriveOutbox {
+        val payload = try {
+            val json = JSONObject(entry.payload)
+            val records = if (json.has("records")) json.getJSONArray("records") else null
+            val domains = if (json.has("domains")) json.getJSONObject("domains") else null
+            var changed = false
+            if (records != null) {
+                for (i in records.length() - 1 downTo 0) {
+                    if (records.getJSONObject(i).getString("d").trim() in DriveWireCodec.VOCABULARY_DOMAINS) {
+                        records.remove(i)
+                        changed = true
+                    }
+                }
+            }
+            for (domain in DriveWireCodec.VOCABULARY_DOMAINS) {
+                if (domains?.remove(domain) != null) changed = true
+            }
+            if (!changed) return entry
+            DriveCanonicalJson.encode(json)
+        } catch (_: JSONException) {
+            throw MalformedDriveFile()
+        }
+        return entry.copy(payload = payload).also { outbox.upsert(it) }
+    }
+
     /**
      * Drains any frozen in-flight batch first (idempotent via `batchId`), then
      * builds, freezes, uploads, and acknowledges new dirty Phase 3 batches.
@@ -1577,10 +1649,10 @@ internal class DriveChangeEngine(
         // Step 1: drain any frozen in-flight batch from a previous interrupted run,
         // replaying its exact persisted ACK metadata before marking the outbox ACKED.
         while (true) {
-            val existingInFlight = outbox.inFlight(permissionId) ?: break
-            val fileId = if (existingInFlight.state == DriveOutbox.STATE_UPLOADED && !existingInFlight.fileId.isNullOrBlank()) {
-                existingInFlight.fileId
-            } else {
+            val frozen = outbox.inFlight(permissionId) ?: break
+            val uploadedId = frozen.fileId?.takeIf { frozen.state == DriveOutbox.STATE_UPLOADED && it.isNotBlank() }
+            val existingInFlight = if (uploadedId == null) removeFrozenVocabulary(frozen) else frozen
+            val fileId = uploadedId ?: run {
                 val uploaded = driveApi.uploadAppDataJsonBatch(
                     accessToken = accessToken,
                     name = DriveWireCodec.deltaFileName(localDeviceId, existingInFlight.seq),

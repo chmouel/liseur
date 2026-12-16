@@ -519,7 +519,7 @@ class AppContainer(
             report = usageReporting::capture,
             onChanged = {
                 applicationScope.launch {
-                    if (remoteRouter.supportsVocabularySync() || librarySync.isActive()) requestFullSync()
+                    if (remoteRouter.supportsVocabularySync()) requestFullSync()
                 }
             },
         )

@@ -362,6 +362,10 @@ internal class DriveLibrarySync(
                 store.accounts().clearPendingSwitches()
             }
         }
+        stopAndDrain()
+    }
+
+    private suspend fun stopAndDrain() {
         stopWorkers()
         if (changeEngineLazy.isInitialized()) {
             changeEngine.cancelAndDrain()
@@ -662,13 +666,10 @@ internal class DriveLibrarySync(
                 store.accounts().pauseAllActive()
                 store.accounts().markPendingSwitch(previous.permissionId, previous.state)
             }
-            stopWorkers()
-            if (epubTransfersLazy.isInitialized()) {
-                epubTransfers.cancelAndDrain()
-            }
+            stopAndDrain()
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
-                if (epubTransfersLazy.isInitialized()) epubTransfers.cancelAndDrain()
+                stopAndDrain()
                 restoreAccountState(previous.permissionId, previous.state)
             }
             throw e
@@ -744,10 +745,7 @@ internal class DriveLibrarySync(
                         db.accounts().pauseAllActive()
                         db.accounts().markPendingSwitch(previous.permissionId, previous.state)
                     }
-                    stopWorkers()
-                    if (epubTransfersLazy.isInitialized()) {
-                        epubTransfers.cancelAndDrain()
-                    }
+                    stopAndDrain()
                 }
                 if (remoteAccount.current() != null) {
                     beforeServerDisconnect()
@@ -786,7 +784,7 @@ internal class DriveLibrarySync(
             } catch (e: Throwable) {
                 if (previous != null) {
                     withContext(NonCancellable) {
-                        if (epubTransfersLazy.isInitialized()) epubTransfers.cancelAndDrain()
+                        stopAndDrain()
                         val restored = db.withTransaction {
                             if (db.accounts().get(previous.permissionId)?.pendingSwitchPreviousState != previous.state) {
                                 false
