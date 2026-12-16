@@ -284,4 +284,13 @@
     <string name="drive_sync_delete_from_library_warning_local">“%1$s” será removido da sua biblioteca sincronizada no Google Drive e o EPUB enviado irá para a lixeira do Google Drive. O arquivo local neste dispositivo não será alterado.</string>
     <string name="drive_sync_delete_from_library_confirm">Excluir da biblioteca sincronizada</string>
     <string name="drive_sync_delete_from_library_failed">Não foi possível excluir da biblioteca sincronizada. Tente novamente.</string>
+    <plurals name="rating_milestone">
+        <item quantity="one">%1$d hora de leitura</item>
+        <item quantity="many">%1$d horas de leitura</item>
+        <item quantity="other">%1$d horas de leitura</item>
+    </plurals>
+    <string name="rating_subtitle">Uma pequena conquista com o Liseur</string>
+    <string name="rating_message">Agradecemos por ler com o Liseur. Sua avaliação no Google Play ajuda outros leitores a descobrir o app.</string>
+    <string name="rating_review">Avaliar no Google Play</string>
+    <string name="rating_decline">Agora não</string>
 </resources>

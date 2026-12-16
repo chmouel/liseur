@@ -303,4 +303,14 @@
     <string name="drive_sync_delete_from_library_warning_local">„%1$s“ bude odebrána z vaší knihovny synchronizované s Google Drive a její nahraný soubor EPUB bude přesunut do koše Google Drive. Místní soubor na tomto zařízení zůstane nedotčen.</string>
     <string name="drive_sync_delete_from_library_confirm">Smazat ze synchronizované knihovny</string>
     <string name="drive_sync_delete_from_library_failed">Nepodařilo se smazat ze synchronizované knihovny. Zkuste to znovu.</string>
+    <plurals name="rating_milestone">
+        <item quantity="one">%1$d hodina čtení</item>
+        <item quantity="few">%1$d hodiny čtení</item>
+        <item quantity="many">%1$d hodiny čtení</item>
+        <item quantity="other">%1$d hodin čtení</item>
+    </plurals>
+    <string name="rating_subtitle">Malý milník s aplikací Liseur</string>
+    <string name="rating_message">Děkujeme, že čtete s aplikací Liseur. Recenze na Google Play pomůže ostatním čtenářům aplikaci objevit.</string>
+    <string name="rating_review">Napsat recenzi na Google Play</string>
+    <string name="rating_decline">Teď ne</string>
 </resources>

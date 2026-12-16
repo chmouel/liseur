@@ -291,4 +291,12 @@
     <string name="drive_sync_delete_from_library_warning_local">“%1$s” will be removed from your Google Drive synced library and its uploaded EPUB moved to Google Drive trash. The local file on this device will stay untouched.</string>
     <string name="drive_sync_delete_from_library_confirm">Delete from synced library</string>
     <string name="drive_sync_delete_from_library_failed">Could not delete it from the synced library. Try again.</string>
+    <plurals name="rating_milestone">
+        <item quantity="one">%1$d hour of reading</item>
+        <item quantity="other">%1$d hours of reading</item>
+    </plurals>
+    <string name="rating_subtitle">A little milestone with Liseur</string>
+    <string name="rating_message">Thanks for reading with Liseur. A Google Play review helps other readers discover the app.</string>
+    <string name="rating_review">Review on Google Play</string>
+    <string name="rating_decline">Not now</string>
 </resources>

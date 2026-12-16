@@ -301,4 +301,14 @@
     <string name="drive_sync_delete_from_library_warning_local">«%1$s» будет удалена из библиотеки, синхронизируемой с Google Drive, а загруженный файл EPUB перемещён в корзину Google Drive. Локальный файл на этом устройстве останется нетронутым.</string>
     <string name="drive_sync_delete_from_library_confirm">Удалить из синхронизируемой библиотеки</string>
     <string name="drive_sync_delete_from_library_failed">Не удалось удалить из синхронизируемой библиотеки. Повторите попытку.</string>
+    <plurals name="rating_milestone">
+        <item quantity="one">%1$d час чтения</item>
+        <item quantity="few">%1$d часа чтения</item>
+        <item quantity="many">%1$d часов чтения</item>
+        <item quantity="other">%1$d часа чтения</item>
+    </plurals>
+    <string name="rating_subtitle">Небольшое достижение с Liseur</string>
+    <string name="rating_message">Спасибо, что читаете с Liseur. Отзыв в Google Play поможет другим читателям узнать о приложении.</string>
+    <string name="rating_review">Оставить отзыв в Google Play</string>
+    <string name="rating_decline">Не сейчас</string>
 </resources>
