@@ -102,17 +102,20 @@ internal class DriveChangeEngine(
 
     /**
      * Cancels every in-flight `sync()` run and [withSyncLock] holder (including runs started
-     * through the shared position coordinator) and waits until the mutex is released. The
+     * through the shared position coordinator) and runs [onDrained] before another sync can start. The
      * caller's own job is never cancelled. Cancellation repeats until the mutex is free so a
      * holder that registers after the first pass cannot leave the caller waiting on it.
      */
-    suspend fun cancelAndDrain() {
+    suspend fun cancelAndDrain(onDrained: suspend () -> Unit) {
         val self = currentCoroutineContext()[Job]
         while (true) {
             activeJobs.forEach { if (it !== self) it.cancel() }
             if (runMutex.tryLock()) {
-                runMutex.unlock()
-                return
+                try {
+                    return onDrained()
+                } finally {
+                    runMutex.unlock()
+                }
             }
             delay(DRAIN_POLL_MS)
         }
@@ -481,6 +484,7 @@ internal class DriveChangeEngine(
         val epubs = driveApi.listDriveEpubFiles(accessToken)
         val missingEpubFileIds = mutableListOf<String>()
         store.withTransaction {
+            requireActiveAccount(permissionId)
             val presentEpubIds = epubs.filter { !it.trashed }.map { it.id }.toSet()
             folders.forEach { folder ->
                 files.upsert(
@@ -508,6 +512,7 @@ internal class DriveChangeEngine(
             }
         }
         for (missingFileId in missingEpubFileIds) {
+            requireActiveAccount(permissionId)
             catalogSync.handleDriveEpubRemoved(permissionId, missingFileId) { nextHlc(permissionId) }
         }
 
@@ -538,14 +543,17 @@ internal class DriveChangeEngine(
 
         while (pageToken != null) {
             val page = driveApi.listChanges(accessToken, pageToken)
+            requireActiveAccount(permissionId)
             for (change in page.changes) {
                 val file = change.file
                 if (change.removed || file == null || file.trashed) {
                     val existing = files.get(permissionId, change.fileId)
                     if (existing != null) {
-                        files.setTrashed(permissionId, change.fileId, true)
                         if (existing.kind == DriveFile.KIND_EPUB) {
+                            requireActiveAccount(permissionId)
                             catalogSync.handleDriveEpubRemoved(permissionId, change.fileId) { nextHlc(permissionId) }
+                        } else {
+                            files.setTrashed(permissionId, change.fileId, true)
                         }
                     }
                     continue
@@ -1631,7 +1639,18 @@ internal class DriveChangeEngine(
         } catch (_: JSONException) {
             throw MalformedDriveFile()
         }
-        return entry.copy(payload = payload).also { outbox.upsert(it) }
+        val ackMetadata = entry.ackMetadataJson?.let { raw ->
+            val json = try {
+                JSONObject(raw)
+            } catch (_: JSONException) {
+                // Recovery treats unreadable acknowledgement metadata as absent.
+                return@let null
+            }
+            json.remove("vocabWordAcks")
+            json.remove("vocabReviewAcks")
+            DriveCanonicalJson.encode(json)
+        }
+        return entry.copy(payload = payload, ackMetadataJson = ackMetadata).also { outbox.upsert(it) }
     }
 
     /**
@@ -1650,9 +1669,11 @@ internal class DriveChangeEngine(
         // replaying its exact persisted ACK metadata before marking the outbox ACKED.
         while (true) {
             val frozen = outbox.inFlight(permissionId) ?: break
+            requireActiveAccount(permissionId)
             val uploadedId = frozen.fileId?.takeIf { frozen.state == DriveOutbox.STATE_UPLOADED && it.isNotBlank() }
             val existingInFlight = if (uploadedId == null) removeFrozenVocabulary(frozen) else frozen
             val fileId = uploadedId ?: run {
+                requireActiveAccount(permissionId)
                 val uploaded = driveApi.uploadAppDataJsonBatch(
                     accessToken = accessToken,
                     name = DriveWireCodec.deltaFileName(localDeviceId, existingInFlight.seq),
@@ -1663,6 +1684,7 @@ internal class DriveChangeEngine(
                         batchId = existingInFlight.batchId,
                     ),
                 )
+                requireActiveAccount(permissionId)
                 outbox.markUploaded(permissionId, existingInFlight.seq, uploaded.id)
                 uploaded.id
             }
@@ -1708,6 +1730,7 @@ internal class DriveChangeEngine(
                 acks = ackMeta.sessionAcks,
             )
             store.withTransaction {
+                requireActiveAccount(permissionId)
                 if (recoveredRecords.isNotEmpty()) {
                     workIdentity.markPublished(permissionId, recoveredRecords)
                     catalogSync.markPublished(permissionId, recoveredRecords)
@@ -1847,6 +1870,7 @@ internal class DriveChangeEngine(
             }
             val createdHlc = nextHlc(permissionId)
             val frozen = store.withTransaction {
+                requireActiveAccount(permissionId)
                 val account = requireNotNull(accounts.get(permissionId))
                 val seq = account.nextSeq
                 val batchId = DriveCanonicalJson.batchId(localDeviceId, seq)
@@ -1883,6 +1907,7 @@ internal class DriveChangeEngine(
                 continue
             }
 
+            requireActiveAccount(permissionId)
             val uploaded = driveApi.uploadAppDataJsonBatch(
                 accessToken = accessToken,
                 name = DriveWireCodec.deltaFileName(localDeviceId, frozen.seq),
@@ -1893,6 +1918,7 @@ internal class DriveChangeEngine(
                     batchId = frozen.batchId,
                 ),
             )
+            requireActiveAccount(permissionId)
             outbox.markUploaded(permissionId, frozen.seq, uploaded.id)
 
             // Commit liseur.db acks first (Transaction 1), then drive_sync.db (Transaction 2).
@@ -1932,6 +1958,7 @@ internal class DriveChangeEngine(
                 acks = chunkSessionAcks,
             )
             store.withTransaction {
+                requireActiveAccount(permissionId)
                 workIdentity.markPublished(permissionId, chunk)
                 catalogSync.markPublished(permissionId, chunk)
                 seriesSync?.markPublished(permissionId, chunk)
@@ -2026,6 +2053,7 @@ internal class DriveChangeEngine(
         val name = DriveWireCodec.manifestFileName(localDeviceId)
 
         val existingFileId = account.manifestFileId ?: findExistingOwnManifestFileId(permissionId, localDeviceId, accessToken)
+        requireActiveAccount(permissionId)
         val resultFile = if (existingFileId != null) {
             try {
                 driveApi.updateFileMedia(
