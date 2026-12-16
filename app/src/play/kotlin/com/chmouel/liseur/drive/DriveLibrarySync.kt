@@ -36,6 +36,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -230,7 +232,7 @@ internal class DriveLibrarySync(
         )
     }
 
-    private val changeEngineLazy = lazy {
+    internal val changeEngine: DriveChangeEngine by lazy {
         DriveChangeEngine(
             store = store,
             driveApi = this.driveApi,
@@ -251,8 +253,6 @@ internal class DriveLibrarySync(
             clock = clock,
         )
     }
-
-    internal val changeEngine: DriveChangeEngine by changeEngineLazy
 
     private val epubTransfersLazy = lazy {
         DriveEpubTransferManager(
@@ -354,24 +354,27 @@ internal class DriveLibrarySync(
         return queued
     }
 
-    override suspend fun deactivate() {
+    override suspend fun deactivate() = pauseAndDrain()
+
+    private suspend fun pauseAndDrain(previous: DriveAccount? = null) {
         if (hasStore()) {
-            store.withTransaction {
-                store.accounts().pauseAllActive()
-                // An intentional disconnect must not look like an abandoned switch at startup.
-                store.accounts().clearPendingSwitches()
+            // Hold the sync lock through the pause. A record can span both databases,
+            // so checking the active account before its first write alone is insufficient.
+            changeEngine.cancelAndDrain {
+                store.withTransaction {
+                    store.accounts().pauseAllActive()
+                    if (previous != null) {
+                        store.accounts().markPendingSwitch(previous.permissionId, previous.state)
+                    } else {
+                        store.accounts().clearPendingSwitches()
+                    }
+                }
             }
         }
-        stopAndDrain()
-    }
-
-    private suspend fun stopAndDrain() {
         stopWorkers()
-        if (changeEngineLazy.isInitialized()) {
-            changeEngine.cancelAndDrain()
-        }
         if (epubTransfersLazy.isInitialized()) {
-            epubTransfers.cancelAndDrain()
+            withContext(NonCancellable) { epubTransfers.cancelAndDrain() }
+            currentCoroutineContext().ensureActive()
         }
     }
 
@@ -662,14 +665,9 @@ internal class DriveLibrarySync(
     internal suspend fun pauseForPendingSwitch(previous: DriveAccount) {
         if (!hasStore()) return
         try {
-            store.withTransaction {
-                store.accounts().pauseAllActive()
-                store.accounts().markPendingSwitch(previous.permissionId, previous.state)
-            }
-            stopAndDrain()
+            pauseAndDrain(previous)
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
-                stopAndDrain()
                 restoreAccountState(previous.permissionId, previous.state)
             }
             throw e
@@ -741,11 +739,7 @@ internal class DriveLibrarySync(
             val previous = db.accounts().active()?.takeIf { it.permissionId != permissionId }
             try {
                 if (previous != null) {
-                    db.withTransaction {
-                        db.accounts().pauseAllActive()
-                        db.accounts().markPendingSwitch(previous.permissionId, previous.state)
-                    }
-                    stopAndDrain()
+                    pauseAndDrain(previous)
                 }
                 if (remoteAccount.current() != null) {
                     beforeServerDisconnect()
@@ -784,7 +778,6 @@ internal class DriveLibrarySync(
             } catch (e: Throwable) {
                 if (previous != null) {
                     withContext(NonCancellable) {
-                        stopAndDrain()
                         val restored = db.withTransaction {
                             if (db.accounts().get(previous.permissionId)?.pendingSwitchPreviousState != previous.state) {
                                 false

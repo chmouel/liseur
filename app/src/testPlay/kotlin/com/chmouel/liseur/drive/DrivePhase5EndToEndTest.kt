@@ -51,9 +51,11 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.KeyGenerator
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -187,9 +189,16 @@ class DrivePhase5EndToEndTest {
         deviceB.connect(PERM_A, "a@example.com")
         val entered = CompletableDeferred<Unit>()
         val gate = CompletableDeferred<Unit>()
+        var activeWhileDraining: String? = null
         serverA.beforeDeltaDownload = {
             entered.complete(Unit)
-            gate.await()
+            try {
+                gate.await()
+            } finally {
+                withContext(NonCancellable) {
+                    activeWhileDraining = deviceB.driveDb.accounts().active()?.permissionId
+                }
+            }
         }
         val pull = async { deviceB.changeEngine.sync() }
         entered.await()
@@ -201,6 +210,7 @@ class DrivePhase5EndToEndTest {
             deviceB.connect(PERM_B, "b@example.com")
             assertTrue(pull.isCancelled)
             assertFalse(deviceB.changeEngine.isSyncLockHeld)
+            assertEquals(PERM_A, activeWhileDraining)
         } finally {
             gate.complete(Unit)
             pull.join()
@@ -223,6 +233,38 @@ class DrivePhase5EndToEndTest {
     }
 
     @Test
+    fun `a late rescan cannot remove an EPUB for a paused account`() = runTest {
+        deviceA.connect(PERM_A, "a@example.com")
+        val db = deviceA.driveDb
+        val file = DriveFile(PERM_A, "missing", "book.epub", DriveFile.KIND_EPUB)
+        db.files().upsert(file)
+        serverA.beforeEpubListing = { db.accounts().pauseAllActive() }
+        assertEquals(SyncOutcome.NotApplicable, deviceA.changeEngine.sync().outcome)
+        assertEquals(file, db.files().get(PERM_A, file.fileId))
+        assertNull(db.accounts().get(PERM_A)?.startPageToken)
+    }
+
+    @Test
+    fun `a pause during a new or retried upload leaves the same batch pending until resume`() = runTest {
+        deviceA.connect(PERM_A, "a@example.com")
+        seedBook(deviceA, "pending.epub", "9780441172719", "Dune", "Frank Herbert")
+        val db = deviceA.driveDb
+        serverA.beforeBatchResponse = { db.accounts().pauseAllActive() }
+        repeat(2) {
+            assertEquals(SyncOutcome.NotApplicable, deviceA.changeEngine.sync().outcome)
+            val pending = db.outbox().forAccount(PERM_A).single()
+            assertEquals(DriveOutbox.STATE_BUILT, pending.state)
+            assertEquals(1L, pending.seq)
+            db.accounts().setState(PERM_A, DriveAccount.STATE_ACTIVE)
+        }
+        serverA.beforeBatchResponse = {}
+        assertEquals(SyncOutcome.Success, deviceA.changeEngine.sync().outcome)
+        val delivered = db.outbox().forAccount(PERM_A).single()
+        assertEquals(DriveOutbox.STATE_ACKED, delivered.state)
+        assertEquals(serverA.findAppDataFileByBatchId("token", delivered.batchId)?.id, delivered.fileId)
+    }
+
+    @Test
     fun `upgrade strips vocabulary from frozen deltas without losing other records or leaving a sequence gap`() = runTest {
         val original = publishBook()
         val word = deliveredWordRecords("neige")
@@ -238,10 +280,20 @@ class DrivePhase5EndToEndTest {
                 deviceId = "dev-b", seq = seq, batchId = DriveCanonicalJson.batchId("dev-b", seq),
                 records = records, domains = records.associate { it.d to 1 },
             )
+            val acks = if (seq == 1L) {
+                DriveOutboxAckMetadata(vocabWordAcks = listOf(
+                    DriveVocabWordAckMeta("fr", "neige", 1L, word.k, word.fp, null, false),
+                ))
+            } else {
+                DriveOutboxAckMetadata(vocabReviewAcks = listOf(
+                    DriveVocabReviewAckMeta("review-1", 1L, "fr", "neige", review.fp, false),
+                ))
+            }
             db.outbox().upsert(
                 DriveOutbox(
                     PERM_A, seq, batch.batchId, DriveWireCodec.encodeDeltaBatch(batch),
                     DriveOutbox.STATE_BUILT, createdAt = 1L,
+                    ackMetadataJson = DriveWireCodec.encodeOutboxAckMetadata(acks),
                 ),
             )
         }
@@ -251,6 +303,9 @@ class DrivePhase5EndToEndTest {
         for (seq in 1L..2L) {
             val entry = requireNotNull(db.outbox().get(PERM_A, seq))
             assertEquals(DriveOutbox.STATE_ACKED, entry.state)
+            val acks = DriveWireCodec.decodeOutboxAckMetadata(requireNotNull(entry.ackMetadataJson))
+            assertTrue(acks.vocabWordAcks.isEmpty())
+            assertTrue(acks.vocabReviewAcks.isEmpty())
             val uploaded = serverA.downloadMedia("token", requireNotNull(entry.fileId)).decodeToString()
             assertEquals(entry.payload, uploaded)
             val batch = DriveWireCodec.decodeDeltaBatch(uploaded)
@@ -3300,9 +3355,13 @@ class DrivePhase5EndToEndTest {
             files.values.filter { it.space == "drive" && it.meta.mimeType == DriveRestClient.FOLDER_MIME_TYPE && !it.meta.trashed }
                 .map { it.meta }
 
-        override suspend fun listDriveEpubFiles(accessToken: String): List<DriveRemoteFile> =
-            files.values.filter { it.space == "drive" && it.meta.appProperties["liseurKind"] == DriveFile.KIND_EPUB && !it.meta.trashed }
+        var beforeEpubListing: suspend () -> Unit = {}
+
+        override suspend fun listDriveEpubFiles(accessToken: String): List<DriveRemoteFile> {
+            beforeEpubListing()
+            return files.values.filter { it.space == "drive" && it.meta.appProperties["liseurKind"] == DriveFile.KIND_EPUB && !it.meta.trashed }
                 .map { it.meta }
+        }
 
         override suspend fun ensureLiseurFolder(accessToken: String): LiseurFolderResolution {
             val existing = listLiseurFolders(accessToken)
@@ -3349,6 +3408,8 @@ class DrivePhase5EndToEndTest {
             return updated
         }
 
+        var beforeBatchResponse: suspend () -> Unit = {}
+
         override suspend fun uploadAppDataJsonBatch(
             accessToken: String,
             name: String,
@@ -3356,10 +3417,10 @@ class DrivePhase5EndToEndTest {
             appProperties: Map<String, String>,
         ): DriveRemoteFile {
             val batchId = appProperties["batchId"]
-            if (batchId != null) {
-                findAppDataFileByBatchId(accessToken, batchId)?.let { return it }
-            }
-            return createAppDataFile(accessToken, name, "application/json", jsonPayload, appProperties)
+            val file = batchId?.let { findAppDataFileByBatchId(accessToken, it) }
+                ?: createAppDataFile(accessToken, name, "application/json", jsonPayload, appProperties)
+            beforeBatchResponse()
+            return file
         }
 
         var beforeDeltaDownload: suspend () -> Unit = {}
