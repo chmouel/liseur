@@ -1617,7 +1617,8 @@ internal class DriveChangeEngine(
     }
 
     // Keep the allocated sequence even for an empty batch. A gap would stop every later delta.
-    private suspend fun removeFrozenVocabulary(entry: DriveOutbox): DriveOutbox {
+    private suspend fun prepareFrozenBatch(entry: DriveOutbox, accessToken: String): DriveOutbox {
+        if (entry.state == DriveOutbox.STATE_UPLOADED && !entry.fileId.isNullOrBlank()) return entry
         val payload = try {
             val json = JSONObject(entry.payload)
             val records = if (json.has("records")) json.getJSONArray("records") else null
@@ -1638,6 +1639,14 @@ internal class DriveChangeEngine(
             DriveCanonicalJson.encode(json)
         } catch (_: JSONException) {
             throw MalformedDriveFile()
+        }
+        // A crash after the remote commit can leave an already published batch in BUILT.
+        // Keep its actual payload so compaction knows which records still need replay.
+        val existing = driveApi.findAppDataFileByBatchId(accessToken, entry.batchId)
+        requireActiveAccount(entry.permissionId)
+        if (existing != null) {
+            outbox.markUploaded(entry.permissionId, entry.seq, existing.id)
+            return entry.copy(state = DriveOutbox.STATE_UPLOADED, fileId = existing.id)
         }
         val ackMetadata = entry.ackMetadataJson?.let { raw ->
             val json = try {
@@ -1670,9 +1679,10 @@ internal class DriveChangeEngine(
         while (true) {
             val frozen = outbox.inFlight(permissionId) ?: break
             requireActiveAccount(permissionId)
-            val uploadedId = frozen.fileId?.takeIf { frozen.state == DriveOutbox.STATE_UPLOADED && it.isNotBlank() }
-            val existingInFlight = if (uploadedId == null) removeFrozenVocabulary(frozen) else frozen
-            val fileId = uploadedId ?: run {
+            val existingInFlight = prepareFrozenBatch(frozen, accessToken)
+            val fileId = existingInFlight.fileId?.takeIf {
+                existingInFlight.state == DriveOutbox.STATE_UPLOADED && it.isNotBlank()
+            } ?: run {
                 requireActiveAccount(permissionId)
                 val uploaded = driveApi.uploadAppDataJsonBatch(
                     accessToken = accessToken,

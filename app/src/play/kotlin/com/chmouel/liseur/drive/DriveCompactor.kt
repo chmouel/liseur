@@ -60,7 +60,7 @@ internal class DriveOversizedSnapshotPartException(
  *   or `>= deltaBytesThreshold` (default 2 MiB) of deltas since its last snapshot.
  * - Emits multi-part snapshot JSON files strictly bounded by [maxPartBytes] (default 4 MiB)
  *   covering all live records, durable tombstones (`OP_DEL`), and resolution records
- *   authored by this device across all 12 domains, PLUS the uncapped top-level
+ *   authored by this device across supported domains, plus the uncapped top-level
  *   `resolutions` array preserving every durable `drive_resolution` row authored by
  *   this device outside the 64-entry `anc` cap, preserving `resRefs` and vocabulary
  *   delete `observed` vectors.
@@ -220,18 +220,26 @@ internal class DriveCompactor(
             return earlyResult()
         }
 
-        suspend fun exceedsThreshold(acct: DriveAccount): Boolean {
+        val disabledVocabulary = DriveWireCodec.VOCABULARY_DOMAINS - DriveWireCodec.SUPPORTED_DOMAIN_VERSIONS.keys
+        suspend fun readyToCompact(acct: DriveAccount): Boolean {
             val ackedSinceSnapshot = outbox.ackedAfter(permissionId, acct.snapshotThroughSeq)
                 .filter { it.seq <= throughSeq }
             val deltaCountSinceSnapshot = maxOf(acct.deltasSinceSnapshot, ackedSinceSnapshot.size)
             val deltaBytesSinceSnapshot = ackedSinceSnapshot.sumOf {
                 it.payload.toByteArray(Charsets.UTF_8).size.toLong()
             }
-            return deltaCountSinceSnapshot >= deltaCountThreshold ||
-                deltaBytesSinceSnapshot >= deltaBytesThreshold
+            if (deltaCountSinceSnapshot < deltaCountThreshold && deltaBytesSinceSnapshot < deltaBytesThreshold) return false
+
+            // A snapshot replaces a contiguous prefix of the stream. It cannot cover a
+            // published vocabulary delta while this client omits vocabulary from snapshots.
+            return ackedSinceSnapshot.none { entry ->
+                if (disabledVocabulary.none { it in entry.payload }) return@none false
+                val batch = runCatching { DriveWireCodec.decodeDeltaBatch(entry.payload) }.getOrNull()
+                batch == null || batch.records.any { it.d in disabledVocabulary }
+            }
         }
 
-        if (!exceedsThreshold(account)) {
+        if (!readyToCompact(account)) {
             return earlyResult()
         }
 
@@ -265,14 +273,19 @@ internal class DriveCompactor(
                 prunedDeltas += adoptPrune.prunedDeltas
                 cachedOwnSnapshotFiles = null
                 account = accounts.get(permissionId) ?: return earlyResult()
-                if (throughSeq <= account.snapshotThroughSeq || !exceedsThreshold(account)) {
+                if (throughSeq <= account.snapshotThroughSeq || !readyToCompact(account)) {
                     return earlyResult()
                 }
             }
         }
 
-        // 1. Collect all locally authored records across all 12 domains + authored resolutions.
         val (allStates, allResolutions) = readStatesAndResolutions(permissionId)
+        // Older published vocabulary may already exist only in the current snapshot.
+        val authoredVocabulary = disabledVocabulary.map { AUTHORED_DOMAIN_PREFIX + it }
+        if (allStates.any { it.domain in authoredVocabulary }) return earlyResult()
+        if (allStates.any { it.domain in disabledVocabulary && it.publishedFp != null && it.originDeviceId == null }) {
+            return earlyResult()
+        }
         // A key whose current version is unpublished (new, dirty or held by a conflict) would be
         // omitted while the covered sequence advances, losing its last published version.
         if (allStates.any {
