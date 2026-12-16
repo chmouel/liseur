@@ -6,6 +6,13 @@ fingerprinting rules, Room entity/column mappings, crash-recovery invariants,
 and two-device acceptance test matrix for Liseur's Play-only Google Drive sync
 (`drive.appdata` + `drive.file`).
 
+The current client leaves vocabulary out of Drive sync. Sections 4.9–4.11
+describe the wire format used by earlier builds. The client pauses those
+domains for replay and removes vocabulary records from unsent batches,
+keeping their sequence numbers even when no records remain. If an earlier
+upload reached Drive before the app saved its receipt, retrying reuses the
+existing file by batch ID. It does not replace or erase that remote copy.
+
 ---
 
 ## 1. Shared Primitives & Canonical Rules
@@ -144,9 +151,6 @@ new token (ADR 0078, Change feed).
     "furthest": 1,
     "annotation": 1,
     "evaluation": 1,
-    "vocabWord": 1,
-    "vocabOccurrence": 1,
-    "vocabReview": 1,
     "session": 1
   },
   "epubFolder": {
@@ -342,9 +346,6 @@ against `manifest.snapshot.parts[].sha256` before parsing.
     "furthest": 1,
     "annotation": 1,
     "evaluation": 1,
-    "vocabWord": 1,
-    "vocabOccurrence": 1,
-    "vocabReview": 1,
     "session": 1
   },
   "records": [

@@ -499,7 +499,7 @@ internal fun DriveSettingsSection(
                 ?: state.errorMessage?.takeIf { it.isNotBlank() }
                 ?: state.account?.lastError?.takeIf {
                     state.account?.state != DriveAccount.STATE_NEEDS_RECONNECT
-                }
+                }?.let { if (it == MALFORMED_DRIVE_FILE) stringResource(R.string.drive_sync_invalid_file) else it }
             AnimatedVisibility(
                 visible = !errorText.isNullOrBlank(),
                 enter = if (eInk) EnterTransition.None else fadeIn(),
@@ -931,12 +931,6 @@ private fun DriveAccountSwitchDialog(
         confirmation.localSummary.readingSessionsCount,
     )
 
-    val vocabularyLabel = pluralStringResource(
-        R.plurals.drive_sync_vocabulary_count,
-        confirmation.localSummary.vocabularyWordsCount,
-        confirmation.localSummary.vocabularyWordsCount,
-    )
-
     AlertDialog(
         onDismissRequest = { if (!busy) onCancel() },
         title = { Text(stringResource(R.string.drive_sync_switch_title, confirmation.targetDisplayName)) },
@@ -949,7 +943,6 @@ private fun DriveAccountSwitchDialog(
                         booksLabel,
                         notesLabel,
                         sessionsLabel,
-                        vocabularyLabel,
                     ),
                 )
                 if (confirmation.isAccountSwitch && confirmation.previousAccount != null) {

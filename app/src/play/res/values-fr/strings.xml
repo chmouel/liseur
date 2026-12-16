@@ -195,7 +195,7 @@
     <string name="drive_sync_connecting">Connexion à Google Drive…</string>
     <string name="drive_sync_needs_reconnect_detail">L\'autorisation Google Drive a expiré ou a été révoquée. Reconnectez-vous pour reprendre la synchronisation.</string>
     <string name="drive_sync_switch_title">Synchroniser avec %1$s ?</string>
-    <string name="drive_sync_switch_body_summary">Liseur synchronisera votre bibliothèque locale avec %1$s : %2$s, %3$s, %4$s et %5$s.</string>
+    <string name="drive_sync_switch_body_summary">Liseur synchronisera votre bibliothèque locale avec %1$s : %2$s, %3$s et %4$s.</string>
     <string name="drive_sync_switch_body_keep_previous">Votre compte précédent (%1$s) restera en pause sur cet appareil et sa progression de synchronisation sera conservée.</string>
     <string name="drive_sync_switch_body_disconnect_server">Votre serveur de livres actuel sera déconnecté. Les livres téléchargés, l\'historique de lecture et les catalogues en consultation seule seront conservés.</string>
     <string name="drive_sync_switch_confirm">Synchroniser avec ce compte</string>
@@ -206,6 +206,7 @@
     <string name="drive_sync_error_auth_failed">Impossible d\'autoriser Google Drive.</string>
     <string name="drive_sync_error_token_rejected">Google Drive a refusé le jeton d\'autorisation.</string>
     <string name="drive_sync_error_unreachable">Impossible de joindre Google Drive. Vérifiez votre connexion et réessayez.</string>
+    <string name="drive_sync_invalid_file">Liseur n’a pas pu vérifier un fichier de synchronisation Google Drive. Certaines modifications restent en attente.</string>
     <string name="drive_sync_error_activate_failed">Impossible d\'activer le compte Google Drive.</string>
     <plurals name="drive_sync_books_count">
         <item quantity="one">%d livre</item>
@@ -218,11 +219,6 @@
     <plurals name="drive_sync_sessions_count">
         <item quantity="one">%d séance de lecture</item>
         <item quantity="other">%d séances de lecture</item>
-    </plurals>
-    <plurals name="drive_sync_vocabulary_count">
-        <item quantity="one">%d mot enregistré</item>
-        <item quantity="many">%d mots enregistrés</item>
-        <item quantity="other">%d mots enregistrés</item>
     </plurals>
     <plurals name="drive_sync_pending_uploads_count">
         <item quantity="one">%d envoi en attente</item>

@@ -202,7 +202,7 @@
     <string name="drive_sync_connecting">Připojování ke Google Drive…</string>
     <string name="drive_sync_needs_reconnect_detail">Autorizace Google Drive vypršela nebo byla odvolána. Pro pokračování v synchronizaci se znovu připojte.</string>
     <string name="drive_sync_switch_title">Synchronizovat s %1$s?</string>
-    <string name="drive_sync_switch_body_summary">Liseur synchronizuje vaši místní knihovnu s %1$s: %2$s, %3$s, %4$s a %5$s.</string>
+    <string name="drive_sync_switch_body_summary">Liseur synchronizuje vaši místní knihovnu s %1$s: %2$s, %3$s a %4$s.</string>
     <string name="drive_sync_switch_body_keep_previous">Váš předchozí účet (%1$s) zůstane v tomto zařízení pozastavený a jeho stav synchronizace zůstane zachován.</string>
     <string name="drive_sync_switch_body_disconnect_server">Váš současný knižní server bude odpojen. Stažené knihy, historie čtení a katalogy jen k procházení zůstanou zachovány.</string>
     <string name="drive_sync_switch_confirm">Synchronizovat s tímto účtem</string>
@@ -213,6 +213,7 @@
     <string name="drive_sync_error_auth_failed">Google Drive se nepodařilo autorizovat.</string>
     <string name="drive_sync_error_token_rejected">Google Drive odmítl autorizační token.</string>
     <string name="drive_sync_error_unreachable">Ke Google Drive se nepodařilo připojit. Zkontrolujte připojení a zkuste to znovu.</string>
+    <string name="drive_sync_invalid_file">Liseur nemohl ověřit soubor synchronizace na Disku Google. Některé změny stále čekají na synchronizaci.</string>
     <string name="drive_sync_error_activate_failed">Účet Google Drive se nepodařilo aktivovat.</string>
     <plurals name="drive_sync_books_count">
         <item quantity="one">%d kniha</item>
@@ -231,12 +232,6 @@
         <item quantity="few">%d čtenářská sezení</item>
         <item quantity="many">%d čtenářského sezení</item>
         <item quantity="other">%d čtenářských sezení</item>
-    </plurals>
-    <plurals name="drive_sync_vocabulary_count">
-        <item quantity="one">%d uložené slovo</item>
-        <item quantity="few">%d uložená slova</item>
-        <item quantity="many">%d uloženého slova</item>
-        <item quantity="other">%d uložených slov</item>
     </plurals>
     <plurals name="drive_sync_pending_uploads_count">
         <item quantity="one">%d čekající nahrání</item>

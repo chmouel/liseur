@@ -22,6 +22,7 @@ import com.chmouel.liseur.data.db.WorkAlias
 import com.chmouel.liseur.data.library.BookRemoval
 import com.chmouel.liseur.data.liseursync.SessionUploads
 import com.chmouel.liseur.data.remote.RemoteAccountRepository
+import com.chmouel.liseur.data.remote.SyncFailure
 import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.domain.BookFingerprints
 import com.chmouel.liseur.domain.Identifier
@@ -49,6 +50,8 @@ import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.KeyGenerator
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
@@ -142,6 +145,7 @@ class DrivePhase5EndToEndTest {
             )), "token",
         )
         assertNull(deviceB.liseurDb.vocabularyDao().findWord("lune", "fr"))
+        assertEquals(0L, deviceB.driveDb.cursors().get(PERM_A, "dev-c", DriveWireCodec.DOMAIN_VOCAB_WORD)?.appliedSeq)
 
         VocabularyRepository(deviceB.liseurDb).collect(
             VocabularyLookup("soleil", "fr", null), "sun", "en", now = 1_745_000_000_000L,
@@ -158,13 +162,163 @@ class DrivePhase5EndToEndTest {
             DriveWireCodec.encodeDeltaBatch(batch).toByteArray(), DriveWireCodec.deltaAppProperties("dev-d", 1L, batch.batchId),
         )
         assertEquals(SyncOutcome.Success, deviceB.changeEngine.sync(forceManifestRescan = true).outcome)
-        assertEquals(1L, deviceB.driveDb.cursors().get(PERM_A, "dev-d", DriveWireCodec.DOMAIN_VOCAB_WORD)?.appliedSeq)
+        assertEquals(0L, deviceB.driveDb.cursors().get(PERM_A, "dev-d", DriveWireCodec.DOMAIN_VOCAB_WORD)?.appliedSeq)
         assertNull(deviceB.liseurDb.vocabularyDao().findWord("lune", "fr"))
         assertEquals("sun", deviceB.liseurDb.vocabularyDao().findWord("soleil", "fr")?.definition)
     }
 
+    private suspend fun publishBook(): DriveDeltaBatch {
+        deviceA.connect(PERM_A, "a@example.com")
+        seedBook(deviceA, "private.epub", "9780441172719", "Dune", "Frank Herbert")
+        assertEquals(SyncOutcome.Success, deviceA.changeEngine.sync().outcome)
+        return DriveWireCodec.decodeDeltaBatch(deviceA.driveDb.outbox().forAccount(PERM_A).first().payload)
+    }
 
+    @Test
+    fun `pausing for confirmation drains a suspended pull before the next account can publish`() =
+        checkSwitchDuringPull(confirm = true)
 
+    @Test
+    fun `direct activation drains a suspended pull before the next account can publish`() =
+        checkSwitchDuringPull(confirm = false)
+
+    private fun checkSwitchDuringPull(confirm: Boolean) = runTest {
+        publishBook()
+        deviceB.connect(PERM_A, "a@example.com")
+        val entered = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        serverA.beforeDeltaDownload = {
+            entered.complete(Unit)
+            gate.await()
+        }
+        val pull = async { deviceB.changeEngine.sync() }
+        entered.await()
+        try {
+            if (confirm) {
+                deviceB.driveSync.pauseForPendingSwitch(requireNotNull(deviceB.driveDb.accounts().active()))
+                assertTrue(pull.isCancelled)
+            }
+            deviceB.connect(PERM_B, "b@example.com")
+            assertTrue(pull.isCancelled)
+            assertFalse(deviceB.changeEngine.isSyncLockHeld)
+        } finally {
+            gate.complete(Unit)
+            pull.join()
+        }
+        serverA.permissionId = PERM_B
+        serverA.hideSourceDeviceFrom("dev-a", "dev-b")
+        assertEquals(SyncOutcome.Success, deviceB.changeEngine.sync().outcome)
+        assertTrue(deviceB.liseurDb.bookDao().allOnce().isEmpty())
+        assertTrue(deviceB.driveDb.outbox().forAccount(PERM_B).isEmpty())
+    }
+
+    @Test
+    fun `a paused account cannot apply a late delta even without cancellation`() = runTest {
+        publishBook()
+        deviceB.connect(PERM_A, "a@example.com")
+        serverA.beforeDeltaDownload = { deviceB.driveDb.accounts().pauseAllActive() }
+        assertEquals(SyncOutcome.NotApplicable, deviceB.changeEngine.sync().outcome)
+        assertTrue(deviceB.liseurDb.bookDao().allOnce().isEmpty())
+        assertTrue(deviceB.driveDb.cursors().forDevice(PERM_A, "dev-a").isEmpty())
+    }
+
+    @Test
+    fun `upgrade strips vocabulary from frozen deltas without losing other records or leaving a sequence gap`() = runTest {
+        val original = publishBook()
+        val word = deliveredWordRecords("neige")
+        val review = reviewPut("review-1", "neige", 1_746_050_000_000L)
+        val occurrence = DriveWireCodec.delRecord(DriveWireCodec.DOMAIN_VOCAB_OCCURRENCE, "private", nextTestHlc())
+        val db = deviceB.driveDb
+        deviceB.connect(PERM_A, "a@example.com")
+        val remaining = original.records.filter { it.d == DriveWireCodec.DOMAIN_CATALOG }
+        assertTrue(remaining.isNotEmpty())
+        for (seq in 1L..2L) {
+            val records = if (seq == 1L) listOf(word) else remaining + listOf(review, occurrence)
+            val batch = original.copy(
+                deviceId = "dev-b", seq = seq, batchId = DriveCanonicalJson.batchId("dev-b", seq),
+                records = records, domains = records.associate { it.d to 1 },
+            )
+            db.outbox().upsert(
+                DriveOutbox(
+                    PERM_A, seq, batch.batchId, DriveWireCodec.encodeDeltaBatch(batch),
+                    DriveOutbox.STATE_BUILT, createdAt = 1L,
+                ),
+            )
+        }
+        db.accounts().setNextSeq(PERM_A, 3L)
+        serverA.hideSourceDeviceFrom("dev-a", "dev-b")
+        assertEquals(SyncOutcome.Success, deviceB.changeEngine.sync().outcome)
+        for (seq in 1L..2L) {
+            val entry = requireNotNull(db.outbox().get(PERM_A, seq))
+            assertEquals(DriveOutbox.STATE_ACKED, entry.state)
+            val uploaded = serverA.downloadMedia("token", requireNotNull(entry.fileId)).decodeToString()
+            assertEquals(entry.payload, uploaded)
+            val batch = DriveWireCodec.decodeDeltaBatch(uploaded)
+            assertEquals(seq, batch.seq)
+            assertTrue(batch.domains.keys.none { it in DriveWireCodec.VOCABULARY_DOMAINS })
+            assertEquals(if (seq == 1L) emptyList() else remaining.map { it.fp }, batch.records.map { it.fp })
+        }
+        val manifestId = requireNotNull(db.accounts().active()?.manifestFileId)
+        val manifest = DriveWireCodec.decodeManifest(serverA.downloadMedia("token", manifestId).decodeToString())
+        assertTrue(manifest.domains.keys.none { it in DriveWireCodec.VOCABULARY_DOMAINS })
+    }
+
+    @Test
+    fun `delta identity must match file properties before applying records or advancing cursors`() = runTest {
+        val batch = publishBook()
+        deviceB.connect(PERM_A, "a@example.com")
+        val file = requireNotNull(serverA.findAppDataFileByBatchId("token", batch.batchId))
+        for (bad in listOf(batch.copy(deviceId = "other"), batch.copy(seq = 2L))) {
+            serverA.updateFileMedia("token", file.id, "application/json", DriveWireCodec.encodeDeltaBatch(bad).toByteArray(), null)
+            assertEquals(SyncOutcome.Failure(SyncFailure.Malformed), deviceB.changeEngine.sync().outcome)
+            assertTrue(deviceB.liseurDb.bookDao().allOnce().isEmpty())
+            assertTrue(deviceB.driveDb.cursors().forDevice(PERM_A, "dev-a").isEmpty())
+            assertNull(deviceB.driveDb.accounts().active()?.startPageToken)
+        }
+    }
+
+    @Test
+    fun `a mismatched delta leaves other devices and local uploads working`() = runTest {
+        val batch = publishBook()
+        val invalid = batch.copy(deviceId = "wrong")
+        serverA.createAppDataFile(
+            "token", DriveWireCodec.deltaFileName("bad-device", 1L), "application/json",
+            DriveWireCodec.encodeDeltaBatch(invalid).toByteArray(),
+            DriveWireCodec.deltaAppProperties("bad-device", 1L, DriveCanonicalJson.batchId("bad-device", 1L)),
+        )
+        deviceB.connect(PERM_A, "a@example.com")
+        seedBook(deviceB, "local.epub", "9780156027601", "Solaris", "Stanislaw Lem")
+
+        val result = deviceB.changeEngine.sync()
+        assertEquals(SyncOutcome.Partial(SyncFailure.Malformed), result.outcome)
+        assertTrue(deviceB.driveDb.cursors().forDevice(PERM_A, "bad-device").isEmpty())
+        assertNotNull(deviceB.liseurDb.bookDao().getByUrl("drive:isbn:9780441172719"))
+        assertTrue(result.publishedBatches > 0)
+        assertEquals(MALFORMED_DRIVE_FILE, deviceB.driveDb.accounts().active()?.lastError)
+    }
+
+    @Test
+    fun `snapshot from another device fails even when the manifest hash matches`() = runTest {
+        val batch = publishBook()
+        deviceB.connect(PERM_A, "a@example.com")
+        val part = DriveSnapshotPart(
+            deviceId = "other", throughSeq = 1L, partIndex = 0, partCount = 1,
+            createdHlc = batch.createdHlc, domains = batch.domains, records = batch.records,
+        )
+        val bytes = DriveWireCodec.encodeSnapshotPart(part).toByteArray()
+        val file = serverA.createAppDataFile("token", "part.json", "application/json", bytes, emptyMap())
+        val ref = DriveSnapshotPartRef(file.name, file.id, DriveCanonicalJson.sha256Hex(bytes), part.records.size, 0)
+        val manifest = DriveManifest(
+            deviceId = "dev-a", deviceLabel = "A", appVersionCode = 1, updatedHlc = batch.createdHlc,
+            snapshot = DriveSnapshotRef(1L, listOf(ref)),
+        )
+        val id = requireNotNull(deviceA.driveDb.accounts().active()?.manifestFileId)
+        serverA.updateFileMedia("token", id, "application/json", DriveWireCodec.encodeManifest(manifest).toByteArray(), null)
+        assertEquals(SyncOutcome.Failure(SyncFailure.Malformed), deviceB.changeEngine.sync().outcome)
+        assertTrue(deviceB.liseurDb.bookDao().allOnce().isEmpty())
+        assertTrue(deviceB.driveDb.cursors().forDevice(PERM_A, "dev-a").isEmpty())
+        assertNull(deviceB.driveDb.accounts().active()?.startPageToken)
+    }
 
     @Test
     fun `reading sessions sync idempotently, exclude pulled rows from liseur-sync, and produce identical cross-device stats`() = runTest {
@@ -450,7 +604,7 @@ class DrivePhase5EndToEndTest {
     }
 
     @Test
-    fun `pre-existing paused Phase 5 cursors unpause cleanly on upgrade and replay skipped deltas`() = runTest {
+    fun `upgrade replays sessions but keeps vocabulary paused for later replay`() = runTest {
         deviceA.connect(PERM_A, "a@example.com")
         val bookA = seedBook(deviceA, "upgrade.epub", "9780345391803", "Hitchhiker", "Douglas Adams")
         val repoA = VocabularyRepository(deviceA.liseurDb)
@@ -484,13 +638,15 @@ class DrivePhase5EndToEndTest {
             )
         }
 
-        // Phase 5 build syncs -> pauses clear automatically and skipped session records replay!
         val summary = deviceB.changeEngine.sync()
         assertEquals(SyncOutcome.Success, summary.outcome)
         assertFalse(summary.pausedBySchemaVersion)
         assertEquals(1, deviceB.liseurDb.readingSessionDao().allOnce().size)
         assertEquals(600_000L, deviceB.liseurDb.readingSessionDao().allOnce().single().durationMs)
-        assertTrue(deviceB.driveDb.cursors().pausedForAccount(PERM_A).isEmpty())
+        assertEquals(
+            DriveWireCodec.VOCABULARY_DOMAINS,
+            deviceB.driveDb.cursors().pausedForAccount(PERM_A).map { it.domain }.toSet(),
+        )
     }
 
 
@@ -1044,6 +1200,7 @@ class DrivePhase5EndToEndTest {
 
     @Test
     fun `series after a catalog deletion is retained and materialized when the book returns`() = runTest {
+        deviceA.connect(PERM_A, "a@example.com")
         val key = "isbn:9780156027601"
         val hlc = "0017450000000-0001-dev-a"
         deviceA.driveDb.recordStates().upsert(
@@ -1084,6 +1241,7 @@ class DrivePhase5EndToEndTest {
 
     @Test
     fun `evaluation after a catalog deletion is retained and materialized when the book returns`() = runTest {
+        deviceA.connect(PERM_A, "a@example.com")
         val key = "isbn:9780156027601"
         val hlc = "0017450000000-0001-dev-a"
         deviceA.driveDb.recordStates().upsert(
@@ -1115,6 +1273,7 @@ class DrivePhase5EndToEndTest {
 
     @Test
     fun `metadata override after a catalog deletion is retained and materialized when the book returns`() = runTest {
+        deviceA.connect(PERM_A, "a@example.com")
         val key = "isbn:9780156027601"
         val hlc = "0017450000000-0001-dev-a"
         deviceA.driveDb.recordStates().upsert(
@@ -1181,6 +1340,7 @@ class DrivePhase5EndToEndTest {
 
     @Test
     fun `series held under a catalog tombstone is materialized once the work is restored`() = runTest {
+        deviceA.connect(PERM_A, "a@example.com")
         val key = "isbn:9780156027601"
         val firstHlc = "0017450000000-0001-dev-a"
         val deleterHlc = "0017450000000-0002-dev-z"
@@ -1657,6 +1817,7 @@ class DrivePhase5EndToEndTest {
 
     @Test
     fun `a retained record survives a work key merge and stops being retained once applied`() = runTest {
+        deviceA.connect(PERM_A, "a@example.com")
         val alias = "sha:old"
         val key = "isbn:9780156027601"
         val hlc = "0017450000000-0001-dev-a"
@@ -3057,7 +3218,7 @@ class DrivePhase5EndToEndTest {
     }
 
     private class Phase5FakeDriveServer(
-        private val permissionId: String = PERM_A,
+        var permissionId: String = PERM_A,
         private val email: String = "a@example.com",
     ) : DriveRemoteApi {
         private data class StoredFile(
@@ -3201,8 +3362,13 @@ class DrivePhase5EndToEndTest {
             return createAppDataFile(accessToken, name, "application/json", jsonPayload, appProperties)
         }
 
-        override suspend fun downloadMedia(accessToken: String, fileId: String): ByteArray =
-            files[fileId]?.bytes?.copyOf() ?: throw DriveNotFoundException("Not found: $fileId", fileId)
+        var beforeDeltaDownload: suspend () -> Unit = {}
+
+        override suspend fun downloadMedia(accessToken: String, fileId: String): ByteArray {
+            val file = files[fileId] ?: throw DriveNotFoundException("Not found: $fileId", fileId)
+            if (file.meta.appProperties["kind"] == DriveFile.KIND_DELTA) beforeDeltaDownload()
+            return file.bytes.copyOf()
+        }
 
         override suspend fun downloadResumable(
             accessToken: String,

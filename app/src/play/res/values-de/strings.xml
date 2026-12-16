@@ -194,7 +194,7 @@
     <string name="drive_sync_connecting">Verbinde mit Google Drive…</string>
     <string name="drive_sync_needs_reconnect_detail">Die Google-Drive-Autorisierung ist abgelaufen oder wurde widerrufen. Verbinde dich erneut, um die Synchronisierung fortzusetzen.</string>
     <string name="drive_sync_switch_title">Mit %1$s synchronisieren?</string>
-    <string name="drive_sync_switch_body_summary">Liseur synchronisiert deine lokale Bibliothek mit %1$s: %2$s, %3$s, %4$s und %5$s.</string>
+    <string name="drive_sync_switch_body_summary">Liseur synchronisiert deine lokale Bibliothek mit %1$s: %2$s, %3$s und %4$s.</string>
     <string name="drive_sync_switch_body_keep_previous">Dein bisheriges Konto (%1$s) bleibt auf diesem Gerät pausiert und sein Synchronisierungsfortschritt bleibt erhalten.</string>
     <string name="drive_sync_switch_body_disconnect_server">Dein aktueller Buchserver wird getrennt. Heruntergeladene Bücher, der Leseverlauf und reine Stöberkataloge bleiben erhalten.</string>
     <string name="drive_sync_switch_confirm">Mit diesem Konto synchronisieren</string>
@@ -205,6 +205,7 @@
     <string name="drive_sync_error_auth_failed">Google Drive konnte nicht autorisiert werden.</string>
     <string name="drive_sync_error_token_rejected">Google Drive hat das Autorisierungstoken abgelehnt.</string>
     <string name="drive_sync_error_unreachable">Google Drive war nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="drive_sync_invalid_file">Liseur konnte eine Synchronisierungsdatei in Google Drive nicht überprüfen. Einige Änderungen stehen noch aus.</string>
     <string name="drive_sync_error_activate_failed">Das Google-Drive-Konto konnte nicht aktiviert werden.</string>
     <plurals name="drive_sync_books_count">
         <item quantity="one">%d Buch</item>
@@ -217,10 +218,6 @@
     <plurals name="drive_sync_sessions_count">
         <item quantity="one">%d Lesesitzung</item>
         <item quantity="other">%d Lesesitzungen</item>
-    </plurals>
-    <plurals name="drive_sync_vocabulary_count">
-        <item quantity="one">%d gespeichertes Wort</item>
-        <item quantity="other">%d gespeicherte Wörter</item>
     </plurals>
     <plurals name="drive_sync_pending_uploads_count">
         <item quantity="one">%d Upload ausstehend</item>

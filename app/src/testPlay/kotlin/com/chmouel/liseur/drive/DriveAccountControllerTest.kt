@@ -649,7 +649,19 @@ class DriveAccountControllerTest {
     }
 
     @Test
-    fun `saved vocabulary alone requires local data confirmation and counts only unowned words`() = runTest {
+    fun `paused vocabulary does not advertise an upgrade but newer sync domains do`() = runTest {
+        fakeAuth.nextAuthorize = DriveAuthResult.Authorized("tok-a")
+        fakeApi.aboutByToken["tok-a"] = DriveUserAbout("perm-A", "alice@example.com")
+        controller.beginConnect()
+
+        driveDb.cursors().upsert(DriveCursor("perm-A", "dev-b", DriveWireCodec.DOMAIN_VOCAB_WORD, pausedSchemaVersion = 1))
+        assertTrue(controller.uiState.first().pausedSchemaDeviceLabels.isEmpty())
+        driveDb.cursors().upsert(DriveCursor("perm-A", "dev-b", DriveWireCodec.DOMAIN_SESSION, pausedSchemaVersion = 2))
+        assertEquals(listOf("dev-b"), controller.uiState.first().pausedSchemaDeviceLabels)
+    }
+
+    @Test
+    fun `saved vocabulary alone does not require Drive sync confirmation`() = runTest {
         fun word(text: String, owner: String) = VocabularyWord(
             word = text,
             normalized = text,
@@ -667,12 +679,8 @@ class DriveAccountControllerTest {
 
         controller.beginConnect()
 
-        val confirmation = requireNotNull(controller.uiState.first().pendingConfirmation)
-        assertEquals(
-            LocalLibrarySummary(booksCount = 0, notesCount = 0, readingSessionsCount = 0, vocabularyWordsCount = 1),
-            confirmation.localSummary,
-        )
-        assertTrue(driveDb.accounts().all().isEmpty())
+        assertNull(controller.uiState.first().pendingConfirmation)
+        assertEquals("perm-A", driveDb.accounts().active()?.permissionId)
     }
 
     @Test

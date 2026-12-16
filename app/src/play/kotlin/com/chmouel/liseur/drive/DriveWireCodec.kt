@@ -470,16 +470,10 @@ internal object DriveWireCodec {
         DOMAIN_EVALUATION to 1,
     )
 
-    /** All v1 domains actively published and applied as of Phase 5. */
-    val PHASE5_DOMAINS: Map<String, Int> = PHASE4_DOMAINS + mapOf(
-        DOMAIN_VOCAB_WORD to 1,
-        DOMAIN_VOCAB_OCCURRENCE to 1,
-        DOMAIN_VOCAB_REVIEW to 1,
-        DOMAIN_SESSION to 1,
-    )
+    val VOCABULARY_DOMAINS = setOf(DOMAIN_VOCAB_WORD, DOMAIN_VOCAB_OCCURRENCE, DOMAIN_VOCAB_REVIEW)
 
     /** Highest domain versions actively implemented and supported by this build. */
-    val SUPPORTED_DOMAIN_VERSIONS: Map<String, Int> = PHASE5_DOMAINS
+    val SUPPORTED_DOMAIN_VERSIONS = PHASE4_DOMAINS + (DOMAIN_SESSION to 1)
 
     /** Canonical apply order within a sync run (`docs/DRIVE_SYNC.md` §4). */
     val APPLY_ORDER: List<String> = listOf(
