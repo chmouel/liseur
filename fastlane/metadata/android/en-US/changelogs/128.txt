@@ -1,0 +1,1 @@
+Focus reading now has its own controls and returns to the sentence you were reading. Read aloud skips notes and hidden text, handles repeated sentences more reliably, and supports speeds up to 3×. Page translation starts from the current page, with saved translation progress in Manage book. Google Drive sync better preserves vocabulary and pending changes when switching accounts.
