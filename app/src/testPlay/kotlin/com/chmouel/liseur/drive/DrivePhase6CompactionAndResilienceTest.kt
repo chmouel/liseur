@@ -110,6 +110,64 @@ class DrivePhase6CompactionAndResilienceTest {
     }
 
     @Test
+    fun `an upgrade keeps published vocabulary replayable after a lost upload receipt`() = runTest {
+        val author = createDevice("dev-a", compactionDeltaThreshold = 1)
+        val reader = createDevice("dev-b")
+        author.connect()
+        reader.connect()
+        val hlc = "0017458000010-0001-dev-a"
+        val domain = DriveWireCodec.DOMAIN_VOCAB_REVIEW
+        val record = DriveWireCodec.delRecord(domain, "review-1", hlc)
+        val fileId = server.injectRemoteDelta("dev-a", 1L, hlc, listOf(record))
+        val api = server.clientFor("dev-a")
+        val payload = api.downloadMedia("token-dev-a", fileId).decodeToString()
+        val db = author.driveDb
+        db.outbox().upsert(
+            DriveOutbox(
+                PERM_ID, 1L, DriveCanonicalJson.batchId("dev-a", 1L), payload,
+                DriveOutbox.STATE_BUILT, createdAt = 1L,
+            ),
+        )
+        db.accounts().setNextSeq(PERM_ID, 2L)
+        seedBook(author, "later.epub", "9780547928227", "The Hobbit", "J.R.R. Tolkien")
+        val run = author.changeEngine.sync()
+        assertEquals(SyncOutcome.Success, run.outcome)
+        assertFalse(run.compacted)
+        val recovered = requireNotNull(db.outbox().get(PERM_ID, 1L))
+        assertEquals(DriveOutbox.STATE_ACKED, recovered.state)
+        assertEquals(fileId, recovered.fileId)
+        assertEquals(payload, recovered.payload)
+        assertTrue(server.liveSnapshotFilesFor("dev-a").isEmpty())
+        assertEquals(SyncOutcome.Success, reader.changeEngine.sync().outcome)
+        assertEquals(0L, reader.driveDb.cursors().get(PERM_ID, "dev-a", domain)?.appliedSeq)
+        assertEquals("The Hobbit", reader.liseurDb.bookDao().allOnce().single().title)
+    }
+
+    @Test
+    fun `an upgrade keeps a snapshot containing previously authored vocabulary after its deltas were pruned`() = runTest {
+        val author = createDevice("dev-a", compactionDeltaThreshold = 1)
+        author.connect()
+        seedBook(author, "first.epub", "9780547928227", "The Hobbit", "J.R.R. Tolkien")
+        assertTrue(author.changeEngine.sync().compacted)
+        val compactor = author.changeEngine.compactor
+        val previous = requireNotNull(compactor.currentCompactionState(PERM_ID).snapshot)
+        author.driveDb.recordStates().upsert(
+            DriveRecordState(
+                permissionId = PERM_ID,
+                domain = DriveCompactor.AUTHORED_DOMAIN_PREFIX + DriveWireCodec.DOMAIN_VOCAB_WORD,
+                recordKey = "fr:neige", versionFp = "word-fp", versionOp = DriveRecordState.OP_PUT,
+                originSeq = previous.throughSeq, lastHlc = "",
+            ),
+        )
+        seedBook(author, "later.epub", "9780441172719", "Dune", "Frank Herbert")
+        val run = author.changeEngine.sync()
+        assertEquals(SyncOutcome.Success, run.outcome)
+        assertTrue(run.publishedBatches > 0)
+        assertFalse(run.compacted)
+        assertEquals(previous, compactor.currentCompactionState(PERM_ID).snapshot)
+    }
+
+    @Test
     fun `multi-part snapshot compaction prunes superseded deltas and old snapshots, bounds appData file count, and preserves tombstones`() = runTest {
         val maxPartBytes = 2_400
         val devA = createDevice(

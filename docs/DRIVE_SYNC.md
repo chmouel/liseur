@@ -12,6 +12,9 @@ domains for replay and removes vocabulary records from unsent batches,
 keeping their sequence numbers even when no records remain. If an earlier
 upload reached Drive before the app saved its receipt, retrying reuses the
 existing file by batch ID. It does not replace or erase that remote copy.
+A device that previously published vocabulary keeps its last snapshot and
+subsequent deltas for replay. It defers new snapshots while they would omit
+that history. Other devices continue compacting normally.
 
 ---
 
