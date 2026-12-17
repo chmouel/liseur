@@ -97,7 +97,7 @@ android {
         // its own database, DataStore and SAF grant, so the installed
         // app is never touched.
         //
-        // Only the id and the label differ: it is the debug build in
+        // The id, label and icon differ. It is the debug build in
         // every other respect, debug-signed and unminified, so what is
         // tested here behaves the way `make run` behaves on the
         // emulator. `release` is deliberately not its base — F-Droid

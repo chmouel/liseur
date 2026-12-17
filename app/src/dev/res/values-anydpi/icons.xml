@@ -1,0 +1,6 @@
+<resources>
+    <!-- anydpi takes precedence over the density-specific production artwork. -->
+    <item type="drawable" name="ic_launcher_foreground">@drawable/ic_dev_book</item>
+    <item type="drawable" name="ic_launcher_monochrome">@drawable/ic_dev_book</item>
+    <item type="drawable" name="ic_splash_logo">@drawable/ic_dev_book</item>
+</resources>
