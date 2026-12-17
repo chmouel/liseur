@@ -1,0 +1,185 @@
+package com.chmouel.liseur.data.liseursync
+
+import android.app.Application
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.room.Room
+import com.chmouel.liseur.audiobook.AudioStorage
+import com.chmouel.liseur.data.calibre.CredentialCipher
+import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.LiseurDatabase
+import com.chmouel.liseur.data.db.RemoteServer
+import com.chmouel.liseur.data.library.BookFingerprintStore
+import com.chmouel.liseur.data.remote.AudioDownloadProgress
+import com.chmouel.liseur.data.remote.ServerKind
+import java.io.File
+import java.util.concurrent.TimeUnit
+import javax.crypto.KeyGenerator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.single
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@Config(sdk = [35], application = Application::class)
+@RunWith(RobolectricTestRunner::class)
+@androidx.annotation.OptIn(UnstableApi::class)
+class AudiobookDownloadTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val db = Room.inMemoryDatabaseBuilder(context, LiseurDatabase::class.java).build()
+    private val http = MockWebServer()
+    private val storage = AudioStorage(context)
+    private val fingerprints = BookFingerprintStore(context, db.workIdentityDao())
+    private val book = Book(
+        id = 1, url = ServerKind.LISEUR_SYNC.remoteUrl("story"), title = "Story", author = null,
+        source = null, addedAt = 1, coverPath = null, lastOpenedAt = null, remoteUuid = "story",
+        localUri = File(context.filesDir, "story.epub").apply { writeText("story") }.toURI().toString(),
+    )
+    private lateinit var server: RemoteServer
+    private val snapshot = "a".repeat(64)
+
+    private fun source(store: AudioStorage, online: Boolean) = LiseurSyncAudiobooks(
+        db.remoteServerDao(), db.bookDao(), WorkResolver(db.workIdentityDao(), fingerprints), fingerprints, store,
+    ) { online }
+
+    @Before fun setup() = runBlocking {
+        CredentialCipher.keyForTesting = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        http.start()
+        server = RemoteServer(
+            kind = ServerKind.LISEUR_SYNC, baseUrl = http.url("/").toString().trimEnd('/'),
+            username = "reader", passwordCipher = null, apiKeyCipher = null, accountId = "device",
+            userId = null, koboTokenCipher = null, canDownload = true, addedAt = 1,
+            catalogSyncedAt = null, positionSyncedAt = null, syncToken = null,
+            liseurTokenCipher = CredentialCipher.encrypt("test-token"),
+        )
+        db.remoteServerDao().upsert(server)
+        db.bookDao().upsert(book)
+        Unit
+    }
+
+    @After fun close() {
+        db.close()
+        http.close()
+        CredentialCipher.keyForTesting = null
+    }
+
+    private suspend fun listing(size: Long? = null, tracks: String = "0,60000") {
+        val sizeField = size?.let { "\"size_bytes\":$it," }.orEmpty()
+        val hash = fingerprints.of(book)!!.sha256
+        http.enqueue(MockResponse(body = """
+            {"edition_sha256":"$hash","recordings":[{"source":"local","title":"Story","revision":"rev",
+            "snapshot":"$snapshot","duration_ms":90000,${sizeField}"track_starts":[$tracks],"chapter_starts":[0],"normalization":1}]}
+        """.trimIndent()))
+    }
+
+    @Test fun downloadReopensWithTranscriptWithoutNetworkAndCanBeRemoved() = runBlocking {
+        listing(size = 11)
+        http.enqueue(MockResponse(body = "first"))
+        http.enqueue(MockResponse(body = "second"))
+        http.enqueue(MockResponse(body = "[]"))
+        val remote = source(storage, true).recordings(server, book, playback = false).single().single()
+        assertEquals(11L, remote.sizeBytes)
+        val progress = mutableListOf<AudioDownloadProgress>()
+        remote.download!! { progress.add(it) }
+        assertEquals(45, progress.first { it.bytes == 5L }.percent)
+        assertEquals(AudioDownloadProgress(11, 11, finishing = true), progress.last())
+        assertEquals(null, progress.last().percent)
+        val offline = source(AudioStorage(context), false)
+        http.enqueue(MockResponse(code = 503))
+        assertTrue(source(storage, true).recordings(server, book, playback = true).single().single().revalidate())
+        val saved = offline.recordings(server, book, playback = true).single().single()
+        assertTrue(saved.aligned)
+        assertEquals(13L, saved.offlineBytes)
+        assertTrue(saved.revalidate())
+        assertTrue(saved.valid.first())
+        assertTrue(saved.load().passages.isEmpty())
+        assertEquals(listOf("first", "second"), saved.media().map {
+            val uri = it.mediaItem.localConfiguration!!.uri
+            assertEquals("file", uri.scheme)
+            File(uri.path!!).readText()
+        })
+        assertEquals(4, http.requestCount)
+        saved.removeDownload!!()
+        assertFalse(saved.valid.first())
+        assertTrue(offline.recordings(server, book, playback = false).firstOrNull() == null)
+    }
+
+    @Test fun singleTrackUsesResponseLengthWithoutServerSize() = runBlocking {
+        listing(tracks = "0")
+        http.enqueue(MockResponse(body = "single"))
+        http.enqueue(MockResponse(body = "[]"))
+        val remote = source(storage, true).recordings(server, book, playback = false).single().single()
+        val progress = mutableListOf<AudioDownloadProgress>()
+        remote.download!! { progress.add(it) }
+        assertEquals(6L, progress.first().totalBytes)
+        assertEquals(99, progress.first { it.bytes == 6L }.percent)
+    }
+
+    @Test fun progressHandlesLargeRecordings() {
+        assertEquals(50, AudioDownloadProgress(3_000_000_000, 6_000_000_000).percent)
+    }
+
+    @Test fun stalledTrackCancelsWithoutPublishingOrKeepingPartialData() = runBlocking {
+        listing()
+        http.enqueue(MockResponse.Builder().body("first").bodyDelay(5, TimeUnit.SECONDS).build())
+        val remote = source(storage, true).recordings(server, book, playback = false).single().single()
+        http.takeRequest()
+        val job = launch(Dispatchers.IO) { remote.download!! {} }
+        assertNotNull(http.takeRequest(5, TimeUnit.SECONDS))
+        withTimeout(2000) { job.cancelAndJoin() }
+        assertTrue(storage.files.directory(server.accountKey, book.url).listFiles().isNullOrEmpty())
+    }
+
+    @Test fun noRequestsForUnlinkedBooksBrowseServersOrAccountsWithoutDownloadAccess() = runBlocking {
+        val provider = source(storage, true)
+        val local = book.copy(url = "file:///story", remoteUuid = null)
+        assertTrue(provider.recordings(server, local, playback = false).firstOrNull() == null)
+        assertTrue(provider.recordings(server, book.copy(browseServerId = 2L), playback = false).firstOrNull() == null)
+        assertTrue(provider.recordings(server.copy(canDownload = false), book, playback = false).firstOrNull() == null)
+        http.enqueue(MockResponse(body = """{"recordings":[]}"""))
+        assertTrue(provider.recordings(server, book, playback = false).firstOrNull() == null)
+        assertEquals(1, http.requestCount)
+    }
+
+    @Test fun downloadReusesStreamedBytes() = runBlocking(Dispatchers.IO) {
+        listing()
+        val remote = source(storage, true).recordings(server, book, playback = false).single().single()
+        val track = remote.media().first().mediaItem.localConfiguration!!
+        val spec = DataSpec.Builder().setUri(track.uri).setKey(track.customCacheKey).build()
+        val upstream = DataSource.Factory { androidx.media3.datasource.ByteArrayDataSource("first".toByteArray()) }
+        val data = storage.files.cached(upstream).createDataSource()
+        try {
+            data.open(spec)
+            val buffer = ByteArray(100)
+            while (data.read(buffer, 0, buffer.size) >= 0) { }
+        } finally {
+            data.close()
+        }
+        http.enqueue(MockResponse(body = "second"))
+        http.enqueue(MockResponse(body = "[]"))
+        http.enqueue(MockResponse(code = 404))
+        val progress = mutableListOf<AudioDownloadProgress>()
+        remote.download!! { progress.add(it) }
+        assertTrue(progress.all { it.percent == null })
+        assertEquals(11L, progress.last().bytes)
+        assertEquals(3, http.requestCount)
+        assertEquals("first", storage.files.directory(server.accountKey, book.url).resolve("$snapshot/0").readText())
+    }
+}

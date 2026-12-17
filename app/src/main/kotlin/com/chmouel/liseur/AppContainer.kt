@@ -56,6 +56,7 @@ import com.chmouel.liseur.data.remote.LiveIdentity
 import com.chmouel.liseur.data.remote.LiveRefresh
 import com.chmouel.liseur.data.remote.LiveTopic
 import com.chmouel.liseur.data.remote.LocalNetworkGuardedSync
+import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.data.remote.RemoteAccountRepository
 import com.chmouel.liseur.data.remote.RemoteCatalogRepository
 import com.chmouel.liseur.data.remote.RemoteRouter
@@ -109,7 +110,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.onEmpty
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -213,7 +219,10 @@ class AppContainer(
             metadataDao = database.bookMetadataDao(),
             glossaryDao = database.glossaryDao(),
             onBooksForgetting = { readingTracker.forgettingBooks(it) },
-            onBooksForgotten = { urls, committed -> readingTracker.forgotBooks(urls, committed) },
+            onBooksForgotten = { urls, committed ->
+                readingTracker.forgotBooks(urls, committed)
+                if (committed) applicationScope.launch { audioStorage.files.forgetBooks(urls) }
+            },
             trackerKeeps = { readingTracker.keeps(it) },
         )
 
@@ -949,7 +958,7 @@ class AppContainer(
         RemoteRouter(
             audiobooks = mapOf(
                 ServerKind.LISEUR_SYNC to com.chmouel.liseur.data.liseursync.LiseurSyncAudiobooks(
-                    database.remoteServerDao(), workResolver, bookFingerprints, audioStorage,
+                    database.remoteServerDao(), database.bookDao(), workResolver, bookFingerprints, audioStorage,
                 ) { !localNetwork.blocks(it) },
             ),
             serverDao = database.remoteServerDao(),
@@ -1248,10 +1257,30 @@ class AppContainer(
             onError = { message, error -> Log.e("reading-position", message, error) },
         )
 
-    suspend fun recordings(bookId: String): List<com.chmouel.liseur.data.remote.Recording> {
-        val server = database.remoteServerDao().get() ?: return emptyList()
-        val source = remoteRouter.audiobooksFor(server.kind) ?: return emptyList()
-        return source.recordings(server, database.bookDao().getByUrl(bookId) ?: return emptyList())
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun recordings(bookId: String, playback: Boolean): Flow<List<Recording>> =
+        database.remoteServerDao().observe()
+            .distinctUntilChangedBy { it?.let { row -> Triple(LiveIdentity.from(row), row.addedAt, row.canDownload) } }
+            .combine(audioStorage.files.changes) { server, _ -> server }
+            .flatMapLatest { server ->
+                val source = server?.let { remoteRouter.audiobooksFor(it.kind) }
+                if (source == null) return@flatMapLatest flowOf(emptyList())
+                database.bookDao().observeByUrl(bookId)
+                    .distinctUntilChangedBy { it?.let { row -> Triple(row.id, row.remoteUuid, row.linkGeneration) } }
+                    .flatMapLatest { book ->
+                        if (book == null) flowOf(emptyList())
+                        else source.recordings(server, book, playback)
+                            .catch { if (it is CancellationException) throw it }
+                            .onEmpty { emit(emptyList()) }
+                    }
+            }.flowOn(Dispatchers.IO)
+
+    internal suspend fun recordingToDownload(bookId: String, key: String): Recording? {
+        val server = database.remoteServerDao().get() ?: return null
+        val source = remoteRouter.audiobooksFor(server.kind) ?: return null
+        val book = database.bookDao().getByUrl(bookId) ?: return null
+        return source.recordings(server, book, playback = false)
+            .firstOrNull { list -> list.any { it.downloadKey == key } }?.first { it.downloadKey == key }
     }
 
     suspend fun restoreRecording(bookId: String, recording: com.chmouel.liseur.data.remote.Recording): Long? {

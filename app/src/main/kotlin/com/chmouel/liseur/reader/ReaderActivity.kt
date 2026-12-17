@@ -841,7 +841,7 @@ class ReaderActivity : FragmentActivity() {
                                                 )
                                             },
                                             unblocked = viewModel.readAloudUnblocked,
-                                            recordings = { container.recordings(open.id) },
+                                            recordings = { container.recordings(open.id, playback = true) },
                                             restoreTime = { container.restoreRecording(open.id, it) },
                                             resumeTime = container.audioStorage::resume,
                                             startRecording = { start ->

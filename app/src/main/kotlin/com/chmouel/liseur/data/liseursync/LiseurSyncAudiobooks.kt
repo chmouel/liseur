@@ -1,10 +1,14 @@
 package com.chmouel.liseur.data.liseursync
 
+import android.net.Uri
 import android.util.JsonReader
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
@@ -16,18 +20,25 @@ import com.chmouel.liseur.audiobook.AudioWord
 import com.chmouel.liseur.audiobook.Timeline
 import com.chmouel.liseur.audiobook.audioKey
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.db.RemoteServerDao
 import com.chmouel.liseur.data.library.BookFingerprintStore
+import com.chmouel.liseur.data.remote.AudioDownloadProgress
 import com.chmouel.liseur.data.remote.AudiobookSource
 import com.chmouel.liseur.data.remote.LiveIdentity
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.data.remote.RemoteHttp
+import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -38,6 +49,7 @@ import org.json.JSONObject
 @OptIn(UnstableApi::class)
 internal class LiseurSyncAudiobooks(
     private val servers: RemoteServerDao,
+    private val books: BookDao,
     private val works: WorkResolver,
     private val fingerprints: BookFingerprintStore,
     private val storage: AudioStorage,
@@ -45,23 +57,17 @@ internal class LiseurSyncAudiobooks(
 ) : AudiobookSource {
     private val http = RemoteHttp(RemoteHttp.forDownloads().newBuilder().followRedirects(false).build())
 
-    override suspend fun recordings(server: RemoteServer, book: Book): List<Recording> = withContext(Dispatchers.IO) {
-        val id = works.catalogIdOf(book) ?: return@withContext emptyList()
-        val credentials = server.credentials ?: return@withContext emptyList()
-        if (!allowed(server.baseUrl)) return@withContext emptyList()
+    override fun recordings(server: RemoteServer, book: Book, playback: Boolean): Flow<List<Recording>> = flow {
+        val id = works.catalogIdOf(book) ?: return@flow
+        if (!server.canDownload) return@flow
+        val credentials = server.credentials ?: return@flow
         val identity = LiveIdentity.from(server)
-        fun current(row: RemoteServer?) = row != null && row.addedAt == server.addedAt && LiveIdentity.from(row) == identity
+        fun current(row: RemoteServer?) = row != null && row.canDownload && row.addedAt == server.addedAt && LiveIdentity.from(row) == identity
         val base = LiseurSyncApi.recordings(server.baseUrl, id)
-        val json = http.client.newCall(http.request(base, credentials).build()).readRecording {
-            if (it.isSuccessful) JSONObject(it.body.string()) else null
-        } ?: return@withContext emptyList()
-        val list = json.getJSONArray("recordings")
-        if (list.length() == 0) return@withContext emptyList()
-        val edition = json.getString("edition_sha256")
-        val verified = fingerprints.of(book)?.sha256 == edition
-        if (!current(servers.get())) return@withContext emptyList()
-        List(list.length()) { n ->
-            val r = list.getJSONObject(n)
+        val directory = storage.files.directory(server.accountKey, book.url)
+        val cachePrefix = "${directory.parentFile!!.name}/${directory.name}/"
+        suspend fun recording(r: JSONObject, saved: Boolean): Recording {
+            val edition = r.getString("edition")
             val source = r.getString("source")
             require(source == "local" || source == "audiobookshelf")
             val snapshot = r.getString("snapshot")
@@ -70,48 +76,64 @@ internal class LiseurSyncAudiobooks(
             val key = audioKey(server.accountKey) + audioKey(book.url, edition, source, r.getString("revision"))
             val root = "$base/$source/$snapshot"
             val tracks = AudioTracks(r.getJSONArray("track_starts").times(), r.getLong("duration_ms"))
-            val aligned = verified && r.getInt("normalization") == 1
-            Recording(
+            val sizeBytes = r.optLong("size_bytes").takeIf { it > 0 }
+            val hasMap = r.getInt("normalization") == 1
+            val aligned = playback && hasMap && fingerprints.of(book)?.sha256 == edition
+            val folder = directory.resolve(snapshot)
+            val manifest = folder.resolve("recording.json")
+            fun cacheKey(i: Int) = "$cachePrefix$snapshot/$i"
+            fun track(i: Int) = "$root/tracks/$i"
+            fun upstream(calls: Call.Factory) = OkHttpDataSource.Factory(calls)
+                .setDefaultRequestProperties(http.request(root, credentials).build().headers.toMap())
+            suspend fun available() = current(servers.get()) && if (saved) manifest.isFile else allowed(server.baseUrl)
+            suspend fun fetchMap(file: File) {
+                http.client.newCall(http.request("$root/map", credentials).build()).readRecording { response ->
+                    if (!response.isSuccessful) throw IOException("Recording unavailable")
+                    file.outputStream().use { output ->
+                        val input = response.body.byteStream()
+                        val buffer = ByteArray(32768)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= 128L * 1024 * 1024)
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+            }
+            suspend fun parse(file: File) = JsonReader(file.bufferedReader()).use { it.timeline(tracks.duration) }
+            return Recording(
                 title, if (source == "local") "liseur-sync" else "Audiobookshelf",
                 tracks, r.getJSONArray("chapter_starts").times(), key, snapshot, aligned,
                 load = {
                     withContext(Dispatchers.IO) {
-                        check(current(servers.get()) && allowed(server.baseUrl))
-                        if (!aligned) Timeline(emptyList()) else storage.map(key + snapshot, current = { current(servers.get()) }, fetch = { file ->
-                            http.client.newCall(http.request("$root/map", credentials).build()).readRecording { response ->
-                                if (!response.isSuccessful) throw IOException("Recording unavailable")
-                                file.outputStream().use { output ->
-                                    val input = response.body.byteStream()
-                                    val buffer = ByteArray(32768)
-                                    var total = 0L
-                                    while (true) {
-                                        val count = input.read(buffer)
-                                        if (count < 0) break
-                                        total += count
-                                        require(total <= 128L * 1024 * 1024)
-                                        output.write(buffer, 0, count)
-                                    }
-                                }
-                            }
-                        }) { file ->
-                            JsonReader(file.bufferedReader()).use { it.timeline(tracks.duration) }
+                        check(available())
+                        when {
+                            !aligned -> Timeline(emptyList())
+                            saved -> parse(folder.resolve("map"))
+                            else -> storage.map(key + snapshot, { current(servers.get()) }, ::fetchMap, ::parse)
                         }
                     }
                 },
                 media = {
-                    val headers = http.request(root, credentials).build().headers.toMap()
-                    val data = OkHttpDataSource.Factory(http.client).setDefaultRequestProperties(headers)
+                    val data = if (saved) FileDataSource.Factory() else storage.files.cached(upstream(http.client))
                     val extractors = DefaultExtractorsFactory().setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
                     val factory = ProgressiveMediaSource.Factory(data, extractors)
                     tracks.starts.indices.map { i ->
-                        factory.createMediaSource(MediaItem.Builder().setUri("$root/tracks/$i")
+                        val uri = if (saved) Uri.fromFile(folder.resolve("$i")) else Uri.parse(track(i))
+                        factory.createMediaSource(MediaItem.Builder().setUri(uri).setCustomCacheKey(cacheKey(i))
                             .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build()).build())
                     }
                 },
-                valid = servers.observe().map { current(it) },
+                valid = servers.observe().combine(storage.files.changes) { row, _ ->
+                    current(row) && (!saved || manifest.isFile)
+                }.flowOn(Dispatchers.IO),
                 revalidate = {
                     withContext(Dispatchers.IO) {
-                        if (!current(servers.get()) || !allowed(server.baseUrl)) return@withContext false
+                        if (!available()) return@withContext false
+                        if (saved) return@withContext true
                         val fresh = http.client.newCall(http.request(base, credentials).build()).readRecording {
                             if (it.isSuccessful) JSONObject(it.body.string()).getJSONArray("recordings") else null
                         } ?: return@withContext false
@@ -120,8 +142,101 @@ internal class LiseurSyncAudiobooks(
                         }
                     }
                 },
+                sizeBytes = sizeBytes,
+                offlineBytes = if (saved) r.getLong("bytes") else null,
+                removeDownload = if (!saved) null else suspend { withContext(Dispatchers.IO) { storage.files.remove(folder) } },
+                download = if (saved) null else { progress ->
+                    withContext(Dispatchers.IO) {
+                        storage.files.save(folder, current = {
+                            val row = books.getByUrl(book.url)
+                            row != null && row.id == book.id && row.linkGeneration == book.linkGeneration &&
+                                works.catalogIdOf(row) == id && available()
+                        }) { temp ->
+                            var bytes = 0L
+                            var total = sizeBytes
+                            for (i in tracks.starts.indices) {
+                                check(available())
+                                val spec = DataSpec.Builder().setUri(track(i)).setKey(cacheKey(i)).build()
+                                bytes += copyTrack(spec, temp.resolve("$i"), { storage.files.cached(upstream(it), readOnly = true) }) { copied, expected ->
+                                    if (tracks.starts.size == 1 && expected > 0) total = expected
+                                    progress(AudioDownloadProgress(bytes + copied, total))
+                                }
+                            }
+                            if (hasMap) {
+                                progress(AudioDownloadProgress(bytes, total, finishing = true))
+                                val map = temp.resolve("map")
+                                fetchMap(map)
+                                bytes += map.length()
+                            }
+                            temp.resolve("recording.json").writeText(r.put("bytes", bytes).toString())
+                        }
+                    }
+                },
             )
         }
+
+        val manifests = directory.listFiles().orEmpty().mapNotNull { dir ->
+            if (dir.extension == "part") return@mapNotNull null
+            runCatching { JSONObject(dir.resolve("recording.json").readText()) }.getOrNull()
+                ?.takeIf { it.optString("catalog") == id && it.optString("snapshot") == dir.name }
+        }
+        val saved = manifests.map { recording(it, saved = true) }
+        if (saved.isNotEmpty()) {
+            if (!current(servers.get())) return@flow
+            emit(saved)
+            // Book details still discovers new recordings. Opening a fully
+            // downloaded book in the reader need not wake up the radio.
+            if (playback && manifests.all { it.getInt("count") <= saved.size }) return@flow
+        }
+        if (!allowed(server.baseUrl)) return@flow
+        val json = http.client.newCall(http.request(base, credentials).build()).readRecording {
+            if (it.isSuccessful) JSONObject(it.body.string()) else null
+        } ?: return@flow
+        val list = json.getJSONArray("recordings")
+        val remote = (0 until list.length()).mapNotNull { n ->
+            val entry = list.getJSONObject(n)
+            if (saved.any { it.snapshot == entry.getString("snapshot") }) return@mapNotNull null
+            entry.put("edition", json.getString("edition_sha256")).put("catalog", id).put("count", list.length())
+            recording(entry, saved = false)
+        }
+        if (remote.isNotEmpty() && current(servers.get())) emit(saved + remote)
+    }.flowOn(Dispatchers.IO)
+
+    private suspend fun copyTrack(
+        spec: DataSpec,
+        file: File,
+        source: (Call.Factory) -> DataSource.Factory,
+        progress: (Long, Long) -> Unit,
+    ): Long = suspendCancellableCoroutine { continuation ->
+        val active = AtomicReference<Call>()
+        continuation.invokeOnCancellation { active.get()?.cancel() }
+        continuation.resumeWith(runCatching {
+            val data = source(Call.Factory { request ->
+                http.client.newCall(request).also {
+                    active.set(it)
+                    if (!continuation.isActive) it.cancel()
+                }
+            }).createDataSource()
+            var total = 0L
+            try {
+                val expected = data.open(spec)
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        continuation.context.ensureActive()
+                        val count = data.read(buffer, 0, buffer.size)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        total += count
+                        progress(total, expected)
+                    }
+                }
+                check(total > 0 && (expected < 0 || total == expected))
+                total
+            } finally {
+                data.close()
+            }
+        })
     }
 }
 

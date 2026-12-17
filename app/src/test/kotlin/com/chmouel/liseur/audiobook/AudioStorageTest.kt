@@ -60,6 +60,38 @@ class AudioStorageTest {
         assertEquals(1200L, storage.restore(bob, null))
     }
 
+    @Test fun savedFilesFollowTheAccountAndAreRemovedWithTheirBook() = runBlocking {
+        val files = storage.files
+        val alice = files.directory("alice", "story").resolve("snapshot")
+        val bob = files.directory("bob", "another").resolve("snapshot")
+        for (dir in listOf(alice, bob)) {
+            files.save(dir, { true }) { it.resolve("0").writeText("track") }
+        }
+        storage.rekey("alice", "alice-id")
+        val moved = files.directory("alice-id", "story").resolve("snapshot")
+        assertFalse(alice.exists())
+        assertEquals("track", moved.resolve("0").readText())
+        files.forgetBooks(listOf("story"))
+        assertFalse(moved.exists())
+        assertTrue(bob.exists())
+        storage.forget("bob")
+        assertFalse(bob.exists())
+    }
+
+    @Test fun invalidatedDownloadNeverBecomesPlayable() = runBlocking {
+        val files = storage.files
+        val dir = files.directory("alice", "story").resolve("snapshot")
+        var current = true
+        val result = runCatching {
+            files.save(dir, { current }) { temp ->
+                temp.resolve("0").writeText("track")
+                current = false
+            }
+        }
+        assertTrue(result.isFailure)
+        assertTrue(dir.parentFile!!.listFiles().isNullOrEmpty())
+    }
+
     @Test fun initSweepsOrphanLoadingTempFilesWithoutTouchingCachedFiles() {
         val context = RuntimeEnvironment.getApplication()
         val cache = File(context.cacheDir, "recordings").apply { mkdirs() }

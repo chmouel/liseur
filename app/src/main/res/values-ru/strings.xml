@@ -1613,6 +1613,10 @@
     <string name="read_aloud_resume">Продолжить чтение вслух</string>
     <string name="reader_menu_narration_detail">Аудиокнига или синтез речи</string>
     <string name="audiobook">Аудиокнига</string>
+    <string name="audiobook_remove">Удалить аудиокнигу с этого устройства?</string>
+    <string name="audiobook_download_progress">%1$d %% · %2$s из %3$s</string>
+    <string name="audiobook_finishing">Завершение…</string>
+    <string name="audiobook_download_failed">Не удалось скачать</string>
     <string name="audiobook_backward">Назад</string>
     <string name="audiobook_forward">Вперёд</string>
     <string name="audiobook_choose">Выбрать аудиокнигу</string>

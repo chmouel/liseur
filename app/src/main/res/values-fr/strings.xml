@@ -1487,6 +1487,10 @@
     <string name="read_aloud_resume">Reprendre la lecture à voix haute</string>
     <string name="reader_menu_narration_detail">Livre audio ou synthèse vocale</string>
     <string name="audiobook">Livre audio</string>
+    <string name="audiobook_remove">Supprimer le livre audio de cet appareil ?</string>
+    <string name="audiobook_download_progress">%1$d %% · %2$s sur %3$s</string>
+    <string name="audiobook_finishing">Finalisation…</string>
+    <string name="audiobook_download_failed">Échec du téléchargement</string>
     <string name="audiobook_backward">Reculer</string>
     <string name="audiobook_forward">Avancer</string>
     <string name="audiobook_choose">Choisir un livre audio</string>

@@ -8,7 +8,16 @@ import com.chmouel.liseur.data.db.RemoteServer
 import kotlinx.coroutines.flow.Flow
 
 fun interface AudiobookSource {
-    suspend fun recordings(server: RemoteServer, book: Book): List<Recording>
+    /** Saved recordings arrive first, even when the server is unreachable. */
+    fun recordings(server: RemoteServer, book: Book, playback: Boolean): Flow<List<Recording>>
+}
+
+data class AudioDownloadProgress(val bytes: Long, val totalBytes: Long?, val finishing: Boolean = false) {
+    // Completion is published only after the offline files are in place.
+    val percent: Int?
+        get() = totalBytes?.takeIf { it > 0 && !finishing }?.let {
+            (bytes * 100.0 / it).toInt().coerceIn(0, 99)
+        }
 }
 
 class Recording(
@@ -23,4 +32,10 @@ class Recording(
     val media: () -> List<MediaSource>,
     val valid: Flow<Boolean>,
     val revalidate: suspend () -> Boolean,
-)
+    val offlineBytes: Long? = null,
+    val sizeBytes: Long? = null,
+    val download: (suspend ((AudioDownloadProgress) -> Unit) -> Unit)? = null,
+    val removeDownload: (suspend () -> Unit)? = null,
+) {
+    val downloadKey get() = checkpointKey + snapshot
+}

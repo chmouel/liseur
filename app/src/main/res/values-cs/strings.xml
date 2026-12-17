@@ -1645,6 +1645,10 @@
     <string name="read_aloud_resume">Pokračovat v předčítání</string>
     <string name="reader_menu_narration_detail">Audiokniha nebo syntéza řeči</string>
     <string name="audiobook">Audiokniha</string>
+    <string name="audiobook_remove">Odstranit audioknihu z tohoto zařízení?</string>
+    <string name="audiobook_download_progress">%1$d %% · %2$s z %3$s</string>
+    <string name="audiobook_finishing">Dokončování…</string>
+    <string name="audiobook_download_failed">Stažení se nezdařilo</string>
     <string name="audiobook_backward">Přeskočit zpět</string>
     <string name="audiobook_forward">Přeskočit vpřed</string>
     <string name="audiobook_choose">Vybrat audioknihu</string>
