@@ -8,6 +8,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudiobookSessionTest {
+    @Test
+    fun `background clock waits for the remaining checkpoint time or a nearer chapter stop`() {
+        assertEquals(8200L, audiobookTickDelay(5000, 2f, null, null, 8200))
+        assertEquals(500L, audiobookTickDelay(5000, 2f, 6000, null, 8200))
+        assertEquals(8200L, audiobookTickDelay(5000, 0.75f, 15000, null, 8200))
+    }
+
+    @Test
+    fun `visible clock still tracks words within the UI refresh interval`() {
+        assertEquals(100L, audiobookTickDelay(5000, 2f, 6000, 5200, 250))
+        assertEquals(250L, audiobookTickDelay(5000, 1f, null, 9000, 250))
+        assertEquals(12L, audiobookTickDelay(5000, 1f, null, 5000, 250))
+    }
+
     private val chapters = listOf(0L, 60_000L, 120_000L)
     private val duration = 180_000L
 

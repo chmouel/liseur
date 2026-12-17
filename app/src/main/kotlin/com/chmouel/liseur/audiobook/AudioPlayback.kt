@@ -12,4 +12,5 @@ class AudioPlayback(
     val word: StateFlow<AudioWord?>,
     val seeks: StateFlow<Long>,
     val seek: (Long) -> Unit,
+    val followVisible: (Boolean) -> Unit,
 )

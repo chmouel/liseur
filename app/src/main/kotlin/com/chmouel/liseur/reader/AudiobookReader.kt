@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -192,6 +193,10 @@ internal fun AudioHighlights(
 ) {
     DisposableEffect(document, playback) { onDispose { document?.clear() } }
     if (document == null || playback == null) return
+    LifecycleResumeEffect(playback) {
+        playback.followVisible(true)
+        onPauseOrDispose { playback.followVisible(false) }
+    }
     val chapter by document.chapters.collectAsStateWithLifecycle(initialValue = null)
     val cue by playback.passage.collectAsStateWithLifecycle()
     val word = if (eInk) null else playback.word.collectAsStateWithLifecycle().value
