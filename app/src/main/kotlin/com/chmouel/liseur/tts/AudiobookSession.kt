@@ -69,7 +69,7 @@ internal class AudiobookSession(
     private val passage = MutableStateFlow<AudioPassage?>(null)
     private val word = MutableStateFlow<AudioWord?>(null)
     private val seeks = MutableStateFlow(0L)
-    private val playback = AudioPlayback(recording, position, passage, word, seeks, ::seek)
+    private val playback = AudioPlayback(recording, position, passage, word, seeks, ::seek, ::followVisible)
     override val ui = MutableStateFlow(ReadAloudUi(handle.bookId, false, null, preparing = true,
         chapters = chapters.size > 1, audiobook = playback))
     private val resources = handle.publication.readingOrder.associateBy { ResourceAddress.canonicalPath(it.url().toString()) }
@@ -78,6 +78,7 @@ internal class AudiobookSession(
     private var ended = false
     private var precise = true
     private var generation: Long? = null
+    private var following = false
     private var clock: Job? = null
     private var resuming: Job? = null
     private var lastSave = SystemClock.elapsedRealtime()
@@ -140,8 +141,19 @@ internal class AudiobookSession(
         if (player.playWhenReady && generation == null) generation = handle.claimForListening()
         update()
         if (!player.playWhenReady) settle()
+        restartClock()
+    }
+
+    private fun followVisible(visible: Boolean) {
+        if (ended || following == visible) return
+        following = visible
+        if (visible) update()
+        restartClock()
+    }
+
+    private fun restartClock() {
         clock?.cancel()
-        if (!player.isPlaying) return
+        if (ended || !player.isPlaying) return
         clock = scope.launch {
             while (player.isPlaying) {
                 update()
@@ -151,9 +163,12 @@ internal class AudiobookSession(
                     pause()
                     break
                 }
-                if (SystemClock.elapsedRealtime() - lastSave >= 10000) save(false)
-                val boundary = minOf(request.timeline.nextBoundary(now) ?: tracks.duration, chapterEnd.target ?: tracks.duration)
-                delay(((boundary - now) / player.playbackParameters.speed).toLong().coerceIn(12L, 250L))
+                if (SystemClock.elapsedRealtime() - lastSave >= CHECKPOINT_MS) save(false)
+                delay(audiobookTickDelay(
+                    now, player.playbackParameters.speed, chapterEnd.target,
+                    if (following) request.timeline.nextBoundary(now) else null,
+                    if (following) 250L else CHECKPOINT_MS - (SystemClock.elapsedRealtime() - lastSave),
+                ))
             }
         }
     }
@@ -201,6 +216,7 @@ internal class AudiobookSession(
 
     override fun stopAtChapterEnd(enabled: Boolean) {
         chapterEnd.setEnabled(enabled, time())
+        restartClock()
     }
 
     override fun resume() {
@@ -284,6 +300,20 @@ internal class AudiobookSession(
         player.release()
         handle.release()
     }
+}
+
+private const val CHECKPOINT_MS = 10_000L
+
+// Cue and chapter times are media time. The checkpoint deadline is wall time.
+internal fun audiobookTickDelay(
+    position: Long,
+    speed: Float,
+    chapterEnd: Long?,
+    cue: Long?,
+    maxWait: Long,
+): Long {
+    val boundary = minOf(chapterEnd ?: Long.MAX_VALUE, cue ?: Long.MAX_VALUE)
+    return minOf(maxWait, ((boundary - position) / speed).toLong()).coerceAtLeast(12L)
 }
 
 internal class AudiobookChapterEnd(
