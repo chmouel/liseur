@@ -58,12 +58,15 @@ class AudioStorage(context: Context) {
             .putString("active", recording.checkpointKey).apply()
     }
 
-    suspend fun forget(account: String) = removeAccount(account, null)
+    suspend fun forget(account: String) {
+        removeAccount(account, null)
+    }
 
     suspend fun rekey(from: String, to: String) = removeAccount(from, audioKey(to))
 
     private suspend fun removeAccount(account: String, replacement: String?) = withContext(Dispatchers.IO) {
         val prefix = audioKey(account)
+        if (!files.forgetAccount(prefix, replacement)) return@withContext false
         val edit = positions.edit()
         val active = positions.getString("active", null)
         if (active?.startsWith(prefix) == true) edit.remove("active")
@@ -79,7 +82,7 @@ class AudioStorage(context: Context) {
         }
         edit.apply()
         cache.listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
-        files.forgetAccount(prefix, replacement)
+        true
     }
 
     internal suspend fun map(key: String, current: suspend () -> Boolean, fetch: suspend (File) -> Unit, parse: suspend (File) -> Timeline): Timeline {

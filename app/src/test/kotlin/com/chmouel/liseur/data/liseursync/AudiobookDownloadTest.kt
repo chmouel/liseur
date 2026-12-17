@@ -121,6 +121,32 @@ class AudiobookDownloadTest {
         assertTrue(offline.recordings(server, book, playback = false).firstOrNull() == null)
     }
 
+    @Test fun savedPlaybackSurvivesLostDownloadAccessButNotAnAccountSwitch() = runBlocking {
+        listing(tracks = "0")
+        http.enqueue(MockResponse(body = "audio"))
+        http.enqueue(MockResponse(body = "[]"))
+        val provider = source(storage, true)
+        val remote = provider.recordings(server, book, playback = false).single().single()
+        remote.download!! {}
+        val saved = provider.recordings(server, book, playback = true).single().single()
+
+        val restricted = server.copy(canDownload = false, liseurTokenCipher = null)
+        db.remoteServerDao().upsert(restricted)
+        assertFalse(remote.valid.first())
+        assertTrue(saved.valid.first())
+        assertTrue(saved.revalidate())
+        val local = provider.recordings(restricted, book, playback = false).single().single()
+        assertEquals(7L, local.offlineBytes)
+        assertTrue(provider.recordings(restricted, book, playback = true).single().single().load().passages.isEmpty())
+        assertEquals(3, http.requestCount)
+
+        val other = server.copy(accountId = "other", canDownload = false)
+        db.remoteServerDao().upsert(other)
+        assertFalse(saved.valid.first())
+        assertFalse(saved.revalidate())
+        assertTrue(provider.recordings(other, book, playback = true).firstOrNull() == null)
+    }
+
     @Test fun singleTrackUsesResponseLengthWithoutServerSize() = runBlocking {
         listing(tracks = "0")
         http.enqueue(MockResponse(body = "single"))
