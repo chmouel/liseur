@@ -409,6 +409,7 @@ data class AppSettings(
     val edgeBrightness: EdgeBrightness = EdgeBrightness.Default,
     val readerOrientation: ReaderOrientation = ReaderOrientation.Default,
     val resumeLastBook: Boolean = true,
+    val mobileDownloads: Boolean = false,
     val keepScreenOn: Boolean = true,
     val scrollMode: Boolean = false,
     val lockFooterOn: Boolean = true,
@@ -613,6 +614,7 @@ class AppSettingsRepository(
         val PINCH_TO_RESIZE = booleanPreferencesKey("pinch_to_resize")
         val EDGE_BRIGHTNESS = stringPreferencesKey("edge_brightness")
         val READER_ORIENTATION = stringPreferencesKey("reader_orientation")
+        val MOBILE_DOWNLOADS = booleanPreferencesKey("mobile_downloads")
         val RESUME_LAST_BOOK = booleanPreferencesKey("resume_last_book")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SCROLL_MODE = booleanPreferencesKey("scroll_mode")
@@ -741,6 +743,7 @@ class AppSettingsRepository(
             pinchToResize = p[Keys.PINCH_TO_RESIZE] ?: true,
             edgeBrightness = EdgeBrightness.fromId(p[Keys.EDGE_BRIGHTNESS]),
             readerOrientation = ReaderOrientation.fromId(p[Keys.READER_ORIENTATION]),
+            mobileDownloads = p[Keys.MOBILE_DOWNLOADS] ?: false,
             resumeLastBook = p[Keys.RESUME_LAST_BOOK] ?: true,
             keepScreenOn = p[Keys.KEEP_SCREEN_ON] ?: true,
             scrollMode = p[Keys.SCROLL_MODE] ?: false,
@@ -959,6 +962,13 @@ class AppSettingsRepository(
 
     suspend fun setReaderOrientation(orientation: ReaderOrientation) {
         store.edit { it[Keys.READER_ORIENTATION] = orientation.id }
+    }
+
+    /** Absent until the reader answers on cellular or sets the switch. */
+    internal suspend fun mobileDownloadPreference(): Boolean? = store.data.first()[Keys.MOBILE_DOWNLOADS]
+
+    suspend fun setMobileDownloads(enabled: Boolean) {
+        store.edit { it[Keys.MOBILE_DOWNLOADS] = enabled }
     }
 
     suspend fun setResumeLastBook(enabled: Boolean) {

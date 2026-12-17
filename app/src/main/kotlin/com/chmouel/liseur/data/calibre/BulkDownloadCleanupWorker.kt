@@ -8,8 +8,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.await
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.DownloadWork
 import com.chmouel.liseur.data.db.DownloadState
 import kotlinx.coroutines.flow.first
 
@@ -63,12 +63,11 @@ class BulkDownloadCleanupWorker(
         val workManager = WorkManager.getInstance(applicationContext)
         val tag = BookDownloadRepository.batchTag(batchId)
 
-        val infos = workManager.getWorkInfosByTagFlow(tag).first()
+        val infos = DownloadWork.cancelByTag(applicationContext, tag)
         val members = infos.mapNotNull { info ->
             info.tags.firstOrNull { it.startsWith(BookDownloadRepository.BOOK_TAG_PREFIX) }
                 ?.removePrefix(BookDownloadRepository.BOOK_TAG_PREFIX)
         }
-        workManager.cancelAllWorkByTag(tag).await()
 
         // Counted only once the cancellation has landed. A book whose
         // bytes arrived in the moment between the two would be missing

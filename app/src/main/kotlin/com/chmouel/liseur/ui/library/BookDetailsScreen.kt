@@ -50,7 +50,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -93,6 +92,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.calibre.DownloadProgress
+import com.chmouel.liseur.data.label
+import com.chmouel.liseur.data.pausedLabel
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.DownloadState
 import com.chmouel.liseur.data.library.CoverEdit
@@ -520,19 +521,22 @@ private fun BookActions(
             }
 
             download != null || state == DownloadState.QUEUED || state == DownloadState.DOWNLOADING -> {
-                FilledTonalButton(onClick = {}, enabled = false, modifier = primaryModifier, shape = CircleShape) {
-                    BusyIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        stringResource(
-                            if (download?.queued ?: (state == DownloadState.QUEUED)) {
-                                R.string.state_download_queued
-                            } else {
-                                R.string.download_in_progress
+                Row(primaryModifier, verticalAlignment = Alignment.CenterVertically) {
+                    val queued = download?.queued ?: (state == DownloadState.QUEUED)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            when {
+                                download?.paused == true -> download.transfer.pausedLabel(LocalContext.current)
+                                queued -> stringResource(R.string.state_download_queued)
+                                else -> download?.transfer?.label(LocalContext.current) ?: stringResource(R.string.download_in_progress)
                             },
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        download?.fraction?.let { fraction ->
+                            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                    download?.workId?.let { PauseDownloadButton(it, download.paused) }
                 }
             }
 

@@ -64,7 +64,7 @@ internal class DriveLibrarySync(
     private val bookRemoval: BookRemoval? = null,
     private val switchCoordinator: LibrarySyncSwitchCoordinator = LibrarySyncSwitchCoordinator(),
     private val beforeServerDisconnect: suspend () -> Unit = {},
-    private val stopWorkers: () -> Unit = {},
+    private val stopWorkers: suspend () -> Unit = {},
     private val onResumeActive: () -> Unit = {},
     private val scheduleEpubUploadsWork: (allowMetered: Boolean) -> Unit = {},
     private val appendEpubUploadsWork: (allowMetered: Boolean) -> Unit = scheduleEpubUploadsWork,
@@ -432,6 +432,8 @@ internal class DriveLibrarySync(
             requiredSha256 = installedSha,
         ) != null
     }
+
+    override val downloadWorker get() = DriveEpubDownloadWorker::class.java
 
     override suspend fun enqueueDownload(book: Book): UUID? {
         if (!ownsBook(book)) return null

@@ -6,10 +6,12 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.WorkerParameters
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.DownloadNotification
+import com.chmouel.liseur.data.DownloadWork
 import com.chmouel.liseur.data.db.DownloadState
 import com.chmouel.liseur.data.remote.DownloadFormats
-import com.chmouel.liseur.data.remote.RemoteHttp
 import com.chmouel.liseur.data.remote.ServerKind
+import com.chmouel.liseur.data.remote.TransferProgress
 import org.readium.r2.shared.util.AbsoluteUrl
 
 /**
@@ -21,16 +23,19 @@ class BookDownloadWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
 
+    private val task = DownloadWork.from(tags)
+
     override suspend fun doWork(): Result {
-        val bookUrl = inputData.getString(BookDownloadRepository.KEY_BOOK_URL)
+        if (DownloadWork.PAUSED in tags) return Result.retry()
+        val bookUrl = task?.book ?: inputData.getString(BookDownloadRepository.KEY_BOOK_URL)
             ?: return give_up("no book url")
         return applicationContext.container.bookDownloads.withBookLock(bookUrl) { download(bookUrl) }
     }
 
     private suspend fun download(bookUrl: String): Result {
         val container = applicationContext.container
-        val batchId = inputData.getString(BookDownloadRepository.KEY_BATCH_ID)
-        val guardSpace = batchId != null ||
+        val batchId = task?.batch ?: inputData.getString(BookDownloadRepository.KEY_BATCH_ID)
+        val guardSpace = batchId != null || task?.guardSpace == true ||
             inputData.getBoolean(BookDownloadRepository.KEY_GUARD_SPACE, false)
 
         // A batch that has already hit a wall is being cancelled, and
@@ -46,6 +51,7 @@ class BookDownloadWorker(
 
         val bookDao = container.database.bookDao()
         val book = bookDao.getByUrl(bookUrl) ?: return give_up("unknown book $bookUrl")
+        if (book.localUri != null) return Result.success()
         if (book.remoteUuid == null) return give_up("book has no uuid")
         // The URL, the secret and the way to ask for a file all come
         // from the one row that was read. Looking each of them up in
@@ -62,7 +68,10 @@ class BookDownloadWorker(
         // refresh guards itself the same way and for the same reason:
         // see RemoteCatalogRepository.forAccount.
         val queuedFor = inputData.getString(BookDownloadRepository.KEY_ACCOUNT_KEY)
-        if (queuedFor != null && !server.answersTo(queuedFor)) {
+        val accountHash = task?.accountHash
+        if ((accountHash != null && sourceOf(server.accountKey) != accountHash) ||
+            (queuedFor != null && !server.answersTo(queuedFor))
+        ) {
             batchId?.let { stopBatch(it, BulkStopReason.ACCOUNT_CHANGED) }
             return stopped(bookUrl, "queued for an account that is no longer connected")
         }
@@ -83,9 +92,6 @@ class BookDownloadWorker(
                 return fail(bookUrl)
             }
 
-        bookDao.setDownloadState(bookUrl, DownloadState.DOWNLOADING, null)
-        setProgress(progressData(bookUrl, null))
-
         val downloads = container.bookDownloads
         val downloader = BookDownloader(
             http = files.downloadHttp(),
@@ -97,12 +103,13 @@ class BookDownloadWorker(
             freeSpace = if (guardSpace) downloads::freeBytes else null,
         )
         val runDownload = suspend {
-            downloader.download(
-                request = request,
-                target = downloads.fileFor(fileKey),
-            ) { downloaded, total ->
-                val fraction = total?.takeIf { it > 0 }?.let { downloaded.toFloat() / it }
-                setProgress(progressData(bookUrl, fraction))
+            bookDao.setDownloadState(bookUrl, DownloadState.DOWNLOADING, null)
+            val size = DownloadFormats.sizeOf(chosen, book.sizeBytes)
+            val notice = DownloadNotification(applicationContext, id, book.title, audio = false)
+            notice.run(this, size) { report ->
+                downloader.download(request, downloads.fileFor(fileKey)) { downloaded, total ->
+                    report(TransferProgress(downloaded, total ?: size))
+                }
             }
         }
         // A batch or a multi-book catalog add shares the transfer slots;
@@ -134,6 +141,7 @@ class BookDownloadWorker(
         }
         val stillOurs = currentServer?.id == server.id &&
             currentServer.addedAt == server.addedAt &&
+            (accountHash == null || sourceOf(currentServer.accountKey) == accountHash) &&
             (queuedFor == null || currentServer.answersTo(queuedFor))
         if (!stillOurs || bookDao.getByUrl(bookUrl) == null) {
             if (outcome is DownloadOutcome.Done) downloads.fileFor(fileKey).delete()
@@ -248,11 +256,6 @@ class BookDownloadWorker(
             .setDownloadState(bookUrl, DownloadState.FAILED, null)
         return Result.failure(Data.Builder().putString(BookDownloadRepository.KEY_BROWSER_URL, browserUrl).build())
     }
-
-    private fun progressData(bookUrl: String, fraction: Float?) = Data.Builder()
-        .putString(BookDownloadRepository.KEY_BOOK_URL, bookUrl)
-        .apply { fraction?.let { putFloat(BookDownloadRepository.KEY_FRACTION, it) } }
-        .build()
 
     private companion object {
         const val TAG = "LiseurDownload"

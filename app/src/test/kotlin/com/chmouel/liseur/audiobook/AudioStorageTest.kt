@@ -3,6 +3,7 @@ package com.chmouel.liseur.audiobook
 import android.app.Application
 import com.chmouel.liseur.data.remote.Recording
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -89,6 +90,21 @@ class AudioStorageTest {
         assertEquals("track", existing.resolve("0").readText())
     }
 
+    @Test fun stalePartialAudioIsKeptOnlyForLiveDownloads() = runBlocking {
+        val files = storage.files
+        val book = files.directory("alice", "story")
+        for (key in listOf("paused", "abandoned", "recent")) {
+            val part = book.resolve("$key.part").apply { mkdirs() }
+            val marker = part.resolve("resume")
+            marker.writeText(key)
+            if (key != "recent") assertTrue(marker.setLastModified(1L))
+        }
+        files.pruneAbandonedDownloads { it == "paused" }
+        assertTrue(book.resolve("paused.part").exists())
+        assertTrue(book.resolve("recent.part").exists())
+        assertFalse(book.resolve("abandoned.part").exists())
+    }
+
     @Test fun startupRemovesOnlyAbandonedDownloads() = runBlocking {
         val files = storage.files
         val book = files.directory("alice", "story")
@@ -151,5 +167,68 @@ class AudioStorageTest {
         assertFalse(orphan.exists())
         assertTrue(cached.exists())
         assertTrue(otherTmp.exists())
+    }
+
+    @Test fun discardPartialDeletesMatchingPartDirectoryOnly() = runBlocking {
+        val files = storage.files
+        val snapshot = audioKey("snapshot-1")
+        val otherSnapshot = audioKey("snapshot-2")
+        val key = audioKey("alice") + audioKey("story", "ed", "rev") + snapshot
+        val bookDir = files.directory("alice", "story")
+        val targetPart = bookDir.resolve("$snapshot.part").apply { mkdirs() }
+        targetPart.resolve("resume").writeText(key)
+        targetPart.resolve("0.partial").writeText("bytes")
+        val siblingPart = bookDir.resolve("$otherSnapshot.part").apply { mkdirs() }
+        siblingPart.resolve("0.partial").writeText("keep")
+        val savedDir = bookDir.resolve(snapshot).apply { mkdirs() }
+        savedDir.resolve("0").writeText("complete")
+
+        files.discardPartial("story", "not-a-valid-key")
+        assertTrue(targetPart.exists())
+
+        files.discardPartial("story", key)
+
+        assertFalse(targetPart.exists())
+        assertTrue(siblingPart.exists())
+        assertTrue(savedDir.exists())
+    }
+
+    @Test fun saveWithMismatchedResumeKeyCleansUpOldPartialDirectory() = runBlocking {
+        val files = storage.files
+        val destination = files.directory("alice", "story").resolve("snapshot")
+        val part = destination.resolveSibling("snapshot.part")
+
+        val interrupted = runCatching {
+            files.save(destination, { true }, resumeKey = "key-1") { temp ->
+                temp.resolve("0.partial").writeText("old-partial")
+                throw IOException("network dropped")
+            }
+        }
+        assertTrue(interrupted.exceptionOrNull() is IOException)
+        assertTrue(part.resolve("0.partial").exists())
+        assertEquals("key-1", part.resolve("resume").readText())
+
+        // Matching resumeKey keeps prior partial track data.
+        var sawOldPartial = false
+        val interruptedAgain = runCatching {
+            files.save(destination, { true }, resumeKey = "key-1") { temp ->
+                sawOldPartial = temp.resolve("0.partial").isFile
+                throw CancellationException()
+            }
+        }
+        assertTrue(interruptedAgain.exceptionOrNull() is CancellationException)
+        assertTrue(sawOldPartial)
+        assertTrue(part.resolve("0.partial").exists())
+
+        // Mismatched resumeKey wipes the previous .part directory before writing.
+        var hadStaleFile = true
+        files.save(destination, { true }, resumeKey = "key-2") { temp ->
+            hadStaleFile = temp.resolve("0.partial").exists()
+            assertEquals("key-2", temp.resolve("resume").readText())
+            temp.resolve("0").writeText("fresh-track")
+        }
+        assertFalse(hadStaleFile)
+        assertFalse(part.exists())
+        assertEquals("fresh-track", destination.resolve("0").readText())
     }
 }

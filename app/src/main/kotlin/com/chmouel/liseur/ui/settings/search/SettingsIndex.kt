@@ -91,6 +91,10 @@ object SettingsEntries {
         "server_account", Route.Settings, R.string.server_account, R.string.settings_account_search_summary,
         R.string.settings_library,
     )
+    val MobileDownloads = entry(
+        "mobile_downloads", Route.Settings, R.string.mobile_downloads, R.string.mobile_downloads_detail,
+        R.string.settings_library,
+    )
     val Translation = entry(
         "translation", Route.Settings, R.string.translation_settings_title, section = R.string.settings_intelligence,
     )

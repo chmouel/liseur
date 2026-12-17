@@ -2,20 +2,24 @@ package com.chmouel.liseur.data.calibre
 
 import com.chmouel.liseur.data.remote.BOOK_HEADER_BYTES
 import com.chmouel.liseur.data.remote.RemoteHttp
-import com.chmouel.liseur.data.remote.isEpub
-import com.chmouel.liseur.data.remote.isHtmlBookResponse
 import com.chmouel.liseur.data.remote.RemoteHttpFailure
 import com.chmouel.liseur.data.remote.SyncFailure
+import com.chmouel.liseur.data.remote.isEpub
+import com.chmouel.liseur.data.remote.isHtmlBookResponse
+import com.chmouel.liseur.domain.BookFingerprints
 import java.io.File
 import java.io.IOException
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.Request
 import okio.buffer
 import okio.source
-import kotlin.coroutines.coroutineContext
 
 /** Why a download did not finish, in terms the library can explain. */
 sealed interface DownloadFailure {
@@ -103,18 +107,37 @@ class BookDownloader(
             etagFile.delete()
         }
 
-        val call = request
+        // A weak validator cannot be sent in If-Range. A content digest
+        // can instead be verified against the complete file after appending.
+        val digest = etag?.let { WEAK_SHA256.matchEntire(it)?.groupValues?.get(1) }
+        val call = request.build().newBuilder()
+            .header("Accept-Encoding", "identity")
             .apply {
                 if (resumeFrom > 0 && etag != null) {
                     header("Range", "bytes=$resumeFrom-")
-                    header("If-Range", etag)
+                    if (digest == null) header("If-Range", etag)
                 }
             }
             .build()
 
+        val transfer = http.client.newCall(call)
+        // Unblock execute/read immediately on pause, including a stalled server.
+        val cancellation = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                transfer.cancel()
+            }
+        }
         try {
-            http.client.newCall(call).execute().use { response ->
+            transfer.execute().use { response ->
+                fun restart(): DownloadOutcome.Failed {
+                    partial.delete()
+                    etagFile.delete()
+                    return DownloadOutcome.Failed(DownloadFailure.Network("Invalid download range"))
+                }
                 when (response.code) {
+                    416 -> return@withContext restart()
                     401 -> return@withContext DownloadOutcome.Failed(DownloadFailure.Authentication)
                     403 -> return@withContext DownloadOutcome.Failed(DownloadFailure.NotAllowed)
                     404, 410 -> return@withContext DownloadOutcome.Failed(DownloadFailure.Gone)
@@ -132,14 +155,23 @@ class BookDownloader(
                 // 206 continues the partial file; 200 means the server sent
                 // the whole book again, so anything kept must be thrown away.
                 val appending = response.code == 206
-                if (!appending) partial.delete()
-
-                response.header("ETag")?.let { etagFile.writeText("$source\n$it") }
+                val range = response.header("Content-Range")?.let(CONTENT_RANGE::matchEntire)
+                val rangeEnd = range?.groupValues?.get(2)?.toLongOrNull()
+                val rangeTotal = range?.groupValues?.get(3)?.toLongOrNull()
+                val validator = response.header("ETag")?.takeIf { !it.startsWith("W/") || WEAK_SHA256.matches(it) }
+                    ?: response.header("Last-Modified")
+                if (appending) {
+                    if (resumeFrom == 0L || (validator != null && validator != etag) ||
+                        range?.groupValues?.get(1)?.toLongOrNull() != resumeFrom ||
+                        rangeEnd == null || rangeEnd < resumeFrom || rangeTotal == null || rangeEnd >= rangeTotal
+                    ) return@withContext restart()
+                } else {
+                    partial.delete()
+                    etagFile.delete()
+                    validator?.let { etagFile.writeText("$source\n$it") }
+                }
 
                 val body = response.body
-                    ?: return@withContext DownloadOutcome.Failed(
-                        DownloadFailure.Network("The server sent no book"),
-                    )
                 if (validateOpdsEpub && !appending) {
                     val header = response.peekBody(BOOK_HEADER_BYTES.toLong()).bytes()
                     if (isHtmlBookResponse(header) ||
@@ -150,7 +182,8 @@ class BookDownloader(
                     }
                 }
                 val alreadyHave = if (appending) resumeFrom else 0L
-                val total = body.contentLength().takeIf { it > 0 }?.plus(alreadyHave)
+                val total = if (appending) rangeTotal else body.contentLength().takeIf { it > 0 }
+                onProgress(alreadyHave, total)
 
                 body.byteStream().use { input ->
                     java.io.FileOutputStream(partial, appending).use { output ->
@@ -183,6 +216,14 @@ class BookDownloader(
                         onProgress(written, total)
                     }
                 }
+                coroutineContext.ensureActive()
+                if (appending && partial.length() - 1 != rangeEnd) return@withContext restart()
+                if (total != null && partial.length() != total) {
+                    return@withContext DownloadOutcome.Failed(DownloadFailure.Network("Incomplete download"))
+                }
+                if (appending && digest != null && partial.inputStream().use { BookFingerprints.of(it).sha256 } != digest) {
+                    return@withContext restart()
+                }
                 if (validateOpdsEpub && !isEpub(partial)) {
                     val resumedHtml = appending && partial.source().buffer().use { file ->
                         file.request(BOOK_HEADER_BYTES.toLong())
@@ -192,6 +233,7 @@ class BookDownloader(
                 }
             }
 
+            coroutineContext.ensureActive()
             if (target.exists()) target.delete()
             if (!partial.renameTo(target)) {
                 return@withContext DownloadOutcome.Failed(
@@ -201,6 +243,7 @@ class BookDownloader(
             etagFile.delete()
             DownloadOutcome.Done(target)
         } catch (e: RemoteHttpFailure) {
+            coroutineContext.ensureActive()
             // Raised before the request left, when the interceptor could
             // not renew the session. Retrying would only fail again.
             if (e.reason == SyncFailure.Unauthorised) {
@@ -213,6 +256,7 @@ class BookDownloader(
                 DownloadOutcome.Failed(DownloadFailure.Network(e.message ?: "The download stopped"))
             }
         } catch (e: IOException) {
+            coroutineContext.ensureActive()
             // A periodic check can be overtaken between two readings,
             // and the filesystem gets the last word either way. Telling
             // this apart from a dropped connection matters: one is worth
@@ -222,6 +266,8 @@ class BookDownloader(
             } else {
                 DownloadOutcome.Failed(DownloadFailure.Network(e.message ?: "The download stopped"))
             }
+        } finally {
+            cancellation.cancel()
         }
     }
 
@@ -244,10 +290,12 @@ class BookDownloader(
     }
 
     private companion object {
+        val CONTENT_RANGE = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)", RegexOption.IGNORE_CASE)
+        val WEAK_SHA256 = Regex("W/\"([a-f0-9]{64})\"")
         val BOOK_QUERY_PARAMETERS = setOf("id", "book", "book_id", "bookid")
         val BOOK_QUERY_VALUE = Regex("[0-9]{1,18}")
         const val BUFFER = 64 * 1024
-        const val REPORT_EVERY = 256 * 1024
+        const val REPORT_EVERY = 32 * 1024
         const val CHECK_SPACE_EVERY = 4L * 1024 * 1024
     }
 }

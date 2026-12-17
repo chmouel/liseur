@@ -7,6 +7,9 @@ import androidx.room.withTransaction
 import com.chmouel.liseur.companion.CompanionDatabase
 import com.chmouel.liseur.companion.CompanionStore
 import com.chmouel.liseur.data.AndroidNetworkAvailability
+import com.chmouel.liseur.data.DownloadWork
+import com.chmouel.liseur.data.MobileDownloadPrompt
+import com.chmouel.liseur.data.onCellular
 import com.chmouel.liseur.data.calibre.BookDownloadRepository
 import com.chmouel.liseur.data.calibre.BulkDownloadStore
 import com.chmouel.liseur.data.calibre.CalibreCatalogClient
@@ -136,7 +139,8 @@ import java.io.File
 class AppContainer(
     context: Context,
 ) {
-    val networkAvailability = AndroidNetworkAvailability(context.applicationContext)
+    private val appContext = context.applicationContext
+    val networkAvailability = AndroidNetworkAvailability(appContext)
 
     /**
      * The maker's screen controller, if this device turns out to have
@@ -539,6 +543,20 @@ class AppContainer(
     }
 
     val appSettings = AppSettingsRepository(context.applicationContext)
+    internal val mobileDownloadPrompt = MobileDownloadPrompt(
+        appSettings,
+        cellular = context.applicationContext::onCellular,
+        enableQueued = { launchAppWide { syncDownloadNetwork() } },
+    )
+
+    internal suspend fun syncDownloadNetwork() {
+        DownloadWork.updateNetwork(appContext) { appSettings.current().mobileDownloads }
+    }
+
+    internal suspend fun setMobileDownloads(enabled: Boolean) {
+        appSettings.setMobileDownloads(enabled)
+        syncDownloadNetwork()
+    }
 
     val metadataOverrides by lazy {
         com.chmouel.liseur.data.library.BookMetadataOverrideRepository(
@@ -709,7 +727,12 @@ class AppContainer(
     private val librarySyncSwitchCoordinator = LibrarySyncSwitchCoordinator()
 
     val audioStorage = com.chmouel.liseur.audiobook.AudioStorage(context.applicationContext).also { storage ->
-        launchAppWide { storage.files.clearInterruptedDownloads() }
+        launchAppWide {
+            storage.files.pruneAbandonedDownloads { key ->
+                com.chmouel.liseur.audiobook.AudiobookDownloadWorker.observe(context.applicationContext, key)
+                    .firstOrNull()?.state?.isFinished == false
+            }
+        }
     }
 
     val remoteAccount =
@@ -771,6 +794,7 @@ class AppContainer(
             rekeyAudio = audioStorage::rekey,
             beforeMainServerChange = { librarySync.deactivate() },
             switchCoordinator = librarySyncSwitchCoordinator,
+            cancelAccountDownloads = { DownloadWork.cancelAccount(appContext, it) },
         )
 
     val bookDownloads =

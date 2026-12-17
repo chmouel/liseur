@@ -11,7 +11,7 @@ import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.library.BookFingerprintStore
-import com.chmouel.liseur.data.remote.AudioDownloadProgress
+import com.chmouel.liseur.data.remote.TransferProgress
 import com.chmouel.liseur.data.remote.ServerKind
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -96,10 +96,10 @@ class AudiobookDownloadTest {
         http.enqueue(MockResponse(body = "[]"))
         val remote = source(storage, true).recordings(server, book, playback = false).single().single()
         assertEquals(11L, remote.sizeBytes)
-        val progress = mutableListOf<AudioDownloadProgress>()
+        val progress = mutableListOf<TransferProgress>()
         remote.download!! { progress.add(it) }
         assertEquals(45, progress.first { it.bytes == 5L }.percent)
-        assertEquals(AudioDownloadProgress(11, 11, finishing = true), progress.last())
+        assertEquals(TransferProgress(11, 11, finishing = true), progress.last())
         assertEquals(null, progress.last().percent)
         val offline = source(AudioStorage(context), false)
         http.enqueue(MockResponse(code = 503))
@@ -152,14 +152,46 @@ class AudiobookDownloadTest {
         http.enqueue(MockResponse(body = "single"))
         http.enqueue(MockResponse(body = "[]"))
         val remote = source(storage, true).recordings(server, book, playback = false).single().single()
-        val progress = mutableListOf<AudioDownloadProgress>()
+        val progress = mutableListOf<TransferProgress>()
         remote.download!! { progress.add(it) }
         assertEquals(6L, progress.first().totalBytes)
         assertEquals(99, progress.first { it.bytes == 6L }.percent)
     }
 
     @Test fun progressHandlesLargeRecordings() {
-        assertEquals(50, AudioDownloadProgress(3_000_000_000, 6_000_000_000).percent)
+        assertEquals(50, TransferProgress(3_000_000_000, 6_000_000_000).percent)
+    }
+
+    @Test fun resumeAfterRestartSkipsFinishedTracksAndContinuesMidTrack() = runBlocking {
+        listing(size = 100005)
+        http.enqueue(MockResponse(body = "first"))
+        http.enqueue(MockResponse(body = "x".repeat(100000)))
+        val remote = source(storage, true).recordings(server, book, playback = false).single().single()
+        var received = 0L
+        try {
+            remote.download!! {
+                if (it.bytes > 5) {
+                    received = it.bytes
+                    throw kotlinx.coroutines.CancellationException()
+                }
+            }
+        } catch (_: kotlinx.coroutines.CancellationException) { }
+        repeat(3) { http.takeRequest() }
+        val offset = received - 5
+        assertTrue(offset in 1 until 100000L)
+        listing(size = 100005)
+        http.enqueue(MockResponse.Builder().code(206).addHeader("Content-Range", "bytes $offset-99999/100000")
+            .body("x".repeat(100000 - offset.toInt())).build())
+        http.enqueue(MockResponse(body = "[]"))
+        val restarted = AudioStorage(context)
+        val next = source(restarted, true).recordings(server, book, playback = false).single().single()
+        next.download!! {}
+        http.takeRequest()
+        assertEquals("bytes=$offset-", http.takeRequest().headers["Range"])
+        val saved = restarted.files.directory(server.accountKey, book.url).resolve(snapshot)
+        assertEquals("first", saved.resolve("0").readText())
+        assertEquals("x".repeat(100000), saved.resolve("1").readText())
+        assertEquals(6, http.requestCount)
     }
 
     @Test fun stalledTrackCancelsWithoutPublishingOrKeepingPartialData() = runBlocking {
@@ -201,7 +233,7 @@ class AudiobookDownloadTest {
         http.enqueue(MockResponse(body = "second"))
         http.enqueue(MockResponse(body = "[]"))
         http.enqueue(MockResponse(code = 404))
-        val progress = mutableListOf<AudioDownloadProgress>()
+        val progress = mutableListOf<TransferProgress>()
         remote.download!! { progress.add(it) }
         assertTrue(progress.all { it.percent == null })
         assertEquals(11L, progress.last().bytes)

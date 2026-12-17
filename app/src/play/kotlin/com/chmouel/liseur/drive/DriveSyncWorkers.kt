@@ -16,11 +16,15 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.await
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.DownloadNotification
+import com.chmouel.liseur.data.DownloadWork
 import com.chmouel.liseur.data.calibre.BookDownloadRepository
 import com.chmouel.liseur.data.calibre.resolveWorkId
 import com.chmouel.liseur.data.db.DownloadState
 import com.chmouel.liseur.data.remote.SyncOutcome
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import org.readium.r2.shared.util.AbsoluteUrl
@@ -99,7 +103,8 @@ class DriveEpubDownloadWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val bookUrl = inputData.getString(BookDownloadRepository.KEY_BOOK_URL)
+        if (DownloadWork.PAUSED in tags) return Result.retry()
+        val bookUrl = DownloadWork.from(tags)?.book ?: inputData.getString(BookDownloadRepository.KEY_BOOK_URL)
             ?: return Result.failure()
         val backend = applicationContext.container.librarySync as? DriveLibrarySync
         if (backend == null || !backend.isActive()) {
@@ -113,11 +118,9 @@ class DriveEpubDownloadWorker(
     }
 
     private suspend fun download(backend: DriveLibrarySync, bookUrl: String): Result {
-        val outcome = backend.epubTransfers.downloadBook(bookUrl) { fraction ->
-            val builder = Data.Builder().putString(BookDownloadRepository.KEY_BOOK_URL, bookUrl)
-            if (fraction != null) builder.putFloat(BookDownloadRepository.KEY_FRACTION, fraction)
-            setProgress(builder.build())
-        }
+        val book = applicationContext.container.database.bookDao().getByUrl(bookUrl) ?: return Result.failure()
+        val notice = DownloadNotification(applicationContext, id, book.title, audio = false)
+        val outcome = notice.run(this, book.sizeBytes) { report -> backend.epubTransfers.downloadBook(bookUrl, report) }
         return when (outcome) {
             is DriveEpubDownloadOutcome.Downloaded -> {
                 AbsoluteUrl(outcome.localUri)?.let { fileUrl ->
@@ -193,22 +196,9 @@ internal object DriveSyncWorkers {
     fun buildEpubDownloadRequest(
         bookUrl: String,
         allowMetered: Boolean,
-    ): OneTimeWorkRequest = OneTimeWorkRequestBuilder<DriveEpubDownloadWorker>()
-        .setInputData(
-            Data.Builder()
-                .putString(BookDownloadRepository.KEY_BOOK_URL, bookUrl)
-                .build(),
-        )
-        .addTag(EPUB_DOWNLOAD_TAG)
-        .addTag(BookDownloadRepository.TAG)
-        .addTag(BookDownloadRepository.BOOK_TAG_PREFIX + bookUrl)
-        .setConstraints(
-            Constraints.Builder()
-                .setRequiredNetworkType(if (allowMetered) NetworkType.CONNECTED else NetworkType.UNMETERED)
-                .build(),
-        )
-        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-        .build()
+    ): OneTimeWorkRequest = DownloadWork(
+        bookUrl, externalTag = EPUB_DOWNLOAD_TAG,
+    ).request(allowMetered, externalWorker = DriveEpubDownloadWorker::class.java)
 
     fun enqueueStateSync(
         context: Context,
@@ -259,22 +249,21 @@ internal object DriveSyncWorkers {
         val workInfos = wm.getWorkInfosForUniqueWorkFlow(name)
         val previous = workInfos.first()
         previous.firstOrNull { !it.state.isFinished }?.let { return it.id }
-        val request = buildEpubDownloadRequest(bookUrl = bookUrl, allowMetered = allowMetered)
+        val request = buildEpubDownloadRequest(bookUrl, allowMetered)
         wm.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, request).await()
         return resolveWorkId(request.id, previous.mapTo(mutableSetOf()) { it.id }, workInfos.first().map { it.id })
     }
 
     suspend fun cancelEpubDownload(context: Context, bookUrl: String) {
-        WorkManager.getInstance(context.applicationContext)
-            .cancelUniqueWork(epubDownloadWorkName(bookUrl))
-            .await()
+        DownloadWork.cancel(context, epubDownloadWorkName(bookUrl))
     }
 
-    fun cancelAll(context: Context) {
+    suspend fun cancelAll(context: Context): Unit = withContext(NonCancellable) {
         val wm = WorkManager.getInstance(context.applicationContext)
         wm.cancelUniqueWork(STATE_SYNC_WORK_NAME)
         wm.cancelUniqueWork(STATE_SYNC_PERIODIC_WORK_NAME)
         wm.cancelUniqueWork(EPUB_UPLOAD_WORK_NAME)
-        wm.cancelAllWorkByTag(EPUB_DOWNLOAD_TAG)
+        DownloadWork.cancelByTag(context, EPUB_DOWNLOAD_TAG)
+        Unit
     }
 }

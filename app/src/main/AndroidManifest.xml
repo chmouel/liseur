@@ -128,6 +128,8 @@
             android:enabled="false"
             tools:replace="android:enabled" />
 
+        <receiver android:name=".data.DownloadActionReceiver" android:exported="false" />
+
         <receiver
             android:name=".ui.widget.LibraryWidgetReceiver"
             android:exported="true"

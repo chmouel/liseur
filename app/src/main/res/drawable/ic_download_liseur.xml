@@ -1,0 +1,48 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="260"
+    android:viewportHeight="260">
+    <!-- Liseur reader and open book, with wider gaps for the status bar. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M33,31
+            C41,8 73,6 81,29
+            C105,11 139,22 148,43
+            C169,50 176,72 164,89
+            C157,100 175,108 160,124
+            C166,111 151,104 157,90
+            C163,76 159,61 151,57
+            C170,81 142,90 150,103
+            L155,113 Q157,118 148,119
+            L146,126 L141,128
+            Q138,139 129,135 L112,127
+            Q108,125 104,133
+            C87,165 136,163 143,214
+            L154,204 Q158,183 170,175
+            L199,121 Q201,117 206,117
+            H240 Q246,117 243,124
+            L209,189 Q207,193 202,195
+            Q166,204 141,235
+            Q93,175 26,187
+            C34,154 63,152 72,113
+            Q44,114 42,87
+            Q31,100 42,111
+            Q20,100 34,79
+            C6,76 6,42 33,31 Z
+            M35,36 C12,54 37,85 56,55 C38,69 23,50 35,36 Z
+            M45,28 Q68,15 74,39 C79,18 56,13 45,28 Z
+            M79,51 Q119,24 141,43 Q122,16 79,51 Z
+            M64,62 C78,87 117,92 134,55 Q97,86 64,62 Z
+            M55,87 Q65,109 84,103 L76,127 Q85,117 92,102 L116,84 Q78,106 55,87 Z"
+        android:fillType="evenOdd" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M0,224 Q45,169 141,247 Q204,178 260,226 Q196,221 141,257 Q86,225 0,224 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M209,18 Q209,13 214,13 H226 Q231,13 231,18 V63
+            L243,51 Q246,48 250,51 L257,58 Q261,62 257,66
+            L224,99 Q220,103 216,99 L183,66 Q179,62 183,58
+            L190,51 Q194,48 197,51 L209,63 Z" />
+</vector>
