@@ -50,18 +50,15 @@ internal class AudioFiles(context: Context) {
 
     suspend fun save(destination: File, current: suspend () -> Boolean, write: suspend (File) -> Unit) {
         clearInterruptedDownloads()
+        check(current())
         val temp = destination.resolveSibling("${destination.name}.part")
         temp.deleteRecursively()
         check(temp.mkdirs())
         try {
             write(temp)
-            currentCoroutineContext().ensureActive()
             check(current())
+            currentCoroutineContext().ensureActive()
             check(temp.renameTo(destination))
-            if (!current()) {
-                destination.deleteRecursively()
-                error("Recording no longer available")
-            }
             changes.update { it + 1 }
         } finally {
             temp.deleteRecursively()

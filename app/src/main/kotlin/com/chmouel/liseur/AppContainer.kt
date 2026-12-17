@@ -105,6 +105,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -122,6 +123,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.readium.r2.shared.util.http.DefaultHttpClient
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
@@ -221,7 +223,9 @@ class AppContainer(
             onBooksForgetting = { readingTracker.forgettingBooks(it) },
             onBooksForgotten = { urls, committed ->
                 readingTracker.forgotBooks(urls, committed)
-                if (committed) applicationScope.launch { audioStorage.files.forgetBooks(urls) }
+                if (committed) {
+                    withContext(NonCancellable + Dispatchers.IO) { audioStorage.files.forgetBooks(urls) }
+                }
             },
             trackerKeeps = { readingTracker.keeps(it) },
         )
@@ -1271,9 +1275,12 @@ class AppContainer(
                     .distinctUntilChangedBy { it?.let { row -> Triple(row.id, row.remoteUuid, row.linkGeneration) } }
                     .flatMapLatest { book ->
                         if (book == null) flowOf(emptyList())
-                        else source.recordings(server, book, playback)
-                            .catch { if (it is CancellationException) throw it }
-                            .onEmpty { emit(emptyList()) }
+                        else {
+                            bookRemoval.awaitCleanup(bookId)
+                            source.recordings(server, book, playback)
+                                .catch { if (it is CancellationException) throw it }
+                                .onEmpty { emit(emptyList()) }
+                        }
                     }
             }.flowOn(Dispatchers.IO)
 
@@ -1281,6 +1288,7 @@ class AppContainer(
         val server = database.remoteServerDao().get() ?: return null
         val source = remoteRouter.audiobooksFor(server.kind) ?: return null
         val book = database.bookDao().getByUrl(bookId) ?: return null
+        bookRemoval.awaitCleanup(bookId)
         return source.recordings(server, book, playback = false)
             .firstOrNull { list -> list.any { it.downloadKey == key } }?.first { it.downloadKey == key }
     }
