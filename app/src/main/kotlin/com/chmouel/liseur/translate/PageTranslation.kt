@@ -371,6 +371,7 @@ internal class PageTranslation<P>(
         var pending: PageSentence? = null
         var ended = false
         while (true) {
+            if (stopped) return
             restart?.let {
                 restart = null
                 sentences = sentencesFrom(it.place)
@@ -408,11 +409,12 @@ internal class PageTranslation<P>(
                 }
                 catchingUp = false
             }
+            // Fetching the sentence can return after a stop, which takes the page walk with it.
+            val pageScope = failureScope ?: return
             pending = sentence
             mutableState.value = PageTranslationState.Translating
             val translation = try {
                 coroutineScope {
-                    val pageScope = checkNotNull(failureScope)
                     val context = previous?.takeIf { it.href == sentence.href }?.text
                     val asked = async { translations.resolveForPage(pageScope, sentence, context) }
                     asking = asked
