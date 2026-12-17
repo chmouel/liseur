@@ -20,12 +20,13 @@ class AudiobookDownloadWorker(context: Context, params: WorkerParameters) : Coro
         val task = DownloadWork.from(tags)
         val book = task?.book ?: inputData.getString("book") ?: return Result.failure()
         val key = task?.audio ?: inputData.getString("recording") ?: return Result.failure()
+        val identity = task ?: DownloadWork(book, audio = key)
         return try {
             onDownloadNetwork {
                 val recording = applicationContext.container.recordingToDownload(book, key)
                     ?: return@onDownloadNetwork Result.failure()
                 val download = recording.download ?: return@onDownloadNetwork Result.success()
-                DownloadNotification(applicationContext, id, recording.title, audio = true)
+                DownloadNotification(applicationContext, id, recording.title, identity)
                     .run(this, recording.sizeBytes, download)
                 Result.success()
             } ?: Result.retry()

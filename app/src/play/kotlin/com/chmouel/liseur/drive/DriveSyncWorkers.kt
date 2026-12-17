@@ -119,7 +119,10 @@ class DriveEpubDownloadWorker(
 
     private suspend fun download(backend: DriveLibrarySync, bookUrl: String): Result {
         val book = applicationContext.container.database.bookDao().getByUrl(bookUrl) ?: return Result.failure()
-        val notice = DownloadNotification(applicationContext, id, book.title, audio = false)
+        val notice = DownloadNotification(
+            applicationContext, id, book.title,
+            DownloadWork.from(tags) ?: DownloadWork(bookUrl, externalTag = DriveSyncWorkers.EPUB_DOWNLOAD_TAG),
+        )
         val outcome = notice.run(this, book.sizeBytes) { report -> backend.epubTransfers.downloadBook(bookUrl, report) }
         return when (outcome) {
             is DriveEpubDownloadOutcome.Downloaded -> {

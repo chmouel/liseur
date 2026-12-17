@@ -105,7 +105,9 @@ class BookDownloadWorker(
         val runDownload = suspend {
             bookDao.setDownloadState(bookUrl, DownloadState.DOWNLOADING, null)
             val size = DownloadFormats.sizeOf(chosen, book.sizeBytes)
-            val notice = DownloadNotification(applicationContext, id, book.title, audio = false)
+            val notice = DownloadNotification(
+                applicationContext, id, book.title, task ?: DownloadWork(bookUrl),
+            )
             notice.run(this, size) { report ->
                 downloader.download(request, downloads.fileFor(fileKey)) { downloaded, total ->
                     report(TransferProgress(downloaded, total ?: size))

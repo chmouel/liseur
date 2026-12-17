@@ -329,9 +329,9 @@ class DownloadWorkTest {
         manager.enqueueUniqueWork(browseBook.name, ExistingWorkPolicy.KEEP, browseReq).await()
         manager.enqueueUniqueWork(externalBook.name, ExistingWorkPolicy.KEEP, externalReq).await()
 
-        DownloadNotification(context, retiringBookReq.id, "Book 1", audio = false).paused(TransferProgress(10, 100))
-        DownloadNotification(context, retiringAudioReq.id, "Audio 1", audio = true).paused(TransferProgress(20, 200))
-        DownloadNotification(context, otherBookReq.id, "Book 3", audio = false).paused(TransferProgress(30, 300))
+        DownloadNotification(context, retiringBookReq.id, "Book 1", retiringPausedBook).paused(TransferProgress(10, 100))
+        DownloadNotification(context, retiringAudioReq.id, "Audio 1", retiringPausedAudio).paused(TransferProgress(20, 200))
+        DownloadNotification(context, otherBookReq.id, "Book 3", otherPausedBook).paused(TransferProgress(30, 300))
 
         DownloadWork.cancelAccount(context, retiring)
 
@@ -357,7 +357,7 @@ class DownloadWorkTest {
         val audio = DownloadWork("audio-book", audio = "audio-key-1")
         val audioReq = audio.request(paused = TransferProgress(100, 1000))
         manager.enqueueUniqueWork(audio.name, ExistingWorkPolicy.KEEP, audioReq).await()
-        DownloadNotification(context, audioReq.id, "Audio", audio = true).paused(TransferProgress(100, 1000))
+        DownloadNotification(context, audioReq.id, "Audio", audio).paused(TransferProgress(100, 1000))
         var discarded: Pair<String, String>? = null
         DownloadWork.cancelAudio(context, audioReq.id) { book, key -> discarded = book to key }
         assertEquals(WorkInfo.State.CANCELLED, manager.getWorkInfoByIdFlow(audioReq.id).first()!!.state)
@@ -368,7 +368,7 @@ class DownloadWorkTest {
         val single = DownloadWork("single-book")
         val singleReq = single.request(paused = TransferProgress(50, 500))
         manager.enqueueUniqueWork(single.name, ExistingWorkPolicy.KEEP, singleReq).await()
-        DownloadNotification(context, singleReq.id, "Single", audio = false).paused(TransferProgress(50, 500))
+        DownloadNotification(context, singleReq.id, "Single", single).paused(TransferProgress(50, 500))
         DownloadWork.cancel(context, single.name)
         assertEquals(WorkInfo.State.CANCELLED, manager.getWorkInfoByIdFlow(singleReq.id).first()!!.state)
         assertNull(shadowNotifications.getNotification(singleReq.id.hashCode()))
@@ -380,7 +380,7 @@ class DownloadWorkTest {
         val req2 = batch2.request()
         manager.enqueueUniqueWork(batch1.name, ExistingWorkPolicy.KEEP, req1).await()
         manager.enqueueUniqueWork(batch2.name, ExistingWorkPolicy.KEEP, req2).await()
-        DownloadNotification(context, req1.id, "Batch 1", audio = false).paused(TransferProgress(10, 100))
+        DownloadNotification(context, req1.id, "Batch 1", batch1).paused(TransferProgress(10, 100))
 
         val cancelled = DownloadWork.cancelByTag(context, BookDownloadRepository.batchTag("batch-42"))
         assertEquals(setOf(req1.id, req2.id), cancelled.map { it.id }.toSet())
