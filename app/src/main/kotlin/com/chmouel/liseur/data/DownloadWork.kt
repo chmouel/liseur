@@ -1,6 +1,7 @@
 package com.chmouel.liseur.data
 
 import android.content.Context
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -119,10 +120,42 @@ internal data class DownloadWork(
         const val MOBILE_ONCE = "download-mobile-once"
         private const val GUARD_SPACE = "download-guard-space"
         const val PAUSED = "download-paused"
+        // Identity carried in notification action intents. WorkInfo exposes
+        // tags but not input data, so works queued by an older build (no
+        // tags, or none of these) still get controllable notifications.
+        const val IDENTITY_BOOK = "identity-book"
+        const val IDENTITY_AUDIO = "identity-audio"
+        const val IDENTITY_EXTERNAL = "identity-external"
+        const val IDENTITY_ACCOUNT = "identity-account"
+        const val IDENTITY_BATCH = "identity-batch"
+        const val IDENTITY_MOBILE_ONCE = "identity-mobile-once"
+        const val IDENTITY_GUARD = "identity-guard-space"
         private const val EXTERNAL = "external-download:"
         private const val ACCOUNT = "download-account:"
         private const val AUDIO = "recording:"
         private val edits = Mutex()
+
+        fun identity(intent: Intent): DownloadWork? {
+            val book = intent.getStringExtra(IDENTITY_BOOK) ?: return null
+            return DownloadWork(
+                book = book,
+                audio = intent.getStringExtra(IDENTITY_AUDIO),
+                externalTag = intent.getStringExtra(IDENTITY_EXTERNAL),
+                accountHash = intent.getStringExtra(IDENTITY_ACCOUNT),
+                batch = intent.getStringExtra(IDENTITY_BATCH),
+                mobileOnce = intent.getBooleanExtra(IDENTITY_MOBILE_ONCE, false),
+                guardSpace = intent.getBooleanExtra(IDENTITY_GUARD, false),
+            )
+        }
+
+        fun identity(task: DownloadWork, intent: Intent): Intent = intent
+            .putExtra(IDENTITY_BOOK, task.book)
+            .putExtra(IDENTITY_AUDIO, task.audio)
+            .putExtra(IDENTITY_EXTERNAL, task.externalTag)
+            .putExtra(IDENTITY_ACCOUNT, task.accountHash)
+            .putExtra(IDENTITY_BATCH, task.batch)
+            .putExtra(IDENTITY_MOBILE_ONCE, task.mobileOnce)
+            .putExtra(IDENTITY_GUARD, task.guardSpace)
 
         fun from(tags: Set<String>): DownloadWork? {
             fun value(prefix: String) = tags.firstOrNull { it.startsWith(prefix) }?.removePrefix(prefix)
@@ -150,6 +183,7 @@ internal data class DownloadWork(
             mobileDownloads: suspend () -> Boolean = { context.container.mobileDownloads.current() ?: false },
             titleFor: suspend (String) -> String? = { context.container.database.bookDao().getByUrl(it)?.title },
             externalWorker: () -> Class<out CoroutineWorker>? = { context.container.librarySync.downloadWorker },
+            task: DownloadWork? = null,
         ): Unit = edits.withLock {
             val manager = WorkManager.getInstance(context)
             val info = manager.getWorkInfoByIdFlow(id).first()
@@ -158,7 +192,7 @@ internal data class DownloadWork(
                 return
             }
             if (paused == (PAUSED in info.tags)) return
-            val task = from(info.tags) ?: return
+            val task = task ?: from(info.tags) ?: return
             val progress = if (paused) DownloadNotification.progress(info) else null
             val worker = if (task.externalTag != null) externalWorker() else null
             if (task.externalTag != null && worker == null) {
@@ -172,7 +206,7 @@ internal data class DownloadWork(
             manager.enqueueUniqueWork(task.name, ExistingWorkPolicy.REPLACE, request).await()
             if (progress != null) {
                 val title = titleFor(task.book) ?: return
-                DownloadNotification(context, request.id, title, task.audio != null).paused(progress)
+                DownloadNotification(context, request.id, title, task).paused(progress)
             } else {
                 DownloadNotification.dismiss(context, id)
             }
@@ -181,6 +215,7 @@ internal data class DownloadWork(
         suspend fun cancelAudio(
             context: Context,
             id: UUID,
+            task: DownloadWork? = null,
             discardPartial: suspend (String, String) -> Unit = { book, audio ->
                 context.container.audioStorage.files.discardPartial(book, audio)
             },
@@ -188,7 +223,7 @@ internal data class DownloadWork(
             val manager = WorkManager.getInstance(context)
             val info = manager.getWorkInfoByIdFlow(id).first() ?: return@withLock
             if (info.state.isFinished) return@withLock
-            val task = from(info.tags)
+            val task = task ?: from(info.tags)
             manager.cancelWorkById(id).await()
             DownloadNotification.dismiss(context, id)
             if (task?.audio != null) discardPartial(task.book, task.audio)
