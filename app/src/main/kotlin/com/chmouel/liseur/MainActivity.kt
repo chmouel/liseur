@@ -1038,7 +1038,11 @@ private fun LiseurApp(
                         browserDownloads.firstOrNull()?.let { BrowserDownloadDialog(it, library::dismissBrowserDownload) }
                         val detailsBook = (detailsState as? BookDetailsUiState.Ready)?.details?.book
                         val context = LocalContext.current
+                        val audio by remember(target.bookUrl) {
+                            context.container.recordings(target.bookUrl, playback = false)
+                        }.collectAsStateWithLifecycle(emptyList())
                         BookDetailsScreen(
+                            audiobooks = { com.chmouel.liseur.ui.library.AudiobookDownloads(target.bookUrl, audio) },
                             state = detailsState,
                             etaSeconds = serverInsights?.etaSeconds,
                             canDownload = detailsBook?.let { libraryState.canDownload(it) } ?: false,

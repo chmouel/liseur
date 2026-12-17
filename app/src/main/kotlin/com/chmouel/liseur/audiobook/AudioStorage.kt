@@ -11,9 +11,10 @@ import org.json.JSONObject
 
 internal fun audioKey(vararg parts: String): String =
     MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\u0000").toByteArray())
-        .joinToString("") { "%02x".format(it) }
+        .toHexString()
 
 class AudioStorage(context: Context) {
+    internal val files = AudioFiles(context)
     private val cache = File(context.cacheDir, "recordings")
     private val positions = context.getSharedPreferences("audiobook_positions", Context.MODE_PRIVATE)
 
@@ -78,7 +79,7 @@ class AudioStorage(context: Context) {
         }
         edit.apply()
         cache.listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
-        Unit
+        files.forgetAccount(prefix, replacement)
     }
 
     internal suspend fun map(key: String, current: suspend () -> Boolean, fetch: suspend (File) -> Unit, parse: suspend (File) -> Timeline): Timeline {

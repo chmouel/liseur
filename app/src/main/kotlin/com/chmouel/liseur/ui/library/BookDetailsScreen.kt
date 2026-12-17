@@ -161,6 +161,7 @@ fun BookDetailsScreen(
     onResetAllMetadataOverrides: (Book) -> Unit = {},
     editInitially: Boolean = false,
     onInitialEditConsumed: () -> Unit = {},
+    audiobooks: @Composable () -> Unit = {},
     /** A section the build adds under the file details, such as a reading tracker's. */
     extraSection: (@Composable (Modifier) -> Unit)? = null,
     /** Where else the review is published, when that makes it public. */
@@ -242,6 +243,7 @@ fun BookDetailsScreen(
             val wide = maxWidth >= WIDE_LAYOUT
             val actions = @Composable {
                 BookActions(details, canDownload, download, onRead, onDownload, onOpenStats, onChooseFormat, onSetReadingChoice)
+                audiobooks()
             }
             val status = readingStatus(details, etaSeconds)
             val publication = publicationView(details.metadata, currentLocale())

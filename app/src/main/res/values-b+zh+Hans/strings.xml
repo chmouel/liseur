@@ -1425,6 +1425,10 @@
     <string name="read_aloud_resume">继续朗读</string>
     <string name="reader_menu_narration_detail">有声书或语音朗读</string>
     <string name="audiobook">有声书</string>
+    <string name="audiobook_remove">要从此设备移除有声书吗？</string>
+    <string name="audiobook_download_progress">%1$d%% · %2$s / %3$s</string>
+    <string name="audiobook_finishing">正在完成…</string>
+    <string name="audiobook_download_failed">下载失败</string>
     <string name="audiobook_backward">快退</string>
     <string name="audiobook_forward">快进</string>
     <string name="audiobook_choose">选择有声书</string>

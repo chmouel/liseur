@@ -9,6 +9,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import com.chmouel.liseur.audiobook.AudioPassage
 import com.chmouel.liseur.audiobook.AudioPlayback
@@ -73,7 +74,12 @@ internal class AudiobookSession(
     override val ui = MutableStateFlow(ReadAloudUi(handle.bookId, false, null, preparing = true,
         chapters = chapters.size > 1, audiobook = playback))
     private val resources = handle.publication.readingOrder.associateBy { ResourceAddress.canonicalPath(it.url().toString()) }
-    private val player = ExoPlayer.Builder(application).setWakeMode(C.WAKE_MODE_NETWORK).build()
+    private val player = ExoPlayer.Builder(application)
+        .setWakeMode(if (recording.offlineBytes == null) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
+        .setLoadControl(DefaultLoadControl.Builder()
+            .setBufferDurationsMsForStreaming(30_000, 180_000, 1_500, 3_000)
+            .build())
+        .build()
     override val players = flowOf(player)
     private var ended = false
     private var precise = true

@@ -262,13 +262,7 @@ internal fun audiobookAction(
     var request by remember(reading, document) { mutableStateOf<NarrationRequest?>(null) }
     LaunchedEffect(reading, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            recordings = try {
-                reading.recordings()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                emptyList()
-            }
+            reading.recordings().collect { recordings = it }
         }
     }
     // Opening the chooser supersedes an automatic restore, including its download.
@@ -287,6 +281,7 @@ internal fun audiobookAction(
                         ) {
                             reading.startRecording(AudioStart(rec, timeline, time, play = false))
                         }
+                        restoreTried = true
                         break
                     }
                 } catch (e: CancellationException) {
@@ -294,7 +289,6 @@ internal fun audiobookAction(
                 } catch (_: Exception) {
                     // A missing recording should not prevent choosing a voice.
                 }
-                restoreTried = true
             }
         }
     }
@@ -307,7 +301,8 @@ internal fun audiobookAction(
             if (audio != null && playing.bookId == reading.bookId &&
                 audio.recording.checkpointKey == start.recording.checkpointKey &&
                 audio.recording.snapshot == start.recording.snapshot &&
-                audio.recording.aligned == start.recording.aligned
+                audio.recording.aligned == start.recording.aligned &&
+                audio.recording.offlineBytes == start.recording.offlineBytes
             ) {
                 audio.seek(start.time)
                 reading.feature.resume()
@@ -475,7 +470,8 @@ private fun RecordingPicker(recording: Recording, recordings: List<Recording>, o
             Column(Modifier.weight(1f)) {
                 Text(recording.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    stringResource(R.string.audiobook) + " · " + recording.sourceLabel + " · " +
+                    stringResource(R.string.audiobook) + " · " +
+                        (if (recording.offlineBytes != null) stringResource(R.string.state_on_device) else recording.sourceLabel) + " · " +
                         DateUtils.formatElapsedTime(recording.tracks.duration / 1000),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,

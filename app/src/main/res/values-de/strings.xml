@@ -1499,6 +1499,10 @@
     <string name="read_aloud_resume">Vorlesen fortsetzen</string>
     <string name="reader_menu_narration_detail">Hörbuch oder Sprachausgabe</string>
     <string name="audiobook">Hörbuch</string>
+    <string name="audiobook_remove">Hörbuch von diesem Gerät entfernen?</string>
+    <string name="audiobook_download_progress">%1$d %% · %2$s von %3$s</string>
+    <string name="audiobook_finishing">Wird abgeschlossen…</string>
+    <string name="audiobook_download_failed">Download fehlgeschlagen</string>
     <string name="audiobook_backward">Zurückspringen</string>
     <string name="audiobook_forward">Vorspringen</string>
     <string name="audiobook_choose">Hörbuch auswählen</string>

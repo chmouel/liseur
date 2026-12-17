@@ -31,7 +31,7 @@ class ReaderReadAloud(
     val continueListening: suspend () -> Unit = {},
     /** Emits when read aloud is unblocked by any BookOrbit choice or catch-up. */
     val unblocked: Flow<Unit> = flowOf(Unit),
-    val recordings: suspend () -> List<com.chmouel.liseur.data.remote.Recording> = { emptyList() },
+    val recordings: () -> Flow<List<com.chmouel.liseur.data.remote.Recording>> = { flowOf(emptyList()) },
     val restoreTime: suspend (com.chmouel.liseur.data.remote.Recording) -> Long? = { null },
     val resumeTime: (com.chmouel.liseur.data.remote.Recording) -> Long? = { null },
     val startRecording: (com.chmouel.liseur.audiobook.AudioStart) -> Unit = {},
