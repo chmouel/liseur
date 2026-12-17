@@ -450,6 +450,46 @@ class PageTranslationTest {
     }
 
     @Test
+    fun `a stop asked for while the next sentence is fetched ends the walk instead of crashing`() = runTest {
+        val run = FakeRun()
+        lateinit var page: PageTranslation<Int>
+        page = PageTranslation(backgroundScope, SentenceTranslations(run, MemoryPageTranslationCache()), { at: Int ->
+            var i = at
+            PageSentences {
+                // The walk leaves its cancellation unchecked until the next sentence is in hand.
+                if (i == 2) page.stop()
+                book.getOrNull(i++)
+            }
+        }, 4)
+        page.start(0, "start")
+        runCurrent()
+        assertEquals(listOf("S0", "S1"), page.texts())
+        assertEquals(2, run.asked.size)
+        assertTrue(run.closed)
+    }
+
+    @Test
+    fun `a stop asked for as the book runs out ends the walk`() = runTest {
+        val run = FakeRun()
+        lateinit var page: PageTranslation<Int>
+        page = PageTranslation(backgroundScope, SentenceTranslations(run, MemoryPageTranslationCache()), { at: Int ->
+            var i = at
+            PageSentences {
+                if (i == 2) {
+                    page.stop()
+                    null
+                } else {
+                    book.getOrNull(i++)
+                }
+            }
+        }, 4)
+        page.start(0, "start")
+        runCurrent()
+        assertEquals(listOf("S0", "S1"), page.texts())
+        assertTrue(run.closed)
+    }
+
+    @Test
     fun `the walked sentences of a resource come in reading order`() = runTest {
         val page = translation(FakeRun())
         page.start(0, "start")
