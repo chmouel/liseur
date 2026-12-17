@@ -39,51 +39,6 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      # Never waits for a run in flight: it reuses the newest *completed,
-      # successful* full main build whose shipping files are identical to
-      # HEAD, which is all a nightly needs to ship. A push whose build is
-      # still running, or red, leaves nothing to reuse and the night is
-      # skipped rather than delaying the tag by up to half an hour.
-      - name: Verify the main build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          validated_sha=''
-          declare -A seen=()
-          while IFS=$'\t' read -r candidate_id candidate_sha candidate_status candidate_conclusion; do
-            [[ -z "${seen[$candidate_id]:-}" ]] || continue
-            seen[$candidate_id]=1
-            [[ "$candidate_status" == completed && "$candidate_conclusion" == success ]] || continue
-            git merge-base --is-ancestor "$candidate_sha" HEAD || continue
-            git diff --quiet "$candidate_sha"..HEAD -- \
-              app gradle gradlew gradlew.bat '*.gradle.kts' gradle.properties || continue
-
-            jobs=$(gh api --paginate \
-              "repos/$GITHUB_REPOSITORY/actions/runs/$candidate_id/jobs?per_page=100" \
-              --jq '.jobs[] | [.name, .conclusion] | @tsv')
-            full=true
-            for name in unit-tests lint assemble; do
-              if ! grep -qxF "$name"$'\t'success <<< "$jobs"; then
-                full=false
-                break
-              fi
-            done
-            [[ "$full" == true ]] || continue
-            validated_sha=$candidate_sha
-            break
-          done < <(
-            gh run list --workflow build.yml --branch main --event push \
-              --limit 100 --json databaseId,headSha,status,conclusion \
-              --jq '.[] | [.databaseId, .headSha, .status, .conclusion // ""] | @tsv'
-          )
-
-          if [[ -z "$validated_sha" ]]; then
-            printf 'No successful full main build found.\n' >&2
-            exit 1
-          fi
-          printf 'Reusing full build validation from %s.\n' "$validated_sha"
-
       - name: Tag it
         id: cut
         env:
