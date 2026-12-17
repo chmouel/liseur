@@ -39,7 +39,17 @@ internal class AudioFiles(context: Context) {
     fun directory(account: String, bookUrl: String) =
         downloads.resolve(audioKey(account)).resolve(audioKey(bookUrl))
 
+    // Startup and the first worker share this sweep so it can never delete a live download.
+    private val cleanup by lazy {
+        downloads.walkTopDown().maxDepth(3)
+            .filter { it.extension == "part" }
+            .forEach { it.deleteRecursively() }
+    }
+
+    fun clearInterruptedDownloads() = cleanup
+
     suspend fun save(destination: File, current: suspend () -> Boolean, write: suspend (File) -> Unit) {
+        clearInterruptedDownloads()
         val temp = destination.resolveSibling("${destination.name}.part")
         temp.deleteRecursively()
         check(temp.mkdirs())
@@ -77,8 +87,9 @@ internal class AudioFiles(context: Context) {
         val account = downloads.resolve(prefix)
         if (replacement == null) {
             account.deleteRecursively()
-        } else if (account.exists() && !account.renameTo(downloads.resolve(replacement))) {
-            return false
+        } else {
+            val target = downloads.resolve(replacement)
+            if (target.exists() || (account.exists() && !account.renameTo(target))) return false
         }
         if (streams.exists()) cache.keys.filter { it.startsWith("$prefix/") }.forEach(cache::removeResource)
         changes.update { it + 1 }

@@ -78,6 +78,32 @@ class AudioStorageTest {
         assertFalse(bob.exists())
     }
 
+    @Test fun rekeyRefusesExistingDestinationEvenWithoutLocalAudio() = runBlocking {
+        storage.save(recording(), 2100L, 3L, null)
+        val existing = storage.files.directory("alice-id", "story").resolve("snapshot")
+        storage.files.save(existing, { true }) { it.resolve("0").writeText("track") }
+
+        assertFalse(storage.rekey("alice", "alice-id"))
+        assertEquals(2100L, storage.restore(recording(), 3L))
+        assertEquals("track", existing.resolve("0").readText())
+    }
+
+    @Test fun startupRemovesOnlyAbandonedDownloads() = runBlocking {
+        val files = storage.files
+        val book = files.directory("alice", "story")
+        val partial = book.resolve("old.part").apply { mkdirs() }
+        partial.resolve("0").writeText("unfinished")
+        val saved = book.resolve("saved").apply { mkdirs() }
+        saved.resolve("0").writeText("complete")
+
+        files.save(book.resolve("new"), { true }) { temp ->
+            assertFalse(partial.exists())
+            files.clearInterruptedDownloads()
+            assertTrue(temp.isDirectory)
+            assertEquals("complete", saved.resolve("0").readText())
+        }
+    }
+
     @Test fun invalidatedDownloadNeverBecomesPlayable() = runBlocking {
         val files = storage.files
         val dir = files.directory("alice", "story").resolve("snapshot")
