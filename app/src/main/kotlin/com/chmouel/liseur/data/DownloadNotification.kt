@@ -18,12 +18,15 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.await
 import androidx.work.workDataOf
 import com.chmouel.liseur.R
 import com.chmouel.liseur.container
 import com.chmouel.liseur.data.remote.TransferProgress
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
 internal fun TransferProgress.label(context: Context): String {
     if (finishing) return context.getString(R.string.audiobook_finishing)
@@ -71,12 +74,10 @@ internal class DownloadNotification(
             .setAction(id.toString()).putExtra(DownloadWork.PAUSED, paused)
         val pending = PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
         builder.addAction(0, context.getString(if (paused) R.string.whole_book_pause else R.string.whole_book_resume), pending)
-        if (audio) {
-            val cancel = PendingIntent.getBroadcast(
-                context, 1, Intent(intent).putExtra(CANCEL, true), PendingIntent.FLAG_IMMUTABLE,
-            )
-            builder.addAction(0, context.getString(R.string.cancel_download), cancel)
-        }
+        val cancel = PendingIntent.getBroadcast(
+            context, 1, Intent(intent).putExtra(CANCEL, true), PendingIntent.FLAG_IMMUTABLE,
+        )
+        builder.addAction(0, context.getString(R.string.cancel_download), cancel)
     }
 
     fun paused(progress: TransferProgress) {
@@ -158,7 +159,18 @@ class DownloadActionReceiver : BroadcastReceiver() {
         val pending = goAsync()
         context.container.launchAppWide {
             if (intent.getBooleanExtra(DownloadNotification.CANCEL, false)) {
-                DownloadWork.cancelAudio(context.applicationContext, id)
+                val application = context.applicationContext
+                val info = WorkManager.getInstance(application).getWorkInfoByIdFlow(id).first()
+                val task = info?.let { DownloadWork.from(it.tags) }
+                when {
+                    task?.audio != null -> DownloadWork.cancelAudio(application, id)
+                    task != null -> {
+                        val book = application.container.database.bookDao().getByUrl(task.book)
+                        if (book != null) application.container.bookDownloads.cancel(book)
+                        else DownloadWork.cancel(application, task.name)
+                    }
+                    else -> DownloadNotification.dismiss(application, id)
+                }
             } else {
                 DownloadWork.setPaused(context.applicationContext, id, intent.getBooleanExtra(DownloadWork.PAUSED, false))
             }

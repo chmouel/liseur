@@ -130,6 +130,15 @@ internal class AudioFiles(context: Context) {
         } else {
             val target = downloads.resolve(replacement)
             if (target.exists() || (account.exists() && !account.renameTo(target))) return false
+            // Markers inside moved .part directories still name the old account.
+            // A restart compares the marker against the new key, so rewriting
+            // keeps the partly downloaded tracks usable.
+            target.walkTopDown().maxDepth(3).filter { it.name == "resume" && it.isFile }.forEach { marker ->
+                runCatching {
+                    val text = marker.readText()
+                    if (text.startsWith(prefix)) marker.writeText(replacement + text.removePrefix(prefix))
+                }
+            }
         }
         if (streams.exists()) cache.keys.filter { it.startsWith("$prefix/") }.forEach(cache::removeResource)
         changes.update { it + 1 }
