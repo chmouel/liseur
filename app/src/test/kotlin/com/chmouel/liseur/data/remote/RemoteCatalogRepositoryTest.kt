@@ -1846,7 +1846,7 @@ class RemoteCatalogRepositoryTest {
         catalog: CatalogSource,
         bookDao: BookDao = db.bookDao(),
         trackerKeeps: suspend (String) -> Boolean = { false },
-        onBooksForgotten: (List<String>, Boolean) -> Unit = { _, _ -> },
+        onBooksForgotten: suspend (List<String>, Boolean) -> Unit = { _, _ -> },
         fingerprintOf: (suspend (Book) -> com.chmouel.liseur.domain.BookFingerprint?)? = null,
     ): RemoteCatalogRepository {
         val removal = BookRemoval(

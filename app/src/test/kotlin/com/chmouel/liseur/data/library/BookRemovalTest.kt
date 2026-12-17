@@ -26,6 +26,9 @@ import com.chmouel.liseur.domain.LibraryFilterOption
 import com.chmouel.liseur.domain.LibraryFilters
 import com.chmouel.liseur.translate.SavedTranslations
 import com.chmouel.liseur.translate.TranslationCacheDatabase
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.readium.r2.shared.util.asset.AssetRetriever
@@ -55,6 +58,7 @@ class BookRemovalTest {
     private val forgotten = mutableListOf<List<String>>()
     private val forgetting = mutableListOf<List<String>>()
     private val keptAfterRollback = mutableListOf<List<String>>()
+    private var cleanup: suspend () -> Unit = {}
     private val trackerKept = mutableSetOf<String>()
 
     @Before
@@ -81,7 +85,12 @@ class BookRemovalTest {
             glossaryDao = db.glossaryDao(),
             evaluationDao = db.bookEvaluationDao(),
             onBooksForgetting = { forgetting += it },
-            onBooksForgotten = { urls, committed -> if (committed) forgotten += urls else keptAfterRollback += urls },
+            onBooksForgotten = { urls, committed ->
+                if (committed) {
+                    cleanup()
+                    forgotten += urls
+                } else keptAfterRollback += urls
+            },
             trackerKeeps = { it in trackerKept },
         )
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -137,6 +146,26 @@ class BookRemovalTest {
         removal.contentReplaced("swapped")
 
         assertEquals(listOf(listOf("gone"), listOf("swapped")), forgotten)
+    }
+
+    @Test
+    fun `a reimport waits for the old files at its URL to be removed`() = runTest {
+        val committed = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        cleanup = {
+            committed.complete(Unit)
+            finish.await()
+        }
+        db.bookDao().upsert(book("story"))
+        val removalJob = async { removal.deleteByUrls(listOf("story")) }
+        committed.await()
+        db.bookDao().upsert(book("story"))
+        val download = async(start = CoroutineStart.UNDISPATCHED) { removal.awaitCleanup("story") }
+        assertTrue(download.isActive)
+        removal.awaitCleanup("another")
+        finish.complete(Unit)
+        removalJob.await()
+        download.await()
     }
 
     @Test

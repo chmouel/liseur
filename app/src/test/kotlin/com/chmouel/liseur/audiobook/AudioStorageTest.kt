@@ -3,6 +3,7 @@ package com.chmouel.liseur.audiobook
 import android.app.Application
 import com.chmouel.liseur.data.remote.Recording
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -102,6 +103,26 @@ class AudioStorageTest {
             assertTrue(temp.isDirectory)
             assertEquals("complete", saved.resolve("0").readText())
         }
+    }
+
+    @Test fun cancellationDuringFinalValidationRemovesTheRecording() = runBlocking {
+        val files = storage.files
+        val dir = files.directory("alice", "story").resolve("snapshot")
+        var written = false
+        val result = runCatching {
+            files.save(dir, {
+                if (written) {
+                    assertFalse(dir.exists())
+                    throw CancellationException()
+                }
+                true
+            }) {
+                it.resolve("recording.json").writeText("{}")
+                written = true
+            }
+        }
+        assertTrue(result.exceptionOrNull() is CancellationException)
+        assertTrue(dir.parentFile!!.listFiles().isNullOrEmpty())
     }
 
     @Test fun invalidatedDownloadNeverBecomesPlayable() = runBlocking {

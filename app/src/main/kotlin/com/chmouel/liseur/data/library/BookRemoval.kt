@@ -19,6 +19,9 @@ import java.util.Collections
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -54,10 +57,17 @@ class BookRemoval(
     /** Told inside the transaction of books going, or whose file now holds another book. */
     private val onBooksForgetting: suspend (List<String>) -> Unit = {},
     /** Told the same books again once the outermost transaction committed or rolled back. */
-    private val onBooksForgotten: (bookUrls: List<String>, committed: Boolean) -> Unit = { _, _ -> },
+    private val onBooksForgotten: suspend (bookUrls: List<String>, committed: Boolean) -> Unit = { _, _ -> },
     /** Whether a reading tracker holds a choice about the book, which keeps a duplicate. */
     private val trackerKeeps: suspend (String) -> Boolean = { false },
 ) {
+    private val pendingCleanup = MutableStateFlow(emptySet<ForgottenBooks>())
+
+    // Room can expose a replacement at the same URL before the previous files are gone.
+    suspend fun awaitCleanup(bookUrl: String) {
+        pendingCleanup.first { pending -> pending.none { bookUrl in it.urls } }
+    }
+
     suspend fun deleteByUrls(bookUrls: List<String>, preserveReadingHistory: Boolean = false) {
         if (bookUrls.isEmpty()) return
         var removedSessions = false
@@ -549,14 +559,25 @@ class BookRemoval(
             withContext(forgotten) { inTransaction(block) }
             committed = true
         } finally {
-            if (forgotten.urls.isNotEmpty()) onBooksForgotten(forgotten.urls.distinct(), committed)
+            if (forgotten.urls.isNotEmpty()) {
+                try {
+                    onBooksForgotten(forgotten.urls.distinct(), committed)
+                } finally {
+                    pendingCleanup.update { it - forgotten }
+                }
+            }
         }
     }
 
     private suspend fun booksForgotten(bookUrls: List<String>) {
         onBooksForgetting(bookUrls)
         val outer = currentCoroutineContext()[ForgottenBooks]
-        if (outer != null) outer.urls.addAll(bookUrls) else onBooksForgotten(bookUrls, true)
+        if (outer == null) {
+            onBooksForgotten(bookUrls, true)
+        } else if (bookUrls.isNotEmpty()) {
+            outer.urls.addAll(bookUrls)
+            pendingCleanup.update { it + outer }
+        }
     }
 
     private class ForgottenBooks : AbstractCoroutineContextElement(ForgottenBooks) {
