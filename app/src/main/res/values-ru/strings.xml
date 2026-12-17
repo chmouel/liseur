@@ -1611,6 +1611,17 @@
     <string name="reader_menu_read_aloud_detail">Слушать синтез речи</string>
     <string name="read_aloud_pause">Приостановить чтение вслух</string>
     <string name="read_aloud_resume">Продолжить чтение вслух</string>
+    <string name="reader_menu_narration_detail">Аудиокнига или синтез речи</string>
+    <string name="audiobook">Аудиокнига</string>
+    <string name="audiobook_backward">Назад</string>
+    <string name="audiobook_forward">Вперёд</string>
+    <string name="audiobook_choose">Выбрать аудиокнигу</string>
+    <string name="audiobook_loading">Загрузка аудиокниги</string>
+    <string name="audiobook_here">Слушать отсюда</string>
+    <string name="audiobook_begin">Слушать с начала</string>
+    <string name="audiobook_next">Следующий синхронизированный отрывок</string>
+    <string name="audiobook_no_map">Только звук. Для этого издания нет проверенной расшифровки.</string>
+    <string name="audiobook_unavailable">Аудиокнига недоступна</string>
     <string name="read_aloud_resume_listening">Продолжить прослушивание</string>
     <string name="read_aloud_stop">Остановить чтение вслух</string>
     <string name="read_aloud_notice_network">Не удалось связаться с %1$s. Пауза.</string>

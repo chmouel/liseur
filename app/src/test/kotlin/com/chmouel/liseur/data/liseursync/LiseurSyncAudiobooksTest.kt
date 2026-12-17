@@ -1,0 +1,36 @@
+package com.chmouel.liseur.data.liseursync
+
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LiseurSyncAudiobooksTest {
+    @Test
+    fun `cancel interrupts a stalled transcript even after the headers arrived`() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse.Builder().body("[]").bodyDelay(5, TimeUnit.SECONDS).build())
+            val call = OkHttpClient().newCall(Request.Builder().url(server.url("/map")).build())
+            val headers = CompletableDeferred<Unit>()
+            val load = async(Dispatchers.IO) {
+                call.readRecording {
+                    headers.complete(Unit)
+                    it.body.string()
+                }
+            }
+            withTimeout(5000) { headers.await() }
+            withTimeout(2000) { load.cancelAndJoin() }
+            assertTrue(call.isCanceled())
+        }
+    }
+}

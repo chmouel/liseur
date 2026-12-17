@@ -50,7 +50,7 @@ class ReadAloudService : MediaSessionService() {
     private var preferencesJob: Job? = null
 
     /** The session this service shows; a replacement starting meanwhile is not this one's to pause. */
-    private var shown: ReadAloudSession? = null
+    private var shown: NarrationSession? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -66,7 +66,7 @@ class ReadAloudService : MediaSessionService() {
                     if (session == null) {
                         flowOf(null)
                     } else {
-                        session.playback.navigator.map { navigator -> session to navigator }
+                        session.players.map { player -> session to player }
                     }
                 }
                 .collect { current ->
@@ -76,14 +76,14 @@ class ReadAloudService : MediaSessionService() {
                         stopSelf()
                         return@collect
                     }
-                    val (session, navigator) = current
-                    navigator ?: return@collect
-                    show(session, SessionPlayer(navigator.asMedia3Player(), session))
+                    val (session, player) = current
+                    player ?: return@collect
+                    show(session, SessionPlayer(player, session))
                 }
         }
     }
 
-    private fun show(session: ReadAloudSession, player: Player) {
+    private fun show(session: NarrationSession, player: Player) {
         shown = session
         val existing = mediaSession
         if (existing != null) {
@@ -152,7 +152,7 @@ class ReadAloudService : MediaSessionService() {
         )
     }
 
-    private fun activityFor(session: ReadAloudSession): PendingIntent = PendingIntent.getActivity(
+    private fun activityFor(session: NarrationSession): PendingIntent = PendingIntent.getActivity(
         this,
         0,
         // A reader already in front is brought back rather than stacked again.
@@ -241,7 +241,7 @@ class ReadAloudService : MediaSessionService() {
      * failure starts again at the failed sentence and the place heard is
      * saved, whichever controller asked.
      */
-    private class SessionPlayer(player: Player, private val session: ReadAloudSession) : ForwardingPlayer(player) {
+    private class SessionPlayer(player: Player, private val session: NarrationSession) : ForwardingPlayer(player) {
         override fun play() = session.resume()
 
         override fun pause() = session.pause()
@@ -249,6 +249,10 @@ class ReadAloudService : MediaSessionService() {
         override fun setPlayWhenReady(playWhenReady: Boolean) {
             if (playWhenReady) session.resume() else session.pause()
         }
+
+        override fun seekToNext() = session.skipForward()
+
+        override fun seekToPrevious() = session.skipBackward()
 
         override fun stop() = session.stop()
     }

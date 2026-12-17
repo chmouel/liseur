@@ -1,0 +1,493 @@
+package com.chmouel.liseur.reader
+
+import android.text.format.DateUtils
+import android.view.View
+import android.webkit.WebView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import com.chmouel.liseur.R
+import com.chmouel.liseur.audiobook.AudioPassage
+import com.chmouel.liseur.audiobook.AudioPlayback
+import com.chmouel.liseur.audiobook.AudioStart
+import com.chmouel.liseur.audiobook.AudioWord
+import com.chmouel.liseur.audiobook.Timeline
+import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.reader.chrome.visibleWebView
+import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
+import com.chmouel.liseur.ui.LiseurModalBottomSheet
+import com.chmouel.liseur.ui.LocalEInk
+import com.chmouel.liseur.ui.contentWidthCap
+import com.chmouel.liseur.ui.windowWidth
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import org.readium.r2.navigator.epub.EpubNavigatorFragment
+import org.readium.r2.navigator.input.TapEvent
+import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Locator
+
+@OptIn(ExperimentalReadiumApi::class)
+internal class AudioDocument(private val nav: EpubNavigatorFragment) {
+    val chapters = nav.currentLocator.map { it.href.toString() }.distinctUntilChanged()
+    private var pendingAnchor: AudioPassage? = null
+    private var marked: WebView? = null
+    private var painted: AudioPassage? = null
+    private var script: String? = null
+    private var initialized: WebView? = null
+
+    fun clear() {
+        marked?.evaluateJavascript("window.liseurAudio?.('clear')", null)
+        marked = null
+        painted = null
+    }
+
+    private suspend fun call(href: String, args: String): String? {
+        val web = nav.publicationViewOrNull?.let(::visibleWebView) ?: return null
+        if (!ResourceAddress.shows(web.url, href)) return null
+        if (web !== marked) clear()
+        marked = web
+        suspend fun initialize() {
+            val init = script ?: withContext(Dispatchers.IO) {
+                web.context.assets.open("audiobook.js").bufferedReader().use { it.readText() }
+            }.also { script = it }
+            nav.evaluateJavascript(init)
+            initialized = web
+        }
+        if (initialized !== web) initialize()
+        if (web !== marked || !ResourceAddress.shows(web.url, href)) return null
+        suspend fun evaluate() = nav.evaluateJavascript("window.liseurAudio?.($args)")
+        var result = evaluate()
+        if (result == null || result == "null") {
+            if (web !== marked || !ResourceAddress.shows(web.url, href)) return null
+            initialize()
+            result = evaluate()
+        }
+        return result?.takeIf {
+            it != "null" && web === marked && ResourceAddress.shows(web.url, href)
+        }
+    }
+
+    private fun AudioPassage.args(word: AudioWord?): String {
+        val span = word?.takeIf { it.start >= start && it.end <= end }?.let { "[${it.start},${it.end}]" } ?: "null"
+        return "$start,$end,${JSONObject.quote(quote)},$span"
+    }
+
+    suspend fun visible(cue: AudioPassage, word: AudioWord?) =
+        call(cue.href, "'visible',${cue.args(word)}") == "true"
+
+    suspend fun anchor(cue: AudioPassage, word: AudioWord?, locator: Locator): Locator {
+        val result = call(cue.href, "'anchor',${cue.args(word)}")
+        val anchor = ExactLocatorAnchor.parseJavascriptResult(result)
+        pendingAnchor = if (anchor == null) cue else null
+        return if (anchor != null) ExactLocatorAnchor.mark(locator, anchor)
+        else locator.copy(text = Locator.Text())
+    }
+
+    fun consumeLanding(cue: AudioPassage): Boolean {
+        val requested = pendingAnchor == cue
+        pendingAnchor = null
+        return requested
+    }
+
+    suspend fun paint(cue: AudioPassage, word: AudioWord?): Boolean? =
+        call(cue.href, "'paint',${cue.args(word)}")?.toBooleanStrictOrNull()
+            ?.also { painted = cue }
+
+    /**
+     * Whether [passage] is painted in the chapter the reader is on, so a
+     * tap may land on it; answered without asking the page.
+     */
+    fun paints(passage: AudioPassage): Boolean {
+        val web = marked ?: return false
+        val href = nav.currentLocator.value.href.toString()
+        return painted == passage &&
+            ResourceAddress.shows(web.url, passage.href) &&
+            ResourceAddress.canonicalPath(href) == passage.path
+    }
+
+    suspend fun markedAt(root: View, event: TapEvent, passage: AudioPassage): Boolean {
+        if (!paints(passage)) return false
+        return webMarksAt(root, event, passage.path) { _, fx, fy -> hitScript(fx, fy) }
+    }
+
+    suspend fun viewport(selected: Boolean): AudioViewport? {
+        val href = nav.currentLocator.value.href.toString()
+        val raw = call(href, if (selected) "'selection'" else "'page'") ?: return null
+        val offsets = JSONArray(raw)
+        return AudioViewport(href, offsets.getInt(0), offsets.getInt(1))
+    }
+
+    companion object {
+        fun hitScript(fx: Float, fy: Float): String = "window.liseurAudio?.('hit',$fx,$fy)"
+    }
+}
+
+internal data class AudioViewport(val href: String, val first: Int, val last: Int)
+
+@Composable
+internal fun AudioHighlights(
+    document: AudioDocument?,
+    playback: AudioPlayback?,
+    layout: Int,
+    eInk: Boolean,
+    onOffscreen: (Boolean) -> Unit,
+    onSeek: () -> Unit,
+) {
+    DisposableEffect(document, playback) { onDispose { document?.clear() } }
+    if (document == null || playback == null) return
+    val chapter by document.chapters.collectAsStateWithLifecycle(initialValue = null)
+    val cue by playback.passage.collectAsStateWithLifecycle()
+    val word = if (eInk) null else playback.word.collectAsStateWithLifecycle().value
+    val offscreen by rememberUpdatedState(onOffscreen)
+    val seeks by playback.seeks.collectAsStateWithLifecycle()
+    var handledSeek by remember(playback) { mutableStateOf(seeks) }
+    LaunchedEffect(playback, seeks) {
+        if (seeks != handledSeek) {
+            handledSeek = seeks
+            onSeek()
+        }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(document, playback, cue, word, chapter, layout, lifecycle) {
+        val active = cue
+        if (active == null) {
+            document.clear()
+            return@LaunchedEffect
+        }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            repeat(20) {
+                if (playback.passage.value != active) return@repeatOnLifecycle
+                when (document.paint(active, word)) {
+                    true -> {
+                        document.consumeLanding(active)
+                        return@repeatOnLifecycle
+                    }
+                    false -> {
+                        if (playback.passage.value == active && (eInk || playback.word.value == word)) {
+                            val landing = document.consumeLanding(active)
+                            if (landing || word != null || eInk || active.words.isEmpty() || playback.position.value <= active.words.first().begin) {
+                                offscreen(landing)
+                            }
+                        }
+                        return@repeatOnLifecycle
+                    }
+                    null -> delay(75)
+                }
+            }
+        }
+    }
+}
+
+private class NarrationRequest(
+    val recordings: List<Recording>,
+    val dismissSelection: (() -> Unit)?,
+    val speak: () -> Unit,
+)
+
+@Composable
+internal fun audiobookAction(
+    reading: ReaderReadAloud?,
+    document: AudioDocument?,
+    enabled: Boolean,
+    gated: () -> Boolean,
+    onStart: () -> Unit,
+): ((dismissSelection: (() -> Unit)?, speak: () -> Unit) -> Unit)? {
+    if (reading == null || document == null) return null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var restoreTried by remember(reading) { mutableStateOf(false) }
+    if (!enabled) return null
+    var recordings by remember(reading) { mutableStateOf(emptyList<Recording>()) }
+    var request by remember(reading, document) { mutableStateOf<NarrationRequest?>(null) }
+    LaunchedEffect(reading, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            recordings = try {
+                reading.recordings()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+    }
+    // Opening the chooser supersedes an automatic restore, including its download.
+    if (!restoreTried && recordings.isNotEmpty()) {
+        LaunchedEffect(reading, recordings, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                if (restoreTried || reading.feature.session.value != null) return@repeatOnLifecycle
+                try {
+                    reading.unblocked.first()
+                    while (gated()) delay(75)
+                    for (rec in recordings) {
+                        val time = reading.restoreTime(rec) ?: continue
+                        val timeline = rec.load()
+                        if (time == reading.restoreTime(rec) && rec.valid.first() && !restoreTried &&
+                            reading.feature.session.value == null && reading.feature.starting.value == null
+                        ) {
+                            reading.startRecording(AudioStart(rec, timeline, time, play = false))
+                        }
+                        break
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A missing recording should not prevent choosing a voice.
+                }
+                restoreTried = true
+            }
+        }
+    }
+    request?.let { pending ->
+        NarrationSheet(reading, document, pending, onDismiss = { request = null }) { start ->
+            request = null
+            onStart()
+            val playing = reading.feature.session.value
+            val audio = playing?.audiobook
+            if (audio != null && playing.bookId == reading.bookId &&
+                audio.recording.checkpointKey == start.recording.checkpointKey &&
+                audio.recording.snapshot == start.recording.snapshot &&
+                audio.recording.aligned == start.recording.aligned
+            ) {
+                audio.seek(start.time)
+                reading.feature.resume()
+            } else {
+                reading.startRecording(start)
+            }
+        }
+    }
+    if (recordings.isEmpty()) return null
+    return { dismissSelection, speak ->
+        restoreTried = true
+        request = NarrationRequest(recordings, dismissSelection, speak)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NarrationSheet(
+    reading: ReaderReadAloud,
+    document: AudioDocument,
+    request: NarrationRequest,
+    onDismiss: () -> Unit,
+    onPlay: (AudioStart) -> Unit,
+) {
+    val recordings = request.recordings
+    var recording by remember(request) {
+        val active = reading.feature.session.value?.audiobook?.recording
+        mutableStateOf(recordings.firstOrNull { it.checkpointKey == active?.checkpointKey }
+            ?: recordings.firstOrNull { it.aligned } ?: recordings.first())
+    }
+    var viewport by remember(request) { mutableStateOf<AudioViewport?>(null) }
+    var captured by remember(request) { mutableStateOf(false) }
+    LaunchedEffect(request) {
+        viewport = withTimeoutOrNull(2000) { document.viewport(request.dismissSelection != null) }
+        captured = true
+        request.dismissSelection?.invoke()
+    }
+    var retry by remember { mutableIntStateOf(0) }
+    var timeline by remember(recording, retry) { mutableStateOf<Timeline?>(null) }
+    var failed by remember(recording, retry) { mutableStateOf(false) }
+    val valid by recording.valid.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(recording, retry) {
+        try {
+            timeline = recording.load()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    LiseurModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier.align(Alignment.CenterHorizontally).widthIn(max = contentWidthCap(windowWidth()))
+                .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.reader_menu_read_aloud), style = MaterialTheme.typography.titleMedium)
+            val eInk = LocalEInk.current
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column {
+                    RecordingPicker(recording, recordings) { recording = it }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+                        val ready = timeline
+                        when {
+                            failed || valid == false -> {
+                                Text(
+                                    stringResource(R.string.audiobook_unavailable),
+                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+                                )
+                                if (valid != false) TextButton(onClick = { retry++ }) {
+                                    Text(stringResource(R.string.read_aloud_settings_server_retry))
+                                }
+                            }
+                            ready == null || valid == null || !captured -> Row(
+                                Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(R.string.audiobook_loading),
+                                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                            }
+                            else -> RecordingStarts(recording, ready, viewport, reading.resumeTime(recording), onPlay)
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(
+                        Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                            onDismiss()
+                            request.speak()
+                        }.padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.VolumeUp, null)
+                        Column {
+                            Text(stringResource(R.string.reader_menu_read_aloud_detail))
+                            val configured by reading.feature.configured.collectAsStateWithLifecycle()
+                            val source = if (configured) reading.feature.voiceSourceLabel()
+                                else stringResource(R.string.read_aloud_settings_entry_missing)
+                            source?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecordingStarts(
+    recording: Recording,
+    timeline: Timeline,
+    viewport: AudioViewport?,
+    resume: Long?,
+    onPlay: (AudioStart) -> Unit,
+) {
+    val target = viewport?.let { timeline.target(it.href, it.first, it.last) }
+    if (!recording.aligned) {
+        Text(stringResource(R.string.audiobook_no_map), style = MaterialTheme.typography.bodySmall)
+    }
+    val starts = buildList {
+        if (target != null) {
+            add(stringResource(if (target.nextOnly) R.string.audiobook_next else R.string.audiobook_here) to target.time)
+        }
+        if (resume != null) {
+            val label = stringResource(R.string.read_aloud_resume_listening) + " · " + DateUtils.formatElapsedTime(resume / 1000)
+            add(label to resume)
+        }
+        add(stringResource(R.string.audiobook_begin) to 0L)
+    }.distinctBy { it.second }
+    val (label, time) = starts.first()
+    Button(onClick = { onPlay(AudioStart(recording, timeline, time)) }, Modifier.fillMaxWidth()) { Text(label) }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+        starts.drop(1).forEach { (text, at) ->
+            TextButton(onClick = { onPlay(AudioStart(recording, timeline, at)) }) { Text(text) }
+        }
+    }
+}
+
+@Composable
+private fun RecordingPicker(recording: Recording, recordings: List<Recording>, onPick: (Recording) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val multiple = recordings.size > 1
+    val picker = if (multiple) Modifier.clickable(
+        role = Role.Button, onClickLabel = stringResource(R.string.audiobook_choose),
+    ) { expanded = true } else Modifier
+    Box {
+        Row(
+            Modifier.fillMaxWidth().then(picker).padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Headphones, null)
+            Column(Modifier.weight(1f)) {
+                Text(recording.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    stringResource(R.string.audiobook) + " · " + recording.sourceLabel + " · " +
+                        DateUtils.formatElapsedTime(recording.tracks.duration / 1000),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (multiple) Icon(Icons.Filled.KeyboardArrowDown, null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            recordings.forEach { option ->
+                DropdownMenuItem(
+                    text = {
+                        Text(option.title + " · " + option.sourceLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    },
+                    trailingIcon = if (option == recording) { { Icon(Icons.Filled.Check, null) } } else null,
+                    onClick = { expanded = false; onPick(option) },
+                )
+            }
+        }
+    }
+}

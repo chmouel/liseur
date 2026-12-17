@@ -1485,6 +1485,17 @@
     <string name="reader_menu_read_aloud_detail">Écouter par synthèse vocale</string>
     <string name="read_aloud_pause">Mettre la lecture à voix haute en pause</string>
     <string name="read_aloud_resume">Reprendre la lecture à voix haute</string>
+    <string name="reader_menu_narration_detail">Livre audio ou synthèse vocale</string>
+    <string name="audiobook">Livre audio</string>
+    <string name="audiobook_backward">Reculer</string>
+    <string name="audiobook_forward">Avancer</string>
+    <string name="audiobook_choose">Choisir un livre audio</string>
+    <string name="audiobook_loading">Chargement du livre audio</string>
+    <string name="audiobook_here">Écouter à partir d’ici</string>
+    <string name="audiobook_begin">Écouter depuis le début</string>
+    <string name="audiobook_next">Passage synchronisé suivant</string>
+    <string name="audiobook_no_map">Audio seul. Aucune transcription vérifiée pour cette édition.</string>
+    <string name="audiobook_unavailable">Livre audio indisponible</string>
     <string name="read_aloud_resume_listening">Reprendre l\'écoute</string>
     <string name="read_aloud_stop">Arrêter la lecture à voix haute</string>
     <string name="read_aloud_notice_network">Impossible de joindre %1$s. En pause.</string>

@@ -100,7 +100,7 @@ class ReadingPositionPublisher(
                         is Event.Position -> store(event.update)
                         is Event.Complete -> complete(event.bookUrl, event.report)
                         is Event.Close -> scheduleClose(event.bookUrl)
-                        is Event.Barrier -> event.action()
+                        is Event.Barrier -> ran(event.action)
                         is Event.Flush -> event.answer.complete(
                             outstanding[event.bookUrl].isNullOrEmpty(),
                         )

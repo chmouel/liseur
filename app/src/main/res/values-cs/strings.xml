@@ -1643,6 +1643,17 @@
     <string name="reader_menu_read_aloud_detail">Poslouchat převodem textu na řeč</string>
     <string name="read_aloud_pause">Pozastavit předčítání</string>
     <string name="read_aloud_resume">Pokračovat v předčítání</string>
+    <string name="reader_menu_narration_detail">Audiokniha nebo syntéza řeči</string>
+    <string name="audiobook">Audiokniha</string>
+    <string name="audiobook_backward">Přeskočit zpět</string>
+    <string name="audiobook_forward">Přeskočit vpřed</string>
+    <string name="audiobook_choose">Vybrat audioknihu</string>
+    <string name="audiobook_loading">Načítání audioknihy</string>
+    <string name="audiobook_here">Poslouchat odtud</string>
+    <string name="audiobook_begin">Přehrát od začátku</string>
+    <string name="audiobook_next">Další synchronizovaná pasáž</string>
+    <string name="audiobook_no_map">Pouze zvuk. Pro toto vydání není ověřený přepis.</string>
+    <string name="audiobook_unavailable">Audiokniha není dostupná</string>
     <string name="read_aloud_resume_listening">Pokračovat v poslechu</string>
     <string name="read_aloud_stop">Zastavit předčítání</string>
     <string name="read_aloud_notice_network">Ke službě %1$s se nepodařilo připojit. Předčítání pozastaveno.</string>

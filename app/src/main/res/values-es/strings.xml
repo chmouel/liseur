@@ -1485,6 +1485,17 @@
     <string name="reader_menu_read_aloud_detail">Escuchar con texto a voz</string>
     <string name="read_aloud_pause">Pausar la lectura en voz alta</string>
     <string name="read_aloud_resume">Reanudar la lectura en voz alta</string>
+    <string name="reader_menu_narration_detail">Audiolibro o texto a voz</string>
+    <string name="audiobook">Audiolibro</string>
+    <string name="audiobook_backward">Retroceder</string>
+    <string name="audiobook_forward">Avanzar</string>
+    <string name="audiobook_choose">Elegir audiolibro</string>
+    <string name="audiobook_loading">Cargando audiolibro</string>
+    <string name="audiobook_here">Escuchar desde aquí</string>
+    <string name="audiobook_begin">Reproducir desde el principio</string>
+    <string name="audiobook_next">Siguiente pasaje sincronizado</string>
+    <string name="audiobook_no_map">Solo audio. No hay transcripción verificada para esta edición.</string>
+    <string name="audiobook_unavailable">Audiolibro no disponible</string>
     <string name="read_aloud_resume_listening">Reanudar la escucha</string>
     <string name="read_aloud_stop">Detener la lectura en voz alta</string>
     <string name="read_aloud_notice_network">No se pudo contactar con %1$s. En pausa.</string>

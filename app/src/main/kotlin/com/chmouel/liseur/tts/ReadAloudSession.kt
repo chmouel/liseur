@@ -82,9 +82,9 @@ internal class ResumeWhenLanded {
 @OptIn(ExperimentalReadiumApi::class, ExperimentalCoroutinesApi::class)
 internal class ReadAloudSession(
     private val application: Application,
-    val handle: OpenBookHandle,
+    override val handle: OpenBookHandle,
     /** Brings the reader back to this book, for the notification. */
-    val reader: Intent,
+    override val reader: Intent,
     voice: SessionVoice,
     /** The normalized tag of the language the book is read in, such as `fr-FR`. */
     language: String,
@@ -111,7 +111,10 @@ internal class ReadAloudSession(
      */
     val translation: SpeechTranslation? = null,
     private val contextConfiguration: () -> SpeechContext.Configuration = { SpeechContext.Configuration.OFF },
-) {
+) : NarrationSession {
+    override val players get() = playback.navigator.map { it?.asMedia3Player() }
+    override fun stopAtChapterEnd(enabled: Boolean) = playback.stopAtChapterEnd(enabled)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val publication = handle.publication
 
@@ -306,7 +309,7 @@ internal class ReadAloudSession(
     /** True until the first landing settles, so the reader can show it is on its way. */
     val starting: StateFlow<Boolean> = mutableStarting.asStateFlow()
 
-    val ui: StateFlow<ReadAloudUi> = combine(
+    override val ui: StateFlow<ReadAloudUi> = combine(
         playWhenReady,
         location.map { it.utteranceLocator to it.utterance }.distinctUntilChanged(),
         starting,
@@ -418,13 +421,13 @@ internal class ReadAloudSession(
     }
 
     /** Pauses; the place heard is queued and handed back before this returns. */
-    fun pause() {
+    override fun pause() {
         resumeWhenLanded.drop()
         playback.pause()
         settle()
     }
 
-    fun resume() {
+    override fun resume() {
         if (ended) return
         resumeWhenLanded.drop()
         beginMove()
@@ -459,12 +462,12 @@ internal class ReadAloudSession(
     /** Where the session currently stands, or where it was asked to start. */
     internal fun currentPlace(): Locator? = place() ?: startedFrom
 
-    fun skipForward() {
+    override fun skipForward() {
         beginMove()
         playback.skipToNext()
     }
 
-    fun skipBackward() {
+    override fun skipBackward() {
         beginMove()
         playback.skipToPrevious()
     }
@@ -480,7 +483,7 @@ internal class ReadAloudSession(
      * the one before it. A move made meanwhile drops this one, whose landing
      * then opens nothing.
      */
-    fun skipChapter(forward: Boolean) {
+    override fun skipChapter(forward: Boolean) {
         if (ended || chapterJob?.isActive == true) return
         val location = playback.navigator.value?.location?.value ?: return
         val move = beginMove()
@@ -536,14 +539,14 @@ internal class ReadAloudSession(
     }
 
     /** Ends the session, saving the place heard if it still owns it. */
-    fun stop() {
+    override fun stop() {
         if (ended) return
         end()
         onPaused(this, null)
     }
 
     /** [stop], as the system puts the app away: a pause still stands for when it comes back. */
-    fun putAway() = end()
+    override fun putAway() = end()
 
     private fun end() {
         if (ended) return

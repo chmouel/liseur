@@ -1497,6 +1497,17 @@
     <string name="reader_menu_read_aloud_detail">Mit Sprachausgabe anhören</string>
     <string name="read_aloud_pause">Vorlesen pausieren</string>
     <string name="read_aloud_resume">Vorlesen fortsetzen</string>
+    <string name="reader_menu_narration_detail">Hörbuch oder Sprachausgabe</string>
+    <string name="audiobook">Hörbuch</string>
+    <string name="audiobook_backward">Zurückspringen</string>
+    <string name="audiobook_forward">Vorspringen</string>
+    <string name="audiobook_choose">Hörbuch auswählen</string>
+    <string name="audiobook_loading">Hörbuch wird geladen</string>
+    <string name="audiobook_here">Ab hier hören</string>
+    <string name="audiobook_begin">Von Anfang an abspielen</string>
+    <string name="audiobook_next">Nächste synchronisierte Passage</string>
+    <string name="audiobook_no_map">Nur Audio. Für diese Ausgabe gibt es kein geprüftes Transkript.</string>
+    <string name="audiobook_unavailable">Hörbuch nicht verfügbar</string>
     <string name="read_aloud_resume_listening">Weiterhören</string>
     <string name="read_aloud_stop">Vorlesen beenden</string>
     <string name="read_aloud_notice_network">%1$s ist nicht erreichbar. Pausiert.</string>

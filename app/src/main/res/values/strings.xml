@@ -1540,6 +1540,17 @@
     <string name="reader_menu_read_aloud_detail">Listen with text-to-speech</string>
     <string name="read_aloud_pause">Pause reading aloud</string>
     <string name="read_aloud_resume">Resume reading aloud</string>
+    <string name="reader_menu_narration_detail">Audiobook or text-to-speech</string>
+    <string name="audiobook">Audiobook</string>
+    <string name="audiobook_backward">Skip back</string>
+    <string name="audiobook_forward">Skip forward</string>
+    <string name="audiobook_choose">Choose audiobook</string>
+    <string name="audiobook_loading">Loading audiobook</string>
+    <string name="audiobook_here">Listen from here</string>
+    <string name="audiobook_begin">Play from the beginning</string>
+    <string name="audiobook_next">Next matched passage</string>
+    <string name="audiobook_no_map">Audio only. No verified transcript for this edition.</string>
+    <string name="audiobook_unavailable">Audiobook unavailable</string>
     <string name="read_aloud_resume_listening">Resume listening</string>
     <string name="read_aloud_stop">Stop reading aloud</string>
     <string name="read_aloud_notice_network">%1$s could not be reached. Paused.</string>

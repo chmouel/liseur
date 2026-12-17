@@ -76,6 +76,13 @@ and footnotes open over the page instead of at the back of the book. Translate a
 passage with Android's translator or a server you add, or the whole page
 sentence by sentence.
 
+Pair an EPUB with an audiobook on liseur-sync, then choose **Read aloud** in
+the reader. The audiobook appears first, with text-to-speech below it.
+Liseur streams the original audio from your Sync
+library or Audiobookshelf. Generate a transcript on the Sync book page to
+follow the text and start playback from a selection. The exact audio time
+is saved on this device.
+
 Vocabulary Builder keeps words from the dictionary with the passage they came
 from and drills them offline with spaced repetition, and exports to Anki.
 

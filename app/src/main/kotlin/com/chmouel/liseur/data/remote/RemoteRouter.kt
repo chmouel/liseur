@@ -28,6 +28,7 @@ class RemoteRouter(
      * never offered for that kind, the same rule [deleters] follows.
      */
     private val uploaders: Map<ServerKind, BookUploader> = emptyMap(),
+    private val audiobooks: Map<ServerKind, AudiobookSource> = emptyMap(),
     private val live: Map<ServerKind, LiveChanges> = emptyMap(),
     /**
      * Flavor-registered automatic library-sync backend. While active,
@@ -67,6 +68,8 @@ class RemoteRouter(
         if (externalLibrarySync().isActive()) return false
         return kind() == ServerKind.LISEUR_SYNC
     }
+
+    fun audiobooksFor(kind: ServerKind): AudiobookSource? = audiobooks[kind]
 
     fun liveFor(kind: ServerKind): LiveChanges? = live[kind]
 

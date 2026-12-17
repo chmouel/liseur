@@ -822,13 +822,31 @@ class ReaderActivity : FragmentActivity() {
                                                 )
                                             },
                                             awaitingCapture = viewModel::listenedPlaceAwaitingCapture,
-                                            captured = viewModel::listenedPlaceCaptured,
+                                            captured = { locator ->
+                                                viewModel.listenedPlaceCaptured(locator)
+                                                val playing = container.readAloud.session.value
+                                                val recording = playing?.takeIf { it.bookId == open.id }?.audiobook?.recording
+                                                if (recording != null) {
+                                                    val json = viewModel.prepareLocator(locator).toJSON().toString()
+                                                    container.readingPositions.afterQueuedWrites {
+                                                        container.database.readingProgressDao().get(open.id)
+                                                            ?.takeIf { it.locatorJson == json }
+                                                            ?.let { container.audioStorage.captured(recording, it.positionRevision) }
+                                                    }
+                                                }
+                                            },
                                             continueListening = {
                                                 viewModel.continueListening(
                                                     intent(this@ReaderActivity, open.url.toString(), open.id),
                                                 )
                                             },
                                             unblocked = viewModel.readAloudUnblocked,
+                                            recordings = { container.recordings(open.id) },
+                                            restoreTime = { container.restoreRecording(open.id, it) },
+                                            resumeTime = container.audioStorage::resume,
+                                            startRecording = { start ->
+                                                viewModel.startRecording(start, intent(this@ReaderActivity, open.url.toString(), open.id))
+                                            },
                                         )
                                     },
                                     translate = container.translate,

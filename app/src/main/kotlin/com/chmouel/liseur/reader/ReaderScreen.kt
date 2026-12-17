@@ -701,8 +701,6 @@ internal fun ReaderScreen(
     val listeningTranslatedNow by rememberUpdatedState(listening?.translated == true)
     val listeningPlaying = listening?.playing == true
     val listeningPlayingNow by rememberUpdatedState(listeningPlaying)
-    val readAloudFeatureNow by rememberUpdatedState(readAloudFeature)
-    val readAloudBookIdNow by rememberUpdatedState(readAloud?.bookId)
     val focusReadingState by focusReadingStateFlow.collectAsStateWithLifecycle()
     val focusReadingActive = focusReadingState != null
     val focusReadingActiveNow by rememberUpdatedState(focusReadingActive)
@@ -2517,59 +2515,37 @@ internal fun ReaderScreen(
         }
     }
 
-    // Keep the hit you jumped to marked on the page, so the eye lands on
-    // it rather than hunting the paragraph for the word that matched.
-    LaunchedEffect(navigator, searchHit) {
-        val nav = navigator ?: return@LaunchedEffect
-        nav.applyDecorations(
-            listOfNotNull(
-                searchHit?.let {
-                    Decoration(
-                        id = "search-hit",
-                        locator = it,
-                        style = Decoration.Style.Highlight(
-                            tint = SEARCH_HIT_TINT.toArgb(),
-                            isActive = false,
-                        ),
-                    )
-                },
-            ),
-            SEARCH_DECORATION_GROUP,
-        )
-    }
-
     // The sentence being read aloud, marked for as long as the session
     // lasts, paused or not, so the listener can find where the voice is.
     val spoken = listening?.utterance
+    val audio = listening?.audiobook
+    val audioNow by rememberUpdatedState(audio)
+    val audioDocument = remember(navigator) { navigator?.let(::AudioDocument) }
+    fun activeAudioPassage() =
+        audioNow?.takeUnless { pageTranslated || focusReadingActiveNow }?.passage?.value
+    val audioAction = audiobookAction(readAloud, audioDocument, reflowableText && !pageTranslated && !focusReadingActive, { gate.isGated }) {
+        autoScrollArmed = false
+        chromeVisible = false
+        followDetached = false
+    }
+    AudioHighlights(
+        audioDocument, audio?.takeUnless { pageTranslated || focusReadingActive }, layoutGeneration, eInk,
+        onOffscreen = { landing ->
+            if ((listeningPlaying || landing) && !followDetached && !returnRequested) {
+                returnRequestedGeneration = moves.generation()
+                returnRequestedAppMoves = appMoves
+                returnRequested = true
+            }
+        },
+    ) {
+        followDetached = false
+        returnRequestedGeneration = moves.generation()
+        returnRequestedAppMoves = appMoves
+        returnRequested = true
+    }
     // The words a translated page could not mark itself, on a WebView too old for it.
     val spokenUnmarked = remember { MutableStateFlow<Pair<PageSentence, Locator.Text>?>(null) }
-    val unmarked by spokenUnmarked.collectAsStateWithLifecycle()
-    LaunchedEffect(navigator, spoken, pageTranslated, unmarked, focusReadingActive) {
-        val nav = navigator ?: return@LaunchedEffect
-        // Do not highlight the sentence in the underlying text while Focus Reading is active.
-        val marked = if (focusReadingActive) {
-            null
-        } else if (pageTranslated) {
-            spoken?.let { at ->
-                unmarked?.takeIf { it.first == SpeechKey.sentenceAt(at.text.highlight.orEmpty(), at) }
-                    ?.let { at.copy(text = it.second) }
-            }
-        } else {
-            spoken
-        }
-        nav.applyDecorations(
-            listOfNotNull(
-                marked?.let {
-                    Decoration(
-                        id = "read-aloud",
-                        locator = it,
-                        style = Decoration.Style.Highlight(tint = READ_ALOUD_TINT.toArgb(), isActive = false),
-                    )
-                },
-            ),
-            READ_ALOUD_DECORATION_GROUP,
-        )
-    }
+    ReaderHighlights(navigator, searchHit, spoken, spokenUnmarked, pageTranslated, focusReadingActive || audio != null)
 
     // The voice's sentence as a translated page names it, for the page to mark over its translation.
     val spokenOnPage = remember { MutableStateFlow<PageSentence?>(null) }
@@ -2589,8 +2565,16 @@ internal fun ReaderScreen(
 
     // Whether the voice's sentence is on screen: found by the book's words,
     // or on a translated page where its translation stands.
-    suspend fun spokenShowing(nav: EpubNavigatorFragment, utterance: Locator): Boolean =
-        if (pageTranslated) TranslatedPages.isShowing(nav, utterance) else SpokenPassage.isShowing(nav, utterance)
+    suspend fun spokenShowing(nav: EpubNavigatorFragment, utterance: Locator): Boolean {
+        val cue = audio?.passage?.value
+        if (cue != null && audioDocument != null) return audioDocument.visible(cue, audio.word.value.takeUnless { eInk })
+        return if (pageTranslated) TranslatedPages.isShowing(nav, utterance) else SpokenPassage.isShowing(nav, utterance)
+    }
+
+    suspend fun spokenTarget(utterance: Locator): Locator {
+        val cue = audio?.passage?.value ?: return utterance
+        return audioDocument?.anchor(cue, audio.word.value.takeUnless { eInk }, utterance) ?: utterance
+    }
 
     // Whether [utterance] is still the sentence the voice is on. Read from
     // the session itself rather than the collected value, which lags a
@@ -2675,7 +2659,7 @@ internal fun ReaderScreen(
             val target = if (pageTranslated) {
                 TranslatedPages.shownLocator(nav, utterance) ?: utterance.copy(text = Locator.Text())
             } else {
-                utterance
+                spokenTarget(utterance)
             }
             // The page queries above ignore cancellation. On waking, the
             // run for the sentence heard before the screen went off is
@@ -2764,7 +2748,7 @@ internal fun ReaderScreen(
                 target = if (pageTranslated) {
                     TranslatedPages.shownLocator(nav, utterance) ?: utterance.copy(text = Locator.Text())
                 } else {
-                    utterance
+                    spokenTarget(utterance)
                 }
                 currentCoroutineContext().ensureActive()
                 if (!stillOn()) return@repeatOnLifecycle
@@ -2998,15 +2982,15 @@ internal fun ReaderScreen(
             // the book's words are back, when this runs again.
             if (pageTranslated) return@repeatOnLifecycle
             val heard = readAloud.awaitingCapture() ?: return@repeatOnLifecycle
-            if (!SpokenPassage.isShowing(nav, heard)) {
-                navigate(nav, heard, NavigatorPositionEvent.TTS_FOLLOW)
+            if (!spokenShowing(nav, heard)) {
+                navigate(nav, spokenTarget(heard), NavigatorPositionEvent.TTS_FOLLOW)
                 delay(READ_ALOUD_CAPTURE_WAIT_MS)
                 settleLayout()
             }
             // Taken after this effect's own move, so only a later one,
             // the reader's, stops the capture.
             val since = settledMark()
-            if (readAloud.awaitingCapture() !== heard || !SpokenPassage.isShowing(nav, heard)) {
+            if (readAloud.awaitingCapture() !== heard || !spokenShowing(nav, heard)) {
                 return@repeatOnLifecycle
             }
             val native = nav.currentLocator.value
@@ -3106,6 +3090,17 @@ internal fun ReaderScreen(
             isCurrent = { pageTranslationStarts.get() == attempt },
             start = { reading.start(it, null) },
         )
+    }
+
+    fun narrate(dismiss: (() -> Unit)? = null, speak: () -> Unit) {
+        if (audioAction == null) {
+            dismiss?.invoke()
+            speak()
+        } else {
+            audioAction(dismiss) {
+                if (readAloudConfigured) speak() else readAloudSetup = true
+            }
+        }
     }
 
     // Reading the page in front aloud from where the reader is, which the
@@ -3895,11 +3890,11 @@ internal fun ReaderScreen(
                 onHideChrome = { chromeVisible = false },
             )
             listOf(
-                // Before the zones, which it stands in front of: on a
-                // translated page a tap on the sentence being read is
-                // decided against the page's own mark, and a tap it does
-                // not take is handed to the zones — the very listener
-                // below — as it always was.
+                // Before the zones, which it stands in front of: when the
+                // page paints the spoken mark itself (translated-page TTS
+                // or an aligned audiobook highlight), a tap on the marked
+                // words toggles chrome, and any other tap is handed to
+                // the zones — the very listener below — as it always was.
                 SpokenMarkTaps(
                     scope = effectScope,
                     gate = {
@@ -3908,14 +3903,23 @@ internal fun ReaderScreen(
                             pageTranslated = pageTranslated,
                             sentence = spokenOnPage.value,
                             decorationOwnsMark = decorationOwnsSpokenMark(),
+                            audioHighlight = activeAudioPassage()?.let { audioDocument?.paints(it) } == true,
                         )
                     },
-                    sentence = { spokenOnPage.value },
                     isCurrent = { navigatorNow === nav },
                     isPinching = isPinching,
                     onToggleChrome = { chromeVisible = !chromeVisible },
                     onZoneTap = zones::onTap,
-                    markedOnPage = { event, spoken -> nav.publicationViewOrNull?.let { pageMarksAt(it, event, spoken) } == true },
+                    markedOnPage = { event ->
+                        val root = nav.publicationViewOrNull ?: return@SpokenMarkTaps false
+                        if (pageTranslated) {
+                            val spoken = spokenOnPage.value ?: return@SpokenMarkTaps false
+                            pageMarksAt(root, event, spoken)
+                        } else {
+                            val passage = activeAudioPassage() ?: return@SpokenMarkTaps false
+                            audioDocument?.markedAt(root, event, passage) == true
+                        }
+                    },
                 ),
                 zones,
                 ScrollEdgeTurner(
@@ -5015,7 +5019,10 @@ internal fun ReaderScreen(
                                 returnRequestedAppMoves = appMoves
                                 returnRequested = true
                             },
-                            onReadFromHere = readAloudFromHere,
+                            onReadFromHere = readAloudFromHere.takeIf { audio == null },
+                            onChooseNarration = if (audioAction != null && readAloudFromHere != null) {
+                                { narrate(speak = readAloudFromHere) }
+                            } else null,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                             start = it.start,
                         )
@@ -5977,12 +5984,11 @@ internal fun ReaderScreen(
             },
             translateLabel = translateLabel,
             onReadAloud = readAloud
-                ?.takeIf { readAloudFeature.isAvailable && readAloudConfigured }
+                ?.takeIf { readAloudFeature.isAvailable && (readAloudConfigured || audioAction != null) }
                 ?.let { reading ->
                     {
                         act { live ->
                             val selectionWasTranslated = pageTranslated
-                            dismissSelection()
                             val nav = navigator
                             // Translated words are not in the book; read from the sentence they translate.
                             val original = (pageTranslation ?: restoringPageTranslation)
@@ -5993,9 +5999,12 @@ internal fun ReaderScreen(
                                 val spoken = SpokenPassage.startingPoint(nav, source)
                                 return if (selectionWasTranslated) capture(nav, spoken) else spoken
                             }
-                            effectScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                                startReadAloudFromHere(reading, startingPoint = ::startingPoint)
+                            fun speak() {
+                                effectScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                                    startReadAloudFromHere(reading, startingPoint = ::startingPoint)
+                                }
                             }
+                            narrate(::dismissSelection, ::speak)
                         }
                     }
                 },
@@ -6507,7 +6516,7 @@ internal fun ReaderScreen(
             ReaderNarrateEntry.of(
                 available = readAloudFeature.isAvailable,
                 reflowable = reflowableText,
-                configured = readAloudConfigured,
+                configured = readAloudConfigured || audioAction != null,
             )
         }
 
@@ -6581,11 +6590,12 @@ internal fun ReaderScreen(
             onOpenTranslationSettings = { translationSettingsOpen = true },
             onStopTranslatingBook = ::stopTranslatingBook,
             listening = listening != null,
+            hasAudiobook = audioAction != null,
             hasReadAloudFromHere = readAloudFromHere != null,
             narrateEntry = narrateEntry,
             onReadAloudFromHere = {
                 chromeVisible = false
-                readAloudFromHere?.invoke()
+                readAloudFromHere?.let { narrate(speak = it) }
             },
             onStopReadAloud = readAloudFeature::stop,
             onOpenReadAloudSetup = { readAloudSetup = true },
@@ -6824,6 +6834,7 @@ private fun ReaderSheetHost(
     onOpenTranslationSettings: () -> Unit,
     onStopTranslatingBook: () -> Unit,
     listening: Boolean,
+    hasAudiobook: Boolean,
     hasReadAloudFromHere: Boolean,
     narrateEntry: ReaderNarrateEntry?,
     onReadAloudFromHere: () -> Unit,
@@ -6867,6 +6878,7 @@ private fun ReaderSheetHost(
             onOpenTranslationSettings = onOpenTranslationSettings,
             onStopTranslatingBook = onStopTranslatingBook,
             listening = listening,
+            hasAudiobook = hasAudiobook,
             hasReadAloudFromHere = hasReadAloudFromHere,
             narrateEntry = narrateEntry,
             onReadAloudFromHere = onReadAloudFromHere,
@@ -7063,6 +7075,65 @@ private data class BookNoteEditor(
 
 /** Decorations for search hits live apart from the reader's own marks. */
 private const val SEARCH_DECORATION_GROUP = "search"
+
+@OptIn(ExperimentalReadiumApi::class)
+@Composable
+private fun ReaderHighlights(
+    navigator: EpubNavigatorFragment?,
+    searchHit: Locator?,
+    spoken: Locator?,
+    spokenUnmarked: StateFlow<Pair<PageSentence, Locator.Text>?>,
+    pageTranslated: Boolean,
+    hidden: Boolean,
+) {
+    // Keep the hit you jumped to marked on the page, so the eye lands on
+    // it rather than hunting the paragraph for the word that matched.
+    LaunchedEffect(navigator, searchHit) {
+        val nav = navigator ?: return@LaunchedEffect
+        nav.applyDecorations(
+            listOfNotNull(
+                searchHit?.let {
+                    Decoration(
+                        id = "search-hit",
+                        locator = it,
+                        style = Decoration.Style.Highlight(
+                            tint = SEARCH_HIT_TINT.toArgb(),
+                            isActive = false,
+                        ),
+                    )
+                },
+            ),
+            SEARCH_DECORATION_GROUP,
+        )
+    }
+
+    val unmarked by spokenUnmarked.collectAsStateWithLifecycle()
+    LaunchedEffect(navigator, spoken, pageTranslated, unmarked, hidden) {
+        val nav = navigator ?: return@LaunchedEffect
+        val marked = if (hidden) {
+            null
+        } else if (pageTranslated) {
+            spoken?.let { at ->
+                unmarked?.takeIf { it.first == SpeechKey.sentenceAt(at.text.highlight.orEmpty(), at) }
+                    ?.let { at.copy(text = it.second) }
+            }
+        } else {
+            spoken
+        }
+        nav.applyDecorations(
+            listOfNotNull(
+                marked?.let {
+                    Decoration(
+                        id = "read-aloud",
+                        locator = it,
+                        style = Decoration.Style.Highlight(tint = READ_ALOUD_TINT.toArgb(), isActive = false),
+                    )
+                },
+            ),
+            READ_ALOUD_DECORATION_GROUP,
+        )
+    }
+}
 
 /** The sentence being read aloud is marked apart from everything else. */
 private const val READ_ALOUD_DECORATION_GROUP = "read-aloud"

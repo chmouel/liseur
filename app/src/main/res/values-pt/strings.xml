@@ -1535,6 +1535,17 @@
     <string name="reader_menu_read_aloud_detail">Ouvir com texto para fala</string>
     <string name="read_aloud_pause">Pausar leitura em voz alta</string>
     <string name="read_aloud_resume">Retomar leitura em voz alta</string>
+    <string name="reader_menu_narration_detail">Audiolivro ou texto para fala</string>
+    <string name="audiobook">Audiolivro</string>
+    <string name="audiobook_backward">Voltar</string>
+    <string name="audiobook_forward">Avançar</string>
+    <string name="audiobook_choose">Escolher audiolivro</string>
+    <string name="audiobook_loading">Carregando audiolivro</string>
+    <string name="audiobook_here">Ouvir daqui</string>
+    <string name="audiobook_begin">Ouvir desde o início</string>
+    <string name="audiobook_next">Próximo trecho sincronizado</string>
+    <string name="audiobook_no_map">Somente áudio. Não há transcrição verificada para esta edição.</string>
+    <string name="audiobook_unavailable">Audiolivro indisponível</string>
     <string name="read_aloud_resume_listening">Retomar a escuta</string>
     <string name="read_aloud_stop">Parar leitura em voz alta</string>
     <string name="read_aloud_notice_network">Não foi possível acessar %1$s. Leitura pausada.</string>
