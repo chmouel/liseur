@@ -38,6 +38,7 @@ object ReadAloudProblems {
                 ReadAloudNotice.TermsRequired,
                 ReadAloudNotice.NoSpeech,
                 ReadAloudNotice.NotSetUp,
+                ReadAloudNotice.AudiobookUnavailable,
                 ReadAloudNotice.Unavailable -> false
                 ReadAloudNotice.SelectionNotFound -> return current
             }

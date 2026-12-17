@@ -1423,6 +1423,17 @@
     <string name="reader_menu_read_aloud_detail">语音朗读</string>
     <string name="read_aloud_pause">暂停朗读</string>
     <string name="read_aloud_resume">继续朗读</string>
+    <string name="reader_menu_narration_detail">有声书或语音朗读</string>
+    <string name="audiobook">有声书</string>
+    <string name="audiobook_backward">快退</string>
+    <string name="audiobook_forward">快进</string>
+    <string name="audiobook_choose">选择有声书</string>
+    <string name="audiobook_loading">正在加载有声书</string>
+    <string name="audiobook_here">从这里开始收听</string>
+    <string name="audiobook_begin">从头播放</string>
+    <string name="audiobook_next">下一个同步段落</string>
+    <string name="audiobook_no_map">仅播放音频。此版本没有经过验证的转录文本。</string>
+    <string name="audiobook_unavailable">有声书不可用</string>
     <string name="read_aloud_resume_listening">继续收听</string>
     <string name="read_aloud_stop">停止朗读</string>
     <string name="read_aloud_notice_network">无法连接 %1$s。已暂停。</string>

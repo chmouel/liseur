@@ -86,6 +86,7 @@ internal fun ReaderMoreSheet(
     onOpenTranslationSettings: () -> Unit,
     onStopTranslatingBook: () -> Unit,
     listening: Boolean,
+    hasAudiobook: Boolean,
     hasReadAloudFromHere: Boolean,
     narrateEntry: ReaderNarrateEntry?,
     onReadAloudFromHere: () -> Unit,
@@ -153,12 +154,15 @@ internal fun ReaderMoreSheet(
                 ),
             )
         }
+        val narrationDetail = stringResource(
+            if (hasAudiobook) R.string.reader_menu_narration_detail else R.string.reader_menu_read_aloud_detail,
+        )
         if (listening) {
             if (hasReadAloudFromHere) {
                 add(
                     MoreToolItem(
                         label = stringResource(R.string.read_aloud_from_this_page),
-                        subtitle = stringResource(R.string.reader_menu_read_aloud_detail),
+                        subtitle = narrationDetail,
                         icon = Icons.AutoMirrored.Outlined.VolumeUp,
                         onClick = {
                             onDismiss()
@@ -182,7 +186,7 @@ internal fun ReaderMoreSheet(
             add(
                 MoreToolItem(
                     label = stringResource(R.string.reader_menu_read_aloud),
-                    subtitle = stringResource(R.string.reader_menu_read_aloud_detail),
+                    subtitle = narrationDetail,
                     icon = Icons.AutoMirrored.Outlined.VolumeUp,
                     onClick = {
                         onDismiss()

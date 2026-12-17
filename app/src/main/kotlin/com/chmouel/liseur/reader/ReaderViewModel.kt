@@ -1865,6 +1865,12 @@ class ReaderViewModel(
         usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_STARTED)
     }
 
+    fun startRecording(start: com.chmouel.liseur.audiobook.AudioStart, reader: Intent) {
+        focusReadingController.stop()
+        val handle = prepareListeningStart(null) ?: return
+        readAloud.startRecording(handle, reader, start)
+    }
+
     fun startFocusReading(selection: Locator) {
         val pub = publication ?: return
         readAloud.stop()

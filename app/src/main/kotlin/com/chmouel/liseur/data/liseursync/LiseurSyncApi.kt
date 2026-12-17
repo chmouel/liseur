@@ -217,6 +217,9 @@ object LiseurSyncApi {
     /** The same join for a whole shelf at once (liseur-sync ADR-0035). */
     fun resolveBooks(baseUrl: String): String = url(baseUrl, "/v1/books/resolve")
 
+    fun recordings(baseUrl: String, id: String): String =
+        url(baseUrl, "/v1/books/${pathSegment(id)}/audio/recordings")
+
     fun bookDownload(baseUrl: String, bookId: String): String =
         url(baseUrl, "/v1/books/$bookId/download")
 

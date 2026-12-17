@@ -1,6 +1,7 @@
 package com.chmouel.liseur.tts
 
 import android.os.SystemClock
+import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,22 +32,26 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowLeft
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowRight
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +83,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.R
+import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudProblem
@@ -104,6 +111,7 @@ internal fun ReadAloudPlayer(
     away: Boolean,
     onReturnToVoice: () -> Unit,
     onReadFromHere: (() -> Unit)?,
+    onChooseNarration: (() -> Unit)?,
     modifier: Modifier,
     start: (Locator, SpeechTranslation?) -> Unit,
 ) {
@@ -213,6 +221,7 @@ internal fun ReadAloudPlayer(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
+                            .weight(1f, fill = false)
                             .padding(vertical = 8.dp)
                             .semantics(mergeDescendants = true) {
                                 liveRegion = LiveRegionMode.Polite
@@ -221,7 +230,8 @@ internal fun ReadAloudPlayer(
                     ) {
                         VoiceWait(color = LocalContentColor.current, barWidth = 2.5.dp, height = 16.dp)
                         Text(
-                            text = stringResource(R.string.read_aloud_preparing),
+                            text = stringResource(if (here?.audiobook != null) R.string.audiobook_loading else R.string.read_aloud_preparing),
+                            modifier = Modifier.weight(1f, fill = false),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -236,30 +246,45 @@ internal fun ReadAloudPlayer(
         ) {
             ChromeCard(theme = theme) {
                 Column(Modifier.padding(vertical = 4.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    ) {
-                        VoiceChip(feature, bookId, Modifier.weight(1f, fill = false)) { openVoice(false, false) }
-                    }
+                    val audio = here?.audiobook
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
-                        val requiredWidth = (if (away) 352.dp else 304.dp) +
-                            96.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)
-                        val compact = maxWidth < requiredWidth
-                        FlowRow(
-                            horizontalArrangement = Arrangement.Center,
-                            verticalArrangement = Arrangement.Center,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                        ) {
-                            SpeedButton(feature)
-                            PlaybackMenu(feature, compact, onReturnToVoice.takeIf { away })
-                            if (!compact) {
-                                if (away) ControlButton(onReturnToVoice) {
-                                    Icon(Icons.Filled.MyLocation, stringResource(R.string.read_aloud_return_to_voice))
+                        val inlineTools = audio != null && !away && maxWidth >= 312.dp * LocalDensity.current.fontScale
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    if (audio != null) {
+                                        RecordingChip(audio, onChooseNarration)
+                                    } else {
+                                        VoiceChip(feature, bookId, Modifier) { openVoice(false, false) }
+                                    }
                                 }
-                                ControlButton(feature::stop) {
-                                    Icon(Icons.Filled.Close, stringResource(R.string.read_aloud_stop))
+                                if (inlineTools) {
+                                    SpeedButton(feature)
+                                    PlaybackMenu(feature)
+                                }
+                                if (here?.preparing == true && waitShown) {
+                                    CancelAction(feature::stop)
+                                } else {
+                                    ControlButton(feature::stop) {
+                                        Icon(Icons.Filled.Close, stringResource(R.string.read_aloud_stop))
+                                    }
+                                }
+                            }
+                            if (audio != null) AudiobookScrubber(audio)
+                            if (!inlineTools) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.Center,
+                                    itemVerticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    SpeedButton(feature)
+                                    PlaybackMenu(feature)
+                                    if (away) ControlButton(onReturnToVoice) {
+                                        Icon(Icons.Filled.MyLocation, stringResource(R.string.read_aloud_return_to_voice))
+                                    }
                                 }
                             }
                         }
@@ -271,11 +296,11 @@ internal fun ReadAloudPlayer(
                     ) {
                         if (here?.chapters == true) ChapterButton(forward = false) { feature.skipChapter(false) }
                         ControlButton(feature::skipBackward) {
-                            Icon(Icons.Filled.SkipPrevious, stringResource(R.string.read_aloud_previous_sentence))
+                            Icon(Icons.Filled.SkipPrevious, stringResource(if (audio != null) R.string.audiobook_backward else R.string.read_aloud_previous_sentence))
                         }
                         PlayButton(feature, here, waitShown, theme, away)
                         ControlButton(feature::skipForward) {
-                            Icon(Icons.Filled.SkipNext, stringResource(R.string.read_aloud_next_sentence))
+                            Icon(Icons.Filled.SkipNext, stringResource(if (audio != null) R.string.audiobook_forward else R.string.read_aloud_next_sentence))
                         }
                         if (here?.chapters == true) ChapterButton(forward = true) { feature.skipChapter(true) }
 
@@ -297,6 +322,71 @@ internal fun ReadAloudPlayer(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RecordingChip(audio: AudioPlayback, onChoose: (() -> Unit)?) {
+    val action = if (onChoose == null) Modifier else Modifier.clickable(
+        role = Role.Button, onClickLabel = stringResource(R.string.reader_menu_narration_detail), onClick = onChoose,
+    )
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(CircleShape).then(action).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Headphones, stringResource(R.string.audiobook), Modifier.size(20.dp))
+        Column(Modifier.weight(1f, fill = false)) {
+            Text(audio.recording.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                audio.recording.sourceLabel, style = MaterialTheme.typography.labelSmall,
+                color = LocalContentColor.current.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (onChoose != null) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AudiobookScrubber(playback: AudioPlayback) {
+    val position by playback.position.collectAsStateWithLifecycle()
+    var dragging by remember(playback) { mutableStateOf<Float?>(null) }
+    val duration = playback.recording.tracks.duration
+    val fraction = dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f)
+    val elapsed = DateUtils.formatElapsedTime((dragging?.let { (it * duration).toLong() } ?: position) / 1000)
+    val total = DateUtils.formatElapsedTime(duration / 1000)
+    val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
+    val ink = LocalContentColor.current
+    val colors = SliderDefaults.colors(thumbColor = ink, activeTrackColor = ink, inactiveTrackColor = ink.copy(alpha = 0.2f))
+    val label = stringResource(R.string.audiobook)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(elapsed, style = style)
+        Slider(
+            state = remember(playback) { SliderState(fraction) }.also { it.value = fraction },
+            onValueChange = { dragging = it },
+            onValueChangeFinished = {
+                dragging?.let { playback.seek((it * duration).toLong()) }
+                dragging = null
+            },
+            modifier = Modifier.weight(1f).semantics {
+                contentDescription = label
+                stateDescription = "$elapsed / $total"
+            },
+            colors = colors,
+            thumb = { Box(Modifier.size(14.dp).background(ink, CircleShape)) },
+            track = { state ->
+                SliderDefaults.Track(
+                    sliderState = state, colors = colors, drawStopIndicator = null,
+                    thumbTrackGapSize = 0.dp, modifier = Modifier.height(4.dp),
+                )
+            },
+        )
+        Text(total, style = style)
     }
 }
 
@@ -336,8 +426,17 @@ private fun PlayButton(feature: SpeechReadAloud, here: ReadAloudUi?, waitShown: 
         contentColor = theme.background,
     )
     val eInk = LocalEInk.current
-    val preparing = stringResource(R.string.read_aloud_preparing)
+    val preparing = stringResource(if (here?.audiobook != null) R.string.audiobook_loading else R.string.read_aloud_preparing)
     when {
+        here?.audiobook != null && here.preparing && !here.playing -> {
+            Box(
+                Modifier.size(PLAY_SIZE).semantics {
+                    contentDescription = preparing
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                },
+                contentAlignment = Alignment.Center,
+            ) { VoiceWait(color = accent) }
+        }
         // Nothing heard yet: the first sentence is still on its way.
         here == null || (here.preparing && !here.playing && here.utterance == null) -> Box(
             contentAlignment = Alignment.Center,
@@ -400,7 +499,7 @@ private fun ReadAloudNotice.answers(): List<ProblemAction> = when (this) {
     ReadAloudNotice.TermsRequired,
     ReadAloudNotice.NoSpeech,
     ReadAloudNotice.NotSetUp -> listOf(ProblemAction.Settings)
-    ReadAloudNotice.SelectionNotFound, ReadAloudNotice.Unavailable -> emptyList()
+    ReadAloudNotice.SelectionNotFound, ReadAloudNotice.Unavailable, ReadAloudNotice.AudiobookUnavailable -> emptyList()
 }
 
 /**
@@ -572,7 +671,7 @@ private fun SpeedButton(feature: SpeechReadAloud) {
 
 /** Sets when reading aloud pauses by itself, showing the minutes left once set. */
 @Composable
-private fun PlaybackMenu(feature: SpeechReadAloud, compact: Boolean, onReturnToVoice: (() -> Unit)?) {
+private fun PlaybackMenu(feature: SpeechReadAloud) {
     val timer by feature.sleepTimer.collectAsStateWithLifecycle()
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(timer) {
@@ -583,9 +682,9 @@ private fun PlaybackMenu(feature: SpeechReadAloud, compact: Boolean, onReturnToV
     }
     var open by remember { mutableStateOf(false) }
     Box {
-        TextControlButton(stringResource(if (compact) R.string.more_options else R.string.read_aloud_sleep_timer), { open = true }) {
+        TextControlButton(stringResource(R.string.read_aloud_sleep_timer), { open = true }) {
             when (val set = timer) {
-                null -> Icon(if (compact) Icons.Filled.MoreVert else Icons.Outlined.Bedtime, contentDescription = null)
+                null -> Icon(Icons.Outlined.Bedtime, contentDescription = null)
                 SleepTimer.EndOfChapter -> Text(
                     stringResource(R.string.read_aloud_sleep_chapter_end),
                     style = MaterialTheme.typography.labelLarge,
@@ -603,20 +702,6 @@ private fun PlaybackMenu(feature: SpeechReadAloud, compact: Boolean, onReturnToV
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            if (compact) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.read_aloud_stop)) },
-                    leadingIcon = { Icon(Icons.Filled.Close, null) },
-                    onClick = { open = false; feature.stop() },
-                )
-                if (onReturnToVoice != null) DropdownMenuItem(
-                    text = { Text(stringResource(R.string.read_aloud_return_to_voice)) },
-                    leadingIcon = { Icon(Icons.Filled.MyLocation, null) },
-                    onClick = { open = false; onReturnToVoice() },
-                )
-                Text(stringResource(R.string.read_aloud_sleep_timer),
-                    style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp))
-            }
             MenuItem(stringResource(R.string.read_aloud_sleep_off), timer == null) {
                 open = false
                 feature.setSleepTimer(null)
@@ -700,6 +785,7 @@ private fun ReadAloudNotice.message(): Int = when (this) {
     ReadAloudNotice.NotSetUp -> R.string.read_aloud_notice_not_set_up
     ReadAloudNotice.SelectionNotFound -> R.string.read_aloud_notice_selection_not_found
     ReadAloudNotice.Unavailable -> R.string.read_aloud_notice_unavailable
+    ReadAloudNotice.AudiobookUnavailable -> R.string.audiobook_unavailable
     ReadAloudNotice.TranslationFailed -> R.string.read_aloud_notice_translation_failed
 }
 

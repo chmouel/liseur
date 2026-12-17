@@ -1,0 +1,115 @@
+package com.chmouel.liseur.audiobook
+
+import android.content.Context
+import com.chmouel.liseur.data.remote.Recording
+import java.io.File
+import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+internal fun audioKey(vararg parts: String): String =
+    MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\u0000").toByteArray())
+        .joinToString("") { "%02x".format(it) }
+
+class AudioStorage(context: Context) {
+    private val cache = File(context.cacheDir, "recordings")
+    private val positions = context.getSharedPreferences("audiobook_positions", Context.MODE_PRIVATE)
+
+    init {
+        cache.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith("loading") && file.extension == "tmp") {
+                file.delete()
+            }
+        }
+    }
+
+    private fun record(key: String) = positions.getString(key, null)?.let {
+        runCatching { JSONObject(it) }.getOrNull()
+    }
+
+    fun resume(recording: Recording): Long? =
+        record(recording.checkpointKey)?.optLong("time", -1)?.takeIf { it in 0 until recording.tracks.duration }
+
+    fun restore(recording: Recording, revision: Long?): Long? {
+        if (positions.getString("active", null) != recording.checkpointKey) return null
+        val last = record(recording.checkpointKey) ?: return null
+        if (last.optLong("revision", -1) != (revision ?: -1L) || last.optString("snapshot") != recording.snapshot) return null
+        return resume(recording)
+    }
+
+    fun dismiss() {
+        positions.edit().remove("active").apply()
+    }
+
+    fun captured(recording: Recording, revision: Long) {
+        val key = recording.checkpointKey
+        if (positions.getString("active", null) != key) return
+        val last = record(key) ?: return
+        positions.edit().putString(key, last.put("revision", revision).toString()).apply()
+    }
+
+    fun save(recording: Recording, time: Long, revision: Long?, locator: String?) {
+        val record = JSONObject().put("time", time).put("revision", revision)
+            .put("locator", locator).put("snapshot", recording.snapshot)
+        positions.edit().putString(recording.checkpointKey, record.toString())
+            .putString("active", recording.checkpointKey).apply()
+    }
+
+    suspend fun forget(account: String) = removeAccount(account, null)
+
+    suspend fun rekey(from: String, to: String) = removeAccount(from, audioKey(to))
+
+    private suspend fun removeAccount(account: String, replacement: String?) = withContext(Dispatchers.IO) {
+        val prefix = audioKey(account)
+        val edit = positions.edit()
+        val active = positions.getString("active", null)
+        if (active?.startsWith(prefix) == true) edit.remove("active")
+        for ((key, value) in positions.all) {
+            if (!key.startsWith(prefix)) continue
+            edit.remove(key)
+            if (replacement != null && value is String) {
+                val newKey = replacement + key.removePrefix(prefix)
+                if (positions.contains(newKey)) continue
+                edit.putString(newKey, value)
+                if (active == key) edit.putString("active", newKey)
+            }
+        }
+        edit.apply()
+        cache.listFiles()?.filter { it.name.startsWith(prefix) }?.forEach { it.delete() }
+        Unit
+    }
+
+    internal suspend fun map(key: String, current: suspend () -> Boolean, fetch: suspend (File) -> Unit, parse: suspend (File) -> Timeline): Timeline {
+        cache.mkdirs()
+        val file = File(cache, key)
+        if (file.isFile) {
+            try {
+                return parse(file)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                file.delete()
+            }
+        }
+        val tmp = File.createTempFile("loading", ".tmp", cache)
+        try {
+            fetch(tmp)
+            val timeline = parse(tmp)
+            check(current())
+            if (tmp.renameTo(file) && !current()) {
+                file.delete()
+                error("Recording account changed")
+            }
+            var size = 0L
+            cache.listFiles()?.filterNot { it.extension == "tmp" }?.sortedByDescending { it.lastModified() }?.forEach {
+                size += it.length()
+                if (size > 128L * 1024 * 1024) it.delete()
+            }
+            return timeline
+        } finally {
+            tmp.delete()
+        }
+    }
+}

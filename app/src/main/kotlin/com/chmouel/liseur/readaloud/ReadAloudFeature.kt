@@ -29,6 +29,7 @@ data class ReadAloudUi(
     val translated: Boolean = false,
     /** Whether the book is split into several resources, so a chapter skip has somewhere to go. */
     val chapters: Boolean = false,
+    val audiobook: com.chmouel.liseur.audiobook.AudioPlayback? = null,
 )
 
 /**
@@ -74,6 +75,8 @@ enum class ReadAloudNotice {
     /** The book could not be read aloud from there. */
     Unavailable,
 
+    AudiobookUnavailable,
+
     /** A sentence of a translated book could not be translated; paused on it until retried or skipped. */
     TranslationFailed,
 }
@@ -91,6 +94,9 @@ interface ReadAloudFeature {
 
     /** Whether the chosen voice is set up, so a book can be read aloud at all. */
     val configured: StateFlow<Boolean>
+
+    @Composable
+    fun voiceSourceLabel(): String? = null
 
     /** The session in progress, whichever book it is reading. */
     val session: StateFlow<ReadAloudUi?>
@@ -113,6 +119,8 @@ interface ReadAloudFeature {
      * [translation], whose hold the session takes over and lets go of when
      * it ends, the book is read in translation.
      */
+    fun startRecording(handle: OpenBookHandle, reader: Intent, start: com.chmouel.liseur.audiobook.AudioStart) = Unit
+
     fun start(handle: OpenBookHandle, selection: Locator, reader: Intent, translation: SpeechTranslation? = null)
 
     /**
@@ -210,6 +218,7 @@ interface ReadAloudFeature {
         away: Boolean,
         onReturnToVoice: () -> Unit,
         onReadFromHere: (() -> Unit)?,
+        onChooseNarration: (() -> Unit)?,
         modifier: Modifier,
         start: (Locator, SpeechTranslation?) -> Unit,
     )
@@ -246,6 +255,7 @@ interface ReadAloudFeature {
             away: Boolean,
             onReturnToVoice: () -> Unit,
             onReadFromHere: (() -> Unit)?,
+            onChooseNarration: (() -> Unit)?,
             modifier: Modifier,
             start: (Locator, SpeechTranslation?) -> Unit,
         ) = Unit

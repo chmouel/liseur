@@ -695,6 +695,8 @@ class AppContainer(
 
     private val librarySyncSwitchCoordinator = LibrarySyncSwitchCoordinator()
 
+    val audioStorage = com.chmouel.liseur.audiobook.AudioStorage(context.applicationContext)
+
     val remoteAccount =
         RemoteAccountRepository(
             furthestDao = database.furthestPositionDao(),
@@ -750,6 +752,8 @@ class AppContainer(
             bookOrbitAnnotationAgreementDao = database.bookOrbitAnnotationAgreementDao(),
             setups = serverSetups,
             inTransaction = { work -> bookRemoval.together(work) },
+            forgetAudio = audioStorage::forget,
+            rekeyAudio = audioStorage::rekey,
             beforeMainServerChange = { librarySync.deactivate() },
             switchCoordinator = librarySyncSwitchCoordinator,
         )
@@ -943,6 +947,11 @@ class AppContainer(
      */
     val remoteRouter =
         RemoteRouter(
+            audiobooks = mapOf(
+                ServerKind.LISEUR_SYNC to com.chmouel.liseur.data.liseursync.LiseurSyncAudiobooks(
+                    database.remoteServerDao(), workResolver, bookFingerprints, audioStorage,
+                ) { !localNetwork.blocks(it) },
+            ),
             serverDao = database.remoteServerDao(),
             catalogs =
                 mapOf(
@@ -1238,6 +1247,20 @@ class AppContainer(
             },
             onError = { message, error -> Log.e("reading-position", message, error) },
         )
+
+    suspend fun recordings(bookId: String): List<com.chmouel.liseur.data.remote.Recording> {
+        val server = database.remoteServerDao().get() ?: return emptyList()
+        val source = remoteRouter.audiobooksFor(server.kind) ?: return emptyList()
+        return source.recordings(server, database.bookDao().getByUrl(bookId) ?: return emptyList())
+    }
+
+    suspend fun restoreRecording(bookId: String, recording: com.chmouel.liseur.data.remote.Recording): Long? {
+        var time: Long? = null
+        readingPositions.inOrder {
+            time = audioStorage.restore(recording, database.readingProgressDao().get(bookId)?.positionRevision)
+        }
+        return time
+    }
 
     val listeningCheckpoints = ListeningCheckpoints(readingPositions)
 

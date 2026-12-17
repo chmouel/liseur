@@ -198,6 +198,25 @@ class ReadingPositionPublisherTest {
     }
 
     @Test
+    fun `a failed checkpoint does not stop later writes`() = runTest {
+        val events = mutableListOf<String>()
+        val publisher = ReadingPositionPublisher(
+            scope = backgroundScope,
+            overrideFor = { FinishedOverride.NONE },
+            persist = { _, _ -> events += "write" },
+            refreshFinished = {},
+            markFinished = {},
+            latestSync = LatestPositionSync(backgroundScope, { SyncOutcome.Success }, {}, { _, _ -> }),
+            scheduleClose = {},
+            onError = { _, error -> events += error.message.orEmpty() },
+        )
+        publisher.afterQueuedWrites { error("checkpoint") }
+        publisher.publish(update(0.2))
+        runCurrent()
+        assertEquals(listOf("checkpoint", "write"), events)
+    }
+
+    @Test
     fun `a barrier runs only after every write queued before it`() = runTest {
         val events = mutableListOf<String>()
         val sync = LatestPositionSync(

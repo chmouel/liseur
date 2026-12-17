@@ -1,0 +1,315 @@
+package com.chmouel.liseur.tts
+
+import android.app.Application
+import android.content.Intent
+import android.os.SystemClock
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import com.chmouel.liseur.audiobook.AudioPassage
+import com.chmouel.liseur.audiobook.AudioPlayback
+import com.chmouel.liseur.audiobook.AudioStart
+import com.chmouel.liseur.audiobook.AudioWord
+import com.chmouel.liseur.container
+import com.chmouel.liseur.readaloud.ListeningCheckpoints
+import com.chmouel.liseur.readaloud.ReadAloudUi
+import com.chmouel.liseur.reader.OpenBookHandle
+import com.chmouel.liseur.reader.ResourceAddress
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.mediatype.MediaType
+
+internal interface NarrationSession {
+    val handle: OpenBookHandle
+    val reader: Intent
+    val ui: StateFlow<ReadAloudUi>
+    val players: Flow<Player?>
+    fun pause()
+    fun resume()
+    fun stop()
+    fun putAway()
+    fun skipForward()
+    fun skipBackward()
+    fun skipChapter(forward: Boolean)
+    fun stopAtChapterEnd(enabled: Boolean)
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+internal class AudiobookSession(
+    application: Application,
+    override val handle: OpenBookHandle,
+    override val reader: Intent,
+    private val request: AudioStart,
+    private val checkpoints: ListeningCheckpoints,
+    private val speed: StateFlow<Float>,
+    private val onChapterEnded: () -> Unit,
+    private val onFailure: () -> Unit,
+    private val onEnded: (AudiobookSession) -> Unit,
+) : NarrationSession, Player.Listener {
+    private val container = application.container
+    private val scope = MainScope()
+    private val recording = request.recording
+    private val tracks = recording.tracks
+    private val chapters = recording.chapters.ifEmpty { tracks.starts }
+    private val position = MutableStateFlow(request.time)
+    private val passage = MutableStateFlow<AudioPassage?>(null)
+    private val word = MutableStateFlow<AudioWord?>(null)
+    private val seeks = MutableStateFlow(0L)
+    private val playback = AudioPlayback(recording, position, passage, word, seeks, ::seek)
+    override val ui = MutableStateFlow(ReadAloudUi(handle.bookId, false, null, preparing = true,
+        chapters = chapters.size > 1, audiobook = playback))
+    private val resources = handle.publication.readingOrder.associateBy { ResourceAddress.canonicalPath(it.url().toString()) }
+    private val player = ExoPlayer.Builder(application).setWakeMode(C.WAKE_MODE_NETWORK).build()
+    override val players = flowOf(player)
+    private var ended = false
+    private var precise = true
+    private var generation: Long? = null
+    private var clock: Job? = null
+    private var resuming: Job? = null
+    private var lastSave = SystemClock.elapsedRealtime()
+    private val chapterEnd = AudiobookChapterEnd(chapters, tracks.duration)
+    private var lastCheckpoint: Locator? = null
+
+    fun start() {
+        val (index, local) = tracks.position(request.time)
+        player.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
+        player.setHandleAudioBecomingNoisy(true)
+        player.setMediaSources(recording.media(), index, local)
+        player.addListener(this)
+        scope.launch { speed.collect { player.setPlaybackSpeed(it) } }
+        scope.launch {
+            recording.valid.first { !it }
+            finish(save = false)
+        }
+        player.prepare()
+        if (request.play) resume() else update()
+    }
+
+    private fun time() = tracks.absolute(player.currentMediaItemIndex, player.currentPosition)
+
+    private fun update() {
+        if (ended) return
+        val now = time()
+        position.value = now
+        val cue = request.timeline.at(now).takeIf { precise }
+        if (passage.value !== cue) {
+            passage.value = cue
+            val link = resources[cue?.path]
+            val locator = if (cue != null && link != null) {
+                Locator(
+                    href = link.url(), mediaType = link.mediaType ?: MediaType.XHTML,
+                    locations = Locator.Locations(progression = cue.progression),
+                    text = Locator.Text(highlight = cue.quote),
+                )
+            } else null
+            ui.value = ui.value.copy(utterance = locator, utteranceText = locator?.text?.highlight)
+        }
+        word.value = cue?.wordAt(now)
+        ui.value = ui.value.copy(
+            playing = player.playWhenReady,
+            preparing = resuming?.isActive == true || player.playbackState == Player.STATE_BUFFERING,
+        )
+    }
+
+    override fun onEvents(player: Player, events: Player.Events) {
+        if (ended) return
+        if (player.playbackState == Player.STATE_ENDED) {
+            stop()
+            return
+        }
+        if (player.playbackState == Player.STATE_READY && player.duration > 0) {
+            val i = player.currentMediaItemIndex
+            val expected = (tracks.starts.getOrNull(i + 1) ?: tracks.duration) - tracks.starts[i]
+            precise = kotlin.math.abs(player.duration - expected) <= 1000
+        }
+        if (player.playWhenReady && generation == null) generation = handle.claimForListening()
+        update()
+        if (!player.playWhenReady) settle()
+        clock?.cancel()
+        if (!player.isPlaying) return
+        clock = scope.launch {
+            while (player.isPlaying) {
+                update()
+                val now = position.value
+                if (chapterEnd.reached(now)) {
+                    onChapterEnded()
+                    pause()
+                    break
+                }
+                if (SystemClock.elapsedRealtime() - lastSave >= 10000) save(false)
+                val boundary = minOf(request.timeline.nextBoundary(now) ?: tracks.duration, chapterEnd.target ?: tracks.duration)
+                delay(((boundary - now) / player.playbackParameters.speed).toLong().coerceIn(12L, 250L))
+            }
+        }
+    }
+
+    override fun onPlayerError(error: PlaybackException) {
+        if (ended) return
+        onFailure()
+        val http = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+        if (error.errorCode in PlaybackException.ERROR_CODE_IO_UNSPECIFIED..PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE && (http == null || http !in 400..499)) {
+            putAway()
+        } else {
+            stop()
+        }
+    }
+
+    override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+        if (ended || reason != Player.DISCONTINUITY_REASON_SEEK) return
+        clearCapture()
+        update()
+        chapterEnd.onDiscontinuity(reason, position.value)
+        seeks.value++
+        save(false)
+    }
+
+    private fun seek(ms: Long) {
+        if (ended) return
+        val (index, local) = tracks.position(ms)
+        player.seekTo(index, local)
+    }
+
+    private fun skip(forward: Boolean) {
+        val now = time()
+        val adjacent = if (precise) request.timeline.adjacent(now, forward) else null
+        seek(adjacent ?: (now + if (forward) 15000 else -15000))
+    }
+
+    override fun skipForward() = skip(true)
+    override fun skipBackward() = skip(false)
+
+    override fun skipChapter(forward: Boolean) {
+        val now = time()
+        if (forward) chapters.firstOrNull { it > now }?.let(::seek)
+        else seek(chapters.lastOrNull { it < now - 1500 } ?: 0L)
+    }
+
+    override fun stopAtChapterEnd(enabled: Boolean) {
+        chapterEnd.setEnabled(enabled, time())
+    }
+
+    override fun resume() {
+        if (ended || player.playWhenReady || resuming?.isActive == true) return
+        resuming = scope.launch {
+            val current = try {
+                recording.revalidate()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            resuming = null
+            if (!current) {
+                onFailure()
+                finish(save = false)
+                return@launch
+            }
+            if (generation == null) generation = handle.claimForListening()
+            player.play()
+            update()
+        }
+        update()
+    }
+
+    override fun pause() {
+        if (ended) return
+        resuming?.cancel()
+        player.pause()
+        update()
+        settle()
+    }
+
+    private fun save(share: Boolean) {
+        lastSave = SystemClock.elapsedRealtime()
+        val at = position.value
+        val heard = ui.value.utterance
+        val held = generation
+        if (held != null && heard != null) {
+            if (checkpoints.save(handle, held, heard, System.currentTimeMillis(), share)) lastCheckpoint = heard
+        }
+        val book = handle.bookId
+        container.readingPositions.afterQueuedWrites {
+            if (recording.valid.first()) {
+                val revision = container.database.readingProgressDao().get(book)?.positionRevision
+                container.audioStorage.save(recording, at, revision, heard?.toJSON()?.toString())
+            }
+        }
+    }
+
+    private fun settle() {
+        val held = generation ?: return
+        if (ui.value.utterance == null) clearCapture()
+        save(true)
+        handle.handBack(held)
+        generation = null
+    }
+
+    override fun stop() {
+        if (ended) return
+        finish(true)
+        container.readingPositions.afterQueuedWrites { container.audioStorage.dismiss() }
+    }
+    override fun putAway() = finish(save = true)
+
+    private fun clearCapture() {
+        if (lastCheckpoint != null && handle.lastHeard === lastCheckpoint) handle.awaitingPageCapture = false
+        lastCheckpoint = null
+    }
+
+    private fun finish(save: Boolean) {
+        if (ended) return
+        update()
+        ended = true
+        if (save) settle() else generation?.let(handle::handBack)
+        // The TTS capture fallback has no offsets to disambiguate repeated passages.
+        clearCapture()
+        scope.cancel()
+        player.removeListener(this)
+        onEnded(this)
+        player.release()
+        handle.release()
+    }
+}
+
+internal class AudiobookChapterEnd(
+    private val chapters: List<Long>,
+    private val duration: Long,
+) {
+    var target: Long? = null
+        private set
+
+    fun setEnabled(enabled: Boolean, positionMs: Long) {
+        target = if (enabled) nextEnd(positionMs) else null
+    }
+
+    fun onDiscontinuity(reason: Int, positionMs: Long) {
+        if (reason == Player.DISCONTINUITY_REASON_SEEK && target != null) {
+            target = nextEnd(positionMs)
+        }
+    }
+
+    fun reached(positionMs: Long): Boolean {
+        val limit = target ?: return false
+        if (positionMs < limit) return false
+        target = null
+        return true
+    }
+
+    private fun nextEnd(positionMs: Long): Long =
+        chapters.firstOrNull { it > positionMs } ?: duration
+}

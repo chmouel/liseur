@@ -14,19 +14,19 @@ import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.shared.ExperimentalReadiumApi
 
 /**
- * A tap on the sentence being read aloud, on a page the reader had
- * translated.
+ * A tap on the passage being read aloud when the page itself paints the
+ * mark rather than a Readium decoration (translated-page TTS or an
+ * aligned audiobook).
  *
- * Untranslated, the sentence's words are a Readium decoration, and the
- * listener on it toggles the chrome — with the player, and its Stop —
- * rather than turning the page under the voice. A translated page marks
- * the words itself, with paint only, so no decoration is ever activated
- * and the tap falls through to the tap zones, which turn the page in
- * their side zones.
+ * When a Readium decoration marks the words, its own listener toggles
+ * the chrome — with the player, and its Stop — rather than turning the
+ * page under the voice. When the page paints the mark itself, no
+ * decoration is activated and a tap in a side zone would fall through
+ * to the tap zones and turn the page.
  *
- * Registered before the zones, this listener claims the tap while the
- * voice reads the translation and asks the page whether the finger
- * landed on the words it marks: on them, the chrome is toggled, exactly
+ * Registered before the zones, this listener claims the tap while a
+ * page-painted mark is active and asks the page whether the finger
+ * landed on the marked words: on them, the chrome is toggled, exactly
  * as the decoration's listener does; off them, or when the page does
  * not answer in time, the event is handed to [onZoneTap] — the zones
  * themselves — so the tap means what it would have meant anyway.
@@ -35,12 +35,11 @@ import org.readium.r2.shared.ExperimentalReadiumApi
 internal class SpokenMarkTaps(
     private val scope: CoroutineScope,
     private val gate: () -> Boolean,
-    private val sentence: () -> PageSentence?,
     private val isCurrent: () -> Boolean,
     private val isPinching: () -> Boolean = { false },
     private val onToggleChrome: () -> Unit,
     private val onZoneTap: (TapEvent) -> Unit,
-    private val markedOnPage: suspend (TapEvent, PageSentence) -> Boolean,
+    private val markedOnPage: suspend (TapEvent) -> Boolean,
 ) : InputListener {
 
     override fun onTap(event: TapEvent): Boolean {
@@ -54,12 +53,10 @@ internal class SpokenMarkTaps(
         deciding = true
         scope.launch {
             try {
-                val spoken = sentence()
                 // The page is given [DECIDE_MS] to answer, all its views
                 // counted together: a tap that waits any longer stops
                 // feeling like a tap.
-                val onMark = spoken != null &&
-                    withTimeoutOrNull(DECIDE_MS) { markedOnPage(event, spoken) } == true
+                val onMark = withTimeoutOrNull(DECIDE_MS) { markedOnPage(event) } == true
                 // The reader may have turned away, or a second finger may
                 // have turned the tap into a pinch, while the page answered.
                 if (!isCurrent() || isPinching()) return@launch
@@ -83,19 +80,22 @@ internal class SpokenMarkTaps(
         const val DECIDE_MS = 250L
 
         /**
-         * Whether this listener takes the tap: the page is translated,
-         * the voice is reading its translation with a sentence on it to
-         * find, and the page paints the mark itself. When a WebView too
-         * old to paint one leaves the words to a Readium decoration,
-         * that decoration's own listener takes the tap — and two
-         * listeners must not toggle the chrome twice.
+         * Whether this listener takes the tap: either the page is
+         * translated and the voice is reading its translation with a
+         * sentence to find, or an untranslated page shows an aligned
+         * audiobook highlight, and in either case the page paints the
+         * mark itself. When a Readium decoration owns the mark, its own
+         * listener takes the tap — and two listeners must not toggle the
+         * chrome twice.
          */
         fun claims(
             pinching: Boolean,
             pageTranslated: Boolean,
             sentence: PageSentence?,
             decorationOwnsMark: Boolean,
-        ): Boolean = !pinching && pageTranslated && sentence != null && !decorationOwnsMark
+            audioHighlight: Boolean = false,
+        ): Boolean = !pinching && !decorationOwnsMark &&
+            ((pageTranslated && sentence != null) || (!pageTranslated && audioHighlight))
 
         /** What the page's answer says: on the marked words, or anything else — off them, another document, no answer at all. */
         fun onMark(answer: String?): Boolean = answer?.trim() == "true"
@@ -122,21 +122,36 @@ internal class SpokenMarkTaps(
  * sentence's chapter, which is the only one asked; the fraction is the
  * same fraction however the page scales its words.
  */
-internal suspend fun pageMarksAt(root: View, event: TapEvent, sentence: PageSentence): Boolean {
+internal suspend fun pageMarksAt(root: View, event: TapEvent, sentence: PageSentence): Boolean =
+    webMarksAt(root, event, sentence.href) { url, fx, fy ->
+        PageSwaps.markedAt(url, sentence, fx, fy)
+    }
+
+/**
+ * Evaluates [script] against the attached web view under [root] holding
+ * [canonicalPath] and containing [event]'s tap point, returning whether
+ * the page answered `true`.
+ */
+internal suspend fun webMarksAt(
+    root: View,
+    event: TapEvent,
+    canonicalPath: String,
+    script: (url: String, fx: Float, fy: Float) -> String,
+): Boolean {
     val origin = IntArray(2)
     root.getLocationInWindow(origin)
     val x = origin[0] + event.point.x
     val y = origin[1] + event.point.y
     for (web in attachedWebViews(root)) {
         val url = web.url ?: continue
-        if (ResourceAddress.canonicalPath(url) != sentence.href) continue
+        if (ResourceAddress.canonicalPath(url) != canonicalPath) continue
         web.getLocationInWindow(origin)
         val at = SpokenMarkTaps.fraction(
             x, y,
             origin[0].toFloat(), origin[1].toFloat(),
             web.width.toFloat(), web.height.toFloat(),
         ) ?: continue
-        val answer = web.evaluate(PageSwaps.markedAt(url, sentence, at.first, at.second))
+        val answer = web.evaluate(script(url, at.first, at.second))
         if (SpokenMarkTaps.onMark(answer)) return true
     }
     return false
