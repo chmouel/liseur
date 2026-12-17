@@ -2,6 +2,7 @@ package com.chmouel.liseur.data.remote
 
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.chmouel.liseur.audiobook.AudioStorage
 import com.chmouel.liseur.data.calibre.CredentialCipher
 import com.chmouel.liseur.data.db.AnnotationSync
 import com.chmouel.liseur.data.db.Book
@@ -953,6 +954,7 @@ class RemoteAccountRepositoryTest {
         sessionRefusalDao = db.sessionRefusalDao(),
         sessionTransmissionDao = db.sessionTransmissionDao(),
         remoteStatsDao = db.remoteStatsDao(),
+        rekeyAudio = AudioStorage(ApplicationProvider.getApplicationContext())::rekey,
         setups = mapOf(ServerKind.LISEUR_SYNC to liseurSyncSetup),
     )
 
@@ -991,6 +993,24 @@ class RemoteAccountRepositoryTest {
         assertTrue(repository.forgetUnreadableAccount())
         assertEquals(0, db.sessionTransmissionDao().countForPeer(peer))
         assertTrue(db.readingSessionDao().get(id)!!.legacyEvidenceUnknown)
+    }
+
+    @Test
+    fun `reconnecting keeps both sets of recordings when the new account key already has downloads`() = runTest {
+        val repository = fullRepository(db.remoteServerDao(), UpgradingLiseurSync())
+        repository.connectLiseurSync(BASE, "ada", "pw")
+        val original = db.remoteServerDao().get()!!.accountKey
+        val files = AudioStorage(ApplicationProvider.getApplicationContext()).files
+        val source = files.directory(original, "story").resolve("snapshot")
+        val target = files.directory("liseursync|$BASE|acc-1", "story").resolve("snapshot")
+        files.save(source, { true }) { it.resolve("0").writeText("original") }
+        files.save(target, { true }) { it.resolve("0").writeText("existing") }
+
+        repository.connectLiseurSync(BASE, "ada", "pw")
+
+        assertEquals(original, db.remoteServerDao().get()!!.accountKey)
+        assertEquals("original", source.resolve("0").readText())
+        assertEquals("existing", target.resolve("0").readText())
     }
 
     @Test

@@ -73,10 +73,15 @@ internal class AudioFiles(context: Context) {
         changes.update { it + 1 }
     }
 
-    fun forgetAccount(prefix: String, replacement: String?) {
+    fun forgetAccount(prefix: String, replacement: String?): Boolean {
         val account = downloads.resolve(prefix)
-        if (replacement == null || !account.renameTo(downloads.resolve(replacement))) account.deleteRecursively()
+        if (replacement == null) {
+            account.deleteRecursively()
+        } else if (account.exists() && !account.renameTo(downloads.resolve(replacement))) {
+            return false
+        }
         if (streams.exists()) cache.keys.filter { it.startsWith("$prefix/") }.forEach(cache::removeResource)
         changes.update { it + 1 }
+        return true
     }
 }

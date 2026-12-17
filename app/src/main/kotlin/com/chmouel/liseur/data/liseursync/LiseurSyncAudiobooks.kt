@@ -28,6 +28,7 @@ import com.chmouel.liseur.data.remote.AudioDownloadProgress
 import com.chmouel.liseur.data.remote.AudiobookSource
 import com.chmouel.liseur.data.remote.LiveIdentity
 import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.data.remote.RemoteCredentials
 import com.chmouel.liseur.data.remote.RemoteHttp
 import java.io.File
 import java.io.IOException
@@ -59,14 +60,16 @@ internal class LiseurSyncAudiobooks(
 
     override fun recordings(server: RemoteServer, book: Book, playback: Boolean): Flow<List<Recording>> = flow {
         val id = works.catalogIdOf(book) ?: return@flow
-        if (!server.canDownload) return@flow
-        val credentials = server.credentials ?: return@flow
         val identity = LiveIdentity.from(server)
-        fun current(row: RemoteServer?) = row != null && row.canDownload && row.addedAt == server.addedAt && LiveIdentity.from(row) == identity
+        fun sameAccount(row: RemoteServer?) = row != null && row.addedAt == server.addedAt &&
+            row.kind == server.kind && row.accountKey == server.accountKey
+        fun current(row: RemoteServer?) = row != null && row.canDownload && row.addedAt == server.addedAt &&
+            LiveIdentity.from(row) == identity
         val base = LiseurSyncApi.recordings(server.baseUrl, id)
         val directory = storage.files.directory(server.accountKey, book.url)
         val cachePrefix = "${directory.parentFile!!.name}/${directory.name}/"
-        suspend fun recording(r: JSONObject, saved: Boolean): Recording {
+        suspend fun recording(r: JSONObject, credentials: RemoteCredentials? = null): Recording {
+            val saved = credentials == null
             val edition = r.getString("edition")
             val source = r.getString("source")
             require(source == "local" || source == "audiobookshelf")
@@ -85,7 +88,8 @@ internal class LiseurSyncAudiobooks(
             fun track(i: Int) = "$root/tracks/$i"
             fun upstream(calls: Call.Factory) = OkHttpDataSource.Factory(calls)
                 .setDefaultRequestProperties(http.request(root, credentials).build().headers.toMap())
-            suspend fun available() = current(servers.get()) && if (saved) manifest.isFile else allowed(server.baseUrl)
+            fun valid(row: RemoteServer?) = if (saved) sameAccount(row) && manifest.isFile else current(row)
+            suspend fun available() = valid(servers.get()) && (saved || allowed(server.baseUrl))
             suspend fun fetchMap(file: File) {
                 http.client.newCall(http.request("$root/map", credentials).build()).readRecording { response ->
                     if (!response.isSuccessful) throw IOException("Recording unavailable")
@@ -128,7 +132,7 @@ internal class LiseurSyncAudiobooks(
                     }
                 },
                 valid = servers.observe().combine(storage.files.changes) { row, _ ->
-                    current(row) && (!saved || manifest.isFile)
+                    valid(row)
                 }.flowOn(Dispatchers.IO),
                 revalidate = {
                     withContext(Dispatchers.IO) {
@@ -180,15 +184,16 @@ internal class LiseurSyncAudiobooks(
             runCatching { JSONObject(dir.resolve("recording.json").readText()) }.getOrNull()
                 ?.takeIf { it.optString("catalog") == id && it.optString("snapshot") == dir.name }
         }
-        val saved = manifests.map { recording(it, saved = true) }
+        val saved = manifests.map { recording(it) }
         if (saved.isNotEmpty()) {
-            if (!current(servers.get())) return@flow
+            if (!sameAccount(servers.get())) return@flow
             emit(saved)
             // Book details still discovers new recordings. Opening a fully
             // downloaded book in the reader need not wake up the radio.
             if (playback && manifests.all { it.getInt("count") <= saved.size }) return@flow
         }
-        if (!allowed(server.baseUrl)) return@flow
+        if (!server.canDownload || !current(servers.get()) || !allowed(server.baseUrl)) return@flow
+        val credentials = server.credentials ?: return@flow
         val json = http.client.newCall(http.request(base, credentials).build()).readRecording {
             if (it.isSuccessful) JSONObject(it.body.string()) else null
         } ?: return@flow
@@ -197,7 +202,7 @@ internal class LiseurSyncAudiobooks(
             val entry = list.getJSONObject(n)
             if (saved.any { it.snapshot == entry.getString("snapshot") }) return@mapNotNull null
             entry.put("edition", json.getString("edition_sha256")).put("catalog", id).put("count", list.length())
-            recording(entry, saved = false)
+            recording(entry, credentials)
         }
         if (remote.isNotEmpty() && current(servers.get())) emit(saved + remote)
     }.flowOn(Dispatchers.IO)
