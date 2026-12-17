@@ -19,6 +19,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import com.chmouel.liseur.ui.library.DownloadPrompts
 import com.chmouel.liseur.ui.library.BrowserDownloadDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -460,6 +461,7 @@ private fun LiseurApp(
     val tabs = rememberMainTabsState()
     val library: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
     val libraryState by library.state.collectAsStateWithLifecycle()
+    DownloadPrompts()
     val libraryLayout = libraryState.layout
     val libraryTab = when {
         tabs.pickedHome ?: libraryLayout.startOnHome -> MainTab.HOME
@@ -617,6 +619,11 @@ private fun LiseurApp(
             onThemeMode = { scope.launch { repository.setThemeMode(it) } },
             onDynamicColor = { scope.launch { repository.setDynamicColor(it) } },
             onLibraryLayout = library::setLayout,
+            onMobileDownloads = { enabled ->
+                context.container.launchAppWide {
+                    context.container.setMobileDownloads(enabled)
+                }
+            },
             books = libraryState.books,
             onLibraryScope = { chosen ->
                 library.setLayout(settings.libraryLayout.copy(scope = chosen))

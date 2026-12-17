@@ -24,13 +24,14 @@ import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.db.RemoteServerDao
 import com.chmouel.liseur.data.library.BookFingerprintStore
-import com.chmouel.liseur.data.remote.AudioDownloadProgress
+import com.chmouel.liseur.data.remote.TransferProgress
 import com.chmouel.liseur.data.remote.AudiobookSource
 import com.chmouel.liseur.data.remote.LiveIdentity
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.data.remote.RemoteCredentials
 import com.chmouel.liseur.data.remote.RemoteHttp
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
@@ -151,7 +152,7 @@ internal class LiseurSyncAudiobooks(
                 removeDownload = if (!saved) null else suspend { withContext(Dispatchers.IO) { storage.files.remove(folder) } },
                 download = if (saved) null else { progress ->
                     withContext(Dispatchers.IO) {
-                        storage.files.save(folder, current = {
+                        storage.files.save(folder, resumeKey = key + snapshot, current = {
                             val row = books.getByUrl(book.url)
                             row != null && row.id == book.id && row.linkGeneration == book.linkGeneration &&
                                 works.catalogIdOf(row) == id && available()
@@ -160,14 +161,24 @@ internal class LiseurSyncAudiobooks(
                             var total = sizeBytes
                             for (i in tracks.starts.indices) {
                                 check(available())
-                                val spec = DataSpec.Builder().setUri(track(i)).setKey(cacheKey(i)).build()
-                                bytes += copyTrack(spec, temp.resolve("$i"), { storage.files.cached(upstream(it), readOnly = true) }) { copied, expected ->
-                                    if (tracks.starts.size == 1 && expected > 0) total = expected
-                                    progress(AudioDownloadProgress(bytes + copied, total))
+                                // The snapshot pins every track. Only a complete track
+                                // has its final name, even after process death.
+                                val complete = temp.resolve("$i")
+                                if (complete.isFile) {
+                                    bytes += complete.length()
+                                    progress(TransferProgress(bytes, total))
+                                    continue
                                 }
+                                val part = temp.resolve("$i.partial")
+                                val spec = DataSpec.Builder().setUri(track(i)).setKey(cacheKey(i)).setPosition(part.length()).build()
+                                bytes += copyTrack(spec, part, { storage.files.cached(upstream(it), readOnly = true) }) { copied, expected ->
+                                    if (tracks.starts.size == 1 && expected > 0) total = expected
+                                    progress(TransferProgress(bytes + copied, total))
+                                }
+                                check(part.renameTo(complete))
                             }
                             if (hasMap) {
-                                progress(AudioDownloadProgress(bytes, total, finishing = true))
+                                progress(TransferProgress(bytes, total, finishing = true))
                                 val map = temp.resolve("map")
                                 fetchMap(map)
                                 bytes += map.length()
@@ -222,10 +233,12 @@ internal class LiseurSyncAudiobooks(
                     if (!continuation.isActive) it.cancel()
                 }
             }).createDataSource()
-            var total = 0L
+            var total = spec.position
             try {
-                val expected = data.open(spec)
-                file.outputStream().use { output ->
+                val remaining = data.open(spec)
+                val expected = if (remaining < 0) remaining else total + remaining
+                if (total > 0) progress(total, expected)
+                FileOutputStream(file, true).use { output ->
                     val buffer = ByteArray(65536)
                     while (true) {
                         continuation.context.ensureActive()
@@ -236,7 +249,7 @@ internal class LiseurSyncAudiobooks(
                         progress(total, expected)
                     }
                 }
-                check(total > 0 && (expected < 0 || total == expected))
+                if (total == 0L || (expected >= 0 && total != expected)) throw IOException("Incomplete audio track")
                 total
             } finally {
                 data.close()

@@ -6,31 +6,28 @@ import android.os.StatFs
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.net.toUri
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
-import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
+import com.chmouel.liseur.data.DownloadNotification
+import com.chmouel.liseur.data.DownloadWork
 import com.chmouel.liseur.data.bookorbit.BookOrbitAdoptedSource
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.db.DownloadState
+import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.library.BookRemoval
+import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.data.remote.BookDeleter
 import com.chmouel.liseur.data.remote.DownloadFormats
-import com.chmouel.liseur.data.db.RemoteServer
-import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.data.remote.ServerDeleteResult
+import com.chmouel.liseur.data.remote.TransferProgress
 import java.io.File
 import java.io.FileNotFoundException
 import java.net.URI
 import java.security.MessageDigest
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,13 +35,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
@@ -61,6 +58,9 @@ data class DownloadProgress(
     val bookUrl: String,
     val fraction: Float?,
     val queued: Boolean = false,
+    val paused: Boolean = false,
+    val workId: UUID? = null,
+    val transfer: TransferProgress? = null,
 )
 
 /** What downloaded books are costing in device storage. */
@@ -175,6 +175,9 @@ class BookDownloadRepository(
 ) {
     private val workManager get() = WorkManager.getInstance(context)
     private val bookLocks = BookDownloadLocks()
+    private val priorFinished = object : LinkedHashMap<UUID, Set<UUID>>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, Set<UUID>>?): Boolean = size > 64
+    }
 
     suspend fun <T> withBookLock(url: String, block: suspend () -> T): T = bookLocks.withBook(url, block)
 
@@ -196,11 +199,16 @@ class BookDownloadRepository(
                         ?: info.tags.firstOrNull { it.startsWith(BOOK_TAG_PREFIX) }
                             ?.removePrefix(BOOK_TAG_PREFIX)
                         ?: return@mapNotNull null
-                    val fraction = info.progress.getFloat(KEY_FRACTION, -1f).takeIf { it >= 0f }
+                    val transfer = DownloadNotification.progress(info)
+                    val fraction = transfer.totalBytes?.let { (transfer.bytes.toFloat() / it).coerceIn(0f, 1f) }
+                        ?: info.progress.getFloat(KEY_FRACTION, -1f).takeIf { it >= 0f }
                     url to DownloadProgress(
                         bookUrl = url,
                         fraction = fraction,
                         queued = info.state == WorkInfo.State.ENQUEUED,
+                        paused = DownloadWork.PAUSED in info.tags,
+                        workId = info.id.takeIf { DownloadWork.TAG in info.tags },
+                        transfer = transfer,
                     )
                 }
                 .toMap()
@@ -255,13 +263,38 @@ class BookDownloadRepository(
         val previous = workInfos.first()
         previous.firstOrNull { !it.state.isFinished }?.let { return it.id }
         bookDao.setDownloadState(book.url, DownloadState.QUEUED, null)
-        val work = request(book.url, accountKey = key, batchId = null, guardSpace = guardSpace)
+        val work = DownloadWork(
+            book.url, accountHash = key?.let(::sourceOf), guardSpace = guardSpace,
+        ).request()
         workManager.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, work).await()
-        return resolveWorkId(work.id, previous.mapTo(mutableSetOf()) { it.id }, workInfos.first().map { it.id })
+        val id = resolveWorkId(work.id, previous.mapTo(mutableSetOf()) { it.id }, workInfos.first().map { it.id })
+        if (id != null) {
+            val finished = previous.filter { it.state.isFinished && it.id != id }.mapTo(mutableSetOf()) { it.id }
+            synchronized(priorFinished) { priorFinished.putIfAbsent(id, finished) }
+        }
+        return id
     }
 
-    suspend fun awaitDownload(id: UUID): WorkInfo? =
-        workManager.getWorkInfoByIdFlow(id).first { it == null || it.state.isFinished }
+    suspend fun awaitDownload(id: UUID): WorkInfo? {
+        val initial = workManager.getWorkInfoByIdFlow(id).first() ?: return null
+        val task = DownloadWork.from(initial.tags)
+            ?: return if (initial.state.isFinished) initial
+            else workManager.getWorkInfoByIdFlow(id).first { it == null || it.state.isFinished }
+        if (initial.state.isFinished && initial.state != WorkInfo.State.CANCELLED) return initial
+        // Pausing replaces the request under the same unique name. Keep
+        // watching so a resumed download can still report a browser handoff,
+        // without mistaking a historical attempt for the current one.
+        val prior = synchronized(priorFinished) { priorFinished[id] }
+            ?: workManager.getWorkInfosForUniqueWorkFlow(task.name).first()
+                .filter { it.state.isFinished && it.id != id }
+                .mapTo(mutableSetOf()) { it.id }
+        val finished = workManager.getWorkInfosForUniqueWorkFlow(task.name)
+            .first { work -> work.all { it.state.isFinished } }
+        val relevant = finished.filter { it.id !in prior }
+        return relevant.lastOrNull { it.state != WorkInfo.State.CANCELLED }
+            ?: relevant.lastOrNull()
+            ?: initial
+    }
 
     /**
      * Reads what a "download everything" run would cost, without
@@ -330,6 +363,7 @@ class BookDownloadRepository(
         // opened yet from one that is already over — so it stands down,
         // and the run loses every book that got off the mark quickly.
         // The total is provisional until membership is confirmed below.
+        val accountHash = sourceOf(accountKey)
         bulkStore.start(batchId, candidates.size)
         candidates.chunked(ENQUEUE_CHUNK).forEach { chunk ->
             val enqueued = chunk.map { book ->
@@ -337,7 +371,9 @@ class BookDownloadRepository(
                 workManager.enqueueUniqueWork(
                     workName(book.url),
                     ExistingWorkPolicy.KEEP,
-                    request(book.url, accountKey = accountKey, batchId = batchId),
+                    DownloadWork(
+                        book.url, accountHash = accountHash, batch = batchId,
+                    ).request(),
                 )
             }
             // Waited for, chunk by chunk. `enqueueUniqueWork` hands the
@@ -455,38 +491,6 @@ class BookDownloadRepository(
         stat.availableBlocksLong * stat.blockSizeLong
     }.getOrDefault(0L)
 
-    private fun request(
-        bookUrl: String,
-        accountKey: String?,
-        batchId: String?,
-        guardSpace: Boolean = batchId != null,
-    ) =
-        OneTimeWorkRequestBuilder<BookDownloadWorker>()
-            .setInputData(
-                Data.Builder()
-                    .putString(KEY_BOOK_URL, bookUrl)
-                    .apply {
-                        accountKey?.let { putString(KEY_ACCOUNT_KEY, it) }
-                        batchId?.let { putString(KEY_BATCH_ID, it) }
-                        if (guardSpace) putBoolean(KEY_GUARD_SPACE, true)
-                    }
-                    .build(),
-            )
-            .addTag(TAG)
-            .addTag(BOOK_TAG_PREFIX + bookUrl)
-            .apply { batchId?.let { addTag(batchTag(it)) } }
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    // Bulk work only. A single download the reader asked
-                    // for by name should still start on a full-ish
-                    // device; a hundred of them should not.
-                    .apply { if (guardSpace) setRequiresStorageNotLow(true) }
-                    .build(),
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-
     suspend fun cancel(book: Book) {
         if (book.remoteUuid == null && book.browseServerId == null) {
             externalCancel(book)
@@ -503,7 +507,7 @@ class BookDownloadRepository(
 
     /** Requests cancellation without changing a row that may have finished meanwhile. */
     suspend fun stopWork(book: Book) {
-        workManager.cancelUniqueWork(workName(book.url)).await()
+        DownloadWork.cancel(context, workName(book.url))
     }
 
     /**
@@ -764,7 +768,7 @@ class BookDownloadRepository(
         const val KEY_STOOD_DOWN = "stood_down"
         internal const val KEY_BROWSER_URL = "browser_url"
         const val BOOK_TAG_PREFIX = "book:"
-        private const val BATCH_TAG_PREFIX = "batch:"
+        internal const val BATCH_TAG_PREFIX = "batch:"
 
         /** What a source stamp says when there is no file, or no way to tell. */
         private val MISSING = BookOrbitAdoptedSource.Stamp(-1, -1)

@@ -331,4 +331,5 @@ dependencies {
     // Replays every exported schema against the next migration, so an
     // upgrade cannot quietly drop a column full of reading positions.
     testImplementation(libs.room.testing)
+    testImplementation(libs.androidx.work.testing)
 }

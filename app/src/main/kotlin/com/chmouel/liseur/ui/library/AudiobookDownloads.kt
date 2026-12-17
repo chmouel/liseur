@@ -34,8 +34,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import com.chmouel.liseur.R
 import com.chmouel.liseur.audiobook.AudiobookDownloadWorker
-import com.chmouel.liseur.audiobook.label
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.DownloadNotification
+import com.chmouel.liseur.data.DownloadWork
+import com.chmouel.liseur.data.label
+import com.chmouel.liseur.data.pausedLabel
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.ui.BusyBar
 import com.chmouel.liseur.ui.LocalEInk
@@ -58,9 +61,10 @@ private fun AudiobookRow(bookUrl: String, recording: Recording, multiple: Boolea
         remember(key) { AudiobookDownloadWorker.observe(context, key) }.collectAsStateWithLifecycle(null).value
     } else null
     val busy = work != null && !work.state.isFinished
+    val paused = work != null && DownloadWork.PAUSED in work.tags
     val failed = work?.state == WorkInfo.State.FAILED
-    val progress = if (work?.state == WorkInfo.State.RUNNING) {
-        AudiobookDownloadWorker.progress(work.progress, recording.sizeBytes)
+    val progress = if (work != null && (work.state == WorkInfo.State.RUNNING || paused)) {
+        DownloadNotification.progress(work, recording.sizeBytes)
     } else null
     var confirm by remember { mutableStateOf(false) }
     val duration = DateUtils.formatElapsedTime(recording.tracks.duration / 1000)
@@ -75,8 +79,9 @@ private fun AudiobookRow(bookUrl: String, recording: Recording, multiple: Boolea
             Text(if (multiple) "$label · ${recording.sourceLabel}" else label, style = MaterialTheme.typography.titleSmall)
             val detail = when {
                 saved != null -> stringResource(R.string.state_on_device)
+                paused -> progress.pausedLabel(context)
                 progress != null -> progress.label(context)
-                busy -> stringResource(R.string.state_download_queued)
+                busy -> queuedDownloadLabel(mobileOnce = DownloadWork.MOBILE_ONCE in work.tags)
                 failed -> stringResource(R.string.audiobook_download_failed)
                 else -> duration
             }
@@ -90,7 +95,7 @@ private fun AudiobookRow(bookUrl: String, recording: Recording, multiple: Boolea
                 val bar = Modifier.fillMaxWidth().padding(top = 5.dp)
                 val percent = progress.percent
                 if (percent == null) {
-                    BusyBar(bar)
+                    if (!paused) BusyBar(bar)
                 } else {
                     LinearProgressIndicator(
                         progress = { percent / 100f },
@@ -106,12 +111,15 @@ private fun AudiobookRow(bookUrl: String, recording: Recording, multiple: Boolea
             saved != null -> IconButton(onClick = { confirm = true }) {
                 Icon(Icons.Outlined.Delete, stringResource(R.string.remove_copy_on_device), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            busy -> TextButton(onClick = { AudiobookDownloadWorker.cancel(context, key) }) {
-                Text(stringResource(R.string.cancel))
+            busy -> {
+                if (DownloadWork.TAG in work.tags) PauseDownloadButton(work.id, paused)
+                TextButton(onClick = {
+                    context.container.launchAppWide { DownloadWork.cancelAudio(context.applicationContext, work.id) }
+                }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
-            else -> TextButton(onClick = { AudiobookDownloadWorker.enqueue(context, bookUrl, key) }) {
-                Text(stringResource(if (failed) R.string.catalog_retry else R.string.download_book))
-            }
+            else -> AudiobookDownloadButton(failed) { AudiobookDownloadWorker.enqueue(context, bookUrl, key) }
         }
     }
     if (confirm) {

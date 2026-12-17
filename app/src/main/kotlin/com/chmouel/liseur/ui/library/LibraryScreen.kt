@@ -2661,6 +2661,7 @@ internal fun searchHighlighted(text: String, query: String?): AnnotatedString {
 @Composable
 internal fun bookStateDescription(book: Book, progress: DownloadProgress?): String {
     val state = when {
+        progress?.paused == true -> stringResource(R.string.whole_book_paused)
         progress?.queued == true -> stringResource(R.string.state_download_queued)
         progress != null -> stringResource(R.string.state_downloading)
         book.finished -> stringResource(R.string.state_finished)

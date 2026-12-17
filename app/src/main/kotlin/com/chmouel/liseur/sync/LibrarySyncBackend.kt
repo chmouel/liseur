@@ -2,6 +2,7 @@ package com.chmouel.liseur.sync
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.work.CoroutineWorker
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.remote.PeerPositionSync
 import java.util.UUID
@@ -76,6 +77,9 @@ interface LibrarySyncBackend {
 
     /** Whether [book]'s file can be fetched again from this backend's active account. */
     suspend fun canDownloadAgain(book: Book): Boolean = false
+
+    /** Worker to use when resuming an external download. */
+    val downloadWorker: Class<out CoroutineWorker>? get() = null
 
     /** Enqueues an on-demand download for [book] if owned by this backend; returns its WorkManager id. */
     suspend fun enqueueDownload(book: Book): UUID? = null

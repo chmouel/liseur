@@ -9,17 +9,26 @@ import com.chmouel.liseur.data.opds.OpdsScope
 import com.chmouel.liseur.data.opds.ScopedRedirects
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import okhttp3.MediaType.Companion.toMediaType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.Protocol
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okio.BufferedSource
+import okio.buffer
+import okio.source
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -131,6 +140,156 @@ class BookDownloaderTest {
     }
 
     @Test
+    fun aPartialResponseMustDescribeTheBytesAppended() = runTest {
+        val target = folder.root.resolve("book.epub")
+        for (range in listOf(null, "bytes 2-4/5", "bytes 3-4/6", "bytes 3-5/*")) {
+            folder.root.resolve("book.epub.part").writeText("abc")
+            folder.root.resolve("book.epub.etag").writeText(sourceOf(request.build().url.toString()) + "\noriginal")
+            val downloader = BookDownloader(RemoteHttp(OkHttpClient.Builder().addInterceptor {
+                response(it.request(), 206, "def".toByteArray()).newBuilder().apply {
+                    if (range != null) header("Content-Range", range)
+                }.build()
+            }.build()))
+            assertTrue(downloader.download(request, target) is DownloadOutcome.Failed)
+            assertFalse(target.exists())
+            assertFalse(folder.root.resolve("book.epub.part").exists())
+            assertFalse(folder.root.resolve("book.epub.etag").exists())
+        }
+    }
+
+    @Test
+    fun `416 deletes stale partial and etag files so the next attempt restarts cleanly`() = runTest {
+        val target = folder.root.resolve("book.epub")
+        val partial = folder.root.resolve("book.epub.part").apply { writeText("stale-partial") }
+        val etag = folder.root.resolve("book.epub.etag").apply {
+            writeText(sourceOf(request.build().url.toString()) + "\n\"v1\"")
+        }
+        val requests = mutableListOf<Request>()
+        val downloader = BookDownloader(
+            RemoteHttp(
+                OkHttpClient.Builder().addInterceptor { chain ->
+                    requests += chain.request()
+                    if (requests.size == 1) {
+                        response(chain.request(), 416)
+                    } else {
+                        response(chain.request(), 200, "fresh-book".toByteArray())
+                    }
+                }.build(),
+            ),
+        )
+
+        val first = downloader.download(request, target)
+        assertEquals(DownloadOutcome.Failed(DownloadFailure.Network("Invalid download range")), first)
+        assertFalse(target.exists())
+        assertFalse(partial.exists())
+        assertFalse(etag.exists())
+
+        val second = downloader.download(request, target)
+        assertEquals(DownloadOutcome.Done(target), second)
+        assertNull(requests[1].header("Range"))
+        assertEquals("fresh-book", target.readText())
+    }
+
+    @Test
+    fun `coroutine cancellation preserves partial bytes and etag for resume`() = runTest {
+        val target = folder.root.resolve("book.epub")
+        val partial = folder.root.resolve("book.epub.part")
+        val etag = folder.root.resolve("book.epub.etag")
+        val firstChunkWritten = CompletableDeferred<Unit>()
+        val unblocked = CompletableDeferred<Unit>()
+        val chunk = ByteArray(1024) { 'a'.code.toByte() }
+
+        val stallingBody = object : ResponseBody() {
+            override fun contentType() = "application/epub+zip".toMediaType()
+            override fun contentLength() = 10_000L
+            override fun source(): BufferedSource = object : InputStream() {
+                private var sentFirst = false
+                override fun read(): Int = -1
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (!sentFirst) {
+                        sentFirst = true
+                        val count = minOf(len, chunk.size)
+                        System.arraycopy(chunk, 0, b, off, count)
+                        return count
+                    }
+                    firstChunkWritten.complete(Unit)
+                    while (!unblocked.isCompleted) {
+                        try {
+                            Thread.sleep(5)
+                        } catch (_: InterruptedException) {
+                            throw IOException("cancelled")
+                        }
+                    }
+                    throw IOException("cancelled")
+                }
+
+                override fun close() {
+                    unblocked.complete(Unit)
+                }
+            }.source().buffer()
+        }
+
+        val downloader = BookDownloader(
+            RemoteHttp(
+                OkHttpClient.Builder().addInterceptor { chain ->
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .header("ETag", "\"etag-1\"")
+                        .body(stallingBody)
+                        .build()
+                }.build(),
+            ),
+        )
+
+        var thrown: Throwable? = null
+        val job = launch {
+            try {
+                downloader.download(request, target)
+            } catch (e: CancellationException) {
+                thrown = e
+                throw e
+            }
+        }
+        firstChunkWritten.await()
+        job.cancel()
+        unblocked.complete(Unit)
+        job.join()
+
+        assertTrue(thrown is CancellationException)
+        assertFalse(target.exists())
+        assertTrue(partial.exists())
+        assertEquals(chunk.size.toLong(), partial.length())
+        assertTrue(etag.exists())
+        assertEquals(sourceOf(request.build().url.toString()) + "\n\"etag-1\"", etag.readText())
+    }
+
+    @Test
+    fun weakContentHashResumesWithoutIfRangeAndVerifiesAssembledBytes() = runTest {
+        val target = folder.root.resolve("book.epub")
+        val tag = "W/\"" + sourceOf("abcdef") + "\""
+        val downloader = BookDownloader(RemoteHttp(OkHttpClient.Builder().addInterceptor {
+            assertEquals("bytes=3-", it.request().header("Range"))
+            assertNull(it.request().header("If-Range"))
+            response(it.request(), 206, "def".toByteArray()).newBuilder()
+                .header("ETag", tag).header("Content-Range", "bytes 3-5/6").build()
+        }.build()))
+        for (prefix in listOf("bad", "abc")) {
+            folder.root.resolve("book.epub.part").writeText(prefix)
+            folder.root.resolve("book.epub.etag").writeText(sourceOf(request.build().url.toString()) + "\n$tag")
+            val result = downloader.download(request, target)
+            if (prefix == "bad") {
+                assertTrue(result is DownloadOutcome.Failed)
+                assertTrue(!target.exists() && !folder.root.resolve("book.epub.part").exists())
+            } else {
+                assertEquals("abcdef", target.readText())
+            }
+        }
+    }
+
+    @Test
     fun `a resumed EPUB is validated as a whole`() = runTest {
         val book = epub()
         val cut = book.size / 2
@@ -141,7 +300,8 @@ class BookDownloaderTest {
         val downloader = opds {
             assertEquals("bytes=$cut-", it.header("Range"))
             assertEquals("original", it.header("If-Range"))
-            response(it, 206, book.copyOfRange(cut, book.size))
+            response(it, 206, book.copyOfRange(cut, book.size)).newBuilder()
+                .header("Content-Range", "bytes $cut-${book.lastIndex}/${book.size}").build()
         }
         assertEquals(DownloadOutcome.Done(target), downloader.download(request, target))
         assertTrue(book.contentEquals(target.readBytes()))
@@ -155,7 +315,8 @@ class BookDownloaderTest {
         folder.root.resolve("book.epub.etag").writeText(sourceOf(request.build().url.toString()) + "\noriginal")
         val downloader = opds {
             assertEquals("bytes=5-", it.header("Range"))
-            response(it, 206, "type html><html>".toByteArray())
+            response(it, 206, "type html><html>".toByteArray()).newBuilder()
+                .header("Content-Range", "bytes 5-20/21").build()
         }
         assertEquals(
             DownloadOutcome.Failed(DownloadFailure.BrowserRequired("https://books.example/opds")),

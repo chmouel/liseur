@@ -63,6 +63,10 @@ class LiseurApplication : Application(), SingletonImageLoader.Factory {
             container.remoteAccount.prime()
             container.bookOrbitSession.prime()
         }
+        // WorkManager keeps the original network constraints across app updates.
+        appScope.launch {
+            container.syncDownloadNetwork()
+        }
         container.readingTracker.resume()
         container.librarySync.resume()
         PositionSyncWorker.schedulePeriodic(this)

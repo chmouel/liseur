@@ -8,7 +8,11 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import com.chmouel.liseur.data.calibre.BookDownloadLocks
 import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +21,7 @@ import kotlinx.coroutines.flow.update
 @OptIn(UnstableApi::class)
 internal class AudioFiles(context: Context) {
     private val downloads = File(context.noBackupFilesDir, "audiobooks")
+    private val writes = BookDownloadLocks()
     private val streams = File(context.cacheDir, "audio-streams")
     private val cache by lazy {
         SimpleCache(streams, LeastRecentlyUsedCacheEvictor(256L * 1024 * 1024), StandaloneDatabaseProvider(context))
@@ -42,26 +47,64 @@ internal class AudioFiles(context: Context) {
     // Startup and the first worker share this sweep so it can never delete a live download.
     private val cleanup by lazy {
         downloads.walkTopDown().maxDepth(3)
-            .filter { it.extension == "part" }
+            .filter { it.extension == "part" && !it.resolve("resume").isFile }
             .forEach { it.deleteRecursively() }
     }
 
     fun clearInterruptedDownloads() = cleanup
 
-    suspend fun save(destination: File, current: suspend () -> Boolean, write: suspend (File) -> Unit) {
+    suspend fun pruneAbandonedDownloads(active: suspend (String) -> Boolean) {
+        clearInterruptedDownloads()
+        val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7)
+        downloads.walkTopDown().maxDepth(3).filter { it.extension == "part" }.forEach { temp ->
+            val marker = temp.resolve("resume")
+            if (!marker.isFile || marker.lastModified() >= cutoff) return@forEach
+            val destination = temp.resolveSibling(temp.nameWithoutExtension)
+            writes.withBook(destination.path) {
+                if (marker.isFile && marker.lastModified() < cutoff && !active(marker.readText())) {
+                    temp.deleteRecursively()
+                }
+            }
+        }
+    }
+
+    suspend fun discardPartial(bookUrl: String, key: String) {
+        if (!key.matches(Regex("[a-f0-9]{192}"))) return
+        val destination = downloads.resolve(key.take(64)).resolve(audioKey(bookUrl)).resolve(key.takeLast(64))
+        writes.withBook(destination.path) {
+            destination.resolveSibling("${destination.name}.part").deleteRecursively()
+        }
+    }
+
+    suspend fun save(
+        destination: File,
+        current: suspend () -> Boolean,
+        resumeKey: String? = null,
+        write: suspend (File) -> Unit,
+    ) = writes.withBook(destination.path) {
         clearInterruptedDownloads()
         check(current())
         val temp = destination.resolveSibling("${destination.name}.part")
-        temp.deleteRecursively()
-        check(temp.mkdirs())
+        val marker = temp.resolve("resume")
+        if (resumeKey == null || !marker.isFile || marker.readText() != resumeKey) temp.deleteRecursively()
+        check(temp.isDirectory || temp.mkdirs())
+        if (resumeKey != null) marker.writeText(resumeKey)
+        var keep = false
         try {
-            write(temp)
+            try {
+                write(temp)
+            } catch (e: Exception) {
+                keep = resumeKey != null && (e is CancellationException || e is IOException) &&
+                    temp.listFiles().orEmpty().any { it.name.firstOrNull()?.isDigit() == true && it.length() > 0 }
+                throw e
+            }
             check(current())
             currentCoroutineContext().ensureActive()
+            marker.delete()
             check(temp.renameTo(destination))
             changes.update { it + 1 }
         } finally {
-            temp.deleteRecursively()
+            if (!keep) temp.deleteRecursively()
         }
     }
 

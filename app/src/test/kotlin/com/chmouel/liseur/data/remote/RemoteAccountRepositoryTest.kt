@@ -1028,6 +1028,64 @@ class RemoteAccountRepositoryTest {
         assertEquals("{}", db.sessionTransmissionDao().get(destination, id)!!.payload)
     }
 
+    @Test
+    fun `disconnecting and switching accounts cancel retiring account downloads without cancelling same-account reconnects`() = runTest {
+        val cancelled = mutableListOf<String>()
+        val removal = BookRemoval(
+            db.bookDao(),
+            db.readingSessionDao(),
+            db.syncPeerStateDao(),
+            db.workIdentityDao(),
+            db.readingProgressDao(),
+            db.annotationDao(),
+            db.annotationSyncDao(),
+        )
+        val repo = RemoteAccountRepository(
+            dao = db.remoteServerDao(),
+            bookDao = db.bookDao(),
+            progressDao = db.readingProgressDao(),
+            bookRemoval = removal,
+            seriesExtraDao = db.seriesExtraDao(),
+            setups = mapOf(
+                ServerKind.KOMGA to object : ServerSetup {
+                    override suspend fun connect(
+                        rawUrl: String,
+                        credentials: RemoteCredentials,
+                        allowHttp: Boolean,
+                    ): SetupResult {
+                        val key = (credentials as RemoteCredentials.ApiKey).key
+                        return SetupResult.Success(
+                            ServerCapabilities(
+                                baseUrl = rawUrl,
+                                canDownload = true,
+                                accountId = key,
+                                displayName = key,
+                            ),
+                        )
+                    }
+                },
+            ),
+            cancelAccountDownloads = { cancelled += it },
+        )
+
+        assertTrue(repo.connectKomga(BASE, "alice") is SetupResult.Success)
+        val aliceKey = db.remoteServerDao().get()!!.accountKey
+        assertEquals(emptyList<String>(), cancelled)
+
+        // Same-account reconnect does not cancel downloads.
+        assertTrue(repo.connectKomga(BASE, "alice") is SetupResult.Success)
+        assertEquals(emptyList<String>(), cancelled)
+
+        // Switching to another account cancels the retiring account's downloads.
+        assertTrue(repo.connectKomga(BASE, "bob") is SetupResult.Success)
+        val bobKey = db.remoteServerDao().get()!!.accountKey
+        assertEquals(listOf(aliceKey), cancelled)
+
+        // Disconnecting cancels the disconnecting account's downloads.
+        repo.disconnect()
+        assertEquals(listOf(aliceKey, bobKey), cancelled)
+    }
+
     private fun repository(
         dao: RemoteServerDao,
         liseurSyncSetup: ServerSetup,

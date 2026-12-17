@@ -458,6 +458,18 @@
     <string name="download_format_hint">Remembered for every book from this catalog.</string>
     <string name="download_format_epub" translatable="false">EPUB</string>
     <string name="download_format_kepub" translatable="false">Kobo EPUB</string>
+    <string name="mobile_download_question">Use mobile data?</string>
+    <string name="mobile_download_explanation">Always allowing mobile data also starts queued downloads. You can change this in Settings → Library.</string>
+    <string name="mobile_download_once">Download once using mobile data</string>
+    <string name="mobile_download_always">Always allow mobile data</string>
+    <string name="mobile_download_wait">Wait for Wi-Fi</string>
+    <string name="mobile_downloads">Allow mobile data for audiobooks</string>
+    <string name="mobile_downloads_detail">When off, audiobook downloads start and resume only on Wi-Fi.</string>
+    <string name="audio_notifications_title">Show download progress?</string>
+    <string name="audio_notifications_reason">Audiobooks download in the background, even when you close Liseur. Allow notifications to see progress and pause or resume downloads without reopening the app.</string>
+    <string name="audio_notifications_allow">Allow notifications</string>
+    <string name="download_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="book_downloads">Book downloads</string>
     <string name="cancel_download">Cancel download</string>
     <string name="server_credentials_lost">Sign in to your book server again.</string>
 

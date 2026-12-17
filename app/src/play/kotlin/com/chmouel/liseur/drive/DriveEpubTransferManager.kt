@@ -22,6 +22,7 @@ import java.io.InputStream
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import com.chmouel.liseur.data.remote.TransferProgress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -912,7 +913,7 @@ internal class DriveEpubTransferManager(
      */
     suspend fun downloadBook(
         bookUrl: String,
-        onProgress: suspend (fraction: Float?) -> Unit = {},
+        onProgress: (TransferProgress) -> Unit = {},
     ): DriveEpubDownloadOutcome {
         val job = currentCoroutineContext()[Job]
         job?.let(activeDownloads::add)
@@ -929,7 +930,7 @@ internal class DriveEpubTransferManager(
 
     private suspend fun downloadBookTracked(
         bookUrl: String,
-        onProgress: suspend (fraction: Float?) -> Unit,
+        onProgress: (TransferProgress) -> Unit,
     ): DriveEpubDownloadOutcome {
         val tokenResult = acquireToken(null)
         val (initialToken, permissionId) = when (tokenResult) {
@@ -1007,14 +1008,13 @@ internal class DriveEpubTransferManager(
         fileId: String,
         expectedSha: String,
         accessToken: String,
-        onProgress: suspend (fraction: Float?) -> Unit,
+        onProgress: (TransferProgress) -> Unit,
     ): DriveEpubDownloadOutcome {
         val dir = booksDirProvider().apply { mkdirs() }
         val partFile = downloadPartFile(dir, book.url, expectedSha)
         val targetFile = downloadTargetFile(dir, book.url, expectedSha)
 
         books.setDownloadState(book.url, DownloadState.DOWNLOADING, null)
-        onProgress(null)
 
         val startOffset = if (partFile.isFile) partFile.length().coerceAtLeast(0L) else 0L
         var restarted = false
@@ -1030,7 +1030,7 @@ internal class DriveEpubTransferManager(
                         out.channel.truncate(0L)
                         out.channel.position(0L)
                     },
-                    onProgress = { _ -> },
+                    onProgress = { onProgress(TransferProgress(it, book.sizeBytes)) },
                 )
             }
         }
@@ -1080,7 +1080,7 @@ internal class DriveEpubTransferManager(
                 computedAt = downloadedAt,
             ),
         )
-        onProgress(1f)
+        onProgress(TransferProgress(computed.size, computed.size))
         return DriveEpubDownloadOutcome.Downloaded(
             localUri = localUri,
             sha256 = computed.sha256.lowercase(Locale.ROOT),

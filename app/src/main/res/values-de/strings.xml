@@ -440,6 +440,18 @@
     <string name="download_book">Herunterladen</string>
     <string name="download_format">Format: %1$s</string>
     <string name="download_format_hint">Wird für alle Bücher aus diesem Katalog übernommen.</string>
+    <string name="mobile_download_question">Mobile Daten verwenden?</string>
+    <string name="mobile_download_explanation">Wenn du mobile Daten immer erlaubst, starten auch wartende Downloads. Du kannst dies unter Einstellungen → Bibliothek ändern.</string>
+    <string name="mobile_download_once">Einmal über mobile Daten herunterladen</string>
+    <string name="mobile_download_always">Mobile Daten immer erlauben</string>
+    <string name="mobile_download_wait">Auf WLAN warten</string>
+    <string name="mobile_downloads">Mobile Daten für Hörbücher</string>
+    <string name="mobile_downloads_detail">Wenn deaktiviert, starten und laufen Hörbuchdownloads nur im WLAN weiter.</string>
+    <string name="audio_notifications_title">Downloadfortschritt anzeigen?</string>
+    <string name="audio_notifications_reason">Hörbücher werden im Hintergrund heruntergeladen, auch wenn du Liseur schließt. Erlaube Benachrichtigungen, um den Fortschritt zu sehen und Downloads zu pausieren oder fortzusetzen, ohne die App zu öffnen.</string>
+    <string name="audio_notifications_allow">Benachrichtigungen erlauben</string>
+    <string name="download_waiting_wifi">Warten auf WLAN</string>
+    <string name="book_downloads">Buchdownloads</string>
     <string name="cancel_download">Download abbrechen</string>
     <string name="server_credentials_lost">Melde dich erneut bei deinem Buchserver an.</string>
 
