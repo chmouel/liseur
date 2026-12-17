@@ -704,7 +704,9 @@ class AppContainer(
 
     private val librarySyncSwitchCoordinator = LibrarySyncSwitchCoordinator()
 
-    val audioStorage = com.chmouel.liseur.audiobook.AudioStorage(context.applicationContext)
+    val audioStorage = com.chmouel.liseur.audiobook.AudioStorage(context.applicationContext).also { storage ->
+        launchAppWide { storage.files.clearInterruptedDownloads() }
+    }
 
     val remoteAccount =
         RemoteAccountRepository(
