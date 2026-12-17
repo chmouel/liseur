@@ -543,18 +543,19 @@ class AppContainer(
     }
 
     val appSettings = AppSettingsRepository(context.applicationContext)
+    internal val mobileDownloads = com.chmouel.liseur.data.settings.MobileDownloadSetting(context.applicationContext)
     internal val mobileDownloadPrompt = MobileDownloadPrompt(
-        appSettings,
+        mobileDownloads,
         cellular = context.applicationContext::onCellular,
         enableQueued = { launchAppWide { syncDownloadNetwork() } },
     )
 
     internal suspend fun syncDownloadNetwork() {
-        DownloadWork.updateNetwork(appContext) { appSettings.current().mobileDownloads }
+        DownloadWork.updateNetwork(appContext) { mobileDownloads.current() ?: false }
     }
 
     internal suspend fun setMobileDownloads(enabled: Boolean) {
-        appSettings.setMobileDownloads(enabled)
+        mobileDownloads.set(enabled)
         syncDownloadNetwork()
     }
 

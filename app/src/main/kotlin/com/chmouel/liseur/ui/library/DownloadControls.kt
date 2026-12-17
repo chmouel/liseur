@@ -36,7 +36,6 @@ import com.chmouel.liseur.data.DownloadNetwork
 import com.chmouel.liseur.data.DownloadWork
 import com.chmouel.liseur.data.onWifi
 import com.chmouel.liseur.data.wifiConnected
-import com.chmouel.liseur.data.settings.AppSettings
 import java.util.UUID
 
 @Composable
@@ -108,10 +107,10 @@ internal fun AudiobookDownloadButton(failed: Boolean, download: () -> Unit) {
 @Composable
 internal fun queuedDownloadLabel(mobileOnce: Boolean = false): String {
     val context = LocalContext.current
-    val settings by context.container.appSettings.settings.collectAsStateWithLifecycle(AppSettings())
+    val mobile by context.container.mobileDownloads.enabled.collectAsStateWithLifecycle(null)
     val wifi by remember(context) { context.wifiConnected() }.collectAsStateWithLifecycle(context.onWifi())
     return stringResource(
-        if (!mobileOnce && !settings.mobileDownloads && !wifi) R.string.download_waiting_wifi
+        if (!mobileOnce && mobile != true && !wifi) R.string.download_waiting_wifi
         else R.string.state_download_queued,
     )
 }

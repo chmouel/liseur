@@ -2,7 +2,6 @@ package com.chmouel.liseur.audiobook
 
 import android.content.Context
 import androidx.work.CoroutineWorker
-import androidx.work.ExistingWorkPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -50,8 +49,7 @@ class AudiobookDownloadWorker(context: Context, params: WorkerParameters) : Coro
             app.container.launchAppWide {
                 val network = app.container.mobileDownloadPrompt.forRequest()
                 val task = DownloadWork(book, audio = key, mobileOnce = network == DownloadNetwork.ONCE)
-                val work = task.request(network == DownloadNetwork.ALWAYS)
-                WorkManager.getInstance(app).enqueueUniqueWork(task.name, ExistingWorkPolicy.KEEP, work)
+                DownloadWork.enqueueAwait(app, task, mobile = network == DownloadNetwork.ALWAYS)
             }
         }
     }

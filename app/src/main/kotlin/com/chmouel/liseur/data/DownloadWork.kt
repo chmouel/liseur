@@ -147,7 +147,7 @@ internal data class DownloadWork(
             context: Context,
             id: UUID,
             paused: Boolean,
-            mobileDownloads: suspend () -> Boolean = { context.container.appSettings.current().mobileDownloads },
+            mobileDownloads: suspend () -> Boolean = { context.container.mobileDownloads.current() ?: false },
             titleFor: suspend (String) -> String? = { context.container.database.bookDao().getByUrl(it)?.title },
             externalWorker: () -> Class<out CoroutineWorker>? = { context.container.librarySync.downloadWorker },
         ): Unit = edits.withLock {
@@ -230,6 +230,23 @@ internal data class DownloadWork(
             work.filter { PAUSED in it.tags }.forEach { DownloadNotification.dismiss(context, it.id) }
         }
 
+        /**
+         * Enqueues under the edits lock, alongside [updateNetwork]. Rereading the
+         * preference inside the lock keeps a flip that happens between the prompt
+         * and this enqueue from stranding the work on Wi-Fi only.
+         */
+        suspend fun enqueueAwait(
+            context: Context,
+            task: DownloadWork,
+            mobile: Boolean,
+            mobileDownloads: suspend () -> Boolean = { context.container.mobileDownloads.current() ?: false },
+        ) = edits.withLock {
+            val allow = mobile || (task.audio != null && mobileDownloads())
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(task.name, ExistingWorkPolicy.KEEP, task.request(allow))
+                .await()
+        }
+
         suspend fun updateNetwork(context: Context, mobile: Boolean) = updateNetwork(context) { mobile }
 
         suspend fun updateNetwork(
@@ -277,7 +294,7 @@ internal fun Context.wifiConnected() = callbackFlow {
 
 private suspend fun <T : Any> Context.onPreferredNetwork(transfer: suspend () -> T): T? = coroutineScope {
     val wifi = wifiConnected()
-    val mobile = container.appSettings.settings.map { it.mobileDownloads }
+    val mobile = container.mobileDownloads.enabled.map { it ?: false }
     if (!mobile.first() && !onWifi()) return@coroutineScope null
     val lost = async { wifi.combine(mobile) { connected, allowed -> connected || allowed }.first { !it } }
     val job = async { transfer() }

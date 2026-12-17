@@ -106,6 +106,7 @@ fun SettingsScreen(
     onDynamicColor: (Boolean) -> Unit,
     onLibraryScope: (LibraryScope) -> Unit = {},
     onMobileDownloads: (Boolean) -> Unit,
+    mobileDownloads: Boolean,
     onLibraryLayout: (LibraryLayout) -> Unit = {},
     /** A few of the reader's books, whose covers fill the style previews. */
     books: List<Book> = emptyList(),
@@ -395,7 +396,7 @@ fun SettingsScreen(
                     SwitchRow(
                         title = stringResource(R.string.mobile_downloads),
                         subtitle = stringResource(R.string.mobile_downloads_detail),
-                        checked = settings.mobileDownloads,
+                        checked = mobileDownloads,
                         onCheckedChange = onMobileDownloads,
                         modifier = Modifier.settingsAnchor(SettingsEntries.MobileDownloads),
                     )

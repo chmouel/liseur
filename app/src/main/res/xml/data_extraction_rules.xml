@@ -17,6 +17,8 @@
     <cloud-backup>
         <include domain="database" path="liseur.db" />
         <include domain="file" path="datastore" />
+        <!-- Whether downloads may use mobile data is this device's answer, not the next phone's. -->
+        <exclude domain="file" path="datastore/mobile_downloads.preferences_pb" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="offline_dictionary.xml" />
         <!-- ML Kit's own instance id (Google Play build) is not the reader's to carry. -->
@@ -25,6 +27,7 @@
     <device-transfer>
         <include domain="database" path="liseur.db" />
         <include domain="file" path="datastore" />
+        <exclude domain="file" path="datastore/mobile_downloads.preferences_pb" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="offline_dictionary.xml" />
         <!-- ML Kit's own instance id (Google Play build) is not the reader's to carry. -->

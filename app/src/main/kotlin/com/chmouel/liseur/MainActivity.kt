@@ -612,6 +612,8 @@ private fun LiseurApp(
     }
     val settingsRouteContent: @Composable (Boolean) -> Unit = { inPager ->
         val activity = LocalActivity.current
+        val mobileDownloads = context.container.mobileDownloads.enabled
+            .collectAsState(initial = null).value == true
         SettingsScreen(
             settings = settings,
             readingThemeChoice = readerPrefs.themeChoice,
@@ -624,6 +626,7 @@ private fun LiseurApp(
                     context.container.setMobileDownloads(enabled)
                 }
             },
+            mobileDownloads = mobileDownloads,
             books = libraryState.books,
             onLibraryScope = { chosen ->
                 library.setLayout(settings.libraryLayout.copy(scope = chosen))

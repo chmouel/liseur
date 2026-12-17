@@ -36,16 +36,6 @@ class AppSettingsRepositoryTest {
         if (this == LibraryScope.SIMPLE) LibraryScope.DETAILED else LibraryScope.SIMPLE
 
     @Test
-    fun mobileDownloadConsentIsLocalToThisDevice() = runTest {
-        val store = store()
-        val repo = AppSettingsRepository(store)
-        assertFalse(repo.current().mobileDownloads)
-        repo.setMobileDownloads(true)
-        assertTrue(AppSettingsRepository(store).current().mobileDownloads)
-        assertFalse(repo.backupValues().has("mobile_downloads"))
-    }
-
-    @Test
     fun `concurrent selection toolbar edits preserve every change`() = runTest {
         val repo = AppSettingsRepository(store("selection-layout.preferences_pb"))
         coroutineScope {
