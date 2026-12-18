@@ -268,17 +268,21 @@ internal fun audiobookAction(
     val speakFromPage by rememberUpdatedState(onSpeak)
     var available by remember(reading) { mutableStateOf<List<Recording>?>(null) }
     var request by remember(reading, document) { mutableStateOf<NarrationRequest?>(null) }
-    if (enabled) {
+    val opening = reading.listeningRequest
+    val requested = opening as? ListeningRequest.Audiobook
+    // An explicit listening request is served even off the page gate, so
+    // recordings are discovered whenever the request exists, not only for TTS.
+    val discover = enabled || opening != null
+    if (discover) {
         LaunchedEffect(reading, lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 reading.recordings().collect { available = it }
             }
         }
     }
+    if (!enabled && opening == null) return null
     // Wait for discovery before deciding between the narration sheet and TTS.
-    val recordings = if (enabled) available ?: return null else emptyList()
-    val opening = reading.listeningRequest
-    val requested = opening as? ListeningRequest.Audiobook
+    val recordings = available ?: return null
     val ready = if (opening == ListeningRequest.Start) translationResolved else recordings.isNotEmpty() || requested != null
     if (!restoreTried && ready) {
         LaunchedEffect(reading, document, recordings, lifecycle) {
@@ -303,6 +307,7 @@ internal fun audiobookAction(
                     return@repeatOnLifecycle
                 }
                 try {
+                    var started = false
                     for (rec in recordings) {
                         val time = reading.openingTime(rec, requested) ?: continue
                         val timeline = rec.load()
@@ -310,9 +315,15 @@ internal fun audiobookAction(
                             reading.feature.session.value?.bookId == session?.bookId && reading.feature.starting.value == null
                         ) {
                             reading.startRecording(AudioStart(rec, timeline, time, play = requested != null))
+                            started = true
                         }
                         restoreTried = true
                         break
+                    }
+                    // An explicit request that matched nothing says so instead of opening silently.
+                    if (requested != null && !started) {
+                        restoreTried = true
+                        Toast.makeText(context, R.string.audiobook_unavailable, Toast.LENGTH_SHORT).show()
                     }
                 } catch (e: CancellationException) {
                     throw e
