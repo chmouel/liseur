@@ -556,6 +556,8 @@
     <string name="reader_no_highlights">Ainda não há destaques. Selecione um trecho para destacá-lo.</string>
     <string name="reader_no_notes">Ainda não há notas. Adicione uma aqui ou selecione um trecho e escolha Nota.</string>
     <string name="reader_page_short">p.\u00A0%1$d</string>
+    <string name="spoken_bookmark">Adicionar passagem lida aos favoritos</string>
+    <string name="spoken_bookmark_saved">Passagem adicionada aos favoritos</string>
     <string name="reader_add_bookmark">Marcar esta página</string>
     <string name="reader_remove_bookmark">Remover marcador</string>
     <string name="annotation_tint_yellow">Destacar em amarelo</string>

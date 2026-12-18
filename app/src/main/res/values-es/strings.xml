@@ -532,6 +532,8 @@
     <string name="reader_no_highlights">Aún no hay resaltados. Selecciona un pasaje para marcarlo.</string>
     <string name="reader_no_notes">Aún no hay notas. Añade una aquí o selecciona un pasaje y elige Nota.</string>
     <string name="reader_page_short">p. %1$d</string>
+    <string name="spoken_bookmark">Marcar el pasaje leído</string>
+    <string name="spoken_bookmark_saved">Pasaje marcado</string>
     <string name="reader_add_bookmark">Marcar esta página</string>
     <string name="reader_remove_bookmark">Quitar marcador</string>
     <string name="annotation_tint_yellow">Resaltar en amarillo</string>

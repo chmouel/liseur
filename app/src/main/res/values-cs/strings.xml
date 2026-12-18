@@ -592,6 +592,8 @@
     <string name="reader_no_highlights">Zatím žádná zvýraznění. Vyber pasáž, kterou chceš zvýraznit.</string>
     <string name="reader_no_notes">Zatím žádné poznámky. Přidej poznámku tady nebo vyber pasáž a zvol Poznámka.</string>
     <string name="reader_page_short">s.\u00A0%1$d</string>
+    <string name="spoken_bookmark">Přidat záložku k předčítané pasáži</string>
+    <string name="spoken_bookmark_saved">Záložka přidána</string>
     <string name="reader_add_bookmark">Přidat záložku na tuto stránku</string>
     <string name="reader_remove_bookmark">Odebrat záložku</string>
     <string name="annotation_tint_yellow">Zvýraznit žlutě</string>
