@@ -115,7 +115,7 @@ class LiseurSyncCatalogClient(
                     LiseurSyncApi.folderBooks(baseUrl, folder, cursor, PAGE),
                     credentials,
                 )
-                val books = page.optJSONArray("books").let(::books)
+                val books = books(page.optJSONArray("books"))
                 onPage(books)
                 cursor = page.optString("next_cursor").takeIf { it.isNotEmpty() }
                     ?: break
@@ -142,7 +142,7 @@ class LiseurSyncCatalogClient(
                 LiseurSyncApi.folderSearch(baseUrl, folder, query),
                 credentials,
             )
-            answer.optJSONArray("books").let(::books)
+            books(answer.optJSONArray("books"), answer.optJSONObject("display_overrides"))
         }
 
     /**
@@ -203,14 +203,15 @@ class LiseurSyncCatalogClient(
  * order the catalog stored them in. A book is one file in one watched
  * folder, so its file fields are flat rather than a list.
  */
-internal fun books(array: JSONArray?): List<RemoteBook> =
+internal fun books(array: JSONArray?, overrides: JSONObject? = null): List<RemoteBook> =
     (0 until (array?.length() ?: 0)).mapNotNull { index ->
-        array?.optJSONObject(index)?.let(::book)
+        array?.optJSONObject(index)?.let { book(it, overrides) }
     }
 
-private fun book(json: JSONObject): RemoteBook? {
+private fun book(json: JSONObject, overrides: JSONObject?): RemoteBook? {
     val id = json.optString("book_id").takeIf { it.isNotEmpty() } ?: return null
-    val title = json.optString("title").takeIf { it.isNotEmpty() } ?: return null
+    val display = overrides?.optJSONObject(id)
+    val title = display?.stringOrNull("title") ?: json.stringOrNull("title") ?: return null
     val memberships = series(json.optJSONArray("series"))
     val series = memberships.firstOrNull()
     // A book the last complete pass did not find keeps its place and its
@@ -220,7 +221,11 @@ private fun book(json: JSONObject): RemoteBook? {
     return RemoteBook(
         remoteId = id,
         title = title,
-        author = authors(json.optJSONArray("contributors")),
+        author = if (display?.has("author") == true) {
+            display.stringOrNull("author")
+        } else {
+            authors(json.optJSONArray("contributors"))
+        },
         coverHref = json.optString("cover_url").takeIf { it.isNotEmpty() },
         downloadHref = if (present) "/v1/books/$id/download" else null,
         sizeBytes = json.optLong("size_bytes").takeIf { it > 0 },

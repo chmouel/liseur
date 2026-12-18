@@ -34,5 +34,6 @@ fun sanitizeTitle(raw: String): String {
     return trimmed
 }
 
-val Book.displayTitle: String get() = sanitizeTitle(title)
+val Book.displayTitle: String
+    get() = sanitizeTitle(if (titleOverridden && title.isEmpty()) stableTitle.orEmpty() else title)
 val Book.displayAuthor: String? get() = sanitizeAuthor(author)

@@ -206,7 +206,7 @@ object LiseurSyncApi {
     fun folderSearch(baseUrl: String, folder: String, query: String): String =
         url(
             baseUrl,
-            "$FOLDERS/$folder/search?q=" +
+            "$FOLDERS/$folder/search?personal=true&q=" +
                 java.net.URLEncoder.encode(query, "UTF-8"),
         )
 
