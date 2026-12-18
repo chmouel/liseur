@@ -18,8 +18,10 @@ which connections, so that the answer written into the README and the
 server screen is an honest one.
 
 Liseur syncs against four kinds of server through one client-side
-machine: every persisted page turn is pushed live and coalesced per book
-(`LatestPositionSync`), leaving the reader queues a background backstop
+machine. Every page turn is saved locally. On liseur-sync,
+`LatestPositionSync` sends progress immediately on the first turn and
+groups further turns until two seconds pass without another turn.
+Leaving the reader queues a background backstop
 (`PositionSyncWorker.pushBook`), an hourly job reconciles every book on
 any network, and opening or resuming a book asks whether another device
 has read further (`ReaderViewModel.maybeOfferCatchUp`). What differs
@@ -36,7 +38,7 @@ position on its own.
 |---|---|---|---|---|---|---|
 | What travels | last page, furthest page | full Readium locator and progression; retained historical maxima on supporting servers | percentage | full Readium locator, in Komga's spelling (`KomgaLocator`) | percentage | nothing |
 | Reopens at the exact place | yes | yes | the right page, near enough | yes | the right page, near enough | — |
-| Push while reading | on sleep or close | every persisted page turn, coalesced | same | same | same | — |
+| Push while reading | on sleep or close | first and last page of a rapid sequence | every persisted page turn, coalesced | same | same | — |
 | Push on leaving the book | yes | background backstop, expedited on API 31+ | same | same | same | — |
 | Background refresh | server push, and on wake | hourly, any network | same | same | same | — |
 | On open or resume | modal: go to the furthest page? | a pill offering the further place, one tap back, a decline remembered | same | same | same | — |

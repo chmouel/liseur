@@ -76,8 +76,9 @@ either pauses or disarms the other.
 
 A heard sentence is saved the way a page turn to it would be, through the
 book's `prepareLocator` and positions, so the two store the same
-`total_progression`. While playing, checkpoints every 30 seconds stay
-local; the checkpoint written on pause or stop is the one that syncs.
+`total_progression`. Playback saves locally every 30 seconds and asks
+for a sync every two minutes when online. Pause and stop also request
+an immediate sync.
 Listening is not counted as reading time.
 
 ### Measurements

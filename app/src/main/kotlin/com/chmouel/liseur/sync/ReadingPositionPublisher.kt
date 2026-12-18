@@ -10,11 +10,13 @@ import com.chmouel.liseur.domain.readingStatusFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class PositionUpdate(
@@ -37,10 +39,11 @@ data class PositionUpdate(
     val bookOrbitDeclined: BookOrbitPullOffer? = null,
     /** When the reading happened; a listening checkpoint is written after the sentence was heard. */
     val readAt: Long = updatedAt,
-    /** False for a local-only save that should not ask for a sync of its own. */
-    val signalSync: Boolean = true,
+    val sync: Sync = Sync.PAGE_TURN,
     val resumesReading: Boolean = false,
-)
+) {
+    enum class Sync { PAGE_TURN, IMMEDIATE, LOCAL_ONLY }
+}
 
 /**
  * Persists reader positions in order, outside the reader's lifecycle.
@@ -100,7 +103,10 @@ class ReadingPositionPublisher(
                     when (event) {
                         is Event.Position -> store(event.update)
                         is Event.Complete -> complete(event.bookUrl, event.report)
-                        is Event.Close -> scheduleClose(event.bookUrl)
+                        is Event.Close -> {
+                            latestSync.cancelPageTurns(event.bookUrl)
+                            scheduleClose(event.bookUrl)
+                        }
                         is Event.Barrier -> ran(event.action)
                         is Event.Flush -> event.answer.complete(
                             outstanding[event.bookUrl].isNullOrEmpty(),
@@ -230,7 +236,11 @@ class ReadingPositionPublisher(
         }
         healed(update.bookUrl, Injury.POSITION)
 
-        if (update.signalSync) latestSync.signal(update.bookUrl, BookSyncMode.PROGRESS)
+        when (update.sync) {
+            PositionUpdate.Sync.PAGE_TURN -> latestSync.pageTurn(update.bookUrl)
+            PositionUpdate.Sync.IMMEDIATE -> latestSync.signal(update.bookUrl, BookSyncMode.PROGRESS)
+            PositionUpdate.Sync.LOCAL_ONLY -> latestSync.cancelPageTurns(update.bookUrl)
+        }
 
         retry {
             refreshFinished(update.bookUrl)
@@ -290,11 +300,13 @@ class ReadingPositionPublisher(
  * Combines signals per book, keeping any edits queued alongside page turns.
  */
 class LatestPositionSync(
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val request: suspend (SyncScope.Book) -> SyncOutcome,
     private val scheduleRetry: (String) -> Unit,
     private val onError: (String, Throwable) -> Unit,
+    private val pageTurnWindowMs: suspend () -> Long = { 0L },
 ) {
+    private val pageTurns = mutableMapOf<String, Job>()
     private val pending = linkedMapOf<String, BookSyncMode>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
@@ -304,10 +316,46 @@ class LatestPositionSync(
         }
     }
 
+    /** Send the first page immediately, then the last once flipping stops. */
+    suspend fun pageTurn(bookUrl: String) {
+        val window = try {
+            pageTurnWindowMs()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError("Could not check the page turn interval", e)
+            0L
+        }
+        if (window <= 0) return signal(bookUrl, BookSyncMode.PROGRESS)
+
+        synchronized(pending) {
+            val first = pageTurns.remove(bookUrl)?.also { it.cancel() } == null
+            val trailing = !first && bookUrl !in pending
+            if (first) enqueue(bookUrl, BookSyncMode.PROGRESS)
+            pageTurns[bookUrl] = scope.launch {
+                delay(window)
+                synchronized(pending) {
+                    if (!isActive) return@launch
+                    pageTurns.remove(bookUrl)
+                    if (trailing) enqueue(bookUrl, BookSyncMode.PROGRESS)
+                }
+            }
+        }
+    }
+
+    fun cancelPageTurns(bookUrl: String) {
+        synchronized(pending) { pageTurns.remove(bookUrl)?.cancel() }
+    }
+
     fun signal(bookUrl: String, mode: BookSyncMode = BookSyncMode.AUTOMATIC) {
         synchronized(pending) {
-            pending[bookUrl] = maxOf(pending[bookUrl] ?: mode, mode)
+            pageTurns.remove(bookUrl)?.cancel()
+            enqueue(bookUrl, mode)
         }
+    }
+
+    private fun enqueue(bookUrl: String, mode: BookSyncMode) {
+        pending[bookUrl] = maxOf(pending[bookUrl] ?: mode, mode)
         wake.trySend(Unit)
     }
 
@@ -332,7 +380,10 @@ class LatestPositionSync(
                 outcome is SyncOutcome.Partial && outcome.reason.worthRetrying
             if (retry) {
                 // WorkManager reads the latest state and retries the whole book.
-                synchronized(pending) { pending.remove(work.bookUrl) }
+                synchronized(pending) {
+                    pageTurns.remove(work.bookUrl)?.cancel()
+                    pending.remove(work.bookUrl)
+                }
                 scheduleRetry(work.bookUrl)
             }
         }

@@ -1,5 +1,7 @@
 package com.chmouel.liseur.readaloud
 
+import android.os.SystemClock
+import com.chmouel.liseur.data.NetworkAvailability
 import com.chmouel.liseur.reader.OpenBookHandle
 import com.chmouel.liseur.sync.PositionUpdate
 import com.chmouel.liseur.sync.ReadingPositionPublisher
@@ -17,12 +19,13 @@ import org.readium.r2.shared.publication.Locator
  */
 class ListeningCheckpoints(
     private val publisher: ReadingPositionPublisher,
+    private val networkAvailability: NetworkAvailability = NetworkAvailability { true },
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     /**
      * Writes [locator], heard at [spokenAt], while [generation] still owns
-     * the place. [share] asks for a sync of its own; the periodic
-     * checkpoints during playback do not.
+     * the place. Pause and stop always [share]. While playing, the first
+     * online checkpoint after two minutes sends the latest place.
      *
      * @return whether the checkpoint was queued.
      */
@@ -36,6 +39,8 @@ class ListeningCheckpoints(
         if (!handle.listeningHolds(generation)) return false
         val prepared = handle.prepareLocator(locator)
         val stable = handle.positionsOrNull?.resolve(prepared) ?: return false
+        val elapsed = SystemClock.elapsedRealtime()
+        val send = share || (elapsed - handle.lastListeningSyncAt >= SYNC_INTERVAL_MS && networkAvailability.isAvailable())
         val settles = handle.listeningSettles
         val accepted = publisher.publish(
             PositionUpdate(
@@ -50,18 +55,23 @@ class ListeningCheckpoints(
                 bookOrbitPull = settles?.pull,
                 bookOrbitDeclined = settles?.declined,
                 readAt = spokenAt,
-                signalSync = share,
+                sync = if (send) PositionUpdate.Sync.IMMEDIATE else PositionUpdate.Sync.LOCAL_ONLY,
                 // Listening is reading on, so it withdraws an unread choice
                 // the way a page turn does.
                 resumesReading = true,
             ),
         )
         if (accepted) {
+            if (send) handle.lastListeningSyncAt = elapsed
             handle.noteListened()
             handle.awaitingPageCapture = true
             handle.lastHeard = locator
             if (settles?.declined != null) handle.listeningSettles = settles.copy(declined = null)
         }
         return accepted
+    }
+
+    private companion object {
+        const val SYNC_INTERVAL_MS = 120_000L
     }
 }

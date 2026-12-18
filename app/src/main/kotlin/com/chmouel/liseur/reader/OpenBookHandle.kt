@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader
 
+import android.os.SystemClock
 import com.chmouel.liseur.data.bookorbit.BookOrbitPullOffer
 import com.chmouel.liseur.reader.progress.BookPositions
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
@@ -86,9 +87,12 @@ class OpenBookHandle internal constructor(
     var ownership: Long = 0
         private set
 
+    internal var lastListeningSyncAt = 0L
+
     /** Read-aloud takes the place over; returns the generation it holds. */
     fun claimForListening(): Long = synchronized(lock) {
         ownership++
+        lastListeningSyncAt = SystemClock.elapsedRealtime()
         listeningOwnsPlace = true
         ownership
     }

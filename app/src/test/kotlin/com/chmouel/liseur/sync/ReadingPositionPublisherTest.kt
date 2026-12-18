@@ -74,6 +74,80 @@ class ReadingPositionPublisherTest {
     }
 
     @Test
+    fun `rapid flips keep every local save but sync only the first and settled pages`() = runTest {
+        val writes = mutableListOf<Double?>()
+        val sent = mutableListOf<Double?>()
+        val sync = LatestPositionSync(
+            scope = backgroundScope,
+            request = { sent += writes.last(); SyncOutcome.Success },
+            scheduleRetry = {},
+            onError = { _, error -> throw error },
+            pageTurnWindowMs = { 2_000L },
+        )
+        val publisher = ReadingPositionPublisher(
+            scope = backgroundScope, overrideFor = { FinishedOverride.NONE },
+            persist = { page, _ -> writes += page.progression },
+            refreshFinished = {}, markFinished = {}, latestSync = sync,
+            scheduleClose = {}, onError = { _, error -> throw error },
+        )
+
+        publisher.publish(update(0.1))
+        runCurrent()
+        assertEquals(listOf(0.1), sent)
+        for (page in listOf(0.2, 0.3, 0.4)) {
+            advanceTimeBy(1_000)
+            publisher.publish(update(page))
+            runCurrent()
+        }
+        assertEquals(listOf(0.1, 0.2, 0.3, 0.4), writes)
+        advanceTimeBy(1_999)
+        runCurrent()
+        assertEquals(listOf(0.1), sent)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf(0.1, 0.4), sent)
+
+        advanceTimeBy(10_000)
+        publisher.publish(update(0.5))
+        runCurrent()
+        assertEquals(listOf(0.1, 0.4, 0.5), sent)
+        publisher.publish(update(0.6))
+        publisher.closeBook("book")
+        runCurrent()
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertEquals(0.6, writes.last())
+        assertEquals(listOf(0.1, 0.4, 0.5), sent)
+    }
+
+    @Test
+    fun `an edit covers pending flips without delaying another book`() = runTest {
+        val requests = mutableListOf<SyncScope.Book>()
+        val sync = LatestPositionSync(
+            scope = backgroundScope,
+            request = { requests += it; SyncOutcome.Success },
+            scheduleRetry = {},
+            onError = { _, error -> throw error },
+            pageTurnWindowMs = { 2_000L },
+        )
+        sync.pageTurn("one")
+        runCurrent()
+        sync.pageTurn("one")
+        sync.pageTurn("two")
+        sync.signal("one")
+        runCurrent()
+        val expected = listOf(
+            SyncScope.Book("one", BookSyncMode.PROGRESS),
+            SyncScope.Book("two", BookSyncMode.PROGRESS),
+            SyncScope.Book("one", BookSyncMode.AUTOMATIC),
+        )
+        assertEquals(expected, requests)
+        advanceTimeBy(3_000)
+        runCurrent()
+        assertEquals(expected, requests)
+    }
+
+    @Test
     fun `pages during a request collapse into one follow-up that still covers a book edit`() = runTest {
         val first = CompletableDeferred<Unit>()
         val requests = mutableListOf<BookSyncMode>()

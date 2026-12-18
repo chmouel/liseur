@@ -1,5 +1,6 @@
 package com.chmouel.liseur.readaloud
 
+import com.chmouel.liseur.data.NetworkAvailability
 import com.chmouel.liseur.data.bookorbit.BookOrbitCfiContext
 import com.chmouel.liseur.data.bookorbit.BookOrbitFileProgress
 import com.chmouel.liseur.data.bookorbit.BookOrbitPullOffer
@@ -12,6 +13,7 @@ import com.chmouel.liseur.reader.progress.BookPositions
 import com.chmouel.liseur.sync.LatestPositionSync
 import com.chmouel.liseur.sync.PositionUpdate
 import com.chmouel.liseur.sync.ReadingPositionPublisher
+import java.time.Duration
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -30,6 +32,7 @@ import org.readium.r2.shared.publication.Metadata
 import org.readium.r2.shared.publication.Publication
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 @Config(sdk = [35], application = android.app.Application::class)
 @RunWith(RobolectricTestRunner::class)
@@ -63,6 +66,8 @@ class ListeningCheckpointsTest {
     private val written = mutableListOf<PositionUpdate>()
     private val synced = mutableListOf<String>()
 
+    private var online = true
+
     private fun TestScope.checkpoints(): ListeningCheckpoints {
         val sync = LatestPositionSync(
             scope = backgroundScope,
@@ -83,7 +88,7 @@ class ListeningCheckpointsTest {
             scheduleClose = {},
             onError = { _, error -> throw error },
         )
-        return ListeningCheckpoints(publisher, now = { 9_000L })
+        return ListeningCheckpoints(publisher, NetworkAvailability { online }, now = { 9_000L })
     }
 
     @Test
@@ -131,6 +136,56 @@ class ListeningCheckpointsTest {
         runCurrent()
         assertEquals(2, written.size)
         assertEquals(listOf("book"), synced)
+    }
+
+    @Test
+    fun `listening syncs every two minutes online and pause sends immediately`() = runTest {
+        val handle = handle()
+        val checkpoints = checkpoints()
+        val held = handle.claimForListening()
+        fun listen(seconds: Long, share: Boolean = false) {
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(seconds))
+            checkpoints.save(handle, held, locator("one.xhtml", written.size / 10.0), 1_000, share)
+            runCurrent()
+        }
+
+        listen(90)
+        assertTrue(synced.isEmpty())
+        listen(30)
+        assertEquals(1, synced.size)
+        listen(90)
+        assertEquals(1, synced.size)
+        listen(30)
+        assertEquals(2, synced.size)
+        listen(1, share = true)
+        assertEquals(3, synced.size)
+        assertEquals(5, written.size)
+    }
+
+    @Test
+    fun `an offline checkpoint stays local and the next online checkpoint catches up`() = runTest {
+        val handle = handle()
+        val checkpoints = checkpoints()
+        val held = handle.claimForListening()
+        online = false
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(2))
+        checkpoints.save(handle, held, locator("one.xhtml", 0.2), 1_000, share = false)
+        runCurrent()
+        assertTrue(synced.isEmpty())
+        assertEquals(1, written.size)
+
+        online = true
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(10))
+        checkpoints.save(handle, held, locator("one.xhtml", 0.6), 2_000, share = false)
+        runCurrent()
+        assertEquals(listOf("book"), synced)
+
+        handle.handBack(held)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(5))
+        checkpoints.save(handle, handle.claimForListening(), locator("two.xhtml", 0.1), 3_000, share = false)
+        runCurrent()
+        assertEquals(3, written.size)
+        assertEquals(1, synced.size)
     }
 
     @Test
