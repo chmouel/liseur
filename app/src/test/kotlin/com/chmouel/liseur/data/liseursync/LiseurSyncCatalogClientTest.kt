@@ -382,6 +382,26 @@ class LiseurSyncCatalogClientTest {
         val second = (0 until server.requestCount).map { server.takeRequest().target!! }[1]
         assertTrue(second.contains("/v1/folders/f-1/search"))
         assertTrue(second.contains("q=dune"))
+        assertTrue(second.contains("personal=true"))
+    }
+
+    @Test
+    fun `personal search applies only the returned book's display fields`() = runTest {
+        server.enqueue(json("""{"folders":[{"folder_id":"f-1","name":"Main","kind":"plain"}]}"""))
+        server.enqueue(
+            json(
+                """{"books":[
+                       {"book_id":"b-1","title":""},
+                       {"book_id":"b-2","title":"A Book","contributors":[{"role":"author","name":"Unknown"}]},
+                       ${book("b-3")}],
+                    "display_overrides":{"b-1":{"title":"A Book of Solitude","author":"García Márquez"},
+                                         "b-2":{"author":""}}}""",
+            ),
+        )
+
+        val found = client().search(BASE, credentials, "book")
+        assertEquals(listOf("A Book of Solitude", "A Book", "A Book"), found.map { it.title })
+        assertEquals(listOf("García Márquez", null, null), found.map { it.author })
     }
 
     private fun client() = LiseurSyncCatalogClient()

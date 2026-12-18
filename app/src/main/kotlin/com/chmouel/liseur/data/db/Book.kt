@@ -432,7 +432,7 @@ interface BookDao {
 
     @Query("UPDATE books SET remote_uuid = NULL, download_href = NULL, download_formats = NULL, cover_url = NULL, " +
             "catalog_title = NULL, catalog_author = NULL, " +
-            "title = CASE WHEN title_override = 1 THEN COALESCE(user_title, '') ELSE COALESCE(file_title, title) END, " +
+            "title = CASE WHEN title_override = 1 AND user_title <> '' THEN user_title ELSE COALESCE(file_title, title) END, " +
             "author = CASE WHEN author_override = 1 THEN NULLIF(user_author, '') ELSE file_author END, " +
             "link_generation = link_generation + 1 " +
             "WHERE browse_server_id = :serverId AND local_uri IS NOT NULL")
@@ -555,7 +555,7 @@ interface BookDao {
             "download_state = 'REMOTE', " +
             "catalog_folder_id = NULL, catalog_series_source = NULL, " +
             "catalog_missing_since = NULL, " +
-            "title = CASE WHEN title_override = 1 THEN COALESCE(user_title, '') " +
+            "title = CASE WHEN title_override = 1 AND user_title <> '' THEN user_title " +
             "ELSE COALESCE(catalog_title, file_title, title) END, " +
             "author = CASE WHEN author_override = 1 THEN NULLIF(user_author, '') " +
             "ELSE COALESCE(catalog_author, file_author, author) END, " +
@@ -588,7 +588,7 @@ interface BookDao {
             "catalog_folder_id = NULL, catalog_series_source = NULL, " +
             "catalog_title = NULL, catalog_author = NULL, " +
             "catalog_missing_since = NULL, " +
-            "title = CASE WHEN title_override = 1 THEN COALESCE(user_title, '') " +
+            "title = CASE WHEN title_override = 1 AND user_title <> '' THEN user_title " +
             "ELSE COALESCE(file_title, title) END, " +
             "author = CASE WHEN author_override = 1 THEN NULLIF(user_author, '') " +
             "ELSE file_author END, " +
@@ -625,7 +625,7 @@ interface BookDao {
             "catalog_folder_id = NULL, catalog_series_source = NULL, " +
             "catalog_title = NULL, catalog_author = NULL, " +
             "catalog_missing_since = NULL, " +
-            "title = CASE WHEN title_override = 1 THEN COALESCE(user_title, '') " +
+            "title = CASE WHEN title_override = 1 AND user_title <> '' THEN user_title " +
             "ELSE COALESCE(file_title, title) END, " +
             "author = CASE WHEN author_override = 1 THEN NULLIF(user_author, '') " +
             "ELSE file_author END, " +
@@ -729,7 +729,7 @@ interface BookDao {
         SET file_title = :title,
             file_author = :author,
             title = CASE
-                WHEN title_override = 1 THEN COALESCE(user_title, '')
+                WHEN title_override = 1 AND user_title <> '' THEN user_title
                 ELSE COALESCE(catalog_title, :title)
             END,
             author = CASE
@@ -1065,7 +1065,7 @@ interface BookDao {
         UPDATE books
         SET user_title = :title,
             title_override = 1,
-            title = :title
+            title = COALESCE(NULLIF(:title, ''), catalog_title, file_title, title)
         WHERE url = :url
         """,
     )
@@ -1225,7 +1225,7 @@ interface BookDao {
         SET catalog_title = :title,
             catalog_author = :author,
             title = CASE
-                WHEN title_override = 1 THEN COALESCE(user_title, '')
+                WHEN title_override = 1 AND user_title <> '' THEN user_title
                 ELSE COALESCE(:title, file_title, title)
             END,
             author = CASE

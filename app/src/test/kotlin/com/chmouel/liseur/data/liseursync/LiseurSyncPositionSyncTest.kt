@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ApplicationProvider
 import com.chmouel.liseur.data.calibre.CredentialCipher
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.DownloadState
 import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.db.ReadingProgress
 import com.chmouel.liseur.data.db.RemoteServer
@@ -16,10 +17,12 @@ import com.chmouel.liseur.data.db.recordLocal
 import com.chmouel.liseur.data.remote.ServerKind
 import com.chmouel.liseur.data.remote.RemoteHttp
 import com.chmouel.liseur.data.library.BookFingerprintStore
+import com.chmouel.liseur.data.library.BookMetadataOverrideRepository
 import com.chmouel.liseur.data.library.FinishedState
 import com.chmouel.liseur.domain.FinishedOverride
 import com.chmouel.liseur.domain.NarrativeCoverage
 import com.chmouel.liseur.domain.ReadingStatus
+import com.chmouel.liseur.domain.searchLibrary
 import com.chmouel.liseur.data.remote.PreviewOutcome
 import com.chmouel.liseur.data.remote.ResumeConfidence
 import com.chmouel.liseur.data.remote.ResolveOutcome
@@ -4324,6 +4327,7 @@ class LiseurSyncPositionSyncTest {
         http: LiseurSyncHttp = LiseurSyncHttp(),
         database: LiseurDatabase = db,
         finishedState: FinishedState = FinishedState(database.bookDao(), database.readingProgressDao()),
+        metadataOverrides: LiseurSyncMetadataOverrides? = null,
     ): LiseurSyncPositionSync {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         return LiseurSyncPositionSync(
@@ -4345,6 +4349,7 @@ class LiseurSyncPositionSyncTest {
             ),
             deviceKey = { "device-a" },
             finishedState = finishedState,
+            metadataOverrides = metadataOverrides,
             networkAvailability = { online },
             annotations = if (withAnnotations) LiseurSyncAnnotations(
                 serverDao = database.remoteServerDao(),
@@ -4460,6 +4465,50 @@ class LiseurSyncPositionSyncTest {
             """.trimIndent(),
         ),
     )
+
+    @Test
+    fun `full sync makes a private correction searchable before the book is opened or downloaded`() = runTest {
+        connect()
+        val url = "liseur-sync:book-1"
+        val book = local().copy(
+            url = url, remoteUuid = "book-1", localUri = null, lastOpenedAt = null,
+            downloadState = DownloadState.REMOTE, title = "Solitude", catalogTitle = "Solitude",
+            author = "Unknown", catalogAuthor = "Unknown",
+        )
+        db.bookDao().upsert(book)
+        val metadata = LiseurSyncMetadataOverrides(
+            servers = db.remoteServerDao(),
+            identities = db.workIdentityDao(),
+            books = db.bookDao(),
+            overrides = db.bookMetadataOverrideDao(),
+            repository = BookMetadataOverrideRepository(
+                db.bookDao(), db.bookMetadataOverrideDao(), file.parentFile!!,
+                inTransaction = { block -> db.withTransaction { block() } },
+            ),
+            inTransaction = { block -> db.withTransaction { block() } },
+            writerId = { "test-device" },
+        )
+        namedTogether("book-1" to "w-1")
+        seeded()
+        server.enqueue(json("""{"ops":[],"has_more":false,"high_water":0}"""))
+        server.enqueue(json("""{"heads":{"w-1":{"author":"edit-1","title":"edit-2"}}}"""))
+        server.enqueue(json("""{"fields":[{"field":"author","value":"García Márquez"},{"field":"title","value":""}]}"""))
+
+        assertEquals(SyncOutcome.Success, sync(metadataOverrides = metadata).syncAll(null))
+
+        val shelf = db.bookDao().allOnce()
+        val updated = shelf.single()
+        assertNull(updated.lastOpenedAt)
+        assertNull(updated.openableUrl)
+        assertEquals("", updated.userTitle)
+        assertEquals("Solitude", updated.title)
+        assertEquals("Unknown", updated.stableAuthor)
+        assertEquals(listOf(updated), searchLibrary("garcia solitude", shelf))
+        val savedBlank = updated.copy(title = "")
+        assertEquals(listOf(savedBlank), searchLibrary("solitude", listOf(savedBlank)))
+        assertTrue(searchLibrary("unknown", shelf).isEmpty())
+        assertTrue(requests().any { it.target == "/v1/works/w-1/metadata" })
+    }
 
     @Test
     fun `a fresh device names its whole catalog in one run and asks once where it stands`() =

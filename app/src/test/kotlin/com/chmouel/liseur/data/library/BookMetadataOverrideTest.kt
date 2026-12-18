@@ -141,7 +141,8 @@ class BookMetadataOverrideTest {
         )
 
         val overridden = db.bookDao().getByUrl(url)!!
-        assertEquals("", overridden.title)
+        assertEquals("Catalog title updated", overridden.title)
+        assertEquals("", overridden.userTitle)
         assertNull(overridden.author)
         assertTrue(overridden.titleOverridden)
         assertTrue(overridden.authorOverridden)

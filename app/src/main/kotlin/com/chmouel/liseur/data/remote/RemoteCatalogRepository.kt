@@ -1218,7 +1218,7 @@ internal fun mergeCatalogEntry(
         indexOverridden = indexOverridden,
         source = series,
     )
-    val effectiveTitle = if (book.titleOverridden) book.userTitle.orEmpty() else remote.title
+    val effectiveTitle = book.userTitle?.takeIf { book.titleOverridden && it.isNotEmpty() } ?: remote.title
     val effectiveAuthor = if (book.authorOverridden) {
         book.userAuthor?.ifEmpty { null }
     } else {
