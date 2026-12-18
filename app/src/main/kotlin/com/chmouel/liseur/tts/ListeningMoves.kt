@@ -15,6 +15,7 @@ internal class ListeningMoves(
 ) {
     private var pausedAt: Long? = null
     private var expiry: Job? = null
+    private var undoExpiresAt: Long? = null
     private var returnTo: (() -> Unit)? = null
     private val available = MutableStateFlow(false)
     val canUndo = available.asStateFlow()
@@ -30,26 +31,61 @@ internal class ListeningMoves(
     fun shouldRewind(): Boolean = pausedAt?.let { now() - it >= 60_000 } == true
 
     fun offer(action: () -> Unit) {
-        expiry?.cancel()
         returnTo = action
+        undoExpiresAt = now() + UNDO_WINDOW_MS
         available.value = true
-        expiry = scope.launch {
-            delay(10_000)
-            returnTo = null
-            available.value = false
-        }
+        scheduleExpiry()
     }
 
     fun undo() {
+        refresh()
         val restore = returnTo ?: return
         clear()
         restore()
     }
 
+    /** Rechecks the undo deadline when the player returns after device sleep. */
+    fun refresh() {
+        val deadline = undoExpiresAt ?: return
+        if (now() >= deadline) {
+            expire()
+        } else {
+            available.value = returnTo != null
+            scheduleExpiry()
+        }
+    }
+
     fun clear() {
         moved()
         expiry?.cancel()
+        expiry = null
+        undoExpiresAt = null
         returnTo = null
         available.value = false
+    }
+
+    private fun scheduleExpiry() {
+        expiry?.cancel()
+        val deadline = undoExpiresAt ?: return
+        expiry = scope.launch {
+            while (undoExpiresAt == deadline) {
+                val remaining = deadline - now()
+                if (remaining <= 0) break
+                delay(remaining)
+            }
+            if (undoExpiresAt == deadline && now() >= deadline) expire()
+        }
+    }
+
+    private fun expire() {
+        expiry?.cancel()
+        expiry = null
+        undoExpiresAt = null
+        returnTo = null
+        available.value = false
+    }
+
+    private companion object {
+        const val UNDO_WINDOW_MS = 10_000L
     }
 }

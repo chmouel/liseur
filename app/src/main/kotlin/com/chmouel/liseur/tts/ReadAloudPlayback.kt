@@ -302,6 +302,7 @@ class ReadAloudPlayback(
         val navigator = mutableNavigator.value
         pendingSkipOrigin = navigator?.location?.value?.utteranceLocator
         navigator?.skipToNextUtterance()
+        resumeAfterSkipIfNeeded(navigator)
     }
 
     fun skipToPrevious() {
@@ -310,6 +311,16 @@ class ReadAloudPlayback(
         val navigator = mutableNavigator.value
         pendingSkipOrigin = navigator?.location?.value?.utteranceLocator
         navigator?.skipToPreviousUtterance()
+        resumeAfterSkipIfNeeded(navigator)
+    }
+
+    private fun resumeAfterSkipIfNeeded(navigator: SpeechNavigator?) {
+        if (!playRequested || navigator == null || navigator.playback.value.playWhenReady) return
+        scope.launch {
+            landing.withLock {
+                if (!closed && playRequested && mutableNavigator.value === navigator) navigator.play()
+            }
+        }
     }
 
     fun close() {
