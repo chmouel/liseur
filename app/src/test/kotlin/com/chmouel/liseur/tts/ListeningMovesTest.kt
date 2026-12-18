@@ -20,6 +20,9 @@ class ListeningMovesTest {
         moves.paused()
         advanceTimeBy(60_000)
         assertTrue(moves.shouldRewind())
+        // Cancelling the resource check leaves the pause in place until playback actually moves.
+        assertTrue(moves.shouldRewind())
+        moves.moved()
         assertFalse(moves.shouldRewind())
         moves.paused()
         advanceTimeBy(70_000)

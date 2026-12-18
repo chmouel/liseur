@@ -32,7 +32,8 @@ class SpokenBookmarkTest {
         val mark = session.spokenBookmark()!!
         assertEquals("Second.", mark.text.highlight)
         assertEquals("First. ", mark.text.before)
-        assertEquals(place.locations, mark.locations)
+        assertEquals(true, mark.isSpokenBookmark)
+        assertEquals(place.locations, mark.withoutListeningMetadata().locations)
         assertNull(mark.audioTime())
         assertNull(session.copy(translated = true).spokenBookmark())
         assertNull(session.copy(utterance = null).spokenBookmark())
@@ -55,7 +56,7 @@ class SpokenBookmarkTest {
         val restored = Locator.fromJSON(mark.toJSON())!!
         assertEquals(31_456L, restored.audioTime("edition"))
         assertNull(restored.audioTime("another"))
-        assertNull(restored.withoutAudioTime().audioTime())
-        assertEquals("Second.", restored.withoutAudioTime().text.highlight)
+        assertNull(restored.withoutListeningMetadata().audioTime())
+        assertEquals("Second.", restored.withoutListeningMetadata().text.highlight)
     }
 }

@@ -97,6 +97,7 @@ import com.chmouel.liseur.domain.SeriesExtras
 import com.chmouel.liseur.domain.seriesIdForExtras
 import com.chmouel.liseur.domain.DictionaryUrl
 import com.chmouel.liseur.domain.exportNotebookMarkdown
+import com.chmouel.liseur.readaloud.isSpokenBookmark
 import com.chmouel.liseur.reader.annotations.SelectionActionLayout
 import com.chmouel.liseur.reader.annotations.BookOrbitAnnotationImport
 import com.chmouel.liseur.reader.annotations.HighlightPalette
@@ -3251,6 +3252,7 @@ class ReaderViewModel(
                 marks
                     .filter { it.kind == AnnotationKind.BOOKMARK.name }
                     .map { it to it.locator() }
+                    .filterNot { (_, place) -> place?.isSpokenBookmark == true }
             }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 

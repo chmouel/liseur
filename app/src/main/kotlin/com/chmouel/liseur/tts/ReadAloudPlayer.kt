@@ -154,7 +154,9 @@ internal fun ReadAloudPlayer(
     // From the tap, before the session exists: the voice is already on its way.
     val starting = startingBook == bookId && here == null && asking == null
     val height = LocalConfiguration.current.screenHeightDp
-    var expanded by remember(bookId, height < 540) { mutableStateOf(height >= 540) }
+    var expandedHere by remember(bookId, height < 540) { mutableStateOf(height >= 540) }
+    var expandedAway by remember(bookId, away) { mutableStateOf(true) }
+    val expanded = if (away) expandedAway else expandedHere
     var wholeBook by rememberSaveable(bookId, here?.audiobook?.recording?.downloadKey) { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     // Opened from a problem, with no session to read on in: it saves the
@@ -270,7 +272,7 @@ internal fun ReadAloudPlayer(
                     val audio = here?.audiobook
                     val moves = narration?.listeningMoves
                     if (moves != null && moves.canUndo.collectAsStateWithLifecycle().value) {
-                        Box(Modifier.align(Alignment.CenterHorizontally)) {
+                        Box(Modifier.align(Alignment.CenterHorizontally).semantics { liveRegion = LiveRegionMode.Polite }) {
                             val undo = stringResource(R.string.undo)
                             TextControlButton(undo, moves::undo) {
                                 Text(undo, style = MaterialTheme.typography.labelLarge)
@@ -305,9 +307,11 @@ internal fun ReadAloudPlayer(
                                 AudiobookScrubber(audio, speed, wholeBook) { wholeBook = !wholeBook }
                             } else {
                                 here?.utterance?.locations?.progression?.let {
+                                    val label = stringResource(R.string.footer_field_percent_chapter)
                                     LinearProgressIndicator(
                                         progress = { it.toFloat().coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+                                            .semantics { contentDescription = label },
                                         color = LocalContentColor.current,
                                         trackColor = LocalContentColor.current.copy(alpha = 0.2f),
                                         drawStopIndicator = {},
@@ -335,7 +339,9 @@ internal fun ReadAloudPlayer(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                     ) {
-                        ControlButton({ expanded = !expanded }) {
+                        ControlButton({
+                            if (away) expandedAway = !expanded else expandedHere = !expanded
+                        }) {
                             Icon(
                                 if (expanded) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
                                 stringResource(if (expanded) R.string.annotation_show_less else R.string.annotation_show_more),

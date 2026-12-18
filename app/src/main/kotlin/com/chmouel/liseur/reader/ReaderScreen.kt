@@ -158,7 +158,7 @@ import com.chmouel.liseur.data.db.BookAnnotation
 import com.chmouel.liseur.data.settings.BrightnessSlot
 import com.chmouel.liseur.data.settings.DefinitionTarget
 import com.chmouel.liseur.data.settings.brightnessSlotFor
-import com.chmouel.liseur.readaloud.withoutAudioTime
+import com.chmouel.liseur.readaloud.withoutListeningMetadata
 import com.chmouel.liseur.reader.annotations.BookmarkRibbon
 import com.chmouel.liseur.reader.annotations.DECORATION_GROUP
 import com.chmouel.liseur.reader.annotations.HighlightPalette
@@ -4922,7 +4922,9 @@ internal fun ReaderScreen(
         // (#223). The scrubber takes the same inset inside its own
         // paper instead, so the panel reaches the edge while its
         // controls stay where they are.
-        val scrubberShown = !showingEnd && !focusReadingActive && chromeVisible && progress != null
+        // On short screens the two panels together would cover the playback controls.
+        val scrubberShown = !showingEnd && !focusReadingActive && chromeVisible && progress != null &&
+            (listening == null || LocalConfiguration.current.screenHeightDp >= 540)
         val tabletopBottomModifier = if (
             foldPosture is ReaderFoldPosture.Tabletop &&
             foldPosture.bottomPaneHeightPx > 0
@@ -6760,7 +6762,7 @@ internal fun ReaderScreen(
                         } else {
                             onProgressAction.onJump()
                             readAloud?.seekBookmark(place)
-                            navigateLater(place.withoutAudioTime(), NavigatorPositionEvent.LOCAL_JUMP)
+                            navigateLater(place.withoutListeningMetadata(), NavigatorPositionEvent.LOCAL_JUMP)
                         }
                     },
                 )
