@@ -87,6 +87,7 @@ class OpenBookHandle internal constructor(
     var ownership: Long = 0
         private set
 
+    @Volatile
     internal var lastListeningSyncAt = 0L
 
     /** Read-aloud takes the place over; returns the generation it holds. */
