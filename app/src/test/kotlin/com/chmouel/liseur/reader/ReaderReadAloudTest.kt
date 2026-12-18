@@ -416,4 +416,20 @@ class ReaderReadAloudTest {
         assertFalse(readAloud.seekBookmark(utterance))
         assertEquals(listOf(25_000L), sought)
     }
+
+    @Test
+    fun `paused spoken bookmark navigation persists its page position`() {
+        assertEquals(
+            NavigatorPositionEvent.LOCAL_JUMP,
+            spokenBookmarkNavigationEvent(alignedAudioCue = true, listeningPlaying = false),
+        )
+        assertEquals(
+            NavigatorPositionEvent.TTS_FOLLOW,
+            spokenBookmarkNavigationEvent(alignedAudioCue = true, listeningPlaying = true),
+        )
+        assertEquals(
+            NavigatorPositionEvent.LOCAL_JUMP,
+            spokenBookmarkNavigationEvent(alignedAudioCue = false, listeningPlaying = true),
+        )
+    }
 }

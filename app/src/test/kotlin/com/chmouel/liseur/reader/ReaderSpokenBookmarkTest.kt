@@ -146,6 +146,7 @@ class ReaderSpokenBookmarkTest {
 
             // Saving a spoken bookmark does not mark the page as bookmarked.
             reader.bookmarkSpoken(spoken)
+            reader.bookmarkSpoken(spoken)
             withTimeout(5_000) { reader.annotations.first { it.size == 1 } }
             assertFalse(reader.bookmarked.value)
             assertTrue(reader.annotations.value.single().locator()?.isSpokenBookmark == true)

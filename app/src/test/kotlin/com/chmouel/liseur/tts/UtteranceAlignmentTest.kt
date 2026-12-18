@@ -37,6 +37,7 @@ class UtteranceAlignmentTest {
     }
 
     @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun aStepThatNeverArrivesGivesUp() = runTest {
         val location = MutableStateFlow(0)
         var skips = 0
@@ -50,6 +51,28 @@ class UtteranceAlignmentTest {
         assertFalse(found)
         assertEquals(1, skips)
         assertEquals(2_000, testScheduler.currentTime)
+    }
+
+    @Test
+    fun stopsSteppingWhenANewerMoveReplacesTheAlignment() = runTest {
+        val location = MutableStateFlow(0)
+        var wanted = true
+        var skips = 0
+        val found = alignUtterance(
+            location = location,
+            hasNext = { true },
+            skipToNext = {
+                skips++
+                wanted = false
+                location.value++
+            },
+            matches = { it == 3 },
+            stillWanted = { wanted },
+        )
+
+        assertFalse(found)
+        assertEquals(1, skips)
+        assertEquals(1, location.value)
     }
 
     @Test

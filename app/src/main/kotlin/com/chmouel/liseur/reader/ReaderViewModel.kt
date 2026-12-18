@@ -3201,7 +3201,18 @@ class ReaderViewModel(
         val mark = annotation(prepared, AnnotationKind.BOOKMARK)
         val target = mark.locator() ?: prepared
         if (annotations.value.any { it.kind == mark.kind && it.locator() == target }) return
-        save(mark)
+        if (!pendingSpokenBookmarks.add(target)) return
+        val job = save(mark)
+        job.invokeOnCompletion { failure ->
+            if (failure != null) {
+                pendingSpokenBookmarks.remove(target)
+            } else {
+                viewModelScope.launch {
+                    annotations.first { marks -> marks.any { it.kind == mark.kind && it.locator() == target } }
+                    pendingSpokenBookmarks.remove(target)
+                }
+            }
+        }
     }
 
     /** Puts a bookmark on the current page, or takes it off again. */
@@ -3343,6 +3354,7 @@ class ReaderViewModel(
         )
 
     private val pendingAnnotationSaves = java.util.concurrent.ConcurrentHashMap<String, Job>()
+    private val pendingSpokenBookmarks = java.util.concurrent.ConcurrentHashMap.newKeySet<Locator>()
 
     /**
      * Writes a mark, stamping when it changed.
@@ -3354,7 +3366,7 @@ class ReaderViewModel(
      * every interrupted send would look like a conflict. Microseconds,
      * which is the precision the server compares at.
      */
-    private fun save(annotation: BookAnnotation, bookOrbitUpdateId: String? = null) {
+    private fun save(annotation: BookAnnotation, bookOrbitUpdateId: String? = null): Job {
         val stamped = annotation.copy(updatedAt = System.currentTimeMillis() * 1000)
         val job = viewModelScope.launch {
             val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
@@ -3372,6 +3384,7 @@ class ReaderViewModel(
         // on this job to be sure the Room write has committed first.
         pendingAnnotationSaves[stamped.id] = job
         job.invokeOnCompletion { pendingAnnotationSaves.remove(stamped.id, job) }
+        return job
     }
 
     internal fun pushAnnotationToBookOrbit(
