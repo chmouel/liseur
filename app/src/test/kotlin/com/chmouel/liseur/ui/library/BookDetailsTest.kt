@@ -15,6 +15,7 @@ import com.chmouel.liseur.domain.ContributorRoles
 import com.chmouel.liseur.domain.FinishedOverride
 import com.chmouel.liseur.domain.Identifier
 import com.chmouel.liseur.domain.MetadataSnapshot
+import com.chmouel.liseur.reader.ListeningRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +24,15 @@ import org.junit.Test
 import java.util.Locale
 
 class BookDetailsTest {
+    @Test
+    fun listeningPrefersThisBooksSessionOverAnOlderRecording() {
+        assertEquals(ListeningRequest.Resume, detailsListeningRequest("a", "a", false, "recording"))
+        assertEquals(ListeningRequest.Resume, detailsListeningRequest("a", null, true, "recording"))
+        assertEquals(ListeningRequest.Audiobook("recording"), detailsListeningRequest("a", null, false, "recording"))
+        assertEquals(ListeningRequest.Start, detailsListeningRequest("a", "b", false, null))
+        assertEquals(ListeningRequest.Start, detailsListeningRequest("a", null, false, null))
+    }
+
     @Test
     fun provenanceComesFromTheRowNotTheConnectedServer() {
         assertEquals(BookProvenance.Server(ServerKind.KOMGA), BookProvenance.of("komga:abc", null))

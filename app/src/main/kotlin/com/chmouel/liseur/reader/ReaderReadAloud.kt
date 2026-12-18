@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader
 
+import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.readaloud.audioTime
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
@@ -7,7 +8,14 @@ import com.chmouel.liseur.translate.SentenceTranslations
 import com.chmouel.liseur.tts.SpeechTranslation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.r2.shared.publication.Locator
+
+sealed interface ListeningRequest {
+    data object Start : ListeningRequest
+    data object Resume : ListeningRequest
+    data class Audiobook(val downloadKey: String) : ListeningRequest
+}
 
 /** What the reader screen needs to read its book aloud. */
 class ReaderReadAloud(
@@ -32,11 +40,20 @@ class ReaderReadAloud(
     val continueListening: suspend () -> Unit = {},
     /** Emits when read aloud is unblocked by any BookOrbit choice or catch-up. */
     val unblocked: Flow<Unit> = flowOf(Unit),
-    val recordings: () -> Flow<List<com.chmouel.liseur.data.remote.Recording>> = { flowOf(emptyList()) },
-    val restoreTime: suspend (com.chmouel.liseur.data.remote.Recording) -> Long? = { null },
-    val resumeTime: (com.chmouel.liseur.data.remote.Recording) -> Long? = { null },
+    val listeningRequest: ListeningRequest? = null,
+    val recordings: () -> Flow<List<Recording>> = { flowOf(emptyList()) },
+    val restoreTime: suspend (Recording) -> Long? = { null },
+    val resumeTime: (Recording) -> Long? = { null },
     val startRecording: (com.chmouel.liseur.audiobook.AudioStart) -> Unit = {},
 )
+
+/** Only an explicit resume may use a recording's saved time after the page has moved. */
+internal suspend fun ReaderReadAloud.openingTime(recording: Recording, requested: ListeningRequest.Audiobook?): Long? =
+    when {
+        requested == null -> restoreTime(recording)
+        requested.downloadKey == recording.downloadKey -> resumeTime(recording)
+        else -> null
+    }
 
 /**
  * Defers [consumeResume] while a BookOrbit choice or catch-up blocks read aloud,
@@ -53,6 +70,22 @@ internal suspend fun continueListeningWhenUnblocked(
     consumeResume()
     if (resumeRequested && resumeIfPaused()) return
     restorePaused(resumeRequested)
+}
+
+/** An ungated first opening can still be waiting for Readium to lay out the document. */
+internal suspend fun awaitOpeningPlace(
+    awaitRest: suspend () -> Unit,
+    wanted: () -> Boolean,
+    capture: suspend () -> Locator?,
+    settle: suspend () -> Unit,
+): Locator? = withTimeoutOrNull(10_000L) {
+    awaitRest()
+    var place: Locator? = null
+    while (place == null && wanted()) {
+        place = capture()
+        if (place == null) settle()
+    }
+    place?.takeIf { wanted() }
 }
 
 internal fun readAloudStartLocator(selected: Locator, original: Locator?, translated: Boolean): Locator =

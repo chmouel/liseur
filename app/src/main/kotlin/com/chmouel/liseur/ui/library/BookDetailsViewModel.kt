@@ -29,7 +29,9 @@ import com.chmouel.liseur.domain.MetadataSnapshot
 import com.chmouel.liseur.domain.MetadataSource
 import com.chmouel.liseur.domain.resolveMetadata
 import com.chmouel.liseur.domain.validPageCount
+import com.chmouel.liseur.readaloud.PausedReadAloud
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -70,6 +72,7 @@ data class BookDetails(
     val liseurSyncConfigured: Boolean = false,
     /** Description from catalog/file before any user override, for showing/resetting in the editor. */
     val sourceDescription: String? = null,
+    val pausedReadAloud: Boolean = false,
 )
 
 /**
@@ -90,6 +93,7 @@ class BookDetailsViewModel(
     private val evaluationDao: com.chmouel.liseur.data.db.BookEvaluationDao? = null,
     private val metadataOverrides: BookMetadataOverrideRepository? = null,
     private val requestSync: (String) -> Unit = {},
+    private val pausedListening: Flow<PausedReadAloud?> = flowOf(null),
 ) : ViewModel() {
     fun details(bookUrl: String): StateFlow<BookDetailsUiState> {
         val book = bookDao.observeByUrl(bookUrl)
@@ -131,7 +135,7 @@ class BookDetailsViewModel(
                 .distinctUntilChanged()
         val reading =
             combine(
-                progressDao.observe(bookUrl),
+                combine(progressDao.observe(bookUrl), pausedListening, ::Pair),
                 annotationDao.observeMarkCount(bookUrl),
                 identityDao.observeFingerprint(bookUrl),
                 ::Triple,
@@ -139,7 +143,8 @@ class BookDetailsViewModel(
         val place = combine(folder, formats, ::Pair)
         val personal = combine(reading, evaluation, liseurSyncConfigured, ::Triple)
         return combine(book, metadata, place, personal) { current, resolved, (folderName, offered), (readingState, evaluations, evaluationSync) ->
-            val (progress, notes, print) = readingState
+            val (position, notes, print) = readingState
+            val (progress, paused) = position
             if (current == null) {
                 BookDetailsUiState.Gone
             } else {
@@ -160,6 +165,8 @@ class BookDetailsViewModel(
                         provenance = BookProvenance.of(current.url, current.source),
                         folderName = folderName,
                         progression = progress?.totalProgression,
+                        pausedReadAloud = paused?.bookId == bookUrl &&
+                            paused.revision == progress?.positionRevision && paused.positionJson == progress.locatorJson,
                         override = progress?.override ?: FinishedOverride.NONE,
                         annotations = notes,
                         fingerprint = currentFingerprint(current, print),
@@ -235,6 +242,7 @@ class BookDetailsViewModel(
                         bookDao = database.bookDao(),
                         metadataDao = database.bookMetadataDao(),
                         progressDao = database.readingProgressDao(),
+                        pausedListening = application.container.pausedListening.record,
                         annotationDao = database.annotationDao(),
                         identityDao = database.workIdentityDao(),
                         remoteServerDao = database.remoteServerDao(),

@@ -43,6 +43,20 @@ class AudioStorageTest {
         assertEquals(202619L, storage.resume(audio))
     }
 
+    @Test fun resumesOnlyAnUnambiguousRecording() {
+        val first = recording()
+        val second = recording(revision = "second")
+        val recordings = listOf(first, second)
+        assertNull(storage.resumableRecording(recordings))
+        storage.save(first, 10_000L, null, null)
+        storage.dismiss()
+        assertEquals(first, storage.resumableRecording(recordings))
+        storage.save(second, 20_000L, null, null)
+        assertEquals(second, storage.resumableRecording(recordings))
+        storage.dismiss()
+        assertNull(storage.resumableRecording(recordings))
+    }
+
     @Test fun accountRekeyKeepsResumeAndDisconnectDropsIt() = runBlocking {
         storage.save(recording(), 2100L, 3L, null)
         storage.rekey("alice", "alice-id")

@@ -2527,11 +2527,6 @@ internal fun ReaderScreen(
     val audioDocument = remember(navigator) { navigator?.let(::AudioDocument) }
     fun activeAudioPassage() =
         audioNow?.takeUnless { pageTranslated || focusReadingActiveNow }?.passage?.value
-    val audioAction = audiobookAction(readAloud, audioDocument, reflowableText && !pageTranslated && !focusReadingActive, { gate.isGated }) {
-        autoScrollArmed = false
-        chromeVisible = false
-        followDetached = false
-    }
     AudioHighlights(
         audioDocument, audio?.takeUnless { pageTranslated || focusReadingActive }, layoutGeneration, eInk,
         onOffscreen = { landing ->
@@ -3013,18 +3008,6 @@ internal fun ReaderScreen(
         }
     }
 
-    // Closed while paused reading aloud, or opened from the shelf to carry on
-    // listening: what is left of that listening comes back once the page has landed.
-    LaunchedEffect(navigator, readAloudConfigured) {
-        navigator ?: return@LaunchedEffect
-        val reading = readAloud ?: return@LaunchedEffect
-        if (!readAloudFeature.isAvailable || !readAloudConfigured) return@LaunchedEffect
-        reading.unblocked.collect {
-            while (gate.isGated) delay(READ_ALOUD_CAPTURE_WAIT_MS)
-            if (!pageTranslated) reading.continueListening()
-        }
-    }
-
     // The book's words go back on the page in the effect below.
     fun stopTranslatingPage() {
         pageTranslationStarts.incrementAndGet()
@@ -3096,6 +3079,56 @@ internal fun ReaderScreen(
         )
     }
 
+    // The first sentence on screen, measured on the words shown now.
+    suspend fun placeOnScreen(nav: EpubNavigatorFragment): Locator? =
+        if (effectiveScrollingNow) scrolledPlace(nav) else capture(nav, nav.currentLocator.value)
+
+    suspend fun readPageAloud(reading: ReaderReadAloud, opening: Boolean) {
+        returnRequested = false
+        val nav = navigatorNow ?: return
+        val attempt = pageTranslationStarts.get()
+        fun current() = navigatorNow === nav && pageTranslationStarts.get() == attempt
+        val captured = if (opening) {
+            awaitOpeningPlace(
+                awaitRest = { awaitPageAtRest(nav) },
+                wanted = ::current,
+                capture = { if (reflow.active) null else placeOnScreen(nav) },
+                settle = { settleLayout() },
+            )
+        } else {
+            placeOnScreen(nav)
+        }
+        if (!current()) return
+        if (captured == null) {
+            if (opening) Toast.makeText(context, R.string.read_aloud_notice_unavailable, Toast.LENGTH_SHORT).show()
+            return
+        }
+        startReadAloudFromHere(reading) { SpokenPassage.startingPoint(nav, captured) }
+    }
+
+    val pageReader = readAloud?.takeIf { readAloudFeature.isAvailable && reflowableText }
+    val readAloudFromHere: (() -> Unit)? = pageReader?.let { reading ->
+        { effectScope.launch(start = CoroutineStart.UNDISPATCHED) { readPageAloud(reading, opening = false) } }
+    }
+
+    var translationResolved by remember(navigator) { mutableStateOf(false) }
+    val audioAction = audiobookAction(
+        readAloud, audioDocument, reflowableText && !pageTranslated && !focusReadingActive, { gate.isGated },
+        translationResolved = translationResolved,
+        onSpeak = {
+            chromeVisible = false
+            when {
+                pageReader == null -> Toast.makeText(context, R.string.read_aloud_notice_unavailable, Toast.LENGTH_SHORT).show()
+                !readAloudConfigured -> readAloudSetup = true
+                else -> readPageAloud(pageReader, opening = true)
+            }
+        },
+    ) {
+        autoScrollArmed = false
+        chromeVisible = false
+        followDetached = false
+    }
+
     fun narrate(dismiss: (() -> Unit)? = null, speak: () -> Unit) {
         if (audioAction == null) {
             dismiss?.invoke()
@@ -3106,36 +3139,6 @@ internal fun ReaderScreen(
             }
         }
     }
-
-    // Reading the page in front aloud from where the reader is, which the
-    // menu's item and the player's both do: it replaces a session with one
-    // starting here.
-    val readAloudFromHere: (() -> Unit)? = readAloud
-        ?.takeIf { readAloudFeature.isAvailable && reflowableText }
-        ?.let { reading ->
-            {
-                // Reading on from here answers any ask for the voice's page.
-                returnRequested = false
-                val attempt = pageTranslationStarts.get()
-                effectScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    val nav = navigatorNow ?: return@launch
-                    val captured = if (effectiveScrollingNow) {
-                        scrolledPlace(nav) ?: return@launch
-                    } else {
-                        capture(nav, nav.currentLocator.value)
-                    }
-                    if (
-                        pageTranslationStarts.get() != attempt ||
-                        navigatorNow !== nav
-                    ) {
-                        return@launch
-                    }
-                    startReadAloudFromHere(reading) {
-                        SpokenPassage.startingPoint(nav, captured)
-                    }
-                }
-            }
-        }
 
     // Starts standalone Focus Reading from the current page.
     // Disabled while page translation is active because FocusReadingCursor
@@ -3245,10 +3248,6 @@ internal fun ReaderScreen(
         effectScope.launch { startTranslatingPage(nav, selection, source, target) }
     }
 
-    // The first sentence on screen, measured on the words shown now.
-    suspend fun placeOnScreen(nav: EpubNavigatorFragment): Locator? =
-        if (effectiveScrollingNow) scrolledPlace(nav) else capture(nav, nav.currentLocator.value)
-
     /**
      * The run's languages, service or model changed from its bar: [save]
      * stores the choice, the book's words come back, and the page is
@@ -3281,69 +3280,91 @@ internal fun ReaderScreen(
     // A book left translated opens translated, once its page is where the
     // reader left it. Only until something else starts or stops a run on
     // this screen: from then on that is what the reader asked for.
-    LaunchedEffect(navigator) {
-        val nav = navigator ?: return@LaunchedEffect
-        if (!reflowableText || pageTranslationStarts.get() != 0) return@LaunchedEffect
-        val mode = pageTranslationModes.saved() ?: return@LaunchedEffect
+    suspend fun restorePageTranslation(nav: EpubNavigatorFragment) {
+        if (!reflowableText || pageTranslationStarts.get() != 0) return
+        val mode = pageTranslationModes.saved() ?: return
         translationMarked = true
         // Read aloud, already on in the book's own words, asked for them.
         // Read in translation, the page shows what the voice says again.
         if (listeningNow && !listeningTranslatedNow) {
             stopTranslatingBook()
-            return@LaunchedEffect
+            return
         }
         fun wanted() = pageTranslationStarts.get() == 0 && navigatorNow === nav && !(listeningNow && !listeningTranslatedNow)
         // The gate opening means the restore may go on, not that the page is ready.
         while (gate.isGated) settleLayout()
-        val start = withTimeoutOrNull<Locator?>(TRANSLATION_RESUME_WAIT_MS) {
-            awaitPageAtRest(nav)
-            var place: Locator? = null
-            while (place == null) {
-                while (reflow.active) settleLayout()
-                if (!wanted()) return@withTimeoutOrNull null
-                // Scrolled, the navigator's own locator lags behind the page.
-                place = if (effectiveScrollingNow) scrolledPlace(nav) else nav.currentLocator.value
-                if (place == null) settleLayout()
-            }
-            place
-        } ?: return@LaunchedEffect
-        if (!wanted()) return@LaunchedEffect
+        val start = awaitOpeningPlace(
+            awaitRest = { awaitPageAtRest(nav) },
+            wanted = ::wanted,
+            capture = {
+                when {
+                    reflow.active -> null
+                    effectiveScrollingNow -> scrolledPlace(nav)
+                    else -> nav.currentLocator.value
+                }
+            },
+            settle = { settleLayout() },
+        ) ?: return
         if (startTranslatingPage(nav, start, mode.source, mode.target)) translationResumedCue = true
     }
 
-    LaunchedEffect(translationResumedCue) {
-        if (!translationResumedCue) return@LaunchedEffect
-        val shown = chromeVisible
-        withTimeoutOrNull(TRANSLATION_RESUMED_CUE_MS) { snapshotFlow { chromeVisible }.first { it != shown } }
-        translationResumedCue = false
-    }
-
-    // Read aloud in the book's own words has a translated page give them
-    // back, and the book no longer opens translated. A start still on its
-    // way is called off either way. Read in translation, the page stays.
-    LaunchedEffect(listening != null, listening?.translated == true) {
-        if (listening == null || listening.translated) return@LaunchedEffect
-        if (pageTranslation != null || pageTranslated || translationMarked) stopTranslatingBook() else stopTranslatingPage()
-    }
-
-    val eInkPage = LocalEInk.current
-    LaunchedEffect(navigator, pageTranslation) {
-        val nav = navigator ?: return@LaunchedEffect
-        val run = pageTranslation
-        if (run != null) {
-            TranslatedPages.follow(nav, run, translatedViews, eInkPage, spokenOnPage, spokenUnmarked)
-        } else if (pageTranslated) {
-            TranslatedPages.restore(nav, translatedViews) {
-                // Measured on translated words, and maybe still in flight.
-                heldPlace.retire()
-                restoringPageTranslation = null
-                pageTranslated = false
-                pageTranslatedTurns++
-                layoutGeneration++
+    val listeningAndTranslationEffects: @Composable () -> Unit = {
+        LaunchedEffect(navigator, readAloudConfigured) {
+            navigator ?: return@LaunchedEffect
+            val reading = readAloud ?: return@LaunchedEffect
+            if (reading.listeningRequest != null && reading.listeningRequest != ListeningRequest.Resume) return@LaunchedEffect
+            if (!readAloudFeature.isAvailable || (!readAloudConfigured && listening?.audiobook == null)) return@LaunchedEffect
+            reading.unblocked.collect {
+                while (gate.isGated) delay(READ_ALOUD_CAPTURE_WAIT_MS)
+                if (!pageTranslated) reading.continueListening()
             }
         }
+
+        LaunchedEffect(navigator) {
+            val nav = navigator ?: return@LaunchedEffect
+            restorePageTranslation(nav)
+            // Starting in the original language would clear a saved translation that failed to reopen.
+            translationResolved = !translationMarked || pageTranslation != null
+            if (!translationResolved && readAloud?.listeningRequest == ListeningRequest.Start) {
+                Toast.makeText(context, R.string.read_aloud_notice_unavailable, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        LaunchedEffect(translationResumedCue) {
+            if (!translationResumedCue) return@LaunchedEffect
+            val shown = chromeVisible
+            withTimeoutOrNull(TRANSLATION_RESUMED_CUE_MS) { snapshotFlow { chromeVisible }.first { it != shown } }
+            translationResumedCue = false
+        }
+
+        // Read aloud in the book's own words has a translated page give them
+        // back, and the book no longer opens translated. A start still on its
+        // way is called off either way. Read in translation, the page stays.
+        LaunchedEffect(listening != null, listening?.translated == true) {
+            if (listening == null || listening.translated) return@LaunchedEffect
+            if (pageTranslation != null || pageTranslated || translationMarked) stopTranslatingBook() else stopTranslatingPage()
+        }
+
+        val eInkPage = LocalEInk.current
+        LaunchedEffect(navigator, pageTranslation) {
+            val nav = navigator ?: return@LaunchedEffect
+            val run = pageTranslation
+            if (run != null) {
+                TranslatedPages.follow(nav, run, translatedViews, eInkPage, spokenOnPage, spokenUnmarked)
+            } else if (pageTranslated) {
+                TranslatedPages.restore(nav, translatedViews) {
+                    // Measured on translated words, and maybe still in flight.
+                    heldPlace.retire()
+                    restoringPageTranslation = null
+                    pageTranslated = false
+                    pageTranslatedTurns++
+                    layoutGeneration++
+                }
+            }
+        }
+        DisposableEffect(Unit) { onDispose { pageTranslation?.stop() } }
     }
-    DisposableEffect(Unit) { onDispose { pageTranslation?.stop() } }
+    listeningAndTranslationEffects()
 
     // Draw the marks the reader has made over the page.
     // Off while the page is translated: they mark the book's words.
@@ -7171,9 +7192,6 @@ private const val DRAG_QUIET_MS = 300L
 
 /** How often a moving page is looked at to see whether it has stopped. */
 private const val PAGE_REST_POLL_MS = 150L
-
-/** How long a book reopened translated waits for a still page before giving up until the next one. */
-private const val TRANSLATION_RESUME_WAIT_MS = 10_000L
 
 /** How long the translation bar stays up on its own when a book reopens translated. */
 private const val TRANSLATION_RESUMED_CUE_MS = 3_500L

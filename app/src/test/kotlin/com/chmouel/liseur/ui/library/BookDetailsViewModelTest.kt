@@ -9,11 +9,13 @@ import com.chmouel.liseur.data.db.BookMetadata
 import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.domain.MetadataSnapshot
 import com.chmouel.liseur.domain.MetadataSource
+import com.chmouel.liseur.readaloud.PausedReadAloud
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -116,7 +118,7 @@ class BookDetailsViewModelTest {
     fun `stale editors cannot save to removed or replaced books`() = scenario {
         val url = "content://books/reused.epub"
         val synced = mutableListOf<String>()
-        val model = evaluationModel(synced)
+        val model = model(synced)
         val seed = Book(url = url, title = "Original", author = "Author", coverPath = null,
             source = null, addedAt = 1, lastOpenedAt = null, workId = "original", fileModifiedAt = 1)
         val replacements: List<(Book) -> Book?> = listOf(
@@ -147,7 +149,7 @@ class BookDetailsViewModelTest {
         val original = db.bookDao().getByUrl(url)!!
         db.bookDao().upsert(original.copy(title = "Corrected title", author = "Corrected author", lastOpenedAt = 2))
         val synced = mutableListOf<String>()
-        evaluationModel(synced).setEvaluation(original, "review", "Private review").join()
+        model(synced).setEvaluation(original, "review", "Private review").join()
         val saved = db.bookEvaluationDao().get(url, "review")!!
         assertEquals("Private review", saved.value)
         assertEquals("Corrected title", saved.title)
@@ -155,7 +157,28 @@ class BookDetailsViewModelTest {
         assertEquals(listOf(url), synced)
     }
 
-    private fun evaluationModel(synced: MutableList<String>) = BookDetailsViewModel(
+    @Test
+    fun pausedListeningExpiresWhenTheReaderMoves() = scenario {
+        val url = "content://books/a.epub"
+        db.bookDao().upsert(Book(url = url, title = "A", author = null, coverPath = null,
+            source = null, addedAt = 1, lastOpenedAt = 1))
+        val progress = db.readingProgressDao()
+        progress.restoreBackupPosition(url, "first", 0.1, 1, 1)
+        val place = checkNotNull(progress.get(url))
+        val paused = PausedReadAloud(url, "sentence", "voice", "en", place.positionRevision, place.locatorJson)
+        val state = model(paused = paused).details(url)
+        val collecting = launch { state.collect {} }
+        val ready = state.first { it is BookDetailsUiState.Ready } as BookDetailsUiState.Ready
+        assertEquals(true, ready.details.pausedReadAloud)
+
+        progress.restoreBackupPosition(url, "next", 0.2, 2, 2)
+        val moved = state.first { it is BookDetailsUiState.Ready && it.details.progression == 0.2 } as BookDetailsUiState.Ready
+        assertEquals(false, moved.details.pausedReadAloud)
+        collecting.cancel()
+    }
+
+    private fun model(synced: MutableList<String> = mutableListOf(), paused: PausedReadAloud? = null) = BookDetailsViewModel(
+        pausedListening = flowOf(paused),
         bookDao = db.bookDao(), metadataDao = db.bookMetadataDao(), progressDao = db.readingProgressDao(),
         annotationDao = db.annotationDao(), identityDao = db.workIdentityDao(), remoteServerDao = db.remoteServerDao(),
         folderName = { null }, inTransaction = { block -> db.withTransaction { block() } },

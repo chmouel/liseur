@@ -104,6 +104,8 @@
     <string name="clear">Effacer</string>
     <string name="continue_reading">Continuer la lecture</string>
     <string name="continue_listening">Continuer l\'écoute · %1$s</string>
+    <string name="book_details_start_listening">Commencer l\'écoute</string>
+    <string name="book_details_continue_listening">Continuer l\'écoute</string>
     <string name="empty_library_title">Votre bibliothèque est vide</string>
     <string name="empty_library_subtitle">Voici comment la remplir.</string>
     <string name="welcome_title">Commencez votre bibliothèque</string>
