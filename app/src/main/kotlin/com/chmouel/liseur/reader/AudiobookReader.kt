@@ -293,18 +293,25 @@ internal fun audiobookAction(
                 while (gated()) delay(75)
                 if (opening == ListeningRequest.Start) {
                     var options = recordings
-                    if (options.isEmpty()) {
-                        // A translation restore that failed must not hide audiobooks that arrive with the remote list.
-                        options = withTimeoutOrNull(10_000) {
-                            snapshotFlow { available }.map { it.orEmpty() }.first { it.isNotEmpty() }
-                        } ?: emptyList()
+                    if (options.isEmpty() && !translationResolved.value) {
+                        // Wait for the translation gate to decide or for late recordings, whichever first.
+                        withTimeoutOrNull(10_000) {
+                            snapshotFlow { available to translationResolved.value }
+                                .first { (list, resolved) -> !list.isNullOrEmpty() || resolved }
+                        }
+                        options = available.orEmpty()
                     }
                     when {
                         options.isNotEmpty() ->
                             request = NarrationRequest(null) { scope.launch { speakFromPage() } }
                         !translationResolved.value ->
                             Toast.makeText(context, R.string.read_aloud_notice_unavailable, Toast.LENGTH_SHORT).show()
-                        else -> speakFromPage()
+                        else -> {
+                            // The user may have started speaking themselves while we waited.
+                            if (reading.feature.session.value == null && reading.feature.starting.value == null) {
+                                speakFromPage()
+                            }
+                        }
                     }
                     restoreTried = true
                     return@repeatOnLifecycle

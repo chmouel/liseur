@@ -3120,6 +3120,9 @@ internal fun ReaderScreen(
             when {
                 pageReader == null -> Toast.makeText(context, R.string.read_aloud_notice_unavailable, Toast.LENGTH_SHORT).show()
                 !readAloudConfigured -> readAloudSetup = true
+                // A failed translation restore must not be bypassed by the chooser's voice action.
+                readAloud?.listeningRequest == ListeningRequest.Start && !translationResolved ->
+                    Toast.makeText(context, R.string.read_aloud_notice_unavailable, Toast.LENGTH_SHORT).show()
                 else -> readPageAloud(pageReader, opening = true)
             }
         },
