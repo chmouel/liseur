@@ -348,6 +348,7 @@ class ReadAloudPlayback(
                 it.href == element.href &&
                     (fallbackToElement || it.utteranceLocator.locations == element.locations)
             },
+            stillWanted = stillWanted,
             stepTimeoutMillis = stepTimeoutMillis,
             maxSteps = steps,
         )

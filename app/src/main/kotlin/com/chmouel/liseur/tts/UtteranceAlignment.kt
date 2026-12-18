@@ -196,15 +196,18 @@ suspend fun <L> alignUtterance(
     skipToNext: () -> Unit,
     matches: (L) -> Boolean,
     inScope: (L) -> Boolean = { true },
+    stillWanted: () -> Boolean = { true },
     stepTimeoutMillis: Long = 2_000,
     maxSteps: Int = 20,
 ): Boolean {
     var current = location.value
     var steps = 0
     while (true) {
+        if (!stillWanted()) return false
         if (!inScope(current)) return false
         if (matches(current)) return true
         if (steps++ >= maxSteps || !hasNext()) return false
+        if (!stillWanted()) return false
         val previous = current
         skipToNext()
         current = withTimeoutOrNull(stepTimeoutMillis) { location.first { it != previous } } ?: return false

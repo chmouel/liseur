@@ -99,3 +99,12 @@ internal fun ReaderReadAloud.seekBookmark(place: Locator): Boolean {
     audio.seek(time)
     return true
 }
+
+internal fun spokenBookmarkNavigationEvent(
+    alignedAudioCue: Boolean,
+    listeningPlaying: Boolean,
+): NavigatorPositionEvent = if (alignedAudioCue && listeningPlaying) {
+    NavigatorPositionEvent.TTS_FOLLOW
+} else {
+    NavigatorPositionEvent.LOCAL_JUMP
+}

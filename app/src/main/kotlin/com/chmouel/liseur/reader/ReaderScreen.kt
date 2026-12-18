@@ -6760,12 +6760,18 @@ internal fun ReaderScreen(
                             val soughtAudio = readAloud?.seekBookmark(place) == true
                             if (soughtAudio) {
                                 followDetached = false
-                                if (hasAlignedAudioCue(readAloudFeature, readAloud, pageTranslated, focusReadingActiveNow)) {
+                                val event = spokenBookmarkNavigationEvent(
+                                    alignedAudioCue = hasAlignedAudioCue(
+                                        readAloudFeature, readAloud, pageTranslated, focusReadingActiveNow,
+                                    ),
+                                    listeningPlaying = listeningPlaying,
+                                )
+                                if (event == NavigatorPositionEvent.TTS_FOLLOW) {
                                     returnRequestedGeneration = moves.generation()
                                     returnRequestedAppMoves = appMoves
                                     returnRequested = true
                                 } else {
-                                    navigateLater(place.withoutListeningMetadata(), NavigatorPositionEvent.TTS_FOLLOW)
+                                    navigateLater(place.withoutListeningMetadata(), event)
                                 }
                             } else {
                                 navigateLater(place.withoutListeningMetadata(), NavigatorPositionEvent.LOCAL_JUMP)
