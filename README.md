@@ -85,8 +85,19 @@ details**. Wait for **On this device** before going offline. You can
 remove the recording later and keep the EPUB and your listening position.
 
 Generate a transcript on the Sync book page to
-follow the text and start playback from a selection. The exact audio time
-is saved on this device.
+follow the text and start playback from a selection. The current playback
+position is saved on this device.
+
+Tap the section or chapter in the player to jump. With a recording, tap
+**Chapter** under the slider to seek across the whole book. **Undo** takes
+you back after a jump. After a pause of at least a minute, playback backs
+up one sentence or five seconds unless you moved while paused.
+
+Tap the bookmark in the player to save the spoken passage. Find it under
+**Bookmarks**, where you can also remove it. With an aligned audiobook,
+opening the bookmark seeks to its saved time if the same recording is
+active. Spoken bookmarks use Liseur’s bookmark list and liseur-sync.
+They are separate from page bookmarks and are not sent to BookOrbit.
 
 Vocabulary Builder keeps words from the dictionary with the passage they came
 from and drills them offline with spaced repetition, and exports to Anki.

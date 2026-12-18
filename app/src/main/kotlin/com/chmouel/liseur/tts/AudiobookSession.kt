@@ -263,6 +263,7 @@ internal class AudiobookSession(
                 val start = chapters.lastOrNull { it <= now } ?: 0L
                 seekDirect((now - 5000).coerceAtLeast(start))
             }
+            listeningMoves.moved()
             if (generation == null) generation = handle.claimForListening()
             player.play()
             update()

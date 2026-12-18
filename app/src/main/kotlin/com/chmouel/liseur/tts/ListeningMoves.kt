@@ -27,11 +27,7 @@ internal class ListeningMoves(
         pausedAt = null
     }
 
-    fun shouldRewind(): Boolean {
-        val at = pausedAt ?: return false
-        pausedAt = null
-        return now() - at >= 60_000
-    }
+    fun shouldRewind(): Boolean = pausedAt?.let { now() - it >= 60_000 } == true
 
     fun offer(action: () -> Unit) {
         expiry?.cancel()

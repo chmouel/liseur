@@ -436,16 +436,19 @@ internal class ReadAloudSession(
     override fun resume() {
         if (ended) return
         resumeWhenLanded.drop()
+        rewindCheck?.cancel()
         val rewind = listeningMoves.shouldRewind() && playback.failure.value == null
-        val move = beginMove()
+        val move = ++moves
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val current = playback.navigator.value?.location?.value
             if (rewind && current != null) {
                 val atStart = startsResource(current.utteranceLocator)
-                if (move != moves || ended) return@launch
-                if (atStart == false) playback.skipToPrevious()
+                if (ended) return@launch
+                // A manual move supersedes the rewind, but the listener still asked to play.
+                if (move == moves && atStart == false) playback.skipToPrevious()
             }
             rewindCheck = null
+            listeningMoves.moved()
             claim()
             if (playback.resume() == ReadAloudPlayback.Landing.Failed) {
                 onNotice(ReadAloudNotice.Unavailable)
