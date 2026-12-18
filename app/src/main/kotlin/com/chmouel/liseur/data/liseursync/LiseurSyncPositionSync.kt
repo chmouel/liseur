@@ -264,7 +264,7 @@ class LiseurSyncPositionSync(
             account.accountKey != identity.account || account.credentials != server.credentials
         ) return LiveRefresh()
         val completed = mutableSetOf<LiveTopic>()
-        val owed = mutableSetOf<String>()
+        val owed = mutableMapOf<String, BookSyncMode>()
         val failures = mutableMapOf<LiveTopic, SyncFailure>()
         if (LiveTopic.POSITIONS in topics) {
             val trouble = Trouble()
@@ -285,13 +285,14 @@ class LiseurSyncPositionSync(
                 val book = bookDao.getByUrl(alias.bookUrl) ?: continue
                 // An alias can be confirmed after an earlier page skipped it.
                 // Leave that seed to a book run instead of hashing or naming here.
-                if (!alias.seeded) owed += book.url
                 // A book whose place is settled can still owe a choice: a
                 // status push that failed is not retried by an unrelated
                 // sync, so this is what puts it back in the queue.
-                val stillOwed = owedStatus(account, book.url, alias) != null
-                if (reconcile(account, book to alias) is Reconciled.Owed || stillOwed) {
-                    owed += book.url
+                val statusOwed = owedStatus(account, book.url, alias) != null
+                val positionOwed = reconcile(account, book to alias) is Reconciled.Owed
+                when {
+                    !alias.seeded || statusOwed -> owed[book.url] = BookSyncMode.AUTOMATIC
+                    positionOwed -> owed[book.url] = BookSyncMode.PROGRESS
                 }
             }
             if (caughtUp && trouble.first == null) completed += LiveTopic.POSITIONS
@@ -306,7 +307,7 @@ class LiseurSyncPositionSync(
             )
             outcome?.reresolve?.forEach { (book, stale) ->
                 forAccount(account) { identityDao.deleteAliasIfStale(book, account.peerId, stale) }
-                owed += book
+                owed[book] = BookSyncMode.AUTOMATIC
             }
             outcome?.failure?.let { failures[LiveTopic.ANNOTATIONS] = it }
             if (outcome == null || (outcome.failure == null && !outcome.hasMore)) {

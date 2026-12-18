@@ -138,7 +138,7 @@ class PositionSyncCoordinatorTest {
         val run = async {
             coordinator.refreshLive(liveIdentity) { _, topics ->
                 gate.await()
-                com.chmouel.liseur.data.remote.LiveRefresh(topics, setOf("old-book"))
+                com.chmouel.liseur.data.remote.LiveRefresh(topics, mapOf("old-book" to BookSyncMode.PROGRESS))
             }
         }
         runCurrent()

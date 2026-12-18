@@ -1256,7 +1256,7 @@ class AppContainer(
             },
             coordinator = positionSync,
             reconnectOn = localNetwork.grants,
-            requestBook = ::requestBookSync,
+            requestBook = latestPositionSync::signalLive,
             reportFailure = { identity, reason ->
                 if (database.remoteServerDao().get()?.let(LiveIdentity::from) == identity) {
                     syncReporting.report(
