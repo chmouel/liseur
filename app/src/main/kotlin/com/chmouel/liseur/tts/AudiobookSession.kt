@@ -39,6 +39,7 @@ internal interface NarrationSession {
     val reader: Intent
     val ui: StateFlow<ReadAloudUi>
     val players: Flow<Player?>
+    val listeningMoves: ListeningMoves
     fun pause()
     fun resume()
     fun stop()
@@ -64,6 +65,7 @@ internal class AudiobookSession(
 ) : NarrationSession, Player.Listener {
     private val container = application.container
     private val scope = MainScope()
+    override val listeningMoves = ListeningMoves(scope)
     private val recording = request.recording
     private val tracks = recording.tracks
     private val chapters = recording.chapterStarts
@@ -193,6 +195,7 @@ internal class AudiobookSession(
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
         if (ended || reason != Player.DISCONTINUITY_REASON_SEEK) return
+        listeningMoves.moved()
         clearCapture()
         update()
         chapterEnd.onDiscontinuity(reason, position.value)
@@ -201,6 +204,15 @@ internal class AudiobookSession(
     }
 
     private fun seek(ms: Long) {
+        if (ended) return
+        val from = time()
+        listeningMoves.moved()
+        if (from == ms.coerceIn(0, tracks.duration)) return
+        listeningMoves.offer { seekDirect(from) }
+        seekDirect(ms)
+    }
+
+    private fun seekDirect(ms: Long) {
         if (ended) return
         val (index, local) = tracks.position(ms)
         player.seekTo(index, local)
@@ -246,6 +258,11 @@ internal class AudiobookSession(
                 finish(save = false)
                 return@launch
             }
+            if (listeningMoves.shouldRewind()) {
+                val now = time()
+                val start = chapters.lastOrNull { it <= now } ?: 0L
+                seekDirect((now - 5000).coerceAtLeast(start))
+            }
             if (generation == null) generation = handle.claimForListening()
             player.play()
             update()
@@ -256,6 +273,7 @@ internal class AudiobookSession(
     override fun pause() {
         if (ended) return
         resuming?.cancel()
+        if (player.isPlaying) listeningMoves.paused()
         player.pause()
         update()
         settle()

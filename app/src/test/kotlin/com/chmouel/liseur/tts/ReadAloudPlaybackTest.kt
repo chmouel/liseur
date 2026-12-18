@@ -640,6 +640,20 @@ class ReadAloudPlaybackTest {
     }
 
     @Test
+    fun undoChapterJumpRestoresTheSpokenSentenceWithoutStartingPausedPlayback() {
+        runBlocking(main) {
+            playback.start(chapterStart, target = { it.utterance == THIRD }, play = false)
+            val origin = UtteranceAnchor.of(playback.navigator.value!!.location.value)
+            val nextChapter = publication.locatorFromLink(publication.readingOrder[1])!!
+            playback.start(nextChapter, play = false)
+            assertEquals(ReadAloudPlayback.Landing.Sentence, playback.returnTo(origin) { true })
+            assertEquals(THIRD, playback.navigator.value!!.location.value.utterance)
+            assertFalse(playback.navigator.value!!.playback.value.playWhenReady)
+            assertTrue(played.isEmpty())
+        }
+    }
+
+    @Test
     fun replayingChangedDirectionWhilePausedStaysPausedOnTheSameSentence() {
         runBlocking(main) {
             playback.start(chapterStart, target = {
