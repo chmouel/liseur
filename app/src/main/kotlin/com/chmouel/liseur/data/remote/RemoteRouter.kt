@@ -119,11 +119,11 @@ class RoutedPositionSync(
     override suspend fun automaticSyncMaySkipBooks(): Boolean =
         router.positionSync()?.automaticSyncMaySkipBooks() == true
 
-    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, forceLookup = true)
+    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, BookSyncMode.LOOKUP)
 
-    override suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome =
+    override suspend fun syncBook(bookUrl: String, mode: BookSyncMode): SyncOutcome =
         if (isBrowseBook(bookUrl) && !router.maySyncBrowseBook()) SyncOutcome.NotApplicable
-        else router.positionSync()?.syncBook(bookUrl, forceLookup) ?: SyncOutcome.NotApplicable
+        else router.positionSync()?.syncBook(bookUrl, mode) ?: SyncOutcome.NotApplicable
 
     override suspend fun canSync(bookUrl: String): Boolean =
         (!isBrowseBook(bookUrl) || router.maySyncBrowseBook()) &&

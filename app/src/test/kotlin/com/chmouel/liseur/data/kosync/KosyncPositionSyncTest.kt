@@ -11,6 +11,7 @@ import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.db.recordLocal
 import com.chmouel.liseur.data.library.BookFingerprintStore
 import com.chmouel.liseur.data.library.FinishedState
+import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.DeviceIdentity
 import com.chmouel.liseur.data.remote.PreviewOutcome
 import com.chmouel.liseur.data.remote.RemoteHttp
@@ -477,7 +478,7 @@ class KosyncPositionSyncTest {
         server.enqueue(json("{}"))
 
         assertEquals(SyncOutcome.Success, sync().syncBook(BOOK))
-        assertEquals(SyncOutcome.Success, sync().syncBook(BOOK, forceLookup = false))
+        assertEquals(SyncOutcome.Success, sync().syncBook(BOOK, BookSyncMode.AUTOMATIC))
         assertEquals(1, server.requestCount)
     }
 

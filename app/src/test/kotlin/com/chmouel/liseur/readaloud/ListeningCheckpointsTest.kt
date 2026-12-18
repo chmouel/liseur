@@ -67,7 +67,7 @@ class ListeningCheckpointsTest {
         val sync = LatestPositionSync(
             scope = backgroundScope,
             request = {
-                synced += it
+                synced += it.bookUrl
                 SyncOutcome.Success
             },
             scheduleRetry = {},

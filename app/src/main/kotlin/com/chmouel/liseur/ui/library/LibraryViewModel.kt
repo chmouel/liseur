@@ -33,6 +33,7 @@ import com.chmouel.liseur.data.library.LocalLibraryRepository
 import com.chmouel.liseur.data.library.shareLatest
 import com.chmouel.liseur.data.library.fileBookInSeries
 import com.chmouel.liseur.data.library.openableUri
+import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.BookUploadRepository
 import com.chmouel.liseur.data.remote.CatalogStatus
 import com.chmouel.liseur.data.remote.RemoteAccountRepository
@@ -1709,7 +1710,7 @@ class LibraryViewModel(
         val report = finishedState.finishReporter()
         viewModelScope.launch {
             finishedState.setFinished(book.url, finished, report)
-            positionSync.request(SyncScope.Book(book.url, forceLookup = false), System.currentTimeMillis())
+            positionSync.request(SyncScope.Book(book.url, BookSyncMode.AUTOMATIC), System.currentTimeMillis())
         }
     }
 
@@ -1717,7 +1718,7 @@ class LibraryViewModel(
         val report = finishedState.finishReporter()
         viewModelScope.launch {
             finishedState.setReadingChoice(book.url, choice, report)
-            positionSync.request(SyncScope.Book(book.url, forceLookup = false), System.currentTimeMillis())
+            positionSync.request(SyncScope.Book(book.url, BookSyncMode.AUTOMATIC), System.currentTimeMillis())
         }
     }
 

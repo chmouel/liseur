@@ -52,10 +52,10 @@ class LocalNetworkGuardedSync(
     override suspend fun automaticSyncMaySkipBooks(): Boolean =
         delegate.automaticSyncMaySkipBooks()
 
-    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, forceLookup = true)
+    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, BookSyncMode.LOOKUP)
 
-    override suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome =
-        if (blocked()) refuse() else delegate.syncBook(bookUrl, forceLookup)
+    override suspend fun syncBook(bookUrl: String, mode: BookSyncMode): SyncOutcome =
+        if (blocked()) refuse() else delegate.syncBook(bookUrl, mode)
 
     /**
      * A preview is one reader asking one book a question, so it answers

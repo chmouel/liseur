@@ -1,5 +1,6 @@
 package com.chmouel.liseur.sync
 
+import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.SyncFailure
 import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.domain.FinishedOverride
@@ -59,7 +60,7 @@ class ReadingPositionPublisherTest {
         val sync = LatestPositionSync(
             scope = backgroundScope,
             request = {
-                requested += it
+                requested += it.bookUrl
                 SyncOutcome.Success
             },
             scheduleRetry = {},
@@ -73,30 +74,32 @@ class ReadingPositionPublisherTest {
     }
 
     @Test
-    fun `pages during a request collapse into one latest follow-up`() = runTest {
+    fun `pages during a request collapse into one follow-up that still covers a book edit`() = runTest {
         val first = CompletableDeferred<Unit>()
-        var requests = 0
+        val requests = mutableListOf<BookSyncMode>()
         val sync = LatestPositionSync(
             scope = backgroundScope,
             request = {
-                requests++
-                if (requests == 1) first.await()
+                requests += it.mode
+                if (requests.size == 1) first.await()
                 SyncOutcome.Success
             },
             scheduleRetry = {},
             onError = { _, error -> throw error },
         )
 
+        sync.signal("book", BookSyncMode.PROGRESS)
+        runCurrent()
+        sync.signal("book", BookSyncMode.PROGRESS)
         sync.signal("book")
+        repeat(10) { sync.signal("book", BookSyncMode.PROGRESS) }
         runCurrent()
-        repeat(10) { sync.signal("book") }
-        runCurrent()
-        assertEquals(1, requests)
+        assertEquals(listOf(BookSyncMode.PROGRESS), requests)
 
         first.complete(Unit)
         runCurrent()
 
-        assertEquals(2, requests)
+        assertEquals(listOf(BookSyncMode.PROGRESS, BookSyncMode.AUTOMATIC), requests)
     }
 
     @Test
@@ -141,8 +144,8 @@ class ReadingPositionPublisherTest {
         val sync = LatestPositionSync(
             scope = backgroundScope,
             request = {
-                requested += it
-                if (it == "one") SyncOutcome.Failure(SyncFailure.Timeout)
+                requested += it.bookUrl
+                if (it.bookUrl == "one") SyncOutcome.Failure(SyncFailure.Timeout)
                 else SyncOutcome.Success
             },
             scheduleRetry = {},
@@ -162,7 +165,7 @@ class ReadingPositionPublisherTest {
         val sync = LatestPositionSync(
             scope = backgroundScope,
             request = {
-                events += "sync:$it"
+                events += "sync:${it.bookUrl}:${it.mode}"
                 SyncOutcome.Success
             },
             scheduleRetry = {},
@@ -191,7 +194,7 @@ class ReadingPositionPublisherTest {
                 "write:0.2",
                 "refresh:book",
                 "close:book",
-                "sync:book",
+                "sync:book:PROGRESS",
             ),
             events,
         )
@@ -295,7 +298,7 @@ class ReadingPositionPublisherTest {
         val sync = LatestPositionSync(
             scope = backgroundScope,
             request = {
-                events += "sync:$it"
+                events += "sync:${it.bookUrl}:${it.mode}"
                 SyncOutcome.Success
             },
             scheduleRetry = {},
@@ -323,7 +326,7 @@ class ReadingPositionPublisherTest {
                 "refresh:book",
                 "complete:book",
                 "close:book",
-                "sync:book",
+                "sync:book:AUTOMATIC",
             ),
             events,
         )
