@@ -160,7 +160,7 @@ import androidx.navigation3.ui.defaultPredictivePopTransitionSpec
 import androidx.navigation3.ui.defaultTransitionSpec
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
-import com.chmouel.liseur.ui.navigation.LaunchStack
+import com.chmouel.liseur.ui.navigation.launchTab
 import com.chmouel.liseur.ui.navigation.MainTab
 import com.chmouel.liseur.ui.navigation.MainTabBar
 import com.chmouel.liseur.ui.navigation.MainTabsState
@@ -215,6 +215,8 @@ class MainActivity : ComponentActivity() {
     private val launchModel: LaunchViewModel by viewModels { LaunchViewModel.Factory(container) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Activity extras seed SavedStateHandle. Only restored state may supply a pending playback request.
+        intent.removeExtra(LaunchViewModel.PENDING_ACTION)
         val splash = installSplashScreen()
         splash.setKeepOnScreenCondition { deciding || launchModel.resolving.value }
         super.onCreate(savedInstanceState)
@@ -249,7 +251,8 @@ class MainActivity : ComponentActivity() {
                     colorEInk = settings.colorEInk,
                 ) {
                     LocalCrashPrompt()
-                    val resolution by launchModel.ready.collectAsStateWithLifecycle()
+                    // A task being replaced can still be STARTED when the new activity posts its shortcut.
+                    val resolution by launchModel.ready.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
                     LiseurApp(
                         settingsState,
                         launch = resolution,
@@ -275,6 +278,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.removeExtra(LaunchViewModel.PENDING_ACTION)
         setIntent(intent)
         acceptShortcut(intent)
     }
@@ -374,29 +378,6 @@ private fun LiseurApp(
     val bookFileSnackbar = remember { SnackbarHostState() }
     val bookFileModel: BookFileTransferViewModel = viewModel()
     val bookFiles = rememberBookFileActions(bookFileSnackbar, bookFileModel)
-    LaunchedEffect(launch?.request?.id) {
-        val resolved = launch ?: return@LaunchedEffect
-        val request = resolved.request
-        if (!LaunchRequests.shared.owns(request)) return@LaunchedEffect
-        val stack = launchStack(
-            if (request.target == LaunchTarget.STATS) LaunchStack.STATS else LaunchStack.LIBRARY,
-        )
-        // In one step, so the display never sees an empty stack.
-        Snapshot.withMutableSnapshot {
-            backStack.clear()
-            backStack.addAll(stack)
-            if (request.target == LaunchTarget.VOCABULARY) backStack.add(Route.Vocabulary)
-        }
-        libraryLaunchId++
-        openFreeCatalogs = false
-        if (resolved.error != null) {
-            android.widget.Toast.makeText(context, resolved.error, android.widget.Toast.LENGTH_LONG).show()
-        }
-        if (resolved.fileUrl != null && resolved.book != null) {
-            context.startActivity(ReaderActivity.intent(context, resolved.fileUrl, resolved.book.url))
-        }
-        if (request.bookUrl == null) onLaunchHandled(request)
-    }
     val scope = rememberCoroutineScope()
     val repository = remember(context) { context.container.appSettings }
     val openVocabularyPassage: (VocabularyOccurrence) -> Unit = { source ->
@@ -481,7 +462,7 @@ private fun LiseurApp(
     // keeps its two-pane list-detail layout.
     val hasSeries = libraryState.series.isNotEmpty()
     val pagerActive = libraryLayout.tabs && scaffoldDirective.maxHorizontalPartitions == 1
-    var swipeTabOverride by rememberSaveable(libraryLaunchId) { mutableStateOf<MainTab?>(null) }
+    var swipeTabOverride by rememberSaveable { mutableStateOf<MainTab?>(null) }
     val currentSwipeTab = swipeTabOverride ?: libraryTab
     val currentSwipeTabState = rememberUpdatedState(currentSwipeTab)
     val hasSeriesState = rememberUpdatedState(hasSeries)
@@ -493,12 +474,13 @@ private fun LiseurApp(
         ) { swipePageCount }
     }
 
+    val currentPagerState = rememberUpdatedState(pagerState)
     LaunchedEffect(hasSeries) {
         if (!hasSeries && currentSwipeTab == MainTab.SERIES) {
             swipeTabOverride = MainTab.LIBRARY
         }
     }
-    // If a launch/shortcut or layout change leaves Route.Stats or Route.Settings
+    // If a layout change leaves Route.Stats or Route.Settings
     // on top while the pager is active, absorb it into the pager instead.
     LaunchedEffect(pagerActive, backStack.toList()) {
         if (!pagerActive) return@LaunchedEffect
@@ -558,6 +540,29 @@ private fun LiseurApp(
             }
             else -> Unit
         }
+    }
+    LaunchedEffect(launch?.request?.id) {
+        val resolved = launch ?: return@LaunchedEffect
+        val request = resolved.request
+        if (!LaunchRequests.shared.owns(request)) return@LaunchedEffect
+        val stack = launchStack(request.target, pagerActive)
+        showLibraryTab(MainTab.LIBRARY)
+        swipeTabOverride = request.target.launchTab
+        // In one step, so the display never sees an empty stack.
+        Snapshot.withMutableSnapshot {
+            backStack.clear()
+            backStack.addAll(stack)
+        }
+        libraryLaunchId++
+        openFreeCatalogs = false
+        if (resolved.error != null) {
+            android.widget.Toast.makeText(context, resolved.error, android.widget.Toast.LENGTH_LONG).show()
+        }
+        if (resolved.fileUrl != null && resolved.book != null) {
+            val listening = ListeningRequest.Resume.takeIf { request.target == LaunchTarget.LISTEN }
+            context.startActivity(ReaderActivity.intent(context, resolved.fileUrl, resolved.book.url, listening = listening))
+        }
+        if (request.bookUrl == null) onLaunchHandled(request)
     }
     val onSwipeTabChanged: (MainTab) -> Unit = { tab ->
         swipeTabOverride = tab
@@ -833,7 +838,7 @@ private fun LiseurApp(
                                 onSwipeTabChanged(MainTab.HOME)
                             }
                             TabPager(
-                                pagerState = pagerState,
+                                pagerState = currentPagerState.value,
                                 currentTab = currentSwipeTabNow,
                                 hasSeries = hasSeriesNow,
                                 eInk = eInk,

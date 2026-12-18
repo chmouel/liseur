@@ -308,7 +308,7 @@ internal class AudiobookSession(
         container.readingPositions.afterQueuedWrites {
             if (recording.valid.first()) {
                 val revision = container.database.readingProgressDao().get(book)?.positionRevision
-                container.audioStorage.save(recording, at, revision, heard?.toJSON()?.toString())
+                container.audioStorage.save(recording, at, revision, heard?.toJSON()?.toString(), book)
             }
         }
     }

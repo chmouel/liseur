@@ -3319,7 +3319,9 @@ internal fun ReaderScreen(
             if (!readAloudFeature.isAvailable || (!readAloudConfigured && listening?.audiobook == null)) return@LaunchedEffect
             reading.unblocked.collect {
                 while (gate.isGated) delay(READ_ALOUD_CAPTURE_WAIT_MS)
-                if (!pageTranslated) reading.continueListening()
+                if (!pageTranslated || (reading.listeningRequest == ListeningRequest.Resume && listeningTranslatedNow)) {
+                    reading.continueListening()
+                }
             }
         }
 

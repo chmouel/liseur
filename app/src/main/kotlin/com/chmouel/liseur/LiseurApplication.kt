@@ -19,6 +19,7 @@ import com.chmouel.liseur.insights.foregroundProperties
 import com.chmouel.liseur.insights.installLocalCrashHandler
 import com.chmouel.liseur.sync.PositionSyncWorker
 import com.chmouel.liseur.sync.SyncScope
+import com.chmouel.liseur.ui.launch.updateListeningShortcut
 import com.chmouel.liseur.ui.settings.AppLocales
 import com.chmouel.liseur.ui.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,7 @@ class LiseurApplication : Application(), SingletonImageLoader.Factory {
         AppLocales.adoptLegacyChoice(this)
         AppLocales.applyProcessDefault(this)
         container = AppContainer(this)
+        appScope.launch { updateListeningShortcut() }
         // A restored backup brings the account with it but not the key
         // that unlocks it, so check before anything tries to use it.
         appScope.launch {

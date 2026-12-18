@@ -997,6 +997,14 @@ Static shortcuts Continue reading, Library and Reading stats, available
 before first launch, defined in `res/xml/shortcuts.xml`. The dev overlay
 targets `com.chmouel.liseur.dev` so it cannot open the production app.
 
+- Library always selects the catalogue, even when startup defaults to Home.
+  Stats selects the pager tab on a detailed phone layout and pushes a
+  route elsewhere. Only the resumed activity handles a new request.
+- Resume listening is dynamic. It targets the live session first, then a
+  saved speech pause or active audiobook checkpoint at the same reading
+  position. The private launcher activity requests playback without
+  putting book data in the shortcut. Resolve again on tap, since a pinned
+  shortcut can outlive the session.
 - Continue ignores automatic resume and the last-screen flag. It picks
   the latest eligible local book by the later of opening and reading time
   (synced reading included). Hidden, archived, unavailable, finished, or
@@ -1011,7 +1019,7 @@ targets `com.chmouel.liseur.dev` so it cannot open the production app.
   a failed save opens Library with an explicit error.
 - `ui/launch/` owns one request stream for shortcuts and widgets: latest
   wins, older async results cannot navigate. Exported `MainActivity`
-  accepts only the three fixed actions; widget book targets enter through
+  accepts fixed non-playback actions; widget book targets enter through
   unexported `WidgetLaunchActivity`, never public extras, and a
   downloaded-book widget tap opens the reader directly. Any fresh reader
   start clears a pending request and stops a late server download from

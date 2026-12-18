@@ -61,16 +61,18 @@ class LaunchViewModelTest {
     private fun model(
         flush: suspend () -> Boolean = { true },
         candidate: suspend () -> Book? = { book },
+        listening: suspend () -> Book? = { error("Unexpected listening lookup") },
         errors: (Throwable) -> Unit = { throw AssertionError(it) },
     ): LaunchViewModel = LaunchViewModel(
-        saved, requests, flush, candidate, openable = { it.openableUrl }, reportError = errors,
+        saved, requests, flush, candidate, listening, openable = { it.openableUrl }, reportError = errors,
     ).also { models.put("launch", it) }
 
     @Test
-    fun `only the three fixed actions are parsed`() {
+    fun `public shortcut actions cannot request playback`() {
         assertEquals(LaunchTarget.CONTINUE, LaunchTarget.fromAction(LaunchTarget.CONTINUE.action))
         assertEquals(LaunchTarget.LIBRARY, LaunchTarget.fromAction(LaunchTarget.LIBRARY.action))
         assertEquals(LaunchTarget.STATS, LaunchTarget.fromAction(LaunchTarget.STATS.action))
+        assertNull(LaunchTarget.fromAction(LaunchTarget.LISTEN.action))
         assertNull(LaunchTarget.fromAction(null))
         assertNull(LaunchTarget.fromAction("android.intent.action.VIEW"))
         assertNull(LaunchTarget.fromAction("stats"))
@@ -98,6 +100,26 @@ class LaunchViewModelTest {
         runCurrent()
         assertNull(model.ready.value)
         assertNull(saved.get<String>(LaunchViewModel.PENDING_ACTION))
+    }
+
+    @Test
+    fun `listening waits for pending saves and never falls back to the last book read`() = runTest {
+        val held = CompletableDeferred<Boolean>()
+        val playing = book.copy(url = "listening")
+        var target: Book? = playing
+        val model = model(flush = { held.await() }, candidate = { error("Unrelated book") }, listening = { target })
+        val request = requests.shortcut(LaunchTarget.LISTEN)
+        runCurrent()
+        assertTrue(model.resolving.value)
+        assertNull(model.ready.value)
+        held.complete(true)
+        runCurrent()
+        assertEquals(playing, model.ready.value?.book)
+        model.handled(request)
+        target = null
+        requests.shortcut(LaunchTarget.LISTEN)
+        runCurrent()
+        assertNull(model.ready.value!!.fileUrl)
     }
 
     @Test

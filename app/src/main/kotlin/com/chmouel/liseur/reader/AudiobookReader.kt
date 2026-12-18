@@ -338,7 +338,8 @@ internal fun audiobookAction(
                         if (time == reading.openingTime(rec, requested) && rec.valid.first() && !restoreTried &&
                             reading.feature.session.value?.bookId == session?.bookId && reading.feature.starting.value == null
                         ) {
-                            reading.startRecording(AudioStart(rec, timeline, time, play = requested != null))
+                            val play = requested != null || opening == ListeningRequest.Resume
+                            reading.startRecording(AudioStart(rec, timeline, time, play = play))
                             started = true
                         }
                         restoreTried = true

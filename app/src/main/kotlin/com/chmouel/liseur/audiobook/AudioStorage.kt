@@ -1,11 +1,15 @@
 package com.chmouel.liseur.audiobook
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.chmouel.liseur.data.remote.Recording
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -29,6 +33,21 @@ class AudioStorage(context: Context) {
     private fun record(key: String) = positions.getString(key, null)?.let {
         runCatching { JSONObject(it) }.getOrNull()
     }
+
+    internal data class ActiveRecording(val bookId: String, val revision: Long?)
+
+    internal val activeRecording = callbackFlow {
+        fun current(): ActiveRecording? {
+            val key = positions.getString("active", null) ?: return null
+            val saved = record(key) ?: return null
+            val book = saved.optString("book").takeIf { it.isNotBlank() } ?: return null
+            return ActiveRecording(book, saved.optLong("revision", -1).takeIf { it >= 0 })
+        }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(current()) }
+        positions.registerOnSharedPreferenceChangeListener(listener)
+        trySend(current())
+        awaitClose { positions.unregisterOnSharedPreferenceChangeListener(listener) }
+    }.distinctUntilChanged()
 
     fun resume(recording: Recording): Long? =
         record(recording.checkpointKey)?.optLong("time", -1)?.takeIf { it in 0 until recording.tracks.duration }
@@ -59,9 +78,9 @@ class AudioStorage(context: Context) {
         positions.edit().putString(key, last.put("revision", revision).toString()).apply()
     }
 
-    fun save(recording: Recording, time: Long, revision: Long?, locator: String?) {
+    fun save(recording: Recording, time: Long, revision: Long?, locator: String?, bookId: String) {
         val record = JSONObject().put("time", time).put("revision", revision)
-            .put("locator", locator).put("snapshot", recording.snapshot)
+            .put("locator", locator).put("snapshot", recording.snapshot).put("book", bookId)
         positions.edit().putString(recording.checkpointKey, record.toString())
             .putString("active", recording.checkpointKey).apply()
     }

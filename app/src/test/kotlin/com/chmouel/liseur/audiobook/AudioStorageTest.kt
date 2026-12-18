@@ -5,6 +5,7 @@ import com.chmouel.liseur.data.remote.Recording
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -31,7 +32,7 @@ class AudioStorageTest {
 
     @Test fun onlyRestoresTheSameRecordingAndReadingBaseline() {
         val audio = recording()
-        storage.save(audio, 202619L, 3L, null)
+        storage.save(audio, 202619L, 3L, null, "book")
         assertEquals(202619L, storage.restore(audio, 3L))
         assertNull(storage.restore(audio, 4L))
         assertNull(storage.restore(recording(snapshot = "new"), 3L))
@@ -43,22 +44,33 @@ class AudioStorageTest {
         assertEquals(202619L, storage.resume(audio))
     }
 
+    @Test fun activeRecordingIdentifiesOnlyTheCurrentBookAndRevision() = runBlocking {
+        val audio = recording()
+        storage.save(audio, 1000L, 3L, null, "story")
+        val reopened = AudioStorage(RuntimeEnvironment.getApplication())
+        assertEquals(AudioStorage.ActiveRecording("story", 3L), reopened.activeRecording.first())
+        storage.captured(audio, 4L)
+        assertEquals(AudioStorage.ActiveRecording("story", 4L), reopened.activeRecording.first())
+        storage.dismiss()
+        assertNull(reopened.activeRecording.first())
+    }
+
     @Test fun resumesOnlyAnUnambiguousRecording() {
         val first = recording()
         val second = recording(revision = "second")
         val recordings = listOf(first, second)
         assertNull(storage.resumableRecording(recordings))
-        storage.save(first, 10_000L, null, null)
+        storage.save(first, 10_000L, null, null, "book")
         storage.dismiss()
         assertEquals(first, storage.resumableRecording(recordings))
-        storage.save(second, 20_000L, null, null)
+        storage.save(second, 20_000L, null, null, "book")
         assertEquals(second, storage.resumableRecording(recordings))
         storage.dismiss()
         assertNull(storage.resumableRecording(recordings))
     }
 
     @Test fun accountRekeyKeepsResumeAndDisconnectDropsIt() = runBlocking {
-        storage.save(recording(), 2100L, 3L, null)
+        storage.save(recording(), 2100L, 3L, null, "book")
         storage.rekey("alice", "alice-id")
         assertNull(storage.resume(recording()))
         assertEquals(2100L, storage.restore(recording("alice-id"), 3L))
@@ -69,8 +81,8 @@ class AudioStorageTest {
     @Test fun disconnectForgetsOnlyThatAccount() = runBlocking {
         val alice = recording()
         val bob = recording("bob")
-        storage.save(alice, 900L, null, null)
-        storage.save(bob, 1200L, null, null)
+        storage.save(alice, 900L, null, null, "book")
+        storage.save(bob, 1200L, null, null, "book")
         storage.forget("alice")
         assertNull(storage.resume(alice))
         assertEquals(1200L, storage.restore(bob, null))
@@ -95,7 +107,7 @@ class AudioStorageTest {
     }
 
     @Test fun rekeyRefusesExistingDestinationEvenWithoutLocalAudio() = runBlocking {
-        storage.save(recording(), 2100L, 3L, null)
+        storage.save(recording(), 2100L, 3L, null, "book")
         val existing = storage.files.directory("alice-id", "story").resolve("snapshot")
         storage.files.save(existing, { true }) { it.resolve("0").writeText("track") }
 

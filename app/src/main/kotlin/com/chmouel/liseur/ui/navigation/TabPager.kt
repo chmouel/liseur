@@ -8,11 +8,8 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -22,7 +19,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private object TabPageNestedScroll : NestedScrollConnection {
@@ -64,37 +62,25 @@ fun TabPager(
     userScrollEnabled: Boolean = true,
     pageContent: @Composable (MainTab) -> Unit,
 ) {
-    val updatedTab by rememberUpdatedState(currentTab)
     val updatedCallback by rememberUpdatedState(onTabChanged)
-    // True while a programmatic scroll is in flight, so the settled-page
-    // collector does not echo the change back to the host.
-    var syncing by remember { mutableStateOf(false) }
-
-    LaunchedEffect(currentTab, hasSeries) {
-        val targetTab = currentTab
-        val target = targetTab.swipeIndex(hasSeries)
-        if (target >= 0 && (target != pagerState.currentPage || pagerState.currentPageOffsetFraction != 0f)) {
-            syncing = true
+    // Resolve the requested tab before observing swipes. The old settled index
+    // can mean a different tab when the Series page first appears.
+    LaunchedEffect(pagerState, currentTab, hasSeries) {
+        val target = currentTab.swipeIndex(hasSeries)
+        if (target < 0) return@LaunchedEffect
+        if (target != pagerState.currentPage || pagerState.currentPageOffsetFraction != 0f) {
             try {
                 if (eInk) pagerState.scrollToPage(target) else pagerState.animateScrollToPage(target)
-            } finally {
-                syncing = false
-                // A newer tab selection starts its own synchronization.
-                if (updatedTab == targetTab) {
-                    val actual = swipeTabAt(pagerState.settledPage, hasSeries)
-                    if (actual != targetTab) updatedCallback(actual)
-                }
+            } catch (_: CancellationException) {
+                // A drag can interrupt the animation. A newer selection cancels this effect entirely.
+                ensureActive()
             }
         }
-    }
-
-    LaunchedEffect(pagerState, hasSeries) {
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
+        snapshotFlow { if (pagerState.isScrollInProgress) null else pagerState.settledPage }
             .collect { page ->
-                if (syncing) return@collect
+                if (page == null) return@collect
                 val tab = swipeTabAt(page, hasSeries)
-                if (tab != updatedTab) updatedCallback(tab)
+                if (tab != currentTab) updatedCallback(tab)
             }
     }
 
