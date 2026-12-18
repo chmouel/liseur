@@ -25,7 +25,7 @@ data class LiveIdentity(
 
 data class LiveRefresh(
     val completed: Set<LiveTopic> = emptySet(),
-    val owedBooks: Set<String> = emptySet(),
+    val owedBooks: Map<String, BookSyncMode> = emptyMap(),
     val failures: Map<LiveTopic, SyncFailure> = emptyMap(),
 )
 

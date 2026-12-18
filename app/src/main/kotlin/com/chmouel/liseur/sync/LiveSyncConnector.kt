@@ -32,7 +32,7 @@ class LiveSyncConnector(
     accounts: Flow<RemoteServer?>,
     private val sourceFor: suspend (RemoteServer) -> LiveChanges?,
     private val coordinator: PositionSyncCoordinator,
-    private val requestBook: (String) -> Unit,
+    private val requestBook: (SyncScope.Book) -> Unit,
     reconnectOn: Flow<Long> = flowOf(0L),
     private val graceMillis: Long = 15_000,
     private val retryJitter: () -> Double = { Random.nextDouble() },
@@ -113,7 +113,7 @@ class LiveSyncConnector(
                             }
                             paused += result.failures.filterValues { !it.worthRetryingLive() }.keys
                             // Never request sync under the coordinator's turn.
-                            result.owedBooks.forEach(requestBook)
+                            result.owedBooks.forEach { (book, mode) -> requestBook(SyncScope.Book(book, mode)) }
                             result.failures.values.any { it.worthRetryingLive() }
                         } catch (cancelled: CancellationException) {
                             throw cancelled

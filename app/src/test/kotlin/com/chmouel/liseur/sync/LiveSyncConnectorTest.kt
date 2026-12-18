@@ -1,6 +1,7 @@
 package com.chmouel.liseur.sync
 
 import com.chmouel.liseur.data.db.RemoteServer
+import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.LiveChanges
 import com.chmouel.liseur.data.remote.LiveIdentity
 import com.chmouel.liseur.data.remote.LiveRefresh
@@ -16,6 +17,7 @@ import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.data.remote.SyncSnapshot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
@@ -245,7 +247,7 @@ class LiveSyncConnectorTest {
     fun `failed refresh retries without another event and book debt runs outside turn`() = runTest {
         val accounts = MutableStateFlow<RemoteServer?>(account())
         val source = Source().apply { succeeds = false }
-        val books = mutableListOf<String>()
+        val books = mutableListOf<SyncScope.Book>()
         val connector = LiveSyncConnector(
             backgroundScope, accounts, { source }, PositionSyncCoordinator(NoSync), books::add,
         )
@@ -255,11 +257,50 @@ class LiveSyncConnectorTest {
         runCurrent()
         assertEquals(listOf(setOf(LiveTopic.ANNOTATIONS)), source.refreshes)
         source.succeeds = true
-        source.owed = setOf("book")
+        source.owed = mapOf("book" to BookSyncMode.AUTOMATIC)
         advanceTimeBy(15_000)
         runCurrent()
         assertEquals(2, source.refreshes.size)
-        assertEquals(listOf("book"), books)
+        assertEquals(listOf(SyncScope.Book("book", BookSyncMode.AUTOMATIC)), books)
+    }
+
+    @Test
+    fun `a live position echo preserves the page turn deadline and only sends progress`() = runTest {
+        val requests = mutableListOf<SyncScope.Book>()
+        val latest = LatestPositionSync(
+            scope = backgroundScope,
+            request = {
+                requests += it
+                if (requests.size == 1) delay(1_000)
+                SyncOutcome.Success
+            },
+            scheduleRetry = {},
+            onError = { _, error -> throw error },
+            pageTurnWindowMs = { 2_000L },
+        )
+        val source = Source()
+        val connector = LiveSyncConnector(
+            backgroundScope, MutableStateFlow(account()), { source }, PositionSyncCoordinator(NoSync), latest::signalLive,
+        )
+        connector.foreground()
+        val page = SyncScope.Book("book", BookSyncMode.PROGRESS)
+        latest.pageTurn("book")
+        runCurrent()
+        advanceTimeBy(500)
+        latest.pageTurn("book")
+        advanceTimeBy(1_000)
+        source.owed = mapOf("book" to BookSyncMode.PROGRESS)
+        source.events.emit(setOf(LiveTopic.POSITIONS))
+        runCurrent()
+        assertEquals(listOf(setOf(LiveTopic.POSITIONS)), source.refreshes)
+        assertEquals(listOf(page), requests)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf(page, page), requests)
+
+        source.events.emit(setOf(LiveTopic.POSITIONS))
+        runCurrent()
+        assertEquals(listOf(page, page, page), requests)
     }
 
     private class Source : LiveChanges {
@@ -267,7 +308,7 @@ class LiveSyncConnectorTest {
         var closes = 0
         var succeeds = true
         var refusal: LiveStreamFailure? = null
-        var owed = emptySet<String>()
+        var owed = emptyMap<String, BookSyncMode>()
         var failures = emptyMap<LiveTopic, SyncFailure>()
         val refreshes = mutableListOf<Set<LiveTopic>>()
         val events = MutableSharedFlow<Set<LiveTopic>>()

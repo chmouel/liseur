@@ -3366,6 +3366,24 @@ class LiseurSyncPositionSyncTest {
     }
 
     @Test
+    fun `a live echo with a newer local page only owes progress`() = runTest {
+        connect(deviceId = "phone")
+        db.bookDao().upsert(local())
+        alias(deviceId = "phone")
+        db.readingProgressDao().recordLocal(LOCAL, LOCATOR, 0.4, null, "reading", NOW)
+        db.syncPeerStateDao().settle(LOCAL, peer("phone"), 1, 0.4, "reading", NOW)
+        db.readingProgressDao().recordLocal(LOCAL, LOCATOR, 0.5, null, "reading", NOW + 1)
+        server.enqueue(json("""{"ops":[${op(1, 0.4, deviceId = "phone")}]}"""))
+
+        val result = sync().refresh(
+            LiveIdentity.from(db.remoteServerDao().get()!!), setOf(LiveTopic.POSITIONS),
+        )
+
+        assertEquals(mapOf(LOCAL to BookSyncMode.PROGRESS), result.owedBooks)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `live positions leave outgoing reading and unseeded aliases to a book run`() = runTest {
         connect()
         db.bookDao().upsert(local())
@@ -3375,7 +3393,7 @@ class LiseurSyncPositionSyncTest {
         val result = sync().refresh(
             LiveIdentity.from(db.remoteServerDao().get()!!), setOf(LiveTopic.POSITIONS),
         )
-        assertEquals(setOf(LOCAL), result.owedBooks)
+        assertEquals(mapOf(LOCAL to BookSyncMode.AUTOMATIC), result.owedBooks)
         assertFalse(db.workIdentityDao().alias(LOCAL, peer())!!.seeded)
         assertEquals(1, server.requestCount)
         assertTrue(requests().single().target.startsWith("/v1/changes"))

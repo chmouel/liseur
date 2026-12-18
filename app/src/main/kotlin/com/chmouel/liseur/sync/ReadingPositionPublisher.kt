@@ -306,7 +306,9 @@ class LatestPositionSync(
     private val onError: (String, Throwable) -> Unit,
     private val pageTurnWindowMs: suspend () -> Long = { 0L },
 ) {
-    private val pageTurns = mutableMapOf<String, Job>()
+    private class PageTurnWindow(val timer: Job, var trailing: Boolean)
+
+    private val pageTurns = mutableMapOf<String, PageTurnWindow>()
     private val pending = linkedMapOf<String, BookSyncMode>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
 
@@ -329,27 +331,37 @@ class LatestPositionSync(
         if (window <= 0) return signal(bookUrl, BookSyncMode.PROGRESS)
 
         synchronized(pending) {
-            val first = pageTurns.remove(bookUrl)?.also { it.cancel() } == null
-            val trailing = !first && bookUrl !in pending
-            if (first) enqueue(bookUrl, BookSyncMode.PROGRESS)
-            pageTurns[bookUrl] = scope.launch {
+            val previous = pageTurns.remove(bookUrl)
+            previous?.timer?.cancel()
+            if (previous == null) enqueue(bookUrl, BookSyncMode.PROGRESS)
+            val timer = scope.launch {
                 delay(window)
                 synchronized(pending) {
                     if (!isActive) return@launch
-                    pageTurns.remove(bookUrl)
-                    if (trailing) enqueue(bookUrl, BookSyncMode.PROGRESS)
+                    if (pageTurns.remove(bookUrl)?.trailing == true) enqueue(bookUrl, BookSyncMode.PROGRESS)
                 }
             }
+            pageTurns[bookUrl] = PageTurnWindow(timer, previous != null && bookUrl !in pending)
+        }
+    }
+
+    /** A position echo can discover a newer page while the previous push is in flight. */
+    fun signalLive(book: SyncScope.Book) {
+        if (book.mode != BookSyncMode.PROGRESS) return signal(book.bookUrl, book.mode)
+        synchronized(pending) {
+            if (book.bookUrl in pending) return
+            val window = pageTurns[book.bookUrl]
+            if (window != null) window.trailing = true else enqueue(book.bookUrl, BookSyncMode.PROGRESS)
         }
     }
 
     fun cancelPageTurns(bookUrl: String) {
-        synchronized(pending) { pageTurns.remove(bookUrl)?.cancel() }
+        synchronized(pending) { pageTurns.remove(bookUrl)?.timer?.cancel() }
     }
 
     fun signal(bookUrl: String, mode: BookSyncMode = BookSyncMode.AUTOMATIC) {
         synchronized(pending) {
-            pageTurns.remove(bookUrl)?.cancel()
+            pageTurns.remove(bookUrl)?.timer?.cancel()
             enqueue(bookUrl, mode)
         }
     }
@@ -381,7 +393,7 @@ class LatestPositionSync(
             if (retry) {
                 // WorkManager reads the latest state and retries the whole book.
                 synchronized(pending) {
-                    pageTurns.remove(work.bookUrl)?.cancel()
+                    pageTurns.remove(work.bookUrl)?.timer?.cancel()
                     pending.remove(work.bookUrl)
                 }
                 scheduleRetry(work.bookUrl)
