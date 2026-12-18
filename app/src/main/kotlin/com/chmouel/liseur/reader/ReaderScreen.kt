@@ -3114,7 +3114,7 @@ internal fun ReaderScreen(
     var translationResolved by remember(navigator) { mutableStateOf(false) }
     val audioAction = audiobookAction(
         readAloud, audioDocument, reflowableText && !pageTranslated && !focusReadingActive, { gate.isGated },
-        translationResolved = translationResolved,
+        translationResolved = rememberUpdatedState(translationResolved),
         onSpeak = {
             chromeVisible = false
             when {
@@ -3325,9 +3325,6 @@ internal fun ReaderScreen(
             restorePageTranslation(nav)
             // Starting in the original language would clear a saved translation that failed to reopen.
             translationResolved = !translationMarked || pageTranslation != null
-            if (!translationResolved && readAloud?.listeningRequest == ListeningRequest.Start) {
-                Toast.makeText(context, R.string.read_aloud_notice_unavailable, Toast.LENGTH_SHORT).show()
-            }
         }
 
         LaunchedEffect(translationResumedCue) {
