@@ -121,6 +121,7 @@ class LiseurSyncPositionSync(
     private val inTransaction: suspend (suspend () -> Unit) -> Unit = { it() },
     private val localNetwork: LocalNetworkAccess = LocalNetworkAccess.Unrestricted,
 ) : PositionSync {
+    override val pageTurnWindowMs = 2_000L
     override val supportsVocabularySync: Boolean get() = vocabulary != null
 
     /**

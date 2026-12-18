@@ -281,6 +281,9 @@ enum class BookSyncMode {
  * a second set of rules.
  */
 interface PositionSync {
+    /** Group rapid page turns within this interval. Zero sends every turn. */
+    val pageTurnWindowMs: Long get() = 0L
+
     /** Whether this provider also synchronizes Vocabulary Builder data. */
     val supportsVocabularySync: Boolean get() = false
 

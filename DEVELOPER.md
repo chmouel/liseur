@@ -1468,8 +1468,9 @@ changing reader behavior.
   new start. `EXTRA_RESUME_LISTENING` is consumed once. Reasoning:
   `docs/adr/0074-read-aloud-player-controls.md`.
 - Checkpoints go through `prepareLocator` (same `total_progression` as a
-  page turn); local while playing (`signalSync = false`), synced on pause
-  or stop. A heard sentence is not an exact anchor: while
+  page turn). Read-aloud and audiobook playback request sync at the first
+  online checkpoint every two minutes and on pause or stop. Other
+  checkpoints stay local. A heard sentence is not an exact anchor: while
   `awaitingPageCapture` is set the reader re-captures the page once the
   voice stops and saves it as the exact anchor (and BookOrbit CFI); the
   ViewModel must not drop it as unchanged. On opening, the wide-content

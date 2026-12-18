@@ -1217,6 +1217,7 @@ class AppContainer(
         LatestPositionSync(
             scope = applicationScope,
             request = { positionSync.request(it) },
+            pageTurnWindowMs = { remoteRouter.positionSync()?.pageTurnWindowMs ?: 0L },
             scheduleRetry = { PositionSyncWorker.retryBook(context.applicationContext, it) },
             onError = { message, error -> Log.e("position-sync", message, error) },
         )
@@ -1326,7 +1327,7 @@ class AppContainer(
         return time
     }
 
-    val listeningCheckpoints = ListeningCheckpoints(readingPositions)
+    val listeningCheckpoints = ListeningCheckpoints(readingPositions, networkAvailability)
 
     /** The book left paused while read aloud, put back when it reopens after the app closed. */
     val pausedListening =
