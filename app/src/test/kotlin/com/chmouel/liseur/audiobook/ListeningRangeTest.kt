@@ -1,5 +1,7 @@
 package com.chmouel.liseur.audiobook
 
+import com.chmouel.liseur.data.remote.Recording
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -21,5 +23,54 @@ class ListeningRangeTest {
         assertEquals(8L, chapter.secondsLeft(25_000, 2f))
         assertEquals(20L, chapter.secondsLeft(25_000, 0.75f))
         assertEquals(0L, chapter.secondsLeft(41_000, 1f))
+    }
+
+    @Test
+    fun `negative times single-chapter recordings and out-of-range inputs clamp cleanly`() {
+        assertEquals(ListeningRange(0, 10_000), ListeningRange.chapter(starts, 60_000, -500))
+        assertEquals(ListeningRange(0, 60_000), ListeningRange.chapter(listOf(0L), 60_000, 15_000))
+        assertEquals(ListeningRange(0, 60_000), ListeningRange.chapter(listOf(0L), 60_000, -1))
+
+        val chapter = ListeningRange(10_000, 40_000)
+        assertEquals(0f, chapter.fraction(-1_000))
+        assertEquals(0f, chapter.fraction(9_999))
+        assertEquals(1f, chapter.fraction(50_000))
+        assertEquals(10_000L, chapter.time(-0.5f))
+        assertEquals(40_000L, chapter.time(1.5f))
+    }
+
+    @Test
+    fun `recording chapterStarts falls back to tracks and normalizes starts`() {
+        fun recording(tracks: AudioTracks, chapters: List<Long>) = Recording(
+            title = "Book",
+            sourceLabel = "Local",
+            tracks = tracks,
+            chapters = chapters,
+            checkpointKey = "key",
+            snapshot = "snap",
+            aligned = true,
+            load = { Timeline(emptyList()) },
+            media = { emptyList() },
+            valid = flowOf(true),
+            revalidate = { true },
+        )
+
+        val fallback = recording(
+            tracks = AudioTracks(listOf(0L, 20_000L, 45_000L), 60_000L),
+            chapters = emptyList(),
+        )
+        assertEquals(listOf(0L, 20_000L, 45_000L), fallback.chapterStarts)
+
+        val normalized = recording(
+            tracks = AudioTracks(listOf(0L), 60_000L),
+            chapters = listOf(35_000L, -5_000L, 0L, 12_000L, 35_000L, 60_000L, 90_000L),
+        )
+        assertEquals(listOf(0L, 12_000L, 35_000L), normalized.chapterStarts)
+
+        val missingZero = recording(
+            tracks = AudioTracks(listOf(0L), 60_000L),
+            chapters = listOf(25_000L, 10_000L),
+        )
+        assertEquals(listOf(0L, 10_000L, 25_000L), missingZero.chapterStarts)
     }
 }

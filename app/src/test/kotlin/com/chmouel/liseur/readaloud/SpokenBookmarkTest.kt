@@ -7,7 +7,9 @@ import com.chmouel.liseur.data.remote.Recording
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.readium.r2.shared.publication.Locator
@@ -55,8 +57,44 @@ class SpokenBookmarkTest {
         position.value = 40_000L
         val restored = Locator.fromJSON(mark.toJSON())!!
         assertEquals(31_456L, restored.audioTime("edition"))
+        assertEquals(31_456L, restored.audioTime(snapshot = null))
         assertNull(restored.audioTime("another"))
         assertNull(restored.withoutListeningMetadata().audioTime())
         assertEquals("Second.", restored.withoutListeningMetadata().text.highlight)
+    }
+
+    @Test
+    fun `spokenQuote falls back to utterance highlight and rejects negative audio time`() {
+        val withHighlight = place.copy(text = place.text.copy(highlight = "From highlight."))
+        assertEquals("From highlight.", session.copy(utterance = withHighlight, utteranceText = null).spokenQuote)
+        assertEquals("From highlight.", session.copy(utterance = withHighlight, utteranceText = "   ").spokenQuote)
+        assertEquals("From highlight.", session.copy(utterance = withHighlight, utteranceText = null).spokenBookmark()?.text?.highlight)
+
+        val negativeTime = place.copy(
+            locations = place.locations.copy(
+                otherLocations = mapOf(
+                    "liseurSpokenBookmark" to true,
+                    "liseurAudioSnapshot" to "edition",
+                    "liseurAudioTimeMs" to -1L,
+                ),
+            ),
+        )
+        assertNull(negativeTime.audioTime("edition"))
+        assertNull(negativeTime.audioTime(snapshot = null))
+    }
+
+    @Test
+    fun `withoutListeningMetadata preserves unrelated keys and leaves non-spoken locators unchanged`() {
+        val withExtra = place.copy(
+            locations = place.locations.copy(
+                otherLocations = mapOf("customKey" to "keepMe", "another" to 42),
+            ),
+        )
+        val spoken = session.copy(utterance = withExtra).spokenBookmark()!!
+        val stripped = spoken.withoutListeningMetadata()
+        assertFalse(stripped.isSpokenBookmark)
+        assertEquals(mapOf("customKey" to "keepMe", "another" to 42), stripped.locations.otherLocations)
+
+        assertSame(withExtra, withExtra.withoutListeningMetadata())
     }
 }

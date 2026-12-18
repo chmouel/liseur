@@ -2,6 +2,7 @@ package com.chmouel.liseur.tts
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,8 +18,9 @@ class ListeningMovesTest {
         moves.paused()
         advanceTimeBy(59_999)
         assertFalse(moves.shouldRewind())
+        // A repeated pause while already paused preserves the original timestamp.
         moves.paused()
-        advanceTimeBy(60_000)
+        advanceTimeBy(1)
         assertTrue(moves.shouldRewind())
         // Cancelling the resource check leaves the pause in place until playback actually moves.
         assertTrue(moves.shouldRewind())
@@ -49,5 +51,45 @@ class ListeningMovesTest {
         assertFalse(moves.canUndo.value)
         assertEquals(listOf(2), landed)
         assertTrue(moves.shouldRewind())
+    }
+
+    @Test
+    fun `undo stays available through 9999 ms and expires at 10000 ms`() = runTest {
+        val moves = ListeningMoves(this) { testScheduler.currentTime }
+        val landed = mutableListOf<Int>()
+
+        moves.offer { landed.add(1) }
+        advanceTimeBy(9_999)
+        runCurrent()
+        assertTrue(moves.canUndo.value)
+        moves.undo()
+        assertEquals(listOf(1), landed)
+
+        moves.offer { landed.add(2) }
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertFalse(moves.canUndo.value)
+        moves.undo()
+        assertEquals(listOf(1), landed)
+    }
+
+    @Test
+    fun `clear drops both rewind state and pending undo`() = runTest {
+        val moves = ListeningMoves(this) { testScheduler.currentTime }
+        val landed = mutableListOf<Int>()
+
+        moves.paused()
+        moves.offer { landed.add(1) }
+        advanceTimeBy(60_000)
+        assertTrue(moves.shouldRewind())
+
+        moves.offer { landed.add(2) }
+        assertTrue(moves.canUndo.value)
+
+        moves.clear()
+        assertFalse(moves.shouldRewind())
+        assertFalse(moves.canUndo.value)
+        moves.undo()
+        assertEquals(emptyList<Int>(), landed)
     }
 }

@@ -101,6 +101,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -152,6 +153,7 @@ import com.chmouel.liseur.translate.PageTranslationCache
 import com.chmouel.liseur.translate.PageTranslationModes
 import com.chmouel.liseur.translate.TranslateFeature
 import com.chmouel.liseur.translate.startPageTranslation
+import com.chmouel.liseur.readaloud.READ_ALOUD_SCRUBBER_MIN_HEIGHT
 import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.data.db.AnnotationKind
 import com.chmouel.liseur.data.db.BookAnnotation
@@ -4924,18 +4926,10 @@ internal fun ReaderScreen(
         // paper instead, so the panel reaches the edge while its
         // controls stay where they are.
         // On short screens the two panels together would cover the playback controls.
+        val effectivePlayerHeight = effectiveBottomHeight(foldPosture)
         val scrubberShown = !showingEnd && !focusReadingActive && chromeVisible && progress != null &&
-            (listening == null || windowHeight() >= 540.dp)
-        val tabletopBottomModifier = if (
-            foldPosture is ReaderFoldPosture.Tabletop &&
-            foldPosture.bottomPaneHeightPx > 0
-        ) {
-            Modifier.heightIn(
-                max = with(LocalDensity.current) { foldPosture.bottomPaneHeightPx.toDp() },
-            )
-        } else {
-            Modifier
-        }
+            (listening == null || effectivePlayerHeight >= READ_ALOUD_SCRUBBER_MIN_HEIGHT)
+        val tabletopBottomModifier = tabletopBottomModifier(foldPosture)
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -5029,6 +5023,7 @@ internal fun ReaderScreen(
                                 { narrate(speak = readAloudFromHere) }
                             } else null,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
+                            availableHeight = effectivePlayerHeight,
                             start = it.start,
                         )
                     }
@@ -6762,8 +6757,19 @@ internal fun ReaderScreen(
                             }
                         } else {
                             onProgressAction.onJump()
-                            readAloud?.seekBookmark(place)
-                            navigateLater(place.withoutListeningMetadata(), NavigatorPositionEvent.LOCAL_JUMP)
+                            val soughtAudio = readAloud?.seekBookmark(place) == true
+                            if (soughtAudio) {
+                                followDetached = false
+                                if (hasAlignedAudioCue(readAloudFeature, readAloud, pageTranslated, focusReadingActiveNow)) {
+                                    returnRequestedGeneration = moves.generation()
+                                    returnRequestedAppMoves = appMoves
+                                    returnRequested = true
+                                } else {
+                                    navigateLater(place.withoutListeningMetadata(), NavigatorPositionEvent.TTS_FOLLOW)
+                                }
+                            } else {
+                                navigateLater(place.withoutListeningMetadata(), NavigatorPositionEvent.LOCAL_JUMP)
+                            }
                         }
                     },
                 )
@@ -7854,3 +7860,35 @@ private class EdgeSwipe(
     val slot: BrightnessSlot,
     var aborted: Boolean = false,
 )
+
+@Composable
+private fun effectiveBottomHeight(foldPosture: ReaderFoldPosture): Dp {
+    val full = windowHeight()
+    return if (foldPosture is ReaderFoldPosture.Tabletop && foldPosture.bottomPaneHeightPx > 0) {
+        minOf(full, with(LocalDensity.current) { foldPosture.bottomPaneHeightPx.toDp() })
+    } else {
+        full
+    }
+}
+
+@Composable
+private fun tabletopBottomModifier(foldPosture: ReaderFoldPosture): Modifier =
+    if (foldPosture is ReaderFoldPosture.Tabletop && foldPosture.bottomPaneHeightPx > 0) {
+        Modifier.heightIn(max = with(LocalDensity.current) { foldPosture.bottomPaneHeightPx.toDp() })
+    } else {
+        Modifier
+    }
+
+private fun hasAlignedAudioCue(
+    readAloudFeature: ReadAloudFeature,
+    readAloud: ReaderReadAloud?,
+    pageTranslated: Boolean,
+    focusReadingActive: Boolean,
+): Boolean {
+    val session = readAloudFeature.session.value
+    return session?.bookId == readAloud?.bookId &&
+        session?.utterance != null &&
+        session.audiobook?.passage?.value != null &&
+        !pageTranslated &&
+        !focusReadingActive
+}

@@ -3199,7 +3199,8 @@ class ReaderViewModel(
     fun bookmarkSpoken(place: Locator) {
         val prepared = bookHandle?.prepareLocator(place) ?: place
         val mark = annotation(prepared, AnnotationKind.BOOKMARK)
-        if (annotations.value.any { it.kind == mark.kind && it.locatorJson == mark.locatorJson }) return
+        val target = mark.locator() ?: prepared
+        if (annotations.value.any { it.kind == mark.kind && it.locator() == target }) return
         save(mark)
     }
 
