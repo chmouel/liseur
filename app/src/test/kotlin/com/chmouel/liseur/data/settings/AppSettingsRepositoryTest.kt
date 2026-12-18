@@ -36,6 +36,19 @@ class AppSettingsRepositoryTest {
         if (this == LibraryScope.SIMPLE) LibraryScope.DETAILED else LibraryScope.SIMPLE
 
     @Test
+    fun `read aloud speed survives a backup at full precision`() = runTest {
+        val source = AppSettingsRepository(store())
+        val restored = AppSettingsRepository(store("restored.preferences_pb"))
+        for (speed in listOf(1.25f, 1.3f, 2.4f)) {
+            source.setReadAloudSpeed(speed)
+            val backup = JSONObject(source.backupValues().toString())
+            assertEquals(speed, backup.getDouble("read_aloud_speed").toFloat())
+            restored.restoreBackupValues(backup)
+            assertEquals(speed, restored.current().readAloudSpeed)
+        }
+    }
+
+    @Test
     fun `concurrent selection toolbar edits preserve every change`() = runTest {
         val repo = AppSettingsRepository(store("selection-layout.preferences_pb"))
         coroutineScope {

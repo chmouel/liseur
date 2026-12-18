@@ -1653,7 +1653,7 @@ changing reader behavior.
   sent as a `speech_metadata` annotation (`style`) on the text of a structured
   `input`; applying it restarts the current sentence
   in its play/pause state, even with the same voice.
-- Speed (`read_aloud_speed`, 0.75× to 2×) is applied by
+- Speed (`read_aloud_speed`, 0.75× to 3× in 0.05× steps) is applied by
   `AudioTrackPcmOutput` via `AudioTrack.playbackParams`: keeps pitch,
   applies mid-sentence, cached audio stays valid; the stall deadline
   allows for the slowest speed.

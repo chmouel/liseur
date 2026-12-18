@@ -11,8 +11,7 @@ private val SLEEP_CYCLE_MINUTES = listOf(15, 30, 60)
 
 internal fun nextReadAloudSpeed(current: Float): Float {
     val snapped = ReadAloudSpeed.of(current)
-    val index = ReadAloudSpeed.STEPS.indexOf(snapped)
-    return ReadAloudSpeed.STEPS[(index + 1) % ReadAloudSpeed.STEPS.size]
+    return ReadAloudSpeed.PRESETS.firstOrNull { it > snapped } ?: ReadAloudSpeed.PRESETS.first()
 }
 
 internal fun nextSleepTimerMinutes(current: SleepTimer?): Int? = when (current) {

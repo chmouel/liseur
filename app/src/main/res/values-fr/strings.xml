@@ -1620,6 +1620,9 @@
     <string name="read_aloud_voice_reason_ambiguous">Ce livre indique plusieurs langues. Choisissez celle dans laquelle le lire.</string>
     <string name="read_aloud_voice_reason_no_voice">Aucune voix ne lit cette langue (%1$s). Choisissez une autre langue ou une autre voix, ou ajoutez des voix dans les réglages des voix.</string>
     <string name="read_aloud_voice_reason_failed">Les voix n\'ont pas pu être listées, et aucune voix enregistrée ne lit la langue de ce livre. Vérifiez les réglages des voix.</string>
+    <string name="audiobook_speed">Vitesse de lecture</string>
+    <string name="audiobook_speed_decrease">Diminuer la vitesse de lecture</string>
+    <string name="audiobook_speed_increase">Augmenter la vitesse de lecture</string>
     <string name="read_aloud_speed">Vitesse de lecture</string>
     <string name="read_aloud_sleep_timer">Minuterie de mise en veille</string>
     <string name="read_aloud_sleep_off">Désactivée</string>

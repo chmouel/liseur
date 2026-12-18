@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -775,12 +776,27 @@ internal class SpeechReadAloud(
         if (reading() === reading && switches == switch) reading.session.switchVoice(voice)
     }
 
-    /** How fast reading aloud plays, one of [ReadAloudSpeed.STEPS]. */
-    val speed: StateFlow<Float> = settings.settings.map { ReadAloudSpeed.of(it.readAloudSpeed) }
-        .distinctUntilChanged()
-        .stateIn(scope, SharingStarted.Eagerly, 1f)
+    private val pendingSpeed = MutableStateFlow<Float?>(null)
 
-    suspend fun setSpeed(speed: Float) = settings.setReadAloudSpeed(ReadAloudSpeed.of(speed))
+    /** Both players hear a change immediately, even while the previous write finishes. */
+    val speed: StateFlow<Float> = pendingSpeed.flatMapLatest { pending ->
+        if (pending != null) flowOf(pending)
+        else settings.settings.map { ReadAloudSpeed.of(it.readAloudSpeed) }
+    }.stateIn(scope, SharingStarted.Eagerly, 1f)
+
+    init {
+        // One writer outlives the sheet and skips superseded slider positions.
+        scope.launch {
+            pendingSpeed.filterNotNull().collect { value ->
+                settings.setReadAloudSpeed(value)
+                pendingSpeed.compareAndSet(value, null)
+            }
+        }
+    }
+
+    fun setSpeed(speed: Float) {
+        pendingSpeed.value = ReadAloudSpeed.of(speed)
+    }
 
     /** How many sentences each request carries, within [AppSettings.SENTENCES_PER_REQUEST]. */
     val sentencesPerRequest: Flow<Int> = settings.settings
