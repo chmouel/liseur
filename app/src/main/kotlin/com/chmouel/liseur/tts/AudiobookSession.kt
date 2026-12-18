@@ -46,6 +46,7 @@ internal interface NarrationSession {
     fun skipForward()
     fun skipBackward()
     fun skipChapter(forward: Boolean)
+    fun selectChapter(index: Int)
     fun stopAtChapterEnd(enabled: Boolean)
 }
 
@@ -65,7 +66,7 @@ internal class AudiobookSession(
     private val scope = MainScope()
     private val recording = request.recording
     private val tracks = recording.tracks
-    private val chapters = recording.chapters.ifEmpty { tracks.starts }
+    private val chapters = recording.chapterStarts
     private val position = MutableStateFlow(request.time)
     private val passage = MutableStateFlow<AudioPassage?>(null)
     private val word = MutableStateFlow<AudioWord?>(null)
@@ -213,6 +214,10 @@ internal class AudiobookSession(
 
     override fun skipForward() = skip(true)
     override fun skipBackward() = skip(false)
+
+    override fun selectChapter(index: Int) {
+        chapters.getOrNull(index)?.let(::seek)
+    }
 
     override fun skipChapter(forward: Boolean) {
         val now = time()

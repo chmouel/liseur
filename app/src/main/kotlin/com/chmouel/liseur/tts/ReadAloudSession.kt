@@ -37,6 +37,7 @@ import kotlinx.coroutines.withContext
 import org.readium.navigator.media.tts.TtsNavigator
 import org.readium.navigator.media.tts.TtsNavigatorFactory
 import org.readium.r2.shared.ExperimentalReadiumApi
+import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Language
 import org.readium.r2.shared.util.use
@@ -483,25 +484,26 @@ internal class ReadAloudSession(
      * the one before it. A move made meanwhile drops this one, whose landing
      * then opens nothing.
      */
-    override fun skipChapter(forward: Boolean) {
-        if (ended || chapterJob?.isActive == true) return
+    override fun skipChapter(forward: Boolean) = jumpChapter { current ->
+        val atStart = !forward && startsResource(current)
+        ChapterTarget.of(publication.readingOrder, current.href, atStart, forward)
+    }
+
+    override fun selectChapter(index: Int) = jumpChapter(absolute = true) { publication.readingOrder.getOrNull(index) }
+
+    private fun jumpChapter(absolute: Boolean = false, resolve: suspend (Locator) -> Link?) {
+        if (ended || (!absolute && chapterJob?.isActive == true)) return
         val location = playback.navigator.value?.location?.value ?: return
         val move = beginMove()
         // Assigned before it starts, since the immediate main dispatcher could run it to the end first
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            try {
-                val atStart = !forward && startsResource(location.utteranceLocator)
-                val target = ChapterTarget.of(publication.readingOrder, location.utteranceLocator.href, atStart, forward)
-                    ?: return@launch
-                val start = publication.locatorFromLink(target) ?: return@launch
-                if (move != moves) return@launch
-                val landing = playback.start(start, play = playback.playRequested, stillWanted = { move == moves })
-                if (move != moves) return@launch
-                if (landing == ReadAloudPlayback.Landing.Failed) {
-                    onNotice(ReadAloudNotice.Unavailable)
-                }
-            } finally {
-                chapterJob = null
+            val target = resolve(location.utteranceLocator) ?: return@launch
+            val start = publication.locatorFromLink(target) ?: return@launch
+            if (move != moves) return@launch
+            val landing = playback.start(start, play = playback.playRequested, stillWanted = { move == moves })
+            if (move != moves) return@launch
+            if (landing == ReadAloudPlayback.Landing.Failed) {
+                onNotice(ReadAloudNotice.Unavailable)
             }
         }
         chapterJob = job

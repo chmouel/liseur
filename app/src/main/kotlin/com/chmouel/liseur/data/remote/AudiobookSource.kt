@@ -24,7 +24,7 @@ class Recording(
     val title: String,
     val sourceLabel: String,
     val tracks: AudioTracks,
-    val chapters: List<Long>,
+    chapters: List<Long>,
     val checkpointKey: String,
     val snapshot: String,
     val aligned: Boolean,
@@ -37,5 +37,8 @@ class Recording(
     val download: (suspend ((TransferProgress) -> Unit) -> Unit)? = null,
     val removeDownload: (suspend () -> Unit)? = null,
 ) {
+    val chapterStarts = chapters.ifEmpty { tracks.starts }.let { starts ->
+        (listOf(0L) + starts.filter { it > 0 && it < tracks.duration }).distinct().sorted()
+    }
     val downloadKey get() = checkpointKey + snapshot
 }
