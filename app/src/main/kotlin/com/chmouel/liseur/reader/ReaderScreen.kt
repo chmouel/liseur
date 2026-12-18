@@ -314,6 +314,7 @@ import com.chmouel.liseur.ui.eink.EInkDisplay
 import com.chmouel.liseur.ui.BusyIndicator
 import com.chmouel.liseur.ui.contentWidthCap
 import com.chmouel.liseur.ui.widthClass
+import com.chmouel.liseur.ui.windowHeight
 import com.chmouel.liseur.ui.windowWidth
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
@@ -4924,7 +4925,7 @@ internal fun ReaderScreen(
         // controls stay where they are.
         // On short screens the two panels together would cover the playback controls.
         val scrubberShown = !showingEnd && !focusReadingActive && chromeVisible && progress != null &&
-            (listening == null || LocalConfiguration.current.screenHeightDp >= 540)
+            (listening == null || windowHeight() >= 540.dp)
         val tabletopBottomModifier = if (
             foldPosture is ReaderFoldPosture.Tabletop &&
             foldPosture.bottomPaneHeightPx > 0

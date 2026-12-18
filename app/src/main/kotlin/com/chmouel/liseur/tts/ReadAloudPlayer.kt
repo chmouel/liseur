@@ -107,6 +107,7 @@ import com.chmouel.liseur.readaloud.spokenQuote
 import com.chmouel.liseur.reader.chrome.ChromeCard
 import com.chmouel.liseur.reader.chrome.ChromePill
 import com.chmouel.liseur.ui.LocalEInk
+import com.chmouel.liseur.ui.windowHeight
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -153,8 +154,8 @@ internal fun ReadAloudPlayer(
     val startingBook by feature.starting.collectAsStateWithLifecycle()
     // From the tap, before the session exists: the voice is already on its way.
     val starting = startingBook == bookId && here == null && asking == null
-    val height = LocalConfiguration.current.screenHeightDp
-    var expandedHere by remember(bookId, height < 540) { mutableStateOf(height >= 540) }
+    val height = windowHeight()
+    var expandedHere by remember(bookId, height < 540.dp) { mutableStateOf(height >= 540.dp) }
     var expandedAway by remember(bookId, away) { mutableStateOf(true) }
     val expanded = if (away) expandedAway else expandedHere
     var wholeBook by rememberSaveable(bookId, here?.audiobook?.recording?.downloadKey) { mutableStateOf(false) }
@@ -279,7 +280,7 @@ internal fun ReadAloudPlayer(
                             }
                         }
                     }
-                    if (expanded) BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = (height * 0.32f).dp)) {
+                    if (expanded) BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = height * 0.32f)) {
                         val inlineTools = !away && maxWidth >= 360.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             Row(
