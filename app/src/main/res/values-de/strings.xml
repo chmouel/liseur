@@ -1632,6 +1632,9 @@
     <string name="read_aloud_voice_reason_ambiguous">Dieses Buch gibt mehrere Sprachen an. Wähle die, in der es gelesen werden soll.</string>
     <string name="read_aloud_voice_reason_no_voice">Keine Stimme liest %1$s. Wähle eine andere Sprache oder Stimme oder füge in den Stimmeinstellungen Stimmen hinzu.</string>
     <string name="read_aloud_voice_reason_failed">Die Stimmen konnten nicht abgerufen werden, und keine gespeicherte Stimme liest die Sprache dieses Buchs. Prüfe die Stimmeinstellungen.</string>
+    <string name="audiobook_speed">Wiedergabegeschwindigkeit</string>
+    <string name="audiobook_speed_decrease">Wiedergabegeschwindigkeit verringern</string>
+    <string name="audiobook_speed_increase">Wiedergabegeschwindigkeit erhöhen</string>
     <string name="read_aloud_speed">Lesegeschwindigkeit</string>
     <string name="read_aloud_sleep_timer">Schlaftimer</string>
     <string name="read_aloud_sleep_off">Aus</string>

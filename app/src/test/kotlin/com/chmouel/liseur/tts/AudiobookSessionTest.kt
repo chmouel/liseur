@@ -11,6 +11,7 @@ class AudiobookSessionTest {
     @Test
     fun `background clock waits for the remaining checkpoint time or a nearer chapter stop`() {
         assertEquals(8200L, audiobookTickDelay(5000, 2f, null, null, 8200))
+        assertEquals(1000L, audiobookTickDelay(5000, 1.3f, 6300, null, 8200))
         assertEquals(500L, audiobookTickDelay(5000, 2f, 6000, null, 8200))
         assertEquals(8200L, audiobookTickDelay(5000, 0.75f, 15000, null, 8200))
     }

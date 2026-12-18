@@ -2,25 +2,30 @@ package com.chmouel.liseur.tts
 
 import java.text.NumberFormat
 import java.util.Locale
+import kotlin.math.roundToInt
 
-/** The speeds reading aloud offers, 1 being as the voice speaks. */
 internal object ReadAloudSpeed {
-    /**
-     * The steps widen above 2, where a quarter is hard to hear and the menu
-     * and media button grow long. 3 is the last the voice keeps its shape at;
-     * the framework's voice stretcher reaches 6, so this is a taste, not a
-     * limit.
-     */
-    val STEPS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+    private const val UNITS = 20
+    private const val MIN_UNITS = 15
+    private const val MAX_UNITS = 60
+    val MIN = MIN_UNITS / UNITS.toFloat()
+    val MAX = MAX_UNITS / UNITS.toFloat()
+    const val SLIDER_STEPS = MAX_UNITS - MIN_UNITS - 1
 
-    /** The fastest speed offered, which [AudioTrackPcmOutput] sizes its buffer for. */
-    val MAX = STEPS.last()
+    val PRESETS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
+    val AUDIOBOOK_PRESETS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
 
-    /** The offered speed nearest [stored], so a value from an older or edited backup still plays. */
-    fun of(stored: Float): Float =
-        if (stored.isNaN()) 1f else STEPS.minBy { kotlin.math.abs(it - stored) }
+    /** Round once to integer twentieths so repeated adjustments never drift. */
+    fun of(stored: Float): Float = adjust(stored, 0)
 
-    /** "1", "1.25" or "0,75": the number as [locale] writes it, without trailing zeros. */
-    fun number(speed: Float, locale: Locale): String =
-        NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = 2 }.format(speed)
+    fun adjust(speed: Float, steps: Int): Float {
+        val units = if (speed.isFinite()) (speed.coerceIn(MIN, MAX) * UNITS).roundToInt() else UNITS
+        return (units + steps).coerceIn(MIN_UNITS, MAX_UNITS) / UNITS.toFloat()
+    }
+
+    fun number(speed: Float, locale: Locale, preset: Boolean = false): String =
+        NumberFormat.getNumberInstance(locale).apply {
+            minimumFractionDigits = if (preset) 1 else 0
+            maximumFractionDigits = 2
+        }.format(speed)
 }

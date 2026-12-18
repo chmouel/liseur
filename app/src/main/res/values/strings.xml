@@ -1694,6 +1694,9 @@
     <string name="read_aloud_voice_reason_ambiguous">This book lists several languages. Choose the one to read it in.</string>
     <string name="read_aloud_voice_reason_no_voice">No voice reads %1$s. Choose another language or voice, or add voices in the voice settings.</string>
     <string name="read_aloud_voice_reason_failed">The voices could not be listed, and no saved voice reads this book\'s language. Check the voice settings.</string>
+    <string name="audiobook_speed">Playback speed</string>
+    <string name="audiobook_speed_decrease">Decrease playback speed</string>
+    <string name="audiobook_speed_increase">Increase playback speed</string>
     <string name="read_aloud_speed">Reading speed</string>
     <string name="read_aloud_sleep_timer">Sleep timer</string>
     <string name="read_aloud_sleep_off">Off</string>

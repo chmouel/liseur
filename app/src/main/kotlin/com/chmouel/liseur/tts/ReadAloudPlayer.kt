@@ -70,7 +70,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -117,7 +116,6 @@ import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.windowHeight
 import java.util.Locale
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import org.readium.r2.shared.publication.Locator
 
 /**
@@ -313,7 +311,7 @@ internal fun ReadAloudPlayer(
                                     }
                                 }
                                 if (inlineTools) {
-                                    SpeedButton(feature)
+                                    SpeedButton(feature, audio)
                                     PlaybackMenu(feature)
                                     SpokenBookmarkButton(narration, here, onBookmark)
                                 }
@@ -343,7 +341,7 @@ internal fun ReadAloudPlayer(
                                     itemVerticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    SpeedButton(feature)
+                                    SpeedButton(feature, audio)
                                     PlaybackMenu(feature)
                                     SpokenBookmarkButton(narration, here, onBookmark)
                                     if (away) ControlButton(onReturnToVoice) {
@@ -811,12 +809,11 @@ private fun VoiceChip(feature: SpeechReadAloud, bookId: String, modifier: Modifi
 
 /** Picks how fast the book is read, heard at once. */
 @Composable
-private fun SpeedButton(feature: SpeechReadAloud) {
-    val scope = rememberCoroutineScope()
+private fun SpeedButton(feature: SpeechReadAloud, audio: AudioPlayback?) {
     val speed by feature.speed.collectAsStateWithLifecycle()
     val locale = LocalConfiguration.current.locales[0]
-    val description = stringResource(R.string.read_aloud_speed)
-    var open by remember { mutableStateOf(false) }
+    val description = stringResource(if (audio != null) R.string.audiobook_speed else R.string.read_aloud_speed)
+    var open by remember(audio) { mutableStateOf(false) }
     Box {
         TextControlButton(description, { open = true }) {
             Text(
@@ -826,14 +823,16 @@ private fun SpeedButton(feature: SpeechReadAloud) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            ReadAloudSpeed.STEPS.forEach { step ->
+        if (audio != null) {
+            if (open) AudiobookSpeedSheet(speed, feature::setSpeed, onDismiss = { open = false })
+        } else DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ReadAloudSpeed.PRESETS.forEach { step ->
                 MenuItem(
-                    stringResource(R.string.read_aloud_speed_value, ReadAloudSpeed.number(step, locale)),
+                    stringResource(R.string.read_aloud_speed_value, ReadAloudSpeed.number(step, locale, preset = true)),
                     step == speed,
                 ) {
                     open = false
-                    scope.launch { feature.setSpeed(step) }
+                    feature.setSpeed(step)
                 }
             }
         }

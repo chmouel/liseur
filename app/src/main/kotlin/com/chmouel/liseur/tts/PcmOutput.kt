@@ -137,7 +137,7 @@ class AudioTrackPcmOutput(
         // How long a track that stops moving is given: its whole buffer, at
         // the slowest speed, plus slack.
         val stallNanos =
-            ((track.bufferSizeInFrames * frameMs / ReadAloudSpeed.STEPS.first()).toLong() + STALL_SLACK_MS) * 1_000_000
+            ((track.bufferSizeInFrames * frameMs / ReadAloudSpeed.MIN).toLong() + STALL_SLACK_MS) * 1_000_000
         var offset = 0
         var progressAt = System.nanoTime()
         while (offset < padded.size) {

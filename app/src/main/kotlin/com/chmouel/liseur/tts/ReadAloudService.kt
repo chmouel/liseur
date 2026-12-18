@@ -216,9 +216,7 @@ class ReadAloudService : MediaSessionService() {
             when (customCommand.customAction) {
                 PREVIOUS.customAction -> current?.skipBackward()
                 NEXT.customAction -> current?.skipForward()
-                CYCLE_SPEED.customAction -> scope.launch {
-                    feature?.let { it.setSpeed(nextReadAloudSpeed(it.speed.value)) }
-                }
+                CYCLE_SPEED.customAction -> feature?.let { it.setSpeed(nextReadAloudSpeed(it.speed.value)) }
                 CYCLE_SLEEP.customAction -> feature?.let {
                     it.setSleepTimer(nextSleepTimerMinutes(it.sleepTimer.value))
                 }

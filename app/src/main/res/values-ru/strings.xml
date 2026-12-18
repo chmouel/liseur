@@ -1750,6 +1750,9 @@
     <string name="read_aloud_voice_reason_ambiguous">В книге указано несколько языков. Выберите, на каком её читать.</string>
     <string name="read_aloud_voice_reason_no_voice">Нет голоса для языка: %1$s. Выберите другой язык или голос либо добавьте голоса в настройках голоса.</string>
     <string name="read_aloud_voice_reason_failed">Не удалось получить список голосов, и ни один сохранённый голос не читает на языке этой книги. Проверьте настройки голоса.</string>
+    <string name="audiobook_speed">Скорость воспроизведения</string>
+    <string name="audiobook_speed_decrease">Уменьшить скорость воспроизведения</string>
+    <string name="audiobook_speed_increase">Увеличить скорость воспроизведения</string>
     <string name="read_aloud_speed">Скорость чтения</string>
     <string name="read_aloud_sleep_timer">Таймер сна</string>
     <string name="read_aloud_sleep_off">Выключен</string>

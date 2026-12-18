@@ -1787,6 +1787,9 @@
     <string name="read_aloud_voice_reason_ambiguous">Kniha uvádí několik jazyků. Vyber, ve kterém se má předčítat.</string>
     <string name="read_aloud_voice_reason_no_voice">Žádný hlas neumí jazyk %1$s. Vyber jiný jazyk nebo hlas, případně přidej hlasy v nastavení.</string>
     <string name="read_aloud_voice_reason_failed">Nepodařilo se načíst hlasy a žádný uložený hlas nepodporuje jazyk této knihy. Zkontroluj nastavení hlasů.</string>
+    <string name="audiobook_speed">Rychlost přehrávání</string>
+    <string name="audiobook_speed_decrease">Snížit rychlost přehrávání</string>
+    <string name="audiobook_speed_increase">Zvýšit rychlost přehrávání</string>
     <string name="read_aloud_speed">Rychlost předčítání</string>
     <string name="read_aloud_sleep_timer">Časovač vypnutí</string>
     <string name="read_aloud_sleep_off">Vypnuto</string>

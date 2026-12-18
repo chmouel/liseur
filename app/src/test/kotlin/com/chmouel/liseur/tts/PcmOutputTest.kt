@@ -16,7 +16,8 @@ import org.robolectric.annotation.Config
 class PcmOutputTest {
     @Test
     fun completedAudioKeepsItsHeardPositionUntilHalted() = runTest {
-        val output = AudioTrackPcmOutput(writer = StandardTestDispatcher(testScheduler))
+        var speed = 1.3f
+        val output = AudioTrackPcmOutput(speed = { speed }, writer = StandardTestDispatcher(testScheduler))
         val frames = 3 * SpeechAudio.SAMPLE_RATE
         val pcm = ByteArray(frames * 2)
         try {
@@ -24,6 +25,7 @@ class PcmOutputTest {
             assertEquals(frames, output.halt())
             assertNull(output.halt())
 
+            speed = 2.4f
             output.play(pcm, fromFrame = SpeechAudio.SAMPLE_RATE)
             assertEquals(frames, output.halt())
         } finally {

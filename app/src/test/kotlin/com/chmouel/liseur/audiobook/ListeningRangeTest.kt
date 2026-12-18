@@ -9,6 +9,16 @@ class ListeningRangeTest {
     private val starts = listOf(0L, 10_000L, 40_000L)
 
     @Test
+    fun `chapter and book time left follow fine speeds without adding a second at exact boundaries`() {
+        val chapter = ListeningRange.chapter(starts, 60_000, 27_000)
+        val book = ListeningRange(0, 60_000)
+        assertEquals(10L, chapter.secondsLeft(27_000, 1.3f))
+        assertEquals(26L, book.secondsLeft(27_000, 1.3f))
+        assertEquals(6L, chapter.secondsLeft(27_000, 2.4f))
+        assertEquals(14L, book.secondsLeft(27_000, 2.4f))
+    }
+
+    @Test
     fun `a boundary starts the next chapter and the recording ends in the last one`() {
         assertEquals(ListeningRange(0, 10_000), ListeningRange.chapter(starts, 60_000, 9_999))
         assertEquals(ListeningRange(10_000, 40_000), ListeningRange.chapter(starts, 60_000, 10_000))

@@ -34,6 +34,9 @@ class ReadAloudMediaControlsTest {
         assertEquals(3f, nextReadAloudSpeed(2.5f))
         assertEquals(0.75f, nextReadAloudSpeed(3f))
         assertEquals(1.5f, nextReadAloudSpeed(1.3f))
+        assertEquals(1.5f, nextReadAloudSpeed(1.45f))
+        assertEquals(2.5f, nextReadAloudSpeed(2.4f))
+        assertEquals(3f, nextReadAloudSpeed(2.95f))
     }
 
     @Test
@@ -51,7 +54,8 @@ class ReadAloudMediaControlsTest {
     fun `formatSpeedCommandLabel formats speed with locale decimal separator`() {
         assertEquals("1×", formatSpeedCommandLabel(1f, Locale.US))
         assertEquals("1.25×", formatSpeedCommandLabel(1.25f, Locale.US))
-        assertEquals("1,5×", formatSpeedCommandLabel(1.5f, Locale.FRANCE))
+        assertEquals("1.3×", formatSpeedCommandLabel(1.3f, Locale.US))
+        assertEquals("1,3×", formatSpeedCommandLabel(1.3f, Locale.FRANCE))
     }
 
     @Test

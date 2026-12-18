@@ -1,6 +1,7 @@
 package com.chmouel.liseur.ui
 
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.SegmentedButton
@@ -51,6 +52,7 @@ internal fun SingleChoiceSegmentedButtonRowScope.Segment(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = SegmentedButtonDefaults.ContentPadding,
     icon: @Composable () -> Unit = { SegmentedButtonDefaults.Icon(selected) },
     label: @Composable () -> Unit,
 ) {
@@ -60,6 +62,7 @@ internal fun SingleChoiceSegmentedButtonRowScope.Segment(
         shape = SegmentedButtonDefaults.itemShape(index, count),
         modifier = modifier.fillMaxHeight(),
         enabled = enabled,
+        contentPadding = contentPadding,
         icon = icon,
         label = label,
     )

@@ -1556,6 +1556,9 @@
     <string name="read_aloud_voice_reason_ambiguous">这本书标明了多种语言。请选择朗读所用的语言。</string>
     <string name="read_aloud_voice_reason_no_voice">没有能朗读%1$s的声音。请选择其他语言或声音，或在声音设置中添加声音。</string>
     <string name="read_aloud_voice_reason_failed">无法列出声音，且没有已保存的声音能朗读这本书的语言。请检查声音设置。</string>
+    <string name="audiobook_speed">播放速度</string>
+    <string name="audiobook_speed_decrease">降低播放速度</string>
+    <string name="audiobook_speed_increase">提高播放速度</string>
     <string name="read_aloud_speed">朗读速度</string>
     <string name="read_aloud_sleep_timer">睡眠定时器</string>
     <string name="read_aloud_sleep_off">关闭</string>

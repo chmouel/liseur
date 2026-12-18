@@ -1677,6 +1677,9 @@
     <string name="read_aloud_voice_reason_ambiguous">Este livro informa vários idiomas. Escolha em qual ler.</string>
     <string name="read_aloud_voice_reason_no_voice">Nenhuma voz lê em %1$s. Escolha outro idioma ou voz, ou adicione vozes nas configurações de voz.</string>
     <string name="read_aloud_voice_reason_failed">Não foi possível listar as vozes, e nenhuma voz salva lê no idioma deste livro. Confira as configurações de voz.</string>
+    <string name="audiobook_speed">Velocidade de reprodução</string>
+    <string name="audiobook_speed_decrease">Diminuir a velocidade de reprodução</string>
+    <string name="audiobook_speed_increase">Aumentar a velocidade de reprodução</string>
     <string name="read_aloud_speed">Velocidade da leitura</string>
     <string name="read_aloud_sleep_timer">Temporizador</string>
     <string name="read_aloud_sleep_off">Desativado</string>
