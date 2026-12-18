@@ -42,7 +42,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.State
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -245,7 +247,6 @@ internal fun AudioHighlights(
 }
 
 private class NarrationRequest(
-    val recordings: List<Recording>,
     val dismissSelection: (() -> Unit)?,
     val speak: () -> Unit,
 )
@@ -256,7 +257,7 @@ internal fun audiobookAction(
     document: AudioDocument?,
     enabled: Boolean,
     gated: () -> Boolean,
-    translationResolved: Boolean,
+    translationResolved: State<Boolean>,
     onSpeak: suspend () -> Unit,
     onStart: () -> Unit,
 ): ((dismissSelection: (() -> Unit)?, speak: () -> Unit) -> Unit)? {
@@ -283,32 +284,48 @@ internal fun audiobookAction(
     if (!enabled && opening == null) return null
     // Wait for discovery before deciding between the narration sheet and TTS.
     val recordings = available ?: return null
-    val ready = if (opening == ListeningRequest.Start) translationResolved else recordings.isNotEmpty() || requested != null
+    val ready = opening == ListeningRequest.Start || recordings.isNotEmpty() || requested != null
     if (!restoreTried && ready) {
-        LaunchedEffect(reading, document, recordings, lifecycle) {
+        LaunchedEffect(reading, document, recordings, translationResolved.value, lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 if (restoreTried) return@repeatOnLifecycle
                 reading.unblocked.first()
                 while (gated()) delay(75)
                 if (opening == ListeningRequest.Start) {
-                    if (recordings.isEmpty()) {
-                        speakFromPage()
-                    } else {
-                        request = NarrationRequest(recordings, null) { scope.launch { speakFromPage() } }
+                    var options = recordings
+                    if (options.isEmpty()) {
+                        // A translation restore that failed must not hide audiobooks that arrive with the remote list.
+                        options = withTimeoutOrNull(10_000) {
+                            snapshotFlow { available }.map { it.orEmpty() }.first { it.isNotEmpty() }
+                        } ?: emptyList()
+                    }
+                    when {
+                        options.isNotEmpty() ->
+                            request = NarrationRequest(null) { scope.launch { speakFromPage() } }
+                        !translationResolved.value ->
+                            Toast.makeText(context, R.string.read_aloud_notice_unavailable, Toast.LENGTH_SHORT).show()
+                        else -> speakFromPage()
                     }
                     restoreTried = true
                     return@repeatOnLifecycle
                 }
                 val session = reading.feature.session.value
                 if (requested == null && session != null) return@repeatOnLifecycle
-                if (requested != null && recordings.isEmpty()) {
-                    restoreTried = true
-                    Toast.makeText(context, R.string.audiobook_unavailable, Toast.LENGTH_SHORT).show()
-                    return@repeatOnLifecycle
+                var effective = recordings
+                if (requested != null && effective.none { it.downloadKey == requested.downloadKey }) {
+                    // The first emission holds downloads; a streamed recording lands with the remote list.
+                    effective = withTimeoutOrNull(10_000) {
+                        snapshotFlow { available }.map { it.orEmpty() }.first { list -> list.any { it.downloadKey == requested.downloadKey } }
+                    } ?: emptyList()
+                    if (effective.none { it.downloadKey == requested.downloadKey }) {
+                        restoreTried = true
+                        Toast.makeText(context, R.string.audiobook_unavailable, Toast.LENGTH_SHORT).show()
+                        return@repeatOnLifecycle
+                    }
                 }
                 try {
                     var started = false
-                    for (rec in recordings) {
+                    for (rec in effective) {
                         val time = reading.openingTime(rec, requested) ?: continue
                         val timeline = rec.load()
                         if (time == reading.openingTime(rec, requested) && rec.valid.first() && !restoreTried &&
@@ -337,7 +354,7 @@ internal fun audiobookAction(
         }
     }
     request?.let { pending ->
-        NarrationSheet(reading, document, pending, onDismiss = { request = null }) { start ->
+        NarrationSheet(reading, document, pending, recordings, onDismiss = { request = null }) { start ->
             request = null
             onStart()
             val playing = reading.feature.session.value
@@ -358,7 +375,7 @@ internal fun audiobookAction(
     if (recordings.isEmpty()) return null
     return { dismissSelection, speak ->
         restoreTried = true
-        request = NarrationRequest(recordings, dismissSelection, speak)
+        request = NarrationRequest(dismissSelection, speak)
     }
 }
 
@@ -368,14 +385,20 @@ private fun NarrationSheet(
     reading: ReaderReadAloud,
     document: AudioDocument,
     request: NarrationRequest,
+    recordings: List<Recording>,
     onDismiss: () -> Unit,
     onPlay: (AudioStart) -> Unit,
 ) {
-    val recordings = request.recordings
     var recording by remember(request) {
         val active = reading.feature.session.value?.audiobook?.recording
         mutableStateOf(recordings.firstOrNull { it.checkpointKey == active?.checkpointKey }
             ?: recordings.firstOrNull { it.aligned } ?: recordings.first())
+    }
+    // A streamed recording arriving late joins the options without reopening the sheet.
+    LaunchedEffect(recordings) {
+        if (recordings.isNotEmpty() && recordings.none { it.checkpointKey == recording.checkpointKey }) {
+            recording = recordings.firstOrNull { it.aligned } ?: recordings.first()
+        }
     }
     var viewport by remember(request) { mutableStateOf<AudioViewport?>(null) }
     var captured by remember(request) { mutableStateOf(false) }
