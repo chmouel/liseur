@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Headphones
@@ -53,6 +54,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -66,6 +68,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +96,7 @@ import org.readium.r2.shared.publication.indexOfFirstWithHref
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.R
 import com.chmouel.liseur.audiobook.AudioPlayback
+import com.chmouel.liseur.audiobook.ListeningRange
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudProblem
@@ -147,6 +151,7 @@ internal fun ReadAloudPlayer(
     val starting = startingBook == bookId && here == null && asking == null
     val height = LocalConfiguration.current.screenHeightDp
     var expanded by remember(bookId, height < 540) { mutableStateOf(height >= 540) }
+    var wholeBook by rememberSaveable(bookId, here?.audiobook?.recording?.downloadKey) { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     // Opened from a problem, with no session to read on in: it saves the
     // voice or the settings and goes, and reading starts again from the menu.
@@ -281,7 +286,20 @@ internal fun ReadAloudPlayer(
                             if (here?.chapters == true && narration != null) {
                                 ListeningChapters(narration, here, theme)
                             }
-                            if (audio != null) AudiobookScrubber(audio)
+                            if (audio != null) {
+                                val speed by feature.speed.collectAsStateWithLifecycle()
+                                AudiobookScrubber(audio, speed, wholeBook) { wholeBook = !wholeBook }
+                            } else {
+                                here?.utterance?.locations?.progression?.let {
+                                    LinearProgressIndicator(
+                                        progress = { it.toFloat().coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                                        color = LocalContentColor.current,
+                                        trackColor = LocalContentColor.current.copy(alpha = 0.2f),
+                                        drawStopIndicator = {},
+                                    )
+                                }
+                            }
                             if (!inlineTools) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.Center,
@@ -364,13 +382,20 @@ private fun RecordingChip(audio: AudioPlayback, onChoose: (() -> Unit)?) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AudiobookScrubber(playback: AudioPlayback) {
+private fun AudiobookScrubber(playback: AudioPlayback, speed: Float, wholeBook: Boolean, toggle: () -> Unit) {
     val position by playback.position.collectAsStateWithLifecycle()
-    var dragging by remember(playback) { mutableStateOf<Float?>(null) }
+    val starts = playback.recording.chapterStarts
     val duration = playback.recording.tracks.duration
-    val fraction = dragging ?: (position.toFloat() / duration).coerceIn(0f, 1f)
-    val elapsed = DateUtils.formatElapsedTime((dragging?.let { (it * duration).toLong() } ?: position) / 1000)
-    val total = DateUtils.formatElapsedTime(duration / 1000)
+    val book = remember(duration) { ListeningRange(0, duration) }
+    val whole = wholeBook || starts.size == 1
+    var dragRange by remember(playback) { mutableStateOf<ListeningRange?>(null) }
+    var dragging by remember(playback) { mutableStateOf<Float?>(null) }
+    val range = dragRange ?: if (whole) book else ListeningRange.chapter(starts, duration, position)
+    val fraction = dragging ?: range.fraction(position)
+    val preview = dragging?.let(range::time) ?: position.coerceIn(range.start, range.end)
+    val elapsed = DateUtils.formatElapsedTime((preview - range.start) / 1000)
+    val left = DateUtils.formatElapsedTime(range.secondsLeft(preview, speed))
+    val remaining = stringResource(if (whole) R.string.footer_left_in_book else R.string.footer_left_in_chapter, left)
     val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")
     val ink = LocalContentColor.current
     val colors = SliderDefaults.colors(thumbColor = ink, activeTrackColor = ink, inactiveTrackColor = ink.copy(alpha = 0.2f))
@@ -383,14 +408,18 @@ private fun AudiobookScrubber(playback: AudioPlayback) {
         Text(elapsed, style = style)
         Slider(
             state = remember(playback) { SliderState(fraction) }.also { it.value = fraction },
-            onValueChange = { dragging = it },
+            onValueChange = {
+                dragRange = range
+                dragging = it
+            },
             onValueChangeFinished = {
-                dragging?.let { playback.seek((it * duration).toLong()) }
+                dragging?.let { playback.seek(range.time(it)) }
                 dragging = null
+                dragRange = null
             },
             modifier = Modifier.weight(1f).semantics {
                 contentDescription = label
-                stateDescription = "$elapsed / $total"
+                stateDescription = "$elapsed · $remaining"
             },
             colors = colors,
             thumb = { Box(Modifier.size(14.dp).background(ink, CircleShape)) },
@@ -401,7 +430,32 @@ private fun AudiobookScrubber(playback: AudioPlayback) {
                 )
             },
         )
-        Text(total, style = style)
+        Text("−$left", style = style)
+    }
+    if (starts.size > 1) {
+        val percent = stringResource(R.string.footer_percent, (book.fraction(preview) * 100).toInt())
+        val bookLeft = DateUtils.formatElapsedTime(book.secondsLeft(preview, speed))
+        val summary = stringResource(R.string.footer_left_in_book, bookLeft)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable(
+                    enabled = dragging == null, role = Role.Button,
+                    onClickLabel = stringResource(if (whole) R.string.audio_seek_chapter else R.string.audio_seek_book),
+                    onClick = toggle,
+                ).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(if (whole) R.string.audio_range_book else R.string.audio_range_chapter),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(Icons.Filled.SwapHoriz, null, Modifier.padding(horizontal = 4.dp).size(18.dp))
+            }
+            Text("$percent · $summary", style = style, modifier = Modifier.weight(1.5f, fill = false))
+        }
     }
 }
 

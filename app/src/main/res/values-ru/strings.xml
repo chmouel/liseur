@@ -1629,6 +1629,10 @@
     <string name="audiobook_download_progress">%1$d %% · %2$s из %3$s</string>
     <string name="audiobook_finishing">Завершение…</string>
     <string name="audiobook_download_failed">Не удалось скачать</string>
+    <string name="audio_range_book">Книга</string>
+    <string name="audio_range_chapter">Глава</string>
+    <string name="audio_seek_book">Перемотка по всей книге</string>
+    <string name="audio_seek_chapter">Перемотка в пределах главы</string>
     <string name="audiobook_backward">Назад</string>
     <string name="audiobook_forward">Вперёд</string>
     <string name="audiobook_choose">Выбрать аудиокнигу</string>

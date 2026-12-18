@@ -1553,6 +1553,10 @@
     <string name="audiobook_download_progress">%1$d%% · %2$s de %3$s</string>
     <string name="audiobook_finishing">Finalizando…</string>
     <string name="audiobook_download_failed">Falha ao baixar</string>
+    <string name="audio_range_book">Livro</string>
+    <string name="audio_range_chapter">Capítulo</string>
+    <string name="audio_seek_book">Avançar ou voltar no livro</string>
+    <string name="audio_seek_chapter">Avançar ou voltar neste capítulo</string>
     <string name="audiobook_backward">Voltar</string>
     <string name="audiobook_forward">Avançar</string>
     <string name="audiobook_choose">Escolher audiolivro</string>

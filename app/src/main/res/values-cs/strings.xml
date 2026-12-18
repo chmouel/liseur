@@ -1661,6 +1661,10 @@
     <string name="audiobook_download_progress">%1$d %% · %2$s z %3$s</string>
     <string name="audiobook_finishing">Dokončování…</string>
     <string name="audiobook_download_failed">Stažení se nezdařilo</string>
+    <string name="audio_range_book">Kniha</string>
+    <string name="audio_range_chapter">Kapitola</string>
+    <string name="audio_seek_book">Posun v celé knize</string>
+    <string name="audio_seek_chapter">Posun v této kapitole</string>
     <string name="audiobook_backward">Přeskočit zpět</string>
     <string name="audiobook_forward">Přeskočit vpřed</string>
     <string name="audiobook_choose">Vybrat audioknihu</string>
