@@ -1441,6 +1441,10 @@
     <string name="audiobook_download_progress">%1$d%% · %2$s / %3$s</string>
     <string name="audiobook_finishing">正在完成…</string>
     <string name="audiobook_download_failed">下载失败</string>
+    <string name="audio_range_book">全书</string>
+    <string name="audio_range_chapter">章节</string>
+    <string name="audio_seek_book">在全书范围内跳转</string>
+    <string name="audio_seek_chapter">在本章内跳转</string>
     <string name="audiobook_backward">快退</string>
     <string name="audiobook_forward">快进</string>
     <string name="audiobook_choose">选择有声书</string>
