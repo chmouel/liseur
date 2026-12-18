@@ -20,7 +20,7 @@ internal class ListeningMoves(
     val canUndo = available.asStateFlow()
 
     fun paused() {
-        pausedAt = now()
+        if (pausedAt == null) pausedAt = now()
     }
 
     fun moved() {

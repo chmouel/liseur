@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -91,6 +92,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import org.readium.r2.shared.publication.indexOfFirstWithHref
@@ -99,6 +101,7 @@ import com.chmouel.liseur.R
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.ListeningRange
 import com.chmouel.liseur.data.settings.ReaderTheme
+import com.chmouel.liseur.readaloud.READ_ALOUD_EXPANDED_MIN_HEIGHT
 import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudProblem
 import com.chmouel.liseur.readaloud.ReadAloudUi
@@ -131,6 +134,7 @@ internal fun ReadAloudPlayer(
     onChooseNarration: (() -> Unit)?,
     onBookmark: (Locator) -> Unit,
     modifier: Modifier,
+    availableHeight: Dp = windowHeight(),
     start: (Locator, SpeechTranslation?) -> Unit,
 ) {
     val eInk = LocalEInk.current
@@ -154,9 +158,9 @@ internal fun ReadAloudPlayer(
     val startingBook by feature.starting.collectAsStateWithLifecycle()
     // From the tap, before the session exists: the voice is already on its way.
     val starting = startingBook == bookId && here == null && asking == null
-    val height = windowHeight()
-    var expandedHere by remember(bookId, height < 540.dp) { mutableStateOf(height >= 540.dp) }
-    var expandedAway by remember(bookId, away) { mutableStateOf(true) }
+    val roomy = availableHeight >= READ_ALOUD_EXPANDED_MIN_HEIGHT
+    var expandedHere by remember(bookId, roomy) { mutableStateOf(roomy) }
+    var expandedAway by remember(bookId, away, roomy) { mutableStateOf(roomy) }
     val expanded = if (away) expandedAway else expandedHere
     var wholeBook by rememberSaveable(bookId, here?.audiobook?.recording?.downloadKey) { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
@@ -280,7 +284,7 @@ internal fun ReadAloudPlayer(
                             }
                         }
                     }
-                    if (expanded) BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = height * 0.32f)) {
+                    if (expanded) BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = availableHeight * 0.32f)) {
                         val inlineTools = !away && maxWidth >= 360.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             Row(
@@ -333,6 +337,20 @@ internal fun ReadAloudPlayer(
                                     }
                                 }
                             }
+                            // Away from the voice, reading on is the other way back
+                            // to it: the same words, from the page in front.
+                            if (away && onReadFromHere != null) {
+                                Text(
+                                    text = stringResource(R.string.read_aloud_from_this_page),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier
+                                        .align(Alignment.CenterHorizontally)
+                                        .heightIn(min = 48.dp)
+                                        .clip(CircleShape)
+                                        .clickable(role = Role.Button, onClick = onReadFromHere)
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                )
+                            }
                         }
                     }
                     Row(
@@ -359,20 +377,6 @@ internal fun ReadAloudPlayer(
                             Icon(Icons.Filled.Close, stringResource(if (here?.preparing == true) R.string.cancel else R.string.read_aloud_stop))
                         }
 
-                    }
-                    // Away from the voice, reading on is the other way back
-                    // to it: the same words, from the page in front.
-                    if (expanded && away && onReadFromHere != null) {
-                        Text(
-                            text = stringResource(R.string.read_aloud_from_this_page),
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .heightIn(min = 48.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button, onClick = onReadFromHere)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                        )
                     }
                 }
             }
@@ -482,11 +486,11 @@ private fun AudiobookScrubber(playback: AudioPlayback, speed: Float, wholeBook: 
                     enabled = dragging == null, role = Role.Button,
                     onClickLabel = stringResource(if (whole) R.string.audio_seek_chapter else R.string.audio_seek_book),
                     onClick = toggle,
-                ).padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                ).padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     stringResource(if (whole) R.string.audio_range_book else R.string.audio_range_chapter),
                     style = MaterialTheme.typography.labelLarge,
@@ -518,7 +522,8 @@ private fun ListeningChapters(session: NarrationSession, here: ReadAloudUi, them
         }
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp).clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.go_to_chapters)) { choosing = true },
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.go_to_chapters)) { choosing = true }
+                .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -530,13 +535,16 @@ private fun ListeningChapters(session: NarrationSession, here: ReadAloudUi, them
             )
             Icon(Icons.Filled.KeyboardArrowDown, null)
         }
-        ControlButton({ session.skipChapter(true) }) {
+        ControlButton({ session.skipChapter(true) }, enabled = current < count - 1) {
             Icon(Icons.Filled.SkipNext, stringResource(R.string.read_aloud_next_chapter))
         }
     }
     if (choosing) Dialog(onDismissRequest = { choosing = false }) {
         ChromeCard(theme = theme) {
-            LazyColumn(state = rememberLazyListState(current)) {
+            LazyColumn(
+                state = rememberLazyListState(current),
+                contentPadding = PaddingValues(vertical = 8.dp),
+            ) {
                 items(count) { index ->
                     val title = remember(session, index) {
                         if (starts != null) DateUtils.formatElapsedTime(starts[index] / 1000)
@@ -901,10 +909,14 @@ private fun TextControlButton(description: String, onClick: () -> Unit, content:
 }
 
 @Composable
-private fun ControlButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun ControlButton(onClick: () -> Unit, enabled: Boolean = true, content: @Composable () -> Unit) {
     IconButton(
         onClick = onClick,
-        colors = IconButtonDefaults.iconButtonColors(contentColor = LocalContentColor.current),
+        enabled = enabled,
+        colors = IconButtonDefaults.iconButtonColors(
+            contentColor = LocalContentColor.current,
+            disabledContentColor = LocalContentColor.current.copy(alpha = 0.38f),
+        ),
         content = content,
     )
 }

@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.container
 import com.chmouel.liseur.data.settings.AppSettings
@@ -592,10 +593,6 @@ internal class SpeechReadAloud(
         mutableCurrent.value?.skipBackward()
     }
 
-    override fun skipChapter(forward: Boolean) {
-        mutableCurrent.value?.skipChapter(forward)
-    }
-
     private fun notSetUp(bookId: String, quietly: Boolean = false, report: (ReadAloudNotice?) -> Unit = {}) {
         if (quietly) return
         reportNotice(bookId, ReadAloudNotice.NotSetUp, report)
@@ -843,8 +840,22 @@ internal class SpeechReadAloud(
         onChooseNarration: (() -> Unit)?,
         onBookmark: (Locator) -> Unit,
         modifier: Modifier,
+        availableHeight: Dp,
         start: (Locator, SpeechTranslation?) -> Unit,
-    ) = ReadAloudPlayer(this, bookId, theme, controls, away, onReturnToVoice, onReadFromHere, onChooseNarration, onBookmark, modifier, start)
+    ) = ReadAloudPlayer(
+        this,
+        bookId,
+        theme,
+        controls,
+        away,
+        onReturnToVoice,
+        onReadFromHere,
+        onChooseNarration,
+        onBookmark,
+        modifier,
+        availableHeight,
+        start,
+    )
 }
 
 private const val SLEEP_CHECK_MS = 30_000L

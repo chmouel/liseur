@@ -92,8 +92,10 @@ internal suspend fun handoffPageTranslationToReadAloud(
     return true
 }
 
-internal fun ReaderReadAloud.seekBookmark(place: Locator) {
-    val audio = feature.session.value?.takeIf { it.bookId == bookId }?.audiobook ?: return
-    val time = place.audioTime(audio.recording.snapshot) ?: return
-    if (time < audio.recording.tracks.duration) audio.seek(time)
+internal fun ReaderReadAloud.seekBookmark(place: Locator): Boolean {
+    val audio = feature.session.value?.takeIf { it.bookId == bookId }?.audiobook ?: return false
+    val time = place.audioTime(audio.recording.snapshot) ?: return false
+    if (time >= audio.recording.tracks.duration) return false
+    audio.seek(time)
+    return true
 }

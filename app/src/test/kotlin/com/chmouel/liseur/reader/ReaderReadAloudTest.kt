@@ -1,5 +1,12 @@
 package com.chmouel.liseur.reader
 
+import com.chmouel.liseur.audiobook.AudioPlayback
+import com.chmouel.liseur.audiobook.AudioTracks
+import com.chmouel.liseur.audiobook.Timeline
+import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.readaloud.ReadAloudFeature
+import com.chmouel.liseur.readaloud.ReadAloudUi
+import com.chmouel.liseur.readaloud.spokenBookmark
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.translate.BookFacts
 import com.chmouel.liseur.translate.MemoryPageTranslationCache
@@ -9,6 +16,8 @@ import com.chmouel.liseur.translate.Translated
 import com.chmouel.liseur.tts.SpeechTranslation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -313,5 +322,98 @@ class ReaderReadAloudTest {
 
         assertFalse(resumePending)
         assertEquals(listOf(true), restoredWithResume)
+    }
+
+    @Test
+    fun `seekBookmark seeks only matching active audiobook bookmarks within recording duration`() {
+        val sought = mutableListOf<Long>()
+        val recording = Recording(
+            title = "Audiobook",
+            sourceLabel = "Local",
+            tracks = AudioTracks(listOf(0L), 60_000L),
+            chapters = emptyList(),
+            checkpointKey = "key",
+            snapshot = "snap-1",
+            aligned = true,
+            load = { Timeline(emptyList()) },
+            media = { emptyList() },
+            valid = flowOf(true),
+            revalidate = { true },
+        )
+        val position = MutableStateFlow(25_000L)
+        val audio = AudioPlayback(
+            recording = recording,
+            position = position,
+            passage = MutableStateFlow(null),
+            word = MutableStateFlow(null),
+            seeks = MutableStateFlow(0L),
+            seek = { sought += it },
+            followVisible = {},
+        )
+        val utterance = Locator(
+            href = Url("chapter.xhtml")!!,
+            mediaType = MediaType.XHTML,
+            text = Locator.Text(highlight = "Spoken line."),
+        )
+        val sessionFlow = MutableStateFlow<ReadAloudUi?>(
+            ReadAloudUi(
+                bookId = "book-1",
+                playing = true,
+                utterance = utterance,
+                utteranceText = "Spoken line.",
+                audiobook = audio,
+            ),
+        )
+        val feature = object : ReadAloudFeature by ReadAloudFeature.None {
+            override val session = sessionFlow
+        }
+        val readAloud = ReaderReadAloud(
+            feature = feature,
+            bookId = "book-1",
+            start = { _, _ -> },
+            awaitingCapture = { null },
+        )
+
+        val validBookmark = sessionFlow.value!!.spokenBookmark()!!
+        assertTrue(readAloud.seekBookmark(validBookmark))
+        assertEquals(listOf(25_000L), sought)
+
+        // Book ID mismatch
+        val otherBook = ReaderReadAloud(
+            feature = feature,
+            bookId = "book-2",
+            start = { _, _ -> },
+            awaitingCapture = { null },
+        )
+        assertFalse(otherBook.seekBookmark(validBookmark))
+        assertEquals(listOf(25_000L), sought)
+
+        // Snapshot mismatch
+        val mismatchedSnapshot = validBookmark.copy(
+            locations = validBookmark.locations.copy(
+                otherLocations = validBookmark.locations.otherLocations + ("liseurAudioSnapshot" to "snap-other"),
+            ),
+        )
+        assertFalse(readAloud.seekBookmark(mismatchedSnapshot))
+        assertEquals(listOf(25_000L), sought)
+
+        // Time at or beyond duration
+        val atDuration = validBookmark.copy(
+            locations = validBookmark.locations.copy(
+                otherLocations = validBookmark.locations.otherLocations + ("liseurAudioTimeMs" to 60_000L),
+            ),
+        )
+        val beyondDuration = validBookmark.copy(
+            locations = validBookmark.locations.copy(
+                otherLocations = validBookmark.locations.otherLocations + ("liseurAudioTimeMs" to 75_000L),
+            ),
+        )
+        assertFalse(readAloud.seekBookmark(atDuration))
+        assertFalse(readAloud.seekBookmark(beyondDuration))
+        assertEquals(listOf(25_000L), sought)
+
+        // Non-spoken bookmark
+        assertFalse(readAloud.seekBookmark(utterance))
+        assertEquals(listOf(25_000L), sought)
     }
 }

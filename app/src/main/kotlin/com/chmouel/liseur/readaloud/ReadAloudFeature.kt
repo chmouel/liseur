@@ -3,9 +3,12 @@ package com.chmouel.liseur.readaloud
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.reader.OpenBookHandle
 import com.chmouel.liseur.tts.SpeechTranslation
+import com.chmouel.liseur.ui.windowHeight
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -13,6 +16,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.readium.r2.shared.publication.Locator
+
+internal val READ_ALOUD_EXPANDED_MIN_HEIGHT = 540.dp
+internal val READ_ALOUD_SCRUBBER_MIN_HEIGHT = 680.dp
 
 /** What the reader shows of the book being read aloud. */
 data class ReadAloudUi(
@@ -177,9 +183,6 @@ interface ReadAloudFeature {
     fun skipForward()
     fun skipBackward()
 
-    /** Reads on from the next chapter, or starts this one again; playing or paused stays as it was. */
-    fun skipChapter(forward: Boolean)
-
     /** The row on the main settings screen that opens [SettingsScreen]. */
     @Composable
     fun SettingsEntry(onClick: () -> Unit)
@@ -221,6 +224,7 @@ interface ReadAloudFeature {
         onChooseNarration: (() -> Unit)?,
         onBookmark: (Locator) -> Unit,
         modifier: Modifier,
+        availableHeight: Dp = windowHeight(),
         start: (Locator, SpeechTranslation?) -> Unit,
     )
 
@@ -240,7 +244,6 @@ interface ReadAloudFeature {
         override fun stop() = Unit
         override fun skipForward() = Unit
         override fun skipBackward() = Unit
-        override fun skipChapter(forward: Boolean) = Unit
 
         @Composable
         override fun SettingsEntry(onClick: () -> Unit) = Unit
@@ -259,6 +262,7 @@ interface ReadAloudFeature {
             onChooseNarration: (() -> Unit)?,
             onBookmark: (Locator) -> Unit,
             modifier: Modifier,
+            availableHeight: Dp,
             start: (Locator, SpeechTranslation?) -> Unit,
         ) = Unit
     }

@@ -352,15 +352,21 @@ internal class ReadAloudSession(
             location.collect { spokenAt = System.currentTimeMillis() }
         }
         scope.launch {
+            var wasPlaying = false
             playWhenReady.collect { playing ->
                 if (playing) {
                     // Playing on within the same sentence moves no location.
                     spokenAt = System.currentTimeMillis()
+                    listeningMoves.moved()
                     claim()
                     onPaused(this@ReadAloudSession, null)
                 } else {
+                    if (wasPlaying && !ended && playback.failure.value == null && !ui.value.preparing) {
+                        listeningMoves.paused()
+                    }
                     settle()
                 }
+                wasPlaying = playing
             }
         }
         scope.launch {

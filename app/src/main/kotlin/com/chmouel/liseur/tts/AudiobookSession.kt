@@ -85,6 +85,7 @@ internal class AudiobookSession(
         .build()
     override val players = flowOf(player)
     private var ended = false
+    private var wasPlaying = false
     private var precise = true
     private var generation: Long? = null
     private var following = false
@@ -136,6 +137,18 @@ internal class AudiobookSession(
         )
     }
 
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (ended) return
+        if (!playWhenReady && wasPlaying &&
+            player.playbackState != Player.STATE_ENDED &&
+            player.playerError == null &&
+            (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS ||
+                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)
+        ) {
+            listeningMoves.paused()
+        }
+    }
+
     override fun onEvents(player: Player, events: Player.Events) {
         if (ended) return
         if (player.playbackState == Player.STATE_ENDED) {
@@ -148,6 +161,8 @@ internal class AudiobookSession(
             precise = kotlin.math.abs(player.duration - expected) <= 1000
         }
         if (player.playWhenReady && generation == null) generation = handle.claimForListening()
+        if (player.isPlaying) listeningMoves.moved()
+        wasPlaying = player.isPlaying
         update()
         if (!player.playWhenReady) settle()
         restartClock()
@@ -261,7 +276,8 @@ internal class AudiobookSession(
             if (listeningMoves.shouldRewind()) {
                 val now = time()
                 val start = chapters.lastOrNull { it <= now } ?: 0L
-                seekDirect((now - 5000).coerceAtLeast(start))
+                val target = (now - 5000).coerceAtLeast(start)
+                if (target < now) seekDirect(target)
             }
             listeningMoves.moved()
             if (generation == null) generation = handle.claimForListening()
