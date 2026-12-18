@@ -38,7 +38,7 @@ internal class ReadAloudMetadata(private val cover: Uri?) : MediaMetadataProvide
                 val link = publication.readingOrder.getOrNull(index)
                 val chapterTitle = resolveChapterTitleForResource(
                     readingOrderTitle = link?.title,
-                    tocTitle = link?.let(::tocTitleFor),
+                    tocTitle = link?.let(publication::tocTitleFor),
                     index = index,
                 )
                 return MediaMetadata.Builder()
@@ -50,22 +50,6 @@ internal class ReadAloudMetadata(private val cover: Uri?) : MediaMetadataProvide
                     .setTotalTrackCount(publication.readingOrder.size)
                     .build()
             }
-
-            private fun tocTitleFor(resource: Link): String? {
-                val path = resourcePath(resource)
-                fun find(links: List<Link>): String? {
-                    for (link in links) {
-                        val linkTitle = link.title?.trim()?.takeIf(String::isNotEmpty)
-                        if (linkTitle != null && resourcePath(link) == path) return linkTitle
-                        find(link.children)?.let { return it }
-                    }
-                    return null
-                }
-                return find(publication.tableOfContents)
-            }
-
-            private fun resourcePath(link: Link): String =
-                link.url().toString().substringBefore('#').substringBefore('?')
 
             private fun base() = MediaMetadata.Builder()
                 .setTitle(title)
@@ -103,3 +87,19 @@ internal class ReadAloudMetadata(private val cover: Uri?) : MediaMetadataProvide
         }
     }
 }
+
+internal fun Publication.tocTitleFor(resource: Link): String? {
+    val path = resourcePath(resource)
+    fun find(links: List<Link>): String? {
+        for (link in links) {
+            val linkTitle = link.title?.trim()?.takeIf(String::isNotEmpty)
+            if (linkTitle != null && resourcePath(link) == path) return linkTitle
+            find(link.children)?.let { return it }
+        }
+        return null
+    }
+    return find(tableOfContents)
+}
+
+private fun resourcePath(link: Link): String =
+    link.url().toString().substringBefore('#').substringBefore('?')
