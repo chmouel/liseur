@@ -14,6 +14,7 @@ import com.chmouel.liseur.data.db.SyncPeerState
 import com.chmouel.liseur.data.db.SyncPeerStateDao
 import com.chmouel.liseur.data.library.BookFingerprintStore
 import com.chmouel.liseur.data.library.FinishedState
+import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.DeviceIdentity
 import com.chmouel.liseur.data.remote.PeerPositionSync
 import com.chmouel.liseur.data.remote.PositionSyncStatus
@@ -142,10 +143,10 @@ class KosyncPositionSync(
 
     override suspend fun automaticSyncMaySkipBooks(): Boolean = kosyncDao.get() != null
 
-    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, forceLookup = true)
+    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, BookSyncMode.LOOKUP)
 
-    override suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome =
-        run(book = bookUrl, forceLookup = forceLookup)
+    override suspend fun syncBook(bookUrl: String, mode: BookSyncMode): SyncOutcome =
+        run(book = bookUrl, forceLookup = mode == BookSyncMode.LOOKUP)
 
     override suspend fun canSync(bookUrl: String): Boolean {
         val account = account() ?: return false

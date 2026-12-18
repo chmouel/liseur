@@ -15,6 +15,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.SyncOutcome
 import java.util.concurrent.TimeUnit
 
@@ -34,7 +35,7 @@ class PositionSyncWorker(
 
         // Closing a book reconciles just that book, which is quick and
         // keeps the common case off the network for longer than it needs.
-        val scope = bookUrl?.let { SyncScope.Book(it, forceLookup = false) } ?: SyncScope.Full
+        val scope = bookUrl?.let { SyncScope.Book(it, BookSyncMode.AUTOMATIC) } ?: SyncScope.Full
 
         return completedResult(coordinator.request(scope, carryingOn = isBootstrap()))
     }

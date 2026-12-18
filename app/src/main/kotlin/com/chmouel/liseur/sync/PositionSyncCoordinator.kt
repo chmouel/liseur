@@ -1,5 +1,6 @@
 package com.chmouel.liseur.sync
 
+import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.PositionSync
 import com.chmouel.liseur.data.remote.LiveIdentity
 import com.chmouel.liseur.data.remote.LiveRefresh
@@ -28,7 +29,7 @@ sealed interface SyncScope {
     data object Manual : SyncScope
 
     /** One book, for when someone is waiting on that book in particular. */
-    data class Book(val bookUrl: String, val forceLookup: Boolean = true) : SyncScope
+    data class Book(val bookUrl: String, val mode: BookSyncMode = BookSyncMode.LOOKUP) : SyncScope
 }
 
 /**
@@ -97,6 +98,10 @@ class PositionSyncCoordinator(
     private val state = Mutex()
 
     private var inFlight: Running? = null
+    // A queued page turn can be upgraded to cover an edit or a fresh lookup.
+    private val SyncScope.queueKey: SyncScope
+        get() = if (this is SyncScope.Book) SyncScope.Book(bookUrl) else this
+
     private val queued = mutableMapOf<SyncScope, Queued>()
     private var liveIdentity: LiveIdentity? = null
     private var liveAccountGeneration = 0L
@@ -162,7 +167,7 @@ class PositionSyncCoordinator(
 
     private class Queued(
         val result: CompletableDeferred<SyncOutcome>,
-        var forceLookup: Boolean = false,
+        var mode: BookSyncMode = BookSyncMode.PROGRESS,
     )
 
     /**
@@ -192,15 +197,14 @@ class PositionSyncCoordinator(
             inFlight?.let {
                 if (canSatisfy(it, scope, requestedAt)) return@withLock Queued(it.result) to false
             }
-            queued[scope]?.let { return@withLock it to false }
-            if (scope is SyncScope.Book) {
-                queued[scope.copy(forceLookup = !scope.forceLookup)]?.let {
-                    if (scope.forceLookup) it.forceLookup = true
-                    return@withLock it to false
-                }
+            val mode = (scope as? SyncScope.Book)?.mode ?: BookSyncMode.PROGRESS
+            val key = scope.queueKey
+            queued[key]?.let {
+                it.mode = maxOf(it.mode, mode)
+                return@withLock it to false
             }
-            val fresh = Queued(CompletableDeferred(), (scope as? SyncScope.Book)?.forceLookup == true)
-            queued[scope] = fresh
+            val fresh = Queued(CompletableDeferred(), mode)
+            queued[key] = fresh
             fresh to true
         }
         if (isLeader) {
@@ -231,7 +235,7 @@ class PositionSyncCoordinator(
     ) {
         try {
             turn.withLock {
-                val maySkipBooks = (scope == SyncScope.Full || scope is SyncScope.Book && !scope.forceLookup) &&
+                val maySkipBooks = (scope == SyncScope.Full || scope is SyncScope.Book && scope.mode != BookSyncMode.LOOKUP) &&
                     try {
                         sync.automaticSyncMaySkipBooks()
                     } catch (e: CancellationException) {
@@ -240,12 +244,12 @@ class PositionSyncCoordinator(
                         true
                     }
                 val actualScope = state.withLock {
-                    queued.remove(scope)
-                    val selected = if (scope is SyncScope.Book) scope.copy(forceLookup = work.forceLookup) else scope
+                    queued.remove(scope.queueKey)
+                    val selected = if (scope is SyncScope.Book) scope.copy(mode = work.mode) else scope
                     inFlight = Running(
                         selected,
                         System.currentTimeMillis(),
-                        maySkipBooks && (selected !is SyncScope.Book || !selected.forceLookup),
+                        maySkipBooks && (selected !is SyncScope.Book || selected.mode != BookSyncMode.LOOKUP),
                         work.result,
                     )
                     if (!carryingOn) carriedOn = 0
@@ -257,7 +261,7 @@ class PositionSyncCoordinator(
                     when (actualScope) {
                         SyncScope.Manual -> sync.syncManually(snapshot)
                         SyncScope.Full -> sync.syncAll(snapshot, carryingOn)
-                        is SyncScope.Book -> sync.syncBook(actualScope.bookUrl, actualScope.forceLookup)
+                        is SyncScope.Book -> sync.syncBook(actualScope.bookUrl, actualScope.mode)
                     }
                 } catch (e: Throwable) {
                     if (e !is CancellationException) runCatching { report(null) }
@@ -290,7 +294,7 @@ class PositionSyncCoordinator(
             // for a run that will never happen.
             withContext(NonCancellable) {
                 state.withLock {
-                    if (queued[scope] === work) queued.remove(scope)
+                    if (queued[scope.queueKey] === work) queued.remove(scope.queueKey)
                 }
             }
             work.result.cancel(e)
@@ -430,9 +434,11 @@ class PositionSyncCoordinator(
             SyncScope.Manual -> current.scope == SyncScope.Manual
             SyncScope.Full -> current.scope == SyncScope.Full || current.scope == SyncScope.Manual
             is SyncScope.Book -> when (val running = current.scope) {
-                SyncScope.Full -> !scope.forceLookup || !current.maySkipBooks
+                SyncScope.Full -> scope.mode != BookSyncMode.LOOKUP || !current.maySkipBooks
                 SyncScope.Manual -> true
-                is SyncScope.Book -> running.bookUrl == scope.bookUrl && (!scope.forceLookup || !current.maySkipBooks)
+                is SyncScope.Book -> running.bookUrl == scope.bookUrl &&
+                    (running.mode != BookSyncMode.PROGRESS || scope.mode == BookSyncMode.PROGRESS) &&
+                    (scope.mode != BookSyncMode.LOOKUP || !current.maySkipBooks)
             }
         }
     }

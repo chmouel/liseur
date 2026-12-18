@@ -1,5 +1,6 @@
 package com.chmouel.liseur.sync
 
+import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.PositionSync
 import com.chmouel.liseur.data.remote.PreviewOutcome
 import com.chmouel.liseur.data.remote.ResolveOutcome
@@ -317,8 +318,8 @@ class PositionSyncCoordinatorTest {
         override suspend fun syncBook(bookUrl: String): SyncOutcome =
             run(SyncScope.Book(bookUrl))
 
-        override suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome =
-            run(SyncScope.Book(bookUrl, forceLookup))
+        override suspend fun syncBook(bookUrl: String, mode: BookSyncMode): SyncOutcome =
+            run(SyncScope.Book(bookUrl, mode))
 
         private suspend fun run(scope: SyncScope): SyncOutcome {
             started += scope
@@ -553,7 +554,7 @@ class PositionSyncCoordinatorTest {
         advanceUntilIdle()
         val waiting = async { coordinator.request(fresh, requestedAt = 0) }
         advanceUntilIdle()
-        val background = async { coordinator.request(fresh.copy(forceLookup = false), requestedAt = 0) }
+        val background = async { coordinator.request(fresh.copy(mode = BookSyncMode.AUTOMATIC), requestedAt = 0) }
         advanceUntilIdle()
 
         gate.complete(Unit)
@@ -575,7 +576,7 @@ class PositionSyncCoordinatorTest {
 
         val running = async { coordinator.request(earlier, requestedAt = 0) }
         advanceUntilIdle()
-        val background = async { coordinator.request(fresh.copy(forceLookup = false), requestedAt = 0) }
+        val background = async { coordinator.request(fresh.copy(mode = BookSyncMode.AUTOMATIC), requestedAt = 0) }
         advanceUntilIdle()
         val waiting = async { coordinator.request(fresh, requestedAt = 0) }
         advanceUntilIdle()
@@ -588,13 +589,32 @@ class PositionSyncCoordinatorTest {
     }
 
     @Test
+    fun `an edit waits for a book sync when only progress is in flight`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val sync = FakeSync().apply { this.gate = gate }
+        val coordinator = PositionSyncCoordinator(sync)
+        val progress = SyncScope.Book("b", BookSyncMode.PROGRESS)
+        val edit = SyncScope.Book("b", BookSyncMode.AUTOMATIC)
+
+        val running = async { coordinator.request(progress, requestedAt = 0) }
+        advanceUntilIdle()
+        val waiting = async { coordinator.request(edit, requestedAt = 0) }
+        advanceUntilIdle()
+
+        gate.complete(Unit)
+        running.await()
+        waiting.await()
+        assertEquals(listOf(progress, edit), sync.started)
+    }
+
+    @Test
     fun `a fresh book request cannot join a cacheable lookup for the same book`() = runTest {
         val sync = FakeSync()
         sync.automaticSyncSkipsBooks = true
         val gate = CompletableDeferred<Unit>()
         sync.gate = gate
         val coordinator = PositionSyncCoordinator(sync)
-        val background = SyncScope.Book("b", forceLookup = false)
+        val background = SyncScope.Book("b", mode = BookSyncMode.AUTOMATIC)
         val fresh = SyncScope.Book("b")
 
         val running = async { coordinator.request(background, requestedAt = 0) }

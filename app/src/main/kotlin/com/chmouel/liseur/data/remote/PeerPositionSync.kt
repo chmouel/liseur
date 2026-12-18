@@ -61,10 +61,10 @@ class CompositePositionSync(private val peers: List<PeerPositionSync>) : Positio
     override suspend fun automaticSyncMaySkipBooks(): Boolean =
         peers.any { it.automaticSyncMaySkipBooks() }
 
-    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, forceLookup = true)
+    override suspend fun syncBook(bookUrl: String): SyncOutcome = syncBook(bookUrl, BookSyncMode.LOOKUP)
 
-    override suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome =
-        fold(peers.map { it.syncBook(bookUrl, forceLookup) })
+    override suspend fun syncBook(bookUrl: String, mode: BookSyncMode): SyncOutcome =
+        fold(peers.map { it.syncBook(bookUrl, mode) })
 
     override suspend fun canSync(bookUrl: String): Boolean =
         peers.any { it.canSync(bookUrl) }

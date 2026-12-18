@@ -19,6 +19,7 @@ import com.chmouel.liseur.data.db.SyncPeerStateDao
 import com.chmouel.liseur.data.db.WorkAlias
 import com.chmouel.liseur.data.db.WorkIdentityDao
 import com.chmouel.liseur.data.library.FinishedState
+import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.failureForCode
 import com.chmouel.liseur.data.remote.PositionSync
 import com.chmouel.liseur.data.remote.FurthestDestination
@@ -95,13 +96,7 @@ class LiseurSyncPositionSync(
     private val reporting: SyncReporting = SyncReporting(),
     private val networkAvailability: NetworkAvailability = NetworkAvailability { true },
     private val http: LiseurSyncHttp = LiseurSyncHttp(),
-    /**
-     * The annotation pass (ADR-0028), folded into this run rather than
-     * scheduled on its own: a highlight is worth syncing exactly when a
-     * position is, and a second worker would mean a second set of
-     * retries, a second backoff and two runs racing for the same work
-     * names. Null in tests that are only about positions.
-     */
+    /** Book edits share the ordinary sync worker and its retry policy. */
     private val annotations: LiseurSyncAnnotations? = null,
     /**
      * The sentence translation pass (ADR-0052), folded in for the same
@@ -147,6 +142,9 @@ class LiseurSyncPositionSync(
     override suspend fun syncAll(snapshot: SyncSnapshot?): SyncOutcome = run(book = null)
 
     override suspend fun syncBook(bookUrl: String): SyncOutcome = run(book = bookUrl)
+
+    override suspend fun syncBook(bookUrl: String, mode: BookSyncMode): SyncOutcome =
+        run(book = bookUrl, progressOnly = mode == BookSyncMode.PROGRESS)
 
     /** Imports a Spotify bookmark before the opening sync reads this account's latest position. */
     suspend fun refreshSpotifyOnOpen(bookUrl: String) {
@@ -804,7 +802,7 @@ class LiseurSyncPositionSync(
 
     // -- The run ----------------------------------------------------------
 
-    private suspend fun run(book: String?): SyncOutcome {
+    private suspend fun run(book: String?, progressOnly: Boolean = false): SyncOutcome {
         val server = server() ?: run {
             reporting.report(PositionSyncStatus.Idle)
             return SyncOutcome.NotApplicable
@@ -933,10 +931,14 @@ class LiseurSyncPositionSync(
             0
         }
 
+        // A page turn only owes reading state. Edits, opening, closing and
+        // full syncs still run the other passes, each of which can hit the network.
+        fun canSyncExtras() = !progressOnly && trouble.unreachable == null
+
         // After the positions, because where the reader is now matters
         // more than how long they took to get there, and a run cut short
         // by a dead network should have spent what it had on the former.
-        if (trouble.unreachable == null) {
+        if (canSyncExtras()) {
             uploadSessions(account, recovered, trouble)
         }
 
@@ -944,14 +946,14 @@ class LiseurSyncPositionSync(
         // three — a mark nobody is looking at can wait a run — and they
         // are the only one that benefits from the names the stages above
         // have just been fixing.
-        val marked = if (trouble.unreachable == null) {
+        val marked = if (canSyncExtras()) {
             syncAnnotations(account, server.annotationCursorSeq, book, trouble)
         } else {
             0
         }
 
         var moreEvaluations = false
-        if (trouble.unreachable == null) {
+        if (canSyncExtras()) {
             try {
                 moreEvaluations = timedStage("evaluations") { evaluations?.sync(server, book) == true }
             } catch (e: CancellationException) {
@@ -964,7 +966,7 @@ class LiseurSyncPositionSync(
         }
 
         var moreMetadataOverrides = false
-        if (trouble.unreachable == null) {
+        if (canSyncExtras()) {
             try {
                 moreMetadataOverrides = timedStage("metadata") { metadataOverrides?.sync(server, book) == true }
             } catch (e: CancellationException) {
@@ -992,7 +994,7 @@ class LiseurSyncPositionSync(
         // The sentence translation cache after them (ADR-0052): a cached
         // sentence can wait a run like a mark can, and it asks nothing of
         // the names the stages above fixed — it only uses them.
-        val translated = if (trouble.unreachable == null) {
+        val translated = if (canSyncExtras()) {
             timedStage("translations") { syncTranslations(account, book, trouble) }
         } else {
             0
@@ -1019,7 +1021,7 @@ class LiseurSyncPositionSync(
         return if (firstFailure == null) {
             // A fresh stamp would hold off the foreground sync that finishes the catch-up
             val allCaughtUp = caughtUp && !moreEvaluations && !moreMetadataOverrides && !moreVocabulary
-            if (allCaughtUp) forAccount(account) { serverDao.setPositionSyncedAt(at, account.serverId) }
+            if (allCaughtUp && !progressOnly) forAccount(account) { serverDao.setPositionSyncedAt(at, account.serverId) }
             reporting.report(PositionSyncStatus.Synced(at))
             if (allCaughtUp) named.outcome() else SyncOutcome.Incomplete
         } else {

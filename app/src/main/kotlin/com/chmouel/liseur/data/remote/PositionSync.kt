@@ -261,6 +261,16 @@ sealed interface PreviewOutcome {
     data class Failed(val reason: SyncFailure) : PreviewOutcome
 }
 
+/** Ordered by how much work a queued request must cover. */
+enum class BookSyncMode {
+    /** Saved reading position, without polling unrelated book data. */
+    PROGRESS,
+    /** Edits, downloads and background retries may reuse cached lookups. */
+    AUTOMATIC,
+    /** Opening a book requires a fresh lookup. */
+    LOOKUP,
+}
+
 /**
  * Keeping reading positions in step with a server.
  *
@@ -327,7 +337,7 @@ interface PositionSync {
     /** Reconciles one book, for the moments someone is waiting on it. */
     suspend fun syncBook(bookUrl: String): SyncOutcome
 
-    suspend fun syncBook(bookUrl: String, forceLookup: Boolean): SyncOutcome = syncBook(bookUrl)
+    suspend fun syncBook(bookUrl: String, mode: BookSyncMode): SyncOutcome = syncBook(bookUrl)
 
     /** Whether this book has anywhere to sync to, so the action can stay hidden. */
     suspend fun canSync(bookUrl: String): Boolean
