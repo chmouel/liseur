@@ -64,6 +64,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -96,6 +97,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import org.readium.r2.shared.publication.indexOfFirstWithHref
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.R
 import com.chmouel.liseur.audiobook.AudioPlayback
@@ -140,6 +144,16 @@ internal fun ReadAloudPlayer(
     val eInk = LocalEInk.current
     val active by feature.current.collectAsStateWithLifecycle()
     val narration = active?.takeIf { it.handle.bookId == bookId }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(narration?.listeningMoves, lifecycleOwner) {
+        val moves = narration?.listeningMoves ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) moves.refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        moves.refresh()
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val here = androidx.compose.runtime.key(narration) { narration?.ui?.collectAsStateWithLifecycle()?.value }
     val problem by feature.problem.collectAsStateWithLifecycle()
     val shown = problem?.takeIf { it.bookId == bookId }

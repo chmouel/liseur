@@ -237,6 +237,14 @@ class ReadAloudPlaybackTest {
         }
     }
 
+    private fun awaitPlaying() {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (playback.navigator.value?.playback?.value?.playWhenReady != true) {
+            check(System.currentTimeMillis() < deadline) { "playback did not resume" }
+            Thread.sleep(10)
+        }
+    }
+
     private fun awaitFailure() {
         val deadline = System.currentTimeMillis() + 10_000
         while (playback.failure.value == null) {
@@ -688,6 +696,35 @@ class ReadAloudPlaybackTest {
             assertEquals(NEXT_CHAPTER, playback.navigator.value!!.location.value.utterance)
             assertTrue(played.isEmpty())
         }
+    }
+
+    @Test
+    fun skipDuringUndoAlignmentResumesWhenPlaybackWasRequested() {
+        holds[THIRD] = CompletableDeferred()
+        holds[NEXT_CHAPTER] = CompletableDeferred()
+        runBlocking(main) {
+            playback.start(chapterStart, target = { it.utterance == THIRD }, play = true)
+            val origin = UtteranceAnchor.of(playback.navigator.value!!.location.value)
+            val nextChapter = publication.locatorFromLink(publication.readingOrder[1])!!
+            playback.start(nextChapter, play = true)
+
+            var checks = 0
+            var wanted = true
+            var skipped = false
+            val landing = playback.returnTo(origin) {
+                checks++
+                if (checks == 4) {
+                    playback.skipToNext()
+                    skipped = true
+                    wanted = false
+                }
+                wanted
+            }
+            assertEquals(ReadAloudPlayback.Landing.Failed, landing)
+            assertTrue(skipped)
+        }
+        awaitPlaying()
+        assertTrue(playback.navigator.value!!.playback.value.playWhenReady)
     }
 
     @Test

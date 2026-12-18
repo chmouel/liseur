@@ -74,6 +74,33 @@ class ListeningMovesTest {
     }
 
     @Test
+    fun `refresh expires undo after elapsed time passes during device sleep`() = runTest {
+        var elapsed = 0L
+        val moves = ListeningMoves(this) { elapsed }
+        val landed = mutableListOf<Int>()
+
+        moves.offer { landed.add(1) }
+        elapsed = 10_000
+        moves.refresh()
+        assertFalse(moves.canUndo.value)
+        moves.undo()
+        assertEquals(emptyList<Int>(), landed)
+    }
+
+    @Test
+    fun `undo checks elapsed deadline even before availability refreshes`() = runTest {
+        var elapsed = 0L
+        val moves = ListeningMoves(this) { elapsed }
+        val landed = mutableListOf<Int>()
+
+        moves.offer { landed.add(1) }
+        elapsed = 10_001
+        moves.undo()
+        assertFalse(moves.canUndo.value)
+        assertEquals(emptyList<Int>(), landed)
+    }
+
+    @Test
     fun `clear drops both rewind state and pending undo`() = runTest {
         val moves = ListeningMoves(this) { testScheduler.currentTime }
         val landed = mutableListOf<Int>()
