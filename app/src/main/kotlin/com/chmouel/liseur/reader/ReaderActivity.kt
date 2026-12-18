@@ -773,6 +773,7 @@ class ReaderActivity : FragmentActivity() {
                                             addNote = viewModel::addNote,
                                             saveBookNote = viewModel::saveBookNote,
                                             toggleBookmark = viewModel::toggleBookmark,
+                                            bookmarkSpoken = viewModel::bookmarkSpoken,
                                             remove = viewModel::remove,
                                             notebookMarkdown = viewModel::notebookMarkdown,
                                         )

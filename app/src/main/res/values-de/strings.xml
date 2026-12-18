@@ -536,6 +536,8 @@
     <string name="reader_no_highlights">Noch keine Markierungen. Wähle eine Passage, um sie zu markieren.</string>
     <string name="reader_no_notes">Noch keine Notizen. Füge hier eine hinzu oder wähle eine Passage und tippe auf Notiz.</string>
     <string name="reader_page_short">S.\u00A0%1$d</string>
+    <string name="spoken_bookmark">Vorgelesene Stelle merken</string>
+    <string name="spoken_bookmark_saved">Lesezeichen gesetzt</string>
     <string name="reader_add_bookmark">Seite mit Lesezeichen versehen</string>
     <string name="reader_remove_bookmark">Lesezeichen entfernen</string>
     <string name="annotation_tint_yellow">Gelb markieren</string>

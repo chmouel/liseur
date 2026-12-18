@@ -614,6 +614,8 @@
     <string name="reader_no_highlights">还没有标注。选中一段文字即可标记。</string>
     <string name="reader_no_notes">还没有批注。可在此添加，或选中一段文字后选择“批注”。</string>
     <string name="reader_page_short">第 %1$d 页</string>
+    <string name="spoken_bookmark">为朗读的段落添加书签</string>
+    <string name="spoken_bookmark_saved">已添加书签</string>
     <string name="reader_add_bookmark">为这一页添加书签</string>
     <string name="reader_remove_bookmark">移除书签</string>
     <string name="annotation_tint_yellow">用黄色标注</string>

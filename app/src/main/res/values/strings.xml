@@ -554,6 +554,8 @@
     <string name="reader_no_highlights">No highlights yet. Select a passage to mark it.</string>
     <string name="reader_no_notes">No notes yet. Add one here or select a passage and choose Note.</string>
     <string name="reader_page_short">p.\u00A0%1$d</string>
+    <string name="spoken_bookmark">Bookmark spoken passage</string>
+    <string name="spoken_bookmark_saved">Passage bookmarked</string>
     <string name="reader_add_bookmark">Bookmark this page</string>
     <string name="reader_remove_bookmark">Remove bookmark</string>
     <string name="annotation_tint_yellow">Highlight in yellow</string>

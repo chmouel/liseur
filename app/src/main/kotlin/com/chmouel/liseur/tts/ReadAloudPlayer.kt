@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material3.DropdownMenu
@@ -101,6 +102,8 @@ import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudProblem
 import com.chmouel.liseur.readaloud.ReadAloudUi
+import com.chmouel.liseur.readaloud.spokenBookmark
+import com.chmouel.liseur.readaloud.spokenQuote
 import com.chmouel.liseur.reader.chrome.ChromeCard
 import com.chmouel.liseur.reader.chrome.ChromePill
 import com.chmouel.liseur.ui.LocalEInk
@@ -125,6 +128,7 @@ internal fun ReadAloudPlayer(
     onReturnToVoice: () -> Unit,
     onReadFromHere: (() -> Unit)?,
     onChooseNarration: (() -> Unit)?,
+    onBookmark: (Locator) -> Unit,
     modifier: Modifier,
     start: (Locator, SpeechTranslation?) -> Unit,
 ) {
@@ -274,7 +278,7 @@ internal fun ReadAloudPlayer(
                         }
                     }
                     if (expanded) BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = (height * 0.32f).dp)) {
-                        val inlineTools = !away && maxWidth >= 312.dp * LocalDensity.current.fontScale
+                        val inlineTools = !away && maxWidth >= 360.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -290,6 +294,7 @@ internal fun ReadAloudPlayer(
                                 if (inlineTools) {
                                     SpeedButton(feature)
                                     PlaybackMenu(feature)
+                                    SpokenBookmarkButton(narration, here, onBookmark)
                                 }
                             }
                             if (here?.chapters == true && narration != null) {
@@ -317,6 +322,7 @@ internal fun ReadAloudPlayer(
                                 ) {
                                     SpeedButton(feature)
                                     PlaybackMenu(feature)
+                                    SpokenBookmarkButton(narration, here, onBookmark)
                                     if (away) ControlButton(onReturnToVoice) {
                                         Icon(Icons.Filled.MyLocation, stringResource(R.string.read_aloud_return_to_voice))
                                     }
@@ -364,6 +370,24 @@ internal fun ReadAloudPlayer(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SpokenBookmarkButton(session: NarrationSession?, here: ReadAloudUi?, save: (Locator) -> Unit) {
+    if (session == null || here?.spokenQuote == null) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    IconButton(
+        enabled = !here.preparing,
+        onClick = {
+            session.ui.value.spokenBookmark()?.let {
+                save(it)
+                android.widget.Toast.makeText(context, R.string.spoken_bookmark_saved, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+        colors = IconButtonDefaults.iconButtonColors(contentColor = LocalContentColor.current),
+    ) {
+        Icon(Icons.Outlined.BookmarkAdd, stringResource(R.string.spoken_bookmark))
     }
 }
 

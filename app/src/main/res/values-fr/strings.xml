@@ -532,6 +532,8 @@
     <string name="reader_no_highlights">Aucun surlignage pour l\'instant. Sélectionnez un passage pour le marquer.</string>
     <string name="reader_no_notes">Aucune note pour l\'instant. Ajoutez-en une ici ou sélectionnez un passage et choisissez Note.</string>
     <string name="reader_page_short">p.\u00A0%1$d</string>
+    <string name="spoken_bookmark">Ajouter le passage lu aux signets</string>
+    <string name="spoken_bookmark_saved">Passage ajouté aux signets</string>
     <string name="reader_add_bookmark">Marquer cette page d\'un signet</string>
     <string name="reader_remove_bookmark">Retirer le signet</string>
     <string name="annotation_tint_yellow">Surligner en jaune</string>

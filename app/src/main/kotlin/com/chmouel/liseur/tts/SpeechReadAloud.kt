@@ -841,9 +841,10 @@ internal class SpeechReadAloud(
         onReturnToVoice: () -> Unit,
         onReadFromHere: (() -> Unit)?,
         onChooseNarration: (() -> Unit)?,
+        onBookmark: (Locator) -> Unit,
         modifier: Modifier,
         start: (Locator, SpeechTranslation?) -> Unit,
-    ) = ReadAloudPlayer(this, bookId, theme, controls, away, onReturnToVoice, onReadFromHere, onChooseNarration, modifier, start)
+    ) = ReadAloudPlayer(this, bookId, theme, controls, away, onReturnToVoice, onReadFromHere, onChooseNarration, onBookmark, modifier, start)
 }
 
 private const val SLEEP_CHECK_MS = 30_000L

@@ -219,6 +219,7 @@ interface ReadAloudFeature {
         onReturnToVoice: () -> Unit,
         onReadFromHere: (() -> Unit)?,
         onChooseNarration: (() -> Unit)?,
+        onBookmark: (Locator) -> Unit,
         modifier: Modifier,
         start: (Locator, SpeechTranslation?) -> Unit,
     )
@@ -256,6 +257,7 @@ interface ReadAloudFeature {
             onReturnToVoice: () -> Unit,
             onReadFromHere: (() -> Unit)?,
             onChooseNarration: (() -> Unit)?,
+            onBookmark: (Locator) -> Unit,
             modifier: Modifier,
             start: (Locator, SpeechTranslation?) -> Unit,
         ) = Unit

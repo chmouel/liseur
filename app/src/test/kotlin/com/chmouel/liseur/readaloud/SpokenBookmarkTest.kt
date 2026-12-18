@@ -1,0 +1,61 @@
+package com.chmouel.liseur.readaloud
+
+import com.chmouel.liseur.audiobook.AudioPlayback
+import com.chmouel.liseur.audiobook.AudioTracks
+import com.chmouel.liseur.audiobook.Timeline
+import com.chmouel.liseur.data.remote.Recording
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
+import org.readium.r2.shared.util.mediatype.MediaType
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@Config(sdk = [35], application = android.app.Application::class)
+@RunWith(RobolectricTestRunner::class)
+class SpokenBookmarkTest {
+    private val place = Locator(
+        href = Url("chapter.xhtml")!!,
+        mediaType = MediaType.XHTML,
+        locations = Locator.Locations(progression = 0.3),
+        text = Locator.Text(before = "First. ", after = " Last."),
+    )
+    private val session = ReadAloudUi("book", true, place, "Second.")
+
+    @Test
+    fun `the bookmark captures the sentence with its context and skips translated or missing text`() {
+        val mark = session.spokenBookmark()!!
+        assertEquals("Second.", mark.text.highlight)
+        assertEquals("First. ", mark.text.before)
+        assertEquals(place.locations, mark.locations)
+        assertNull(mark.audioTime())
+        assertNull(session.copy(translated = true).spokenBookmark())
+        assertNull(session.copy(utterance = null).spokenBookmark())
+        assertNull(session.copy(utterance = place.copy(text = Locator.Text(highlight = " ")), utteranceText = "").spokenBookmark())
+        assertNull(session.copy(preparing = true).spokenBookmark())
+    }
+
+    @Test
+    fun `saved recording time survives serialization and only seeks the matching edition`() {
+        val recording = Recording(
+            "Recording", "Local", AudioTracks(listOf(0L), 60_000), emptyList(), "key", "edition", true,
+            { Timeline(emptyList()) }, { emptyList() }, flowOf(true), { true },
+        )
+        val position = MutableStateFlow(31_456L)
+        val audio = AudioPlayback(
+            recording, position, MutableStateFlow(null), MutableStateFlow(null), MutableStateFlow(0L), {}, {},
+        )
+        val mark = session.copy(audiobook = audio).spokenBookmark()!!
+        position.value = 40_000L
+        val restored = Locator.fromJSON(mark.toJSON())!!
+        assertEquals(31_456L, restored.audioTime("edition"))
+        assertNull(restored.audioTime("another"))
+        assertNull(restored.withoutAudioTime().audioTime())
+        assertEquals("Second.", restored.withoutAudioTime().text.highlight)
+    }
+}

@@ -3194,6 +3194,14 @@ class ReaderViewModel(
         )
     }
 
+    /** Adding a spoken passage must never remove a page bookmark at the same place. */
+    fun bookmarkSpoken(place: Locator) {
+        val prepared = bookHandle?.prepareLocator(place) ?: place
+        val mark = annotation(prepared, AnnotationKind.BOOKMARK)
+        if (annotations.value.any { it.kind == mark.kind && it.locatorJson == mark.locatorJson }) return
+        save(mark)
+    }
+
     /** Puts a bookmark on the current page, or takes it off again. */
     fun toggleBookmark(bookOrbitCfi: String? = null, place: Locator? = null) {
         val locator = place ?: lastLocator ?: return

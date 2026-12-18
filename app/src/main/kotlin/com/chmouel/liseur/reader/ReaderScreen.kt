@@ -158,6 +158,7 @@ import com.chmouel.liseur.data.db.BookAnnotation
 import com.chmouel.liseur.data.settings.BrightnessSlot
 import com.chmouel.liseur.data.settings.DefinitionTarget
 import com.chmouel.liseur.data.settings.brightnessSlotFor
+import com.chmouel.liseur.readaloud.withoutAudioTime
 import com.chmouel.liseur.reader.annotations.BookmarkRibbon
 import com.chmouel.liseur.reader.annotations.DECORATION_GROUP
 import com.chmouel.liseur.reader.annotations.HighlightPalette
@@ -5020,6 +5021,7 @@ internal fun ReaderScreen(
                                 returnRequested = true
                             },
                             onReadFromHere = readAloudFromHere.takeIf { audio == null },
+                            onBookmark = onAnnotationAction.bookmarkSpoken,
                             onChooseNarration = if (audioAction != null && readAloudFromHere != null) {
                                 { narrate(speak = readAloudFromHere) }
                             } else null,
@@ -6757,7 +6759,8 @@ internal fun ReaderScreen(
                             }
                         } else {
                             onProgressAction.onJump()
-                            navigateLater(place, NavigatorPositionEvent.LOCAL_JUMP)
+                            readAloud?.seekBookmark(place)
+                            navigateLater(place.withoutAudioTime(), NavigatorPositionEvent.LOCAL_JUMP)
                         }
                     },
                 )
@@ -7193,6 +7196,7 @@ class ReaderAnnotationActions(
     ) -> String?,
     val saveBookNote: (String, String?) -> Unit,
     val toggleBookmark: (String?, Locator?) -> Unit,
+    val bookmarkSpoken: (Locator) -> Unit,
     val remove: (BookAnnotation) -> Unit,
     val notebookMarkdown: () -> String,
 )

@@ -92,6 +92,7 @@ import com.chmouel.liseur.R
 import com.chmouel.liseur.data.db.AnnotationKind
 import com.chmouel.liseur.data.db.BookAnnotation
 import com.chmouel.liseur.data.settings.ReaderTheme
+import com.chmouel.liseur.readaloud.audioTime
 import com.chmouel.liseur.reader.annotations.locator
 import com.chmouel.liseur.reader.annotations.HighlightTint
 import com.chmouel.liseur.reader.annotations.noteAnnotated
@@ -531,7 +532,11 @@ private fun AnnotationRow(
             )
         }
         Column(Modifier.weight(1f)) {
+            val time = remember(annotation.locatorJson) {
+                if (annotation.kind == AnnotationKind.BOOKMARK.name) annotation.locator()?.audioTime() else null
+            }
             val where = listOfNotNull(
+                time?.let { android.text.format.DateUtils.formatElapsedTime(it / 1000) },
                 annotation.chapter?.takeIf { it.isNotBlank() },
                 annotation.position?.let { stringResource(R.string.reader_page_short, it) },
             ).joinToString(" · ")

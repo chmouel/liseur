@@ -580,6 +580,8 @@
     <string name="reader_no_highlights">Выделений пока нет. Выделите фрагмент текста, чтобы отметить его.</string>
     <string name="reader_no_notes">Заметок пока нет. Добавьте здесь или выделите фрагмент и выберите «Заметка».</string>
     <string name="reader_page_short">с.\u00A0%1$d</string>
+    <string name="spoken_bookmark">Добавить закладку на озвученный фрагмент</string>
+    <string name="spoken_bookmark_saved">Закладка добавлена</string>
     <string name="reader_add_bookmark">Закладка на эту страницу</string>
     <string name="reader_remove_bookmark">Убрать закладку</string>
     <string name="annotation_tint_yellow">Выделить жёлтым</string>

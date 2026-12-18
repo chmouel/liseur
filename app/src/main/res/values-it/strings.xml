@@ -532,6 +532,8 @@
     <string name="reader_no_highlights">Nessuna evidenziazione ancora. Seleziona un passaggio per segnarlo.</string>
     <string name="reader_no_notes">Nessuna nota ancora. Aggiungine una qui oppure seleziona un passaggio e scegli Nota.</string>
     <string name="reader_page_short">p. %1$d</string>
+    <string name="spoken_bookmark">Aggiungi il brano letto ai segnalibri</string>
+    <string name="spoken_bookmark_saved">Brano aggiunto ai segnalibri</string>
     <string name="reader_add_bookmark">Segnalibro su questa pagina</string>
     <string name="reader_remove_bookmark">Rimuovi segnalibro</string>
     <string name="annotation_tint_yellow">Evidenzia in giallo</string>

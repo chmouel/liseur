@@ -1,6 +1,7 @@
 package com.chmouel.liseur.reader
 
 import com.chmouel.liseur.readaloud.ReadAloudFeature
+import com.chmouel.liseur.readaloud.audioTime
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.translate.SentenceTranslations
 import com.chmouel.liseur.tts.SpeechTranslation
@@ -89,4 +90,10 @@ internal suspend fun handoffPageTranslationToReadAloud(
         if (!handedOver) speechTranslation.translations.release()
     }
     return true
+}
+
+internal fun ReaderReadAloud.seekBookmark(place: Locator) {
+    val audio = feature.session.value?.takeIf { it.bookId == bookId }?.audiobook ?: return
+    val time = place.audioTime(audio.recording.snapshot) ?: return
+    if (time < audio.recording.tracks.duration) audio.seek(time)
 }
