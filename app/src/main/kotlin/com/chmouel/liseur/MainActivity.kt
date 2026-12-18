@@ -62,6 +62,7 @@ import com.chmouel.liseur.providers.ServicesEntry
 import com.chmouel.liseur.providers.ServicesScreen
 import com.chmouel.liseur.insights.LocalCrashPrompt
 import com.chmouel.liseur.insights.hasPendingCrashReport
+import com.chmouel.liseur.reader.ListeningRequest
 import com.chmouel.liseur.reader.ReaderActivity
 import com.chmouel.liseur.ui.launchPicker
 import kotlinx.coroutines.launch
@@ -821,10 +822,7 @@ private fun LiseurApp(
                                                     context,
                                                     it,
                                                     book.url,
-                                                    resumeListening = request.resumeListening,
-                                                    resumeListeningToken = context.container.resumeListeningToken.takeIf {
-                                                        request.resumeListening
-                                                    },
+                                                    listening = ListeningRequest.Resume.takeIf { request.resumeListening },
                                                 ),
                                             )
                                         }
@@ -1052,15 +1050,15 @@ private fun LiseurApp(
                             context.container.recordings(target.bookUrl, playback = false)
                         }.collectAsStateWithLifecycle(emptyList())
                         BookDetailsScreen(
-                            audiobooks = { com.chmouel.liseur.ui.library.AudiobookDownloads(target.bookUrl, audio) },
                             state = detailsState,
                             etaSeconds = serverInsights?.etaSeconds,
                             canDownload = detailsBook?.let { libraryState.canDownload(it) } ?: false,
                             download = libraryState.downloads[target.bookUrl],
                             onBack = back,
-                            onRead = {
+                            recordings = audio,
+                            onOpen = { request ->
                                 detailsBook?.openableUri()?.let {
-                                    context.startActivity(ReaderActivity.intent(context, it, detailsBook.url))
+                                    context.startActivity(ReaderActivity.intent(context, it, detailsBook.url, listening = request))
                                 }
                             },
                             onDownload = { detailsBook?.let(library::download) },
@@ -1685,10 +1683,7 @@ private fun LibraryRoute(
                                 context,
                                 it,
                                 book.url,
-                                resumeListening = request.resumeListening,
-                                resumeListeningToken = context.container.resumeListeningToken.takeIf {
-                                    request.resumeListening
-                                },
+                                listening = ListeningRequest.Resume.takeIf { request.resumeListening },
                             ),
                         )
                     }
@@ -1975,8 +1970,7 @@ private fun LibraryRoute(
                         context,
                         it,
                         book.url,
-                        resumeListening = true,
-                        resumeListeningToken = context.container.resumeListeningToken,
+                        listening = ListeningRequest.Resume,
                     ),
                 )
             }

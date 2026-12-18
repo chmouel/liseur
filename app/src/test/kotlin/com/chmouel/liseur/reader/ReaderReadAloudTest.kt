@@ -16,6 +16,7 @@ import com.chmouel.liseur.translate.Translated
 import com.chmouel.liseur.tts.SpeechTranslation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -78,6 +79,46 @@ class ReaderReadAloudTest {
 
         assertSame(original, readAloudStartLocator(selected, original, translated = true))
         assertSame(selected, readAloudStartLocator(selected, original = null, translated = false))
+    }
+
+    @Test
+    fun `an ungated opening waits for a still page and retries until the scrolled place is measurable`() = runTest {
+        val locator = Locator(href = Url("chapter.xhtml")!!, mediaType = MediaType.XHTML)
+        val atRest = CompletableDeferred<Unit>()
+        var attempts = 0
+        val opening = async {
+            awaitOpeningPlace(
+                awaitRest = { atRest.await() },
+                wanted = { true },
+                capture = { locator.takeIf { ++attempts == 3 } },
+                settle = { delay(32) },
+            )
+        }
+
+        delay(100)
+        assertEquals(0, attempts)
+        atRest.complete(Unit)
+        assertSame(locator, opening.await())
+        assertEquals(3, attempts)
+    }
+
+    @Test
+    fun `a translation change during opening capture invalidates the speech position`() = runTest {
+        val captured = CompletableDeferred<Locator>()
+        val capturing = CompletableDeferred<Unit>()
+        var current = true
+        val opening = async {
+            awaitOpeningPlace(
+                awaitRest = {},
+                wanted = { current },
+                capture = { capturing.complete(Unit); captured.await() },
+                settle = { delay(32) },
+            )
+        }
+        capturing.await()
+        current = false
+        captured.complete(Locator(href = Url("chapter.xhtml")!!, mediaType = MediaType.XHTML))
+        assertEquals(null, opening.await())
     }
 
     @Test
@@ -324,10 +365,8 @@ class ReaderReadAloudTest {
         assertEquals(listOf(true), restoredWithResume)
     }
 
-    @Test
-    fun `seekBookmark seeks only matching active audiobook bookmarks within recording duration`() {
-        val sought = mutableListOf<Long>()
-        val recording = Recording(
+    private fun recording() =
+        Recording(
             title = "Audiobook",
             sourceLabel = "Local",
             tracks = AudioTracks(listOf(0L), 60_000L),
@@ -340,6 +379,27 @@ class ReaderReadAloudTest {
             valid = flowOf(true),
             revalidate = { true },
         )
+
+    @Test
+    fun `details resumes only the requested recording while a normal opening requires a restorable position`() = runTest {
+        val audio = recording()
+        val reading = ReaderReadAloud(
+            feature = ReadAloudFeature.None,
+            bookId = "book",
+            start = { _, _ -> },
+            awaitingCapture = { null },
+            resumeTime = { 25_000L },
+        )
+
+        assertEquals(null, reading.openingTime(audio, null))
+        assertEquals(null, reading.openingTime(audio, ListeningRequest.Audiobook("another")))
+        assertEquals(25_000L, reading.openingTime(audio, ListeningRequest.Audiobook(audio.downloadKey)))
+    }
+
+    @Test
+    fun `seekBookmark seeks only matching active audiobook bookmarks within recording duration`() {
+        val sought = mutableListOf<Long>()
+        val recording = recording()
         val position = MutableStateFlow(25_000L)
         val audio = AudioPlayback(
             recording = recording,

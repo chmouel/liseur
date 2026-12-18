@@ -3,6 +3,7 @@ package com.chmouel.liseur.reader
 import android.text.format.DateUtils
 import android.view.View
 import android.webkit.WebView
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,10 +41,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -75,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -252,34 +256,60 @@ internal fun audiobookAction(
     document: AudioDocument?,
     enabled: Boolean,
     gated: () -> Boolean,
+    translationResolved: Boolean,
+    onSpeak: suspend () -> Unit,
     onStart: () -> Unit,
 ): ((dismissSelection: (() -> Unit)?, speak: () -> Unit) -> Unit)? {
+    var restoreTried by remember(reading) { mutableStateOf(false) }
     if (reading == null || document == null) return null
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var restoreTried by remember(reading) { mutableStateOf(false) }
-    if (!enabled) return null
-    var recordings by remember(reading) { mutableStateOf(emptyList<Recording>()) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val speakFromPage by rememberUpdatedState(onSpeak)
+    var available by remember(reading) { mutableStateOf<List<Recording>?>(null) }
     var request by remember(reading, document) { mutableStateOf<NarrationRequest?>(null) }
-    LaunchedEffect(reading, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            reading.recordings().collect { recordings = it }
+    if (enabled) {
+        LaunchedEffect(reading, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                reading.recordings().collect { available = it }
+            }
         }
     }
-    // Opening the chooser supersedes an automatic restore, including its download.
-    if (!restoreTried && recordings.isNotEmpty()) {
-        LaunchedEffect(reading, recordings, lifecycle) {
+    // Wait for discovery before deciding between the narration sheet and TTS.
+    val recordings = if (enabled) available ?: return null else emptyList()
+    val opening = reading.listeningRequest
+    val requested = opening as? ListeningRequest.Audiobook
+    val ready = if (opening == ListeningRequest.Start) translationResolved else recordings.isNotEmpty() || requested != null
+    if (!restoreTried && ready) {
+        LaunchedEffect(reading, document, recordings, lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                if (restoreTried || reading.feature.session.value != null) return@repeatOnLifecycle
+                if (restoreTried) return@repeatOnLifecycle
+                reading.unblocked.first()
+                while (gated()) delay(75)
+                if (opening == ListeningRequest.Start) {
+                    if (recordings.isEmpty()) {
+                        speakFromPage()
+                    } else {
+                        request = NarrationRequest(recordings, null) { scope.launch { speakFromPage() } }
+                    }
+                    restoreTried = true
+                    return@repeatOnLifecycle
+                }
+                val session = reading.feature.session.value
+                if (requested == null && session != null) return@repeatOnLifecycle
+                if (requested != null && recordings.isEmpty()) {
+                    restoreTried = true
+                    Toast.makeText(context, R.string.audiobook_unavailable, Toast.LENGTH_SHORT).show()
+                    return@repeatOnLifecycle
+                }
                 try {
-                    reading.unblocked.first()
-                    while (gated()) delay(75)
                     for (rec in recordings) {
-                        val time = reading.restoreTime(rec) ?: continue
+                        val time = reading.openingTime(rec, requested) ?: continue
                         val timeline = rec.load()
-                        if (time == reading.restoreTime(rec) && rec.valid.first() && !restoreTried &&
-                            reading.feature.session.value == null && reading.feature.starting.value == null
+                        if (time == reading.openingTime(rec, requested) && rec.valid.first() && !restoreTried &&
+                            reading.feature.session.value?.bookId == session?.bookId && reading.feature.starting.value == null
                         ) {
-                            reading.startRecording(AudioStart(rec, timeline, time, play = false))
+                            reading.startRecording(AudioStart(rec, timeline, time, play = requested != null))
                         }
                         restoreTried = true
                         break
@@ -287,7 +317,10 @@ internal fun audiobookAction(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // A missing recording should not prevent choosing a voice.
+                    if (requested != null) {
+                        restoreTried = true
+                        Toast.makeText(context, R.string.audiobook_unavailable, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }

@@ -33,6 +33,14 @@ class AudioStorage(context: Context) {
     fun resume(recording: Recording): Long? =
         record(recording.checkpointKey)?.optLong("time", -1)?.takeIf { it in 0 until recording.tracks.duration }
 
+    fun resumableRecording(recordings: List<Recording>): Recording? {
+        val saved = recordings.filter { resume(it) != null }
+        if (saved.size <= 1) return saved.singleOrNull()
+        // Leave the choice to the narration sheet when several have a place and none is active.
+        val active = positions.getString("active", null)
+        return saved.firstOrNull { it.checkpointKey == active }
+    }
+
     fun restore(recording: Recording, revision: Long?): Long? {
         if (positions.getString("active", null) != recording.checkpointKey) return null
         val last = record(recording.checkpointKey) ?: return null

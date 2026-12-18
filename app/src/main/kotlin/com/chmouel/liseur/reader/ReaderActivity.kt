@@ -120,7 +120,7 @@ class ReaderActivity : FragmentActivity() {
 
     private val viewModel: ReaderViewModel by viewModels {
         val open = checkNotNull(target)
-        ReaderViewModel.factory(open.url, open.id, open.at, resumeListening = open.resumeListening)
+        ReaderViewModel.factory(open.url, open.id, open.at, listening = open.listening)
     }
 
     private val companionViewModel: CompanionViewModel by viewModels {
@@ -145,8 +145,7 @@ class ReaderActivity : FragmentActivity() {
         val url: AbsoluteUrl,
         val id: String,
         val at: String? = null,
-        /** The shelf's Continue listening opens this book to play its paused listening. */
-        val resumeListening: Boolean = false,
+        val listening: ListeningRequest? = null,
         val editAnnotationId: String? = null,
     )
 
@@ -186,12 +185,7 @@ class ReaderActivity : FragmentActivity() {
                 intent.getStringExtra(EXTRA_ID) ?: url.toString(),
                 // Only on a fresh open: after recreation the reader's own place wins.
                 intent.getStringExtra(EXTRA_AT).takeIf { savedInstanceState == null },
-                honorsResumeListening(
-                    freshOpen = savedInstanceState == null,
-                    requested = intent.getBooleanExtra(EXTRA_RESUME_LISTENING, false),
-                    intentToken = intent.getStringExtra(EXTRA_RESUME_LISTENING_TOKEN),
-                    expectedToken = container.resumeListeningToken,
-                ),
+                listeningRequest(intent, savedInstanceState == null, container.resumeListeningToken),
                 intent.getStringExtra(EXTRA_EDIT_ANNOTATION_ID).takeIf { savedInstanceState == null },
             )
         } else {
@@ -842,6 +836,7 @@ class ReaderActivity : FragmentActivity() {
                                                 )
                                             },
                                             unblocked = viewModel.readAloudUnblocked,
+                                            listeningRequest = open.listening,
                                             recordings = { container.recordings(open.id, playback = true) },
                                             restoreTime = { container.restoreRecording(open.id, it) },
                                             resumeTime = container.audioStorage::resume,
@@ -1254,8 +1249,9 @@ class ReaderActivity : FragmentActivity() {
         private const val EXTRA_AT = "at"
         private const val EXTRA_EDIT_ANNOTATION_ID = "edit_annotation_id"
 
-        /** Opens the book to play its paused listening, as the shelf's Continue listening does. */
         const val EXTRA_RESUME_LISTENING = "resume_listening"
+        private const val EXTRA_START_LISTENING = "start_listening"
+        private const val EXTRA_RECORDING = "recording"
         private const val EXTRA_RESUME_LISTENING_TOKEN = "resume_listening_token"
 
         private val VOLUME_KEYS = setOf(
@@ -1294,8 +1290,7 @@ class ReaderActivity : FragmentActivity() {
             url: String,
             id: String = url,
             at: String? = null,
-            resumeListening: Boolean = false,
-            resumeListeningToken: String? = null,
+            listening: ListeningRequest? = null,
             editAnnotationId: String? = null,
         ): Intent =
             Intent(context, ReaderActivity::class.java)
@@ -1304,13 +1299,26 @@ class ReaderActivity : FragmentActivity() {
                 .apply { if (at != null) putExtra(EXTRA_AT, at) }
                 .apply { if (editAnnotationId != null) putExtra(EXTRA_EDIT_ANNOTATION_ID, editAnnotationId) }
                 .apply {
-                    if (resumeListening) {
+                    if (listening != null) {
                         putExtra(EXTRA_RESUME_LISTENING, true)
-                        if (resumeListeningToken != null) {
-                            putExtra(EXTRA_RESUME_LISTENING_TOKEN, resumeListeningToken)
+                        putExtra(EXTRA_RESUME_LISTENING_TOKEN, context.container.resumeListeningToken)
+                        when (listening) {
+                            ListeningRequest.Start -> putExtra(EXTRA_START_LISTENING, true)
+                            is ListeningRequest.Audiobook -> putExtra(EXTRA_RECORDING, listening.downloadKey)
+                            ListeningRequest.Resume -> Unit
                         }
                     }
                 }
+
+        private fun listeningRequest(intent: Intent, freshOpen: Boolean, expectedToken: String): ListeningRequest? {
+            val trusted = honorsResumeListening(
+                freshOpen, intent.getBooleanExtra(EXTRA_RESUME_LISTENING, false),
+                intent.getStringExtra(EXTRA_RESUME_LISTENING_TOKEN), expectedToken,
+            )
+            if (!trusted) return null
+            intent.getStringExtra(EXTRA_RECORDING)?.let { return ListeningRequest.Audiobook(it) }
+            return if (intent.getBooleanExtra(EXTRA_START_LISTENING, false)) ListeningRequest.Start else ListeningRequest.Resume
+        }
     }
 }
 

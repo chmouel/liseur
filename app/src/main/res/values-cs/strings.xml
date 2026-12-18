@@ -112,6 +112,8 @@
     <string name="clear">Vymazat</string>
     <string name="continue_reading">Pokračovat ve čtení</string>
     <string name="continue_listening">Pokračovat v poslechu · %1$s</string>
+    <string name="book_details_start_listening">Začít poslouchat</string>
+    <string name="book_details_continue_listening">Pokračovat v poslechu</string>
     <string name="empty_library_title">Tvoje knihovna je prázdná</string>
     <string name="empty_library_subtitle">Tady je několik způsobů, jak ji naplnit.</string>
     <string name="welcome_title">Začni svou knihovnu</string>

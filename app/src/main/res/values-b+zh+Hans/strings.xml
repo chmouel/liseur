@@ -267,6 +267,8 @@
     <string name="clear">清除</string>
     <string name="continue_reading">继续阅读</string>
     <string name="continue_listening">继续收听 · %1$s</string>
+    <string name="book_details_start_listening">开始收听</string>
+    <string name="book_details_continue_listening">继续收听</string>
     <string name="empty_library_title">您的书库是空的</string>
     <string name="empty_library_subtitle">您可以这样把书加进来。</string>
     <string name="welcome_title">开启您的书库</string>

@@ -105,6 +105,8 @@
     <string name="clear">Löschen</string>
     <string name="continue_reading">Weiterlesen</string>
     <string name="continue_listening">Weiterhören · %1$s</string>
+    <string name="book_details_start_listening">Anhören</string>
+    <string name="book_details_continue_listening">Weiterhören</string>
     <string name="empty_library_title">Deine Bibliothek ist leer</string>
     <string name="empty_library_subtitle">So füllst du sie.</string>
     <string name="welcome_title">Starte deine Bibliothek</string>

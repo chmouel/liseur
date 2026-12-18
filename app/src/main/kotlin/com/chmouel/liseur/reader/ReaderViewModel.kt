@@ -212,8 +212,7 @@ class ReaderViewModel(
     val usageReporting: com.chmouel.liseur.insights.UsageReporting? = null,
     val readAloud: ReadAloudFeature = ReadAloudFeature.None,
     private val pausedListening: PausedListening? = null,
-    /** The shelf's Continue listening asked this opening to play the book's paused listening. */
-    resumeListeningRequested: Boolean = false,
+    private val listening: ListeningRequest? = null,
 ) : ViewModel() {
 
     /**
@@ -1565,7 +1564,7 @@ class ReaderViewModel(
             // or absent server delays the book by a moment at most, never
             // stops it opening.
             val syncFinished = withTimeoutOrNull(OPEN_SYNC_TIMEOUT_MS) {
-                if (openAt == null && !resumeListening) refreshSpotifyOnOpen(bookId)
+                if (openAt == null && listening == null) refreshSpotifyOnOpen(bookId)
                 runCatching { positionSync.request(SyncScope.Book(bookId)) }
             } != null
             val afterSync = progressDao.get(bookId)
@@ -1916,7 +1915,7 @@ class ReaderViewModel(
 
     private var pausedRestoreTried = false
 
-    private var resumeListening = resumeListeningRequested
+    private var resumeListening = listening == ListeningRequest.Resume
 
     private val readAloudBlocked: Boolean
         get() = bookOrbitOpening.choice != null || bookOrbitCatchUpApplying != null
@@ -3788,7 +3787,7 @@ class ReaderViewModel(
             bookUrl: AbsoluteUrl,
             bookId: String,
             openAt: String? = null,
-            resumeListening: Boolean = false,
+            listening: ListeningRequest? = null,
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val application = checkNotNull(this[APPLICATION_KEY])
@@ -3827,7 +3826,7 @@ class ReaderViewModel(
                     usageReporting = container.usageReporting,
                     readAloud = container.readAloud,
                     pausedListening = container.pausedListening,
-                    resumeListeningRequested = resumeListening,
+                    listening = listening,
                 )
             }
         }
