@@ -286,6 +286,15 @@ class ReadAloudPlayback(
         landed
     }
 
+    suspend fun returnTo(anchor: UtteranceAnchor, stillWanted: () -> Boolean): Landing = landing.withLock {
+        val landed = land(
+            anchor.elementLocator, anchor::isAt, Int.MAX_VALUE,
+            fallbackToElement = false, stillWanted = stillWanted,
+        )
+        if (landed == Landing.Sentence) mutableFailure.value = null
+        landed
+    }
+
     /** The reader's own skips: playing on starts from where they lead, not from a failed sentence. */
     fun skipToNext() {
         mutableFailure.value = null

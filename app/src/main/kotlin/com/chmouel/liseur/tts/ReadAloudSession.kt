@@ -117,6 +117,7 @@ internal class ReadAloudSession(
     override fun stopAtChapterEnd(enabled: Boolean) = playback.stopAtChapterEnd(enabled)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    override val listeningMoves = ListeningMoves(scope)
     private val publication = handle.publication
 
     // Both the navigator and the prefetcher use this resource mapping for the session.
@@ -423,22 +424,36 @@ internal class ReadAloudSession(
 
     /** Pauses; the place heard is queued and handed back before this returns. */
     override fun pause() {
+        rewindCheck?.cancel()
         resumeWhenLanded.drop()
+        if (playback.playRequested && playback.failure.value == null && !ui.value.preparing) listeningMoves.paused()
         playback.pause()
         settle()
     }
 
+    private var rewindCheck: Job? = null
+
     override fun resume() {
         if (ended) return
         resumeWhenLanded.drop()
-        beginMove()
-        claim()
-        scope.launch {
+        val rewind = listeningMoves.shouldRewind() && playback.failure.value == null
+        val move = beginMove()
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            val current = playback.navigator.value?.location?.value
+            if (rewind && current != null) {
+                val atStart = startsResource(current.utteranceLocator)
+                if (move != moves || ended) return@launch
+                if (atStart == false) playback.skipToPrevious()
+            }
+            rewindCheck = null
+            claim()
             if (playback.resume() == ReadAloudPlayback.Landing.Failed) {
                 onNotice(ReadAloudNotice.Unavailable)
                 settle()
             }
         }
+        rewindCheck = job
+        job.start()
     }
 
     /**
@@ -448,6 +463,7 @@ internal class ReadAloudSession(
      */
     fun switchVoice(voice: SessionVoice, language: String = choice.value.language) {
         if (ended) return
+        listeningMoves.clear()
         // Read translated, the book is cut in the language translated from, whatever the voice.
         val recut = language != choice.value.language && translation == null
         currentVoice = voice
@@ -463,14 +479,29 @@ internal class ReadAloudSession(
     /** Where the session currently stands, or where it was asked to start. */
     internal fun currentPlace(): Locator? = place() ?: startedFrom
 
-    override fun skipForward() {
+    override fun skipForward() = skipSentence(forward = true)
+
+    override fun skipBackward() = skipSentence(forward = false)
+
+    private fun skipSentence(forward: Boolean) {
+        if (ended) return
+        val navigator = playback.navigator.value ?: return
+        if (forward && !navigator.hasNextUtterance() || !forward && !navigator.hasPreviousUtterance()) return
         beginMove()
-        playback.skipToNext()
+        offerReturn(UtteranceAnchor.of(navigator.location.value))
+        if (forward) playback.skipToNext() else playback.skipToPrevious()
     }
 
-    override fun skipBackward() {
-        beginMove()
-        playback.skipToPrevious()
+    private fun offerReturn(origin: UtteranceAnchor) {
+        listeningMoves.offer {
+            val move = beginMove()
+            scope.launch {
+                val result = playback.returnTo(origin) { moves == move }
+                if (moves == move && result == ReadAloudPlayback.Landing.Failed) {
+                    onNotice(ReadAloudNotice.Unavailable)
+                }
+            }
+        }
     }
 
     /**
@@ -485,7 +516,7 @@ internal class ReadAloudSession(
      * then opens nothing.
      */
     override fun skipChapter(forward: Boolean) = jumpChapter { current ->
-        val atStart = !forward && startsResource(current)
+        val atStart = !forward && startsResource(current) == true
         ChapterTarget.of(publication.readingOrder, current.href, atStart, forward)
     }
 
@@ -504,6 +535,8 @@ internal class ReadAloudSession(
             if (move != moves) return@launch
             if (landing == ReadAloudPlayback.Landing.Failed) {
                 onNotice(ReadAloudNotice.Unavailable)
+            } else {
+                offerReturn(UtteranceAnchor.of(location))
             }
         }
         chapterJob = job
@@ -511,7 +544,10 @@ internal class ReadAloudSession(
     }
 
     /** Records a newer move, whose landing is the one that stands. */
-    private fun beginMove(): Long = ++moves
+    private fun beginMove(): Long {
+        listeningMoves.moved()
+        return ++moves
+    }
 
     /**
      * Whether [utterance] is the first sentence of its resource. The
@@ -519,7 +555,7 @@ internal class ReadAloudSession(
      * the book, so the resource is walked from its start, cut as the
      * navigator cuts it.
      */
-    private suspend fun startsResource(utterance: Locator): Boolean {
+    private suspend fun startsResource(utterance: Locator): Boolean? {
         val settings = playback.navigator.value?.settings?.value
         val cutIn = textLanguage
         val first = try {
@@ -534,7 +570,7 @@ internal class ReadAloudSession(
             throw e
         } catch (_: Exception) {
             null
-        } ?: return false
+        } ?: return null
         return first.href == utterance.href &&
             first.locations == utterance.locations &&
             first.text == utterance.text

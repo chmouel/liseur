@@ -264,6 +264,15 @@ internal fun ReadAloudPlayer(
             ChromeCard(theme = theme) {
                 Column(Modifier.padding(vertical = 4.dp)) {
                     val audio = here?.audiobook
+                    val moves = narration?.listeningMoves
+                    if (moves != null && moves.canUndo.collectAsStateWithLifecycle().value) {
+                        Box(Modifier.align(Alignment.CenterHorizontally)) {
+                            val undo = stringResource(R.string.undo)
+                            TextControlButton(undo, moves::undo) {
+                                Text(undo, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
                     if (expanded) BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = (height * 0.32f).dp)) {
                         val inlineTools = !away && maxWidth >= 312.dp * LocalDensity.current.fontScale
                         Column(Modifier.verticalScroll(rememberScrollState())) {
