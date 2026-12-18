@@ -1366,9 +1366,15 @@ class AppContainer(
         ReadingTracker(context.applicationContext, database)
     }
 
-    /** Reading aloud: a Gemini voice in the Play build, nothing in the F-Droid one. */
+    // Observing launcher availability must not initialize a voice engine at startup.
+    private val openedReadAloud = MutableStateFlow<ReadAloudFeature?>(null)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    internal val listeningBookId = openedReadAloud.flatMapLatest { it?.session ?: flowOf(null) }
+        .map { it?.bookId }.distinctUntilChanged()
+
     val readAloud: ReadAloudFeature by lazy {
-        ReadAloudFeatureFactory.create(context.applicationContext, this)
+        ReadAloudFeatureFactory.create(context.applicationContext, this).also { openedReadAloud.value = it }
     }
 
     /** Translating a selected passage: the phone's translator, or a service from the Services page. */

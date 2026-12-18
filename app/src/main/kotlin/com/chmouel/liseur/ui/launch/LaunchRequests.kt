@@ -5,12 +5,14 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class LaunchTarget(val action: String) {
     CONTINUE("com.chmouel.liseur.action.CONTINUE_READING"),
+    LISTEN("com.chmouel.liseur.action.RESUME_LISTENING"),
     LIBRARY("com.chmouel.liseur.action.LIBRARY"),
     STATS("com.chmouel.liseur.action.READING_STATISTICS"),
     VOCABULARY("com.chmouel.liseur.action.VOCABULARY");
 
     companion object {
-        fun fromAction(action: String?): LaunchTarget? = entries.firstOrNull { it.action == action }
+        // Playback is only requested through the private launcher activity.
+        fun fromAction(action: String?): LaunchTarget? = entries.firstOrNull { it != LISTEN && it.action == action }
     }
 }
 

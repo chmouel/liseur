@@ -2,6 +2,7 @@ package com.chmouel.liseur.ui.navigation
 
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.compose.runtime.toMutableStateList
+import com.chmouel.liseur.ui.launch.LaunchTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -97,9 +98,13 @@ class RoutesTest {
     }
 
     @Test
-    fun launchesStartFromTheLibrary() {
-        assertEquals(listOf(Route.Library), launchStack(LaunchStack.LIBRARY))
-        assertEquals(listOf(Route.Library, Route.Stats), launchStack(LaunchStack.STATS))
+    fun shortcutsSelectTheRequestedTabWithoutStackingStatsOverThePager() {
+        assertEquals(MainTab.LIBRARY, LaunchTarget.LIBRARY.launchTab)
+        assertEquals(MainTab.STATS, LaunchTarget.STATS.launchTab)
+        assertEquals(listOf(Route.Library), launchStack(LaunchTarget.LIBRARY, pagerActive = true))
+        assertEquals(listOf(Route.Library), launchStack(LaunchTarget.STATS, pagerActive = true))
+        assertEquals(listOf(Route.Library, Route.Stats), launchStack(LaunchTarget.STATS, pagerActive = false))
+        assertEquals(listOf(Route.Library, Route.Vocabulary), launchStack(LaunchTarget.VOCABULARY, pagerActive = true))
     }
 
     @Test

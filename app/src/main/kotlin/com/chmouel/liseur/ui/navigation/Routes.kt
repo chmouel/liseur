@@ -4,6 +4,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.toMutableStateList
+import com.chmouel.liseur.ui.launch.LaunchTarget
 
 /**
  * The screens of the main activity, as entries on a back stack.
@@ -45,9 +46,6 @@ sealed interface Route {
     data class BookStats(val bookUrl: String, val title: String) : Route
     data class BookDetails(val bookUrl: String) : Route
 }
-
-/** Where a widget or shortcut launch puts the reader. */
-enum class LaunchStack { LIBRARY, STATS }
 
 /** The tag a route is saved under; arguments follow it. */
 internal val Route.tag: String
@@ -231,10 +229,14 @@ fun MutableList<Route>.closeSettings() {
     while (size > settings) removeAt(lastIndex)
 }
 
-/** The stack a widget or shortcut launch starts from. */
-fun launchStack(target: LaunchStack): List<Route> = when (target) {
-    LaunchStack.LIBRARY -> listOf(Route.Library)
-    LaunchStack.STATS -> listOf(Route.Library, Route.Stats)
+/** Shortcuts select a specific tab even when ordinary startup defaults to Home. */
+val LaunchTarget.launchTab: MainTab
+    get() = if (this == LaunchTarget.STATS) MainTab.STATS else MainTab.LIBRARY
+
+fun launchStack(target: LaunchTarget, pagerActive: Boolean): List<Route> = when {
+    target == LaunchTarget.VOCABULARY -> listOf(Route.Library, Route.Vocabulary)
+    target == LaunchTarget.STATS && !pagerActive -> listOf(Route.Library, Route.Stats)
+    else -> listOf(Route.Library)
 }
 
 /** Saves the back stack across recreation and process death. */
