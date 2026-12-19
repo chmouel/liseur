@@ -89,6 +89,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.chmouel.liseur.domain.FilterGroup
 import com.chmouel.liseur.domain.HomeShelfKind
 import com.chmouel.liseur.domain.LibraryFilterOption
 import com.chmouel.liseur.domain.LibraryFilters
@@ -269,6 +270,7 @@ fun LibraryScreen(
     onShowSeries: (Boolean) -> Unit = {},
     /** Narrows the Library to one reading state, or clears that axis with an empty set. */
     onSetReadingFilter: (Set<LibraryFilterOption>) -> Unit = {},
+    onSetHomeFilter: (Set<LibraryFilterOption>) -> Unit = {},
     onClearFilters: () -> Unit = {},
     onSetLayout: (LibraryLayout) -> Unit = {},
     onSetShelfGrouping: (ShelfGrouping) -> Unit = {},
@@ -1127,12 +1129,13 @@ fun LibraryScreen(
                         onChooseStyle = { choosingStyle = true },
                         onOpenShelf = { kind ->
                             when (kind) {
-                                HomeShelfKind.READING -> onSetReadingFilter(setOf(LibraryFilterOption.IN_PROGRESS))
-                                HomeShelfKind.TO_READ -> onSetReadingFilter(setOf(LibraryFilterOption.UNREAD))
-                                HomeShelfKind.FINISHED -> onSetReadingFilter(setOf(LibraryFilterOption.FINISHED))
-                                HomeShelfKind.ALL -> onSetReadingFilter(ALL_READING_STATES)
+                                HomeShelfKind.AUDIOBOOKS -> onSetHomeFilter(setOf(LibraryFilterOption.HAS_AUDIOBOOK))
+                                HomeShelfKind.READING -> onSetHomeFilter(setOf(LibraryFilterOption.IN_PROGRESS))
+                                HomeShelfKind.TO_READ -> onSetHomeFilter(setOf(LibraryFilterOption.UNREAD))
+                                HomeShelfKind.FINISHED -> onSetHomeFilter(setOf(LibraryFilterOption.FINISHED))
+                                HomeShelfKind.ALL -> onSetHomeFilter(ALL_READING_STATES)
                                 HomeShelfKind.SERIES -> {
-                                    onSetReadingFilter(ALL_READING_STATES)
+                                    onSetHomeFilter(ALL_READING_STATES)
                                     // With the tabs, the Series tab groups them.
                                     if (!layout.tabs) onSetGroupBySeries(true)
                                 }
@@ -1140,7 +1143,7 @@ fun LibraryScreen(
                             showCatalogue(kind == HomeShelfKind.SERIES)
                         },
                         onOpenRecent = {
-                            onSetReadingFilter(setOf(LibraryFilterOption.UNREAD))
+                            onSetHomeFilter(setOf(LibraryFilterOption.UNREAD))
                             if (state.sort != LibrarySort.ADDED) {
                                 onSetSort(LibrarySort.ADDED)
                             } else if (state.sortReversed) {
@@ -1149,7 +1152,7 @@ fun LibraryScreen(
                             showCatalogue(false)
                         },
                         onBrowseAll = {
-                            onSetReadingFilter(ALL_READING_STATES)
+                            onSetHomeFilter(ALL_READING_STATES)
                             showCatalogue(false)
                         },
                         bottomInset = bottomInset,
@@ -2340,7 +2343,7 @@ private fun QuickFilterChips(
     onSetGroupBySeries: (Boolean) -> Unit,
 ) {
     val reading = state.filters.options.filterTo(mutableSetOf()) {
-        it.group == com.chmouel.liseur.domain.FilterGroup.READING
+        it.group == FilterGroup.READING
     }
     val counts = state.quickCounts
     val chips = listOf(
@@ -2358,7 +2361,7 @@ private fun QuickFilterChips(
                 // With nothing finished, the default shelf already holds every
                 // book, so All reads as the chip in use.
                 val selected = reading == options ||
-                    (options == ALL_READING_STATES && reading.isEmpty() && counts.finished == 0)
+                    (options == ALL_READING_STATES && reading.isEmpty() && (counts.finished == 0 || !state.filters.hidesFinished))
                 androidx.compose.material3.FilterChip(
                     selected = selected,
                     onClick = {
@@ -3079,6 +3082,8 @@ private fun LibraryFilterOption.label(): String = stringResource(
     when (this) {
         LibraryFilterOption.RATED -> R.string.evaluation_rated
         LibraryFilterOption.UNRATED -> R.string.evaluation_unrated
+        LibraryFilterOption.HAS_AUDIOBOOK -> R.string.filter_has_audiobook
+        LibraryFilterOption.AUDIOBOOK_DOWNLOADED -> R.string.filter_audiobook_downloaded
         LibraryFilterOption.DOWNLOADED -> R.string.filter_downloaded
         LibraryFilterOption.NOT_DOWNLOADED -> R.string.filter_not_downloaded
         LibraryFilterOption.UNREAD -> R.string.filter_unread
@@ -3121,9 +3126,10 @@ private fun FilterMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     val filters = state.filters
+    val showAllStates = (state.seriesView || filters.options.any { it.group == FilterGroup.AUDIOBOOK }) &&
+        filters.options.containsAll(ALL_READING_STATES)
     val active = LibraryFilterOption.entries.filter { option ->
-        option in filters.options && !(state.seriesView && ALL_READING_STATES.all { it in filters.options } &&
-            option in ALL_READING_STATES)
+        option in filters.options && !(showAllStates && option in ALL_READING_STATES)
     }
     val grouped = stringResource(R.string.filter_group_series)
     // The grouping is a view mode offered from the filter menu, not a
@@ -3178,6 +3184,15 @@ private fun FilterMenu(
                         LibraryFilterOption.DOWNLOADED,
                         LibraryFilterOption.NOT_DOWNLOADED,
                     ),
+                    filters = filters,
+                    onToggleFilter = onToggleFilter,
+                )
+                HorizontalDivider()
+            }
+            if (state.hasAudiobooks) {
+                FilterMenuHeading(stringResource(R.string.home_tile_audiobooks))
+                FilterMenuOptions(
+                    options = listOf(LibraryFilterOption.HAS_AUDIOBOOK, LibraryFilterOption.AUDIOBOOK_DOWNLOADED),
                     filters = filters,
                     onToggleFilter = onToggleFilter,
                 )

@@ -3,6 +3,7 @@ package com.chmouel.liseur.data.db
 import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.AutoMigrationSpec
 import androidx.room.migration.Migration
 import com.chmouel.liseur.data.calibre.CredentialCipher
 import androidx.sqlite.SQLiteConnection
@@ -66,11 +67,24 @@ import com.chmouel.liseur.vocabulary.VocabularyWord
         VocabularyStagedReview::class,
         BookOrbitAnnotationAgreement::class,
     ],
-    version = 91,
-    autoMigrations = [AutoMigration(from = 80, to = 81), AutoMigration(from = 88, to = 89), AutoMigration(from = 89, to = 90), AutoMigration(from = 90, to = 91)],
+    version = 92,
+    autoMigrations = [
+        AutoMigration(from = 80, to = 81),
+        AutoMigration(from = 88, to = 89),
+        AutoMigration(from = 89, to = 90),
+        AutoMigration(from = 90, to = 91),
+        AutoMigration(from = 91, to = 92, spec = LiseurDatabase.RefreshAudiobooks::class),
+    ],
     exportSchema = true,
 )
 abstract class LiseurDatabase : RoomDatabase() {
+    class RefreshAudiobooks : AutoMigrationSpec {
+        override fun onPostMigrate(connection: SQLiteConnection) {
+            // The server may already have sent audio flags to an app that did not store them.
+            connection.execSQL("UPDATE remote_server SET catalog_cursor = NULL")
+        }
+    }
+
     internal val bookOrbitPositionMutex = kotlinx.coroutines.sync.Mutex()
     internal val bookOrbitTraversalMutex = kotlinx.coroutines.sync.Mutex()
     internal val bookOrbitStatusMutex = kotlinx.coroutines.sync.Mutex()

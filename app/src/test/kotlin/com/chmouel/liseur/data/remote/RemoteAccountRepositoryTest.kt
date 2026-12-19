@@ -981,6 +981,26 @@ class RemoteAccountRepositoryTest {
     }
 
     @Test
+    fun `forgetting an unreadable account keeps restored books without their audiobook flags`() = runTest {
+        val repository = fullRepository(db.remoteServerDao(), UpgradingLiseurSync())
+        repository.connectLiseurSync(BASE, "ada", "pw")
+        val book = Book(
+            url = "file:///story.epub", title = "Story", author = null, coverPath = null, source = null,
+            addedAt = 1, lastOpenedAt = null, localUri = "file:///story.epub", remoteUuid = "story", hasAudiobook = true,
+        )
+        val books = db.bookDao()
+        books.upsert(book)
+        assertFalse(repository.forgetUnreadableAccount())
+        assertTrue(books.getByUrl(book.url)!!.hasAudiobook)
+
+        CredentialCipher.keyForTesting = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        assertTrue(repository.forgetUnreadableAccount())
+        val kept = books.getByUrl(book.url)!!
+        assertFalse(kept.hasAudiobook)
+        assertEquals(book.localUri, kept.localUri)
+    }
+
+    @Test
     fun `forgetting unreadable account clears transmission evidence and retains unknown local history`() = runTest {
         val repository = fullRepository(db.remoteServerDao(), UpgradingLiseurSync())
         repository.connectLiseurSync(BASE, "ada", "pw")

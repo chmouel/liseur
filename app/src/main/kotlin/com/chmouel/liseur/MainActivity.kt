@@ -2030,6 +2030,7 @@ private fun LibraryRoute(
         onShowSeries = viewModel::showSeries,
         onSetShelfGrouping = viewModel::setShelfGrouping,
         onSetReadingFilter = viewModel::setReadingFilter,
+        onSetHomeFilter = viewModel::setHomeFilter,
         onSetLayout = viewModel::setLayout,
         tabs = tabs,
         forcedView = forcedView,

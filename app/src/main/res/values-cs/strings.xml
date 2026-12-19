@@ -36,6 +36,8 @@
     <string name="filter_menu">Filtrovat</string>
     <string name="filter_availability">V zařízení</string>
     <string name="filter_reading">Stav čtení</string>
+    <string name="filter_has_audiobook">S audioknihou</string>
+    <string name="filter_audiobook_downloaded">Stažená audiokniha</string>
     <string name="filter_downloaded">Stažené</string>
     <string name="filter_not_downloaded">Nestažené</string>
     <string name="filter_unread">Nepřečtené</string>
@@ -2495,6 +2497,7 @@
     <string name="library_chip_all">Vše</string>
     <string name="home_tile_reading">Čtu</string>
     <string name="home_tile_to_read">K přečtení</string>
+    <string name="home_tile_audiobooks">Audioknihy</string>
     <string name="home_tile_series">Série</string>
     <string name="home_tile_finished">Přečtené</string>
     <string name="home_tile_all">Všechny knihy</string>
@@ -2552,6 +2555,12 @@
         <item quantity="few">%d rozečtené</item>
         <item quantity="many">%d rozečtené</item>
         <item quantity="other">%d rozečtených</item>
+    </plurals>
+    <plurals name="home_note_audio_downloaded">
+        <item quantity="one">%1$d stažená</item>
+        <item quantity="few">%1$d stažené</item>
+        <item quantity="many">%1$d stažených</item>
+        <item quantity="other">%1$d stažených</item>
     </plurals>
     <plurals name="home_note_this_month">
         <item quantity="one">%d tento měsíc</item>

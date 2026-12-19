@@ -266,6 +266,30 @@ class RemoteCatalogRepositoryTest {
     )
 
     @Test
+    fun `an audio-only catalog change updates an existing book and unlink clears the flag`() = runTest {
+        connect(ServerKind.LISEUR_SYNC)
+        val row = book("audio").copy(hasAudiobook = true, sha256 = "edition")
+        var change = CatalogChanges("first", true, emptyList(), emptyList())
+        val catalog = object : CatalogSource by FakeCatalog(walk = { page -> page(listOf(row)) }) {
+            override suspend fun changes(baseUrl: String, credentials: RemoteCredentials, cursor: String?) = change
+        }
+        val repo = repository(catalog)
+        val dao = db.bookDao()
+        suspend fun stored() = dao.byRemoteUuids(listOf(row.remoteId)).single()
+        assertTrue(repo.refresh().completed)
+        val original = stored()
+        assertTrue(original.hasAudiobook)
+        change = CatalogChanges("second", false, listOf(row.copy(hasAudiobook = false)), emptyList())
+        assertTrue(repo.refresh().completed)
+        assertFalse(stored().hasAudiobook)
+        change = CatalogChanges("third", false, listOf(row), emptyList())
+        assertTrue(repo.refresh().completed)
+        assertTrue(stored().hasAudiobook)
+        dao.unlinkFromRemote(listOf(original.url))
+        assertFalse(dao.getByUrl(original.url)!!.hasAudiobook)
+    }
+
+    @Test
     fun `incremental refresh checks an unchanged shelf and applies one edit among ten thousand books`() = runTest {
         connect(ServerKind.LISEUR_SYNC)
         insertUnlinkedLocalBook()
@@ -471,7 +495,7 @@ class RemoteCatalogRepositoryTest {
 
     @Test
     fun `a book saved from a browsed catalog arrives with the catalog's details`() = runTest {
-        connect()
+        connect(ServerKind.LISEUR_SYNC)
         db.remoteServerDao().upsert(db.remoteServerDao().get()!!.copy(id = 2))
         val removal = BookRemoval(
             db.bookDao(),
@@ -504,9 +528,12 @@ class RemoteCatalogRepositoryTest {
             metadata = db.bookMetadataDao(),
         )
 
-        assertEquals(1, browse.add(2, listOf(described("b1", "Blurb"))).first)
+        val selected = described("b1", "Blurb").copy(hasAudiobook = true)
+        assertEquals(1, browse.add(2, listOf(selected)).first)
 
-        val row = catalogRow(BrowseCatalogRepository.bookUrl(2, ServerKind.KOMGA, "b1"))
+        val url = BrowseCatalogRepository.bookUrl(2, ServerKind.LISEUR_SYNC, "b1")
+        assertFalse(db.bookDao().getByUrl(url)!!.hasAudiobook)
+        val row = catalogRow(url)
         assertEquals("Blurb", row?.description)
         assertEquals(listOf("Whales"), row?.toSnapshot()?.subjects)
     }
@@ -2480,6 +2507,7 @@ class RemoteCatalogRepositoryTest {
                 expectedBrowseServerId: Long?,
                 promoteBrowse: Boolean,
                 markSeriesClaimPending: Boolean,
+                hasAudiobook: Boolean,
             ): Int = if (url == localUrl) {
                 0
             } else {
@@ -2490,7 +2518,7 @@ class RemoteCatalogRepositoryTest {
                     userSeriesIndex, seriesOverridden, indexOverridden, userSeriesUpdatedAt,
                     expectedUserSeriesUpdatedAt, seriesId, personalSeriesUpdatedAt, sizeBytes,
                     expectedRemoteUuid, expectedLinkGeneration, expectedBrowseServerId,
-                    promoteBrowse, markSeriesClaimPending,
+                    promoteBrowse, markSeriesClaimPending, hasAudiobook,
                 )
             }
         }

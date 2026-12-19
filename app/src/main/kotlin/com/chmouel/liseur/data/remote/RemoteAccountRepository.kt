@@ -1108,6 +1108,8 @@ class RemoteAccountRepository(
             inTransaction {
                 retiredAccount = server.accountKey
                 forgetSyncPeer(server)
+                // Restored books stay linked, so the usual unlink queries won't clear these flags.
+                bookDao.clearRemoteAudiobookFlags()
                 // Same reason as a disconnect: nothing will trigger account
                 // retirement for the books that stay, so a choice they still
                 // owed this account must not travel to the next one.

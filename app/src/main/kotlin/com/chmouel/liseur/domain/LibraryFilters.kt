@@ -15,6 +15,7 @@ import com.chmouel.liseur.data.db.DownloadState
 enum class FilterGroup {
     /** Whether the file is on the device. */
     AVAILABILITY,
+    AUDIOBOOK,
     PERSONAL,
 
     /** How far into the book the reader is. */
@@ -38,6 +39,8 @@ enum class LibraryFilterOption(
     UNRATED("unrated", FilterGroup.PERSONAL),
     DOWNLOADED("downloaded", FilterGroup.AVAILABILITY),
     NOT_DOWNLOADED("not_downloaded", FilterGroup.AVAILABILITY),
+    HAS_AUDIOBOOK("has_audiobook", FilterGroup.AUDIOBOOK),
+    AUDIOBOOK_DOWNLOADED("audiobook_downloaded", FilterGroup.AUDIOBOOK),
 
     /** Not opened far enough to leave a trace, and not marked read. */
     UNREAD("unread", FilterGroup.READING),
@@ -146,12 +149,28 @@ data class LibraryFilters(
      * working it out again.
      */
     val hidesFinished: Boolean
-        get() = !archived && options.none { it.group == FilterGroup.READING }
+        get() = !archived && options.none { it.group == FilterGroup.READING || it.group == FilterGroup.AUDIOBOOK }
 
-    fun toggle(option: LibraryFilterOption): LibraryFilters =
-        copy(
-            options = if (option in options) options - option else options + option,
-        )
+    fun forHomeShelf(selection: Set<LibraryFilterOption>): LibraryFilters {
+        if (LibraryFilterOption.HAS_AUDIOBOOK in selection) return copy(options = selection)
+        val kept = options.filterTo(mutableSetOf()) { it.group != FilterGroup.READING && it.group != FilterGroup.AUDIOBOOK }
+        return copy(options = kept + selection)
+    }
+
+    fun toggle(option: LibraryFilterOption): LibraryFilters {
+        if (option in options) return copy(options = options - option)
+        // Downloaded audio is a subset of all recordings. Switching between them narrows or widens the shelf.
+        val kept = if (option.group == FilterGroup.AUDIOBOOK) {
+            options.filterTo(mutableSetOf()) { it.group != FilterGroup.AUDIOBOOK }
+        } else options
+        return copy(options = kept + option)
+    }
+
+    fun acceptsAudio(book: Book, audioDownloaded: Boolean): Boolean = when {
+        LibraryFilterOption.AUDIOBOOK_DOWNLOADED in options -> audioDownloaded
+        LibraryFilterOption.HAS_AUDIOBOOK in options -> book.hasAudiobook || audioDownloaded
+        else -> true
+    }
 
     private fun group(group: FilterGroup): Set<LibraryFilterOption> = options.filterTo(mutableSetOf()) { it.group == group }
 
@@ -170,6 +189,7 @@ data class LibraryFilters(
         progression: Double? = null,
         override: FinishedOverride = FinishedOverride.NONE,
         rated: Boolean = false,
+        audioDownloaded: Boolean = false,
     ): Boolean {
         // A book taken off the shelf is off it, whatever else is ticked
         // — including the archived box, which is a different wish.
@@ -180,6 +200,7 @@ data class LibraryFilters(
         // the rest: an archived book is out of every view but its own,
         // however well it matches the others.
         if (book.archived != archived) return false
+        if (!acceptsAudio(book, audioDownloaded)) return false
 
         val personal = group(FilterGroup.PERSONAL)
         if (personal.isNotEmpty() && (if (rated) LibraryFilterOption.RATED else LibraryFilterOption.UNRATED) !in personal) return false

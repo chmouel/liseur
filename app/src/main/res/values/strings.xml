@@ -34,6 +34,8 @@
     <string name="filter_menu">Filter</string>
     <string name="filter_availability">On the device</string>
     <string name="filter_reading">Reading</string>
+    <string name="filter_has_audiobook">Has audiobook</string>
+    <string name="filter_audiobook_downloaded">Audiobook downloaded</string>
     <string name="filter_downloaded">Downloaded</string>
     <string name="filter_not_downloaded">Not downloaded</string>
     <string name="filter_unread">Unread</string>
@@ -2386,6 +2388,7 @@
     <string name="library_chip_all">All</string>
     <string name="home_tile_reading">Reading</string>
     <string name="home_tile_to_read">To read</string>
+    <string name="home_tile_audiobooks">Audiobooks</string>
     <string name="home_tile_series">Series</string>
     <string name="home_tile_finished">Finished</string>
     <string name="home_tile_all">All books</string>
@@ -2435,6 +2438,10 @@
     <plurals name="home_note_series_underway">
         <item quantity="one">%d under way</item>
         <item quantity="other">%d under way</item>
+    </plurals>
+    <plurals name="home_note_audio_downloaded">
+        <item quantity="one">%1$d downloaded</item>
+        <item quantity="other">%1$d downloaded</item>
     </plurals>
     <plurals name="home_note_this_month">
         <item quantity="one">%d this month</item>

@@ -238,6 +238,7 @@ private fun book(json: JSONObject, overrides: JSONObject?): RemoteBook? {
         seriesClaimUpdatedAt = SyncOps.parseTime(json.optString("series_claim_updated_at")),
         folderId = json.optString("folder_id").takeIf { it.isNotEmpty() },
         sha256 = json.optString("sha256").takeIf { it.isNotEmpty() },
+        hasAudiobook = present && json.optBoolean("has_audiobook"),
         metadata = details(json),
     )
 }
