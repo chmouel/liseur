@@ -34,6 +34,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -115,10 +116,9 @@ internal class LiseurSyncAudiobooks(
                 load = {
                     withContext(Dispatchers.IO) {
                         check(available())
-                        when {
-                            !aligned -> Timeline(emptyList())
-                            saved -> parse(folder.resolve("map"))
-                            else -> storage.map(key + snapshot, { current(servers.get()) }, ::fetchMap, ::parse)
+                        if (!aligned) Timeline(emptyList()) else optionalTimeline(::available) {
+                            if (saved) parse(folder.resolve("map"))
+                            else storage.map(key + snapshot, { current(servers.get()) }, ::fetchMap, ::parse)
                         }
                     }
                 },
@@ -266,6 +266,17 @@ internal suspend fun <T> Call.readRecording(read: (Response) -> T): T =
     suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { cancel() }
         continuation.resumeWith(runCatching { execute().use(read) })
+    }
+
+/** A missing or malformed transcript must not disable an otherwise playable recording. */
+internal suspend fun optionalTimeline(available: suspend () -> Boolean, load: suspend () -> Timeline): Timeline =
+    try {
+        load()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        if (!available()) throw e
+        Timeline(emptyList())
     }
 
 private suspend fun JsonReader.timeline(duration: Long): Timeline {

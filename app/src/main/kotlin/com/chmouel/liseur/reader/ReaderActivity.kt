@@ -414,6 +414,10 @@ class ReaderActivity : FragmentActivity() {
                                 val importedFonts by viewModel.importedFonts
                                     .collectAsStateWithLifecycle()
                                 val fontKey = importedFonts.joinToString(",") { it.id }
+                                val session by container.readAloud.session.collectAsStateWithLifecycle()
+                                val listening = session?.takeIf { it.bookId == target?.id }
+                                // Listen only removes the navigator. Rebuild at the latest page on return.
+                                val audioOnly = listening?.audiobook?.presentation?.fullScreen == true
                                 // Read once, here, alongside the factory that is
                                 // built from it, and handed to the screen as the
                                 // point this navigator is being restored to.
@@ -422,6 +426,7 @@ class ReaderActivity : FragmentActivity() {
                                 // before it decides whether the position persists,
                                 // so the navigator's own opening emissions move it.
                                 val restoreTarget = remember(
+                                    audioOnly,
                                     s.navigatorFactory,
                                     columnMode,
                                     scrollMode,
@@ -529,6 +534,7 @@ class ReaderActivity : FragmentActivity() {
                                     scrollMode,
                                     reflowable,
                                     fontKey,
+                                    audioOnly,
                                 ) {
                                     s.navigatorFactory.createFragmentFactory(
                                         initialLocator = restoreTarget,
@@ -804,6 +810,7 @@ class ReaderActivity : FragmentActivity() {
                                         )
                                     },
                                     onBack = ::finish,
+                                    listening = listening,
                                     readAloud = remember(viewModel) {
                                         val open = checkNotNull(target)
                                         ReaderReadAloud(

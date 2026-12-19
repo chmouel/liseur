@@ -73,7 +73,10 @@ internal class AudiobookSession(
     private val passage = MutableStateFlow<AudioPassage?>(null)
     private val word = MutableStateFlow<AudioWord?>(null)
     private val seeks = MutableStateFlow(0L)
-    private val playback = AudioPlayback(recording, position, passage, word, seeks, ::seek, ::followVisible)
+    private var seekPending = false
+    private val playback = AudioPlayback(
+        request, position, passage, word, seeks, ::seek, ::followVisible,
+    )
     override val ui = MutableStateFlow(ReadAloudUi(handle.bookId, false, null, preparing = true,
         chapters = chapters.size > 1, audiobook = playback))
     private val resources = handle.publication.readingOrder.associateBy { ResourceAddress.canonicalPath(it.url().toString()) }
@@ -86,7 +89,8 @@ internal class AudiobookSession(
     override val players = flowOf(player)
     private var ended = false
     private var wasPlaying = false
-    private var precise = true
+    private var verifiedTrack: Int? = null
+    private val precise get() = verifiedTrack == player.currentMediaItemIndex
     private var generation: Long? = null
     private var following = false
     private var clock: Job? = null
@@ -117,7 +121,7 @@ internal class AudiobookSession(
         if (ended) return
         val now = time()
         position.value = now
-        val cue = request.timeline.at(now).takeIf { precise }
+        val cue = request.timeline.at(now)?.takeIf { precise && it.path in resources }
         if (passage.value !== cue) {
             passage.value = cue
             val link = resources[cue?.path]
@@ -158,12 +162,18 @@ internal class AudiobookSession(
         if (player.playbackState == Player.STATE_READY && player.duration > 0) {
             val i = player.currentMediaItemIndex
             val expected = (tracks.starts.getOrNull(i + 1) ?: tracks.duration) - tracks.starts[i]
-            precise = kotlin.math.abs(player.duration - expected) <= 1000
+            verifiedTrack = i.takeIf { kotlin.math.abs(player.duration - expected) <= 1000 }
         }
         if (player.playWhenReady && generation == null) generation = handle.claimForListening()
         if (player.isPlaying) listeningMoves.moved()
         wasPlaying = player.isPlaying
         update()
+        // On a cross-track seek the new duration and cue are only reliable
+        // after buffering. A paused reader needs the seek signal then too.
+        if (seekPending && player.playbackState == Player.STATE_READY) {
+            seekPending = false
+            if (passage.value != null) seeks.value++
+        }
         if (!player.playWhenReady) settle()
         restartClock()
     }
@@ -214,7 +224,7 @@ internal class AudiobookSession(
         clearCapture()
         update()
         chapterEnd.onDiscontinuity(reason, position.value)
-        seeks.value++
+        seekPending = true
         save(false)
     }
 

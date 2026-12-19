@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.reader.OpenBookHandle
 import com.chmouel.liseur.tts.SpeechTranslation
@@ -205,9 +206,9 @@ interface ReadAloudFeature {
      * painted in the reading [theme], with whatever the listener should
      * be told: a problem with [bookId], shown whether or not it is still
      * being read. Draws nothing else for another book or no session. The
-     * controls show only while [controls] is set, which is when the
-     * reader has raised the chrome; otherwise the page shows just the
-     * highlight. [away], set while the reader is away from the sentence
+     * speech controls follow the reader chrome via [controls]. A recording
+     * keeps its own presentation and uses [book] and [authors] for artwork
+     * and credits. [away], set while the reader is away from the sentence
      * being read, playing or paused, offers [onReturnToVoice] to take the
      * page back to it and, with [onReadFromHere], reading on from the page
      * in front. Reading that has to start again, as after changing the
@@ -221,7 +222,10 @@ interface ReadAloudFeature {
         away: Boolean,
         onReturnToVoice: () -> Unit,
         onReadFromHere: (() -> Unit)?,
+        settlePlace: suspend () -> Unit,
         onChooseNarration: (() -> Unit)?,
+        book: Book?,
+        authors: List<String>,
         onBookmark: (Locator) -> Unit,
         modifier: Modifier,
         availableHeight: Dp = windowHeight(),
@@ -259,7 +263,10 @@ interface ReadAloudFeature {
             away: Boolean,
             onReturnToVoice: () -> Unit,
             onReadFromHere: (() -> Unit)?,
+            settlePlace: suspend () -> Unit,
             onChooseNarration: (() -> Unit)?,
+            book: Book?,
+            authors: List<String>,
             onBookmark: (Locator) -> Unit,
             modifier: Modifier,
             availableHeight: Dp,

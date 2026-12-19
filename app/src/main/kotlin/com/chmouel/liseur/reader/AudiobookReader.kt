@@ -139,9 +139,14 @@ internal class AudioDocument(private val nav: EpubNavigatorFragment) {
     suspend fun visible(cue: AudioPassage, word: AudioWord?) =
         call(cue.href, "'visible',${cue.args(word)}") == "true"
 
-    suspend fun anchor(cue: AudioPassage, word: AudioWord?, locator: Locator): Locator {
+    suspend fun anchor(cue: AudioPassage, word: AudioWord?, locator: Locator): Locator? {
         val result = call(cue.href, "'anchor',${cue.args(word)}")
         val anchor = ExactLocatorAnchor.parseJavascriptResult(result)
+        // A different resource must land before we can resolve its offsets. On
+        // this resource a rejected quote is no reason to guess by percentage.
+        if (anchor == null && ResourceAddress.canonicalPath(nav.currentLocator.value.href.toString()) == cue.path) {
+            return null
+        }
         pendingAnchor = if (anchor == null) cue else null
         return if (anchor != null) ExactLocatorAnchor.mark(locator, anchor)
         else locator.copy(text = Locator.Text())
@@ -197,12 +202,13 @@ internal fun AudioHighlights(
     onOffscreen: (Boolean) -> Unit,
     onSeek: () -> Unit,
 ) {
-    DisposableEffect(document, playback) { onDispose { document?.clear() } }
-    if (document == null || playback == null) return
+    DisposableEffect(document, playback, playback?.presentation?.followsText) { onDispose { document?.clear() } }
+    if (playback == null) return
     LifecycleResumeEffect(playback) {
         playback.followVisible(true)
         onPauseOrDispose { playback.followVisible(false) }
     }
+    if (document == null || !playback.presentation.followsText) return
     val chapter by document.chapters.collectAsStateWithLifecycle(initialValue = null)
     val cue by playback.passage.collectAsStateWithLifecycle()
     val word = if (eInk) null else playback.word.collectAsStateWithLifecycle().value
@@ -258,6 +264,7 @@ internal fun audiobookAction(
     enabled: Boolean,
     gated: () -> Boolean,
     translationResolved: State<Boolean>,
+    settlePlace: suspend () -> Unit,
     onSpeak: suspend () -> Unit,
     onStart: () -> Unit,
 ): ((dismissSelection: (() -> Unit)?, speak: () -> Unit) -> Unit)? {
@@ -335,11 +342,13 @@ internal fun audiobookAction(
                     for (rec in effective) {
                         val time = reading.openingTime(rec, requested) ?: continue
                         val timeline = rec.load()
+                        val play = requested != null || opening == ListeningRequest.Resume
+                        val start = AudioStart(rec, timeline, time, play = play)
+                        if (start.presentation.fullScreen) settlePlace()
                         if (time == reading.openingTime(rec, requested) && rec.valid.first() && !restoreTried &&
                             reading.feature.session.value?.bookId == session?.bookId && reading.feature.starting.value == null
                         ) {
-                            val play = requested != null || opening == ListeningRequest.Resume
-                            reading.startRecording(AudioStart(rec, timeline, time, play = play))
+                            reading.startRecording(start)
                             started = true
                         }
                         restoreTried = true
@@ -364,19 +373,18 @@ internal fun audiobookAction(
     request?.let { pending ->
         NarrationSheet(reading, document, pending, recordings, onDismiss = { request = null }) { start ->
             request = null
-            onStart()
-            val playing = reading.feature.session.value
-            val audio = playing?.audiobook
-            if (audio != null && playing.bookId == reading.bookId &&
-                audio.recording.checkpointKey == start.recording.checkpointKey &&
-                audio.recording.snapshot == start.recording.snapshot &&
-                audio.recording.aligned == start.recording.aligned &&
-                audio.recording.offlineBytes == start.recording.offlineBytes
-            ) {
-                audio.seek(start.time)
-                reading.feature.resume()
-            } else {
-                reading.startRecording(start)
+            scope.launch {
+                if (start.presentation.fullScreen) settlePlace()
+                onStart()
+                val playing = reading.feature.session.value
+                val audio = playing?.audiobook
+                if (audio != null && playing.bookId == reading.bookId && audio.canReuse(start)) {
+                    audio.presentation = start.presentation
+                    audio.seek(start.time)
+                    reading.feature.resume()
+                } else {
+                    reading.startRecording(start)
+                }
             }
         }
     }
@@ -506,7 +514,7 @@ private fun RecordingStarts(
     onPlay: (AudioStart) -> Unit,
 ) {
     val target = viewport?.let { timeline.target(it.href, it.first, it.last) }
-    if (!recording.aligned) {
+    if (timeline.passages.isEmpty()) {
         Text(stringResource(R.string.audiobook_no_map), style = MaterialTheme.typography.bodySmall)
     }
     val starts = buildList {
