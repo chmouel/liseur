@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -297,6 +298,7 @@ internal class LiseurSyncAudiobooks(
             check(temp.renameTo(folder.mapFile(data)))
             check(next.renameTo(manifest))
             old.delete()
+            storage.files.changes.update { it + 1 }
             data
         } finally {
             temp.delete()
