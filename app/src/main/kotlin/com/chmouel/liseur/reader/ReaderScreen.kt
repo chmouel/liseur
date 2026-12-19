@@ -47,7 +47,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -71,6 +71,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -4372,7 +4373,12 @@ internal fun ReaderScreen(
     }
 
     val chooseNarration: (() -> Unit)? = if (audioAction != null && readAloudFromHere != null) {
-        { narrate(speak = readAloudFromHere) }
+        {
+            narrate {
+                chromeVisible = false
+                readAloudFromHere()
+            }
+        }
     } else null
     val effectivePlayerHeight = effectiveBottomHeight(foldPosture)
     val player: @Composable (Modifier) -> Unit = { modifier ->
@@ -5322,15 +5328,27 @@ internal fun ReaderScreen(
             modifier = Modifier.align(Alignment.TopCenter).then(behindViewer),
         ) {
             Column {
+                // Back, six actions and edge padding take 344 dp before the title.
+                val separateRow = chooseNarration != null && windowWidth() < 440.dp
+                val headphones: @Composable () -> Unit = {
+                    if (chooseNarration != null) {
+                        IconButton(onClick = chooseNarration) {
+                            Icon(Icons.Outlined.Headphones, stringResource(R.string.audiobook_choose))
+                        }
+                    }
+                }
+                val bookTitle: @Composable (Modifier) -> Unit = { modifier ->
+                    Text(
+                        text = publication.metadata.title.orEmpty(),
+                        modifier = modifier,
+                        color = readingTheme.chromeForeground,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 TopAppBar(
-                    title = {
-                        Text(
-                            text = publication.metadata.title.orEmpty(),
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+                    title = { if (!separateRow) bookTitle(Modifier) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(
@@ -5340,16 +5358,8 @@ internal fun ReaderScreen(
                         }
                     },
                     actions = {
-                        // Leave room for Back and the app bar's edge padding on narrow screens.
-                        val action = if (chooseNarration != null) {
-                            Modifier.widthIn(max = ((windowWidth() - 56.dp) / 6).coerceAtLeast(40.dp))
-                        } else Modifier
-                        if (chooseNarration != null) {
-                            IconButton(onClick = chooseNarration, modifier = action) {
-                                Icon(Icons.Outlined.Headphones, stringResource(R.string.audiobook_choose))
-                            }
-                        }
-                        IconButton(onClick = { searchFor = "" }, modifier = action) {
+                        if (!separateRow) headphones()
+                        IconButton(onClick = { searchFor = "" }) {
                             Icon(
                                 Icons.Outlined.Search,
                                 contentDescription = stringResource(R.string.reader_search),
@@ -5366,7 +5376,7 @@ internal fun ReaderScreen(
                                 advancedOpenedFromMore = false
                                 sheet = ReaderSheet.TYPOGRAPHY
                             },
-                            modifier = action.semantics {
+                            modifier = Modifier.semantics {
                                 contentDescription = typographyLabel
                             },
                         ) {
@@ -5375,7 +5385,7 @@ internal fun ReaderScreen(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
-                        IconButton(onClick = { showToc = true }, modifier = action) {
+                        IconButton(onClick = { showToc = true }) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.List,
                                 contentDescription = stringResource(R.string.reader_contents),
@@ -5384,7 +5394,7 @@ internal fun ReaderScreen(
                         // The bar owns this corner while it is up, ribbon and
                         // all, so it owns the bookmark with it. Next to the
                         // corner, with only the overflow past it.
-                        IconButton(onClick = ::toggleBookmarkHere, modifier = action) {
+                        IconButton(onClick = ::toggleBookmarkHere) {
                             Icon(
                                 if (bookmarked) {
                                     Icons.Filled.Bookmark
@@ -5400,7 +5410,7 @@ internal fun ReaderScreen(
                                 ),
                             )
                         }
-                        IconButton(onClick = { sheet = ReaderSheet.MORE }, modifier = action) {
+                        IconButton(onClick = { sheet = ReaderSheet.MORE }) {
                             Icon(
                                 Icons.Outlined.MoreVert,
                                 contentDescription = stringResource(R.string.more_options),
@@ -5409,11 +5419,23 @@ internal fun ReaderScreen(
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = readingTheme.background,
-                        titleContentColor = readingTheme.chromeForeground,
                         navigationIconContentColor = readingTheme.chromeForeground,
                         actionIconContentColor = readingTheme.chromeForeground,
                     ),
                 )
+                if (separateRow) {
+                    Surface(color = readingTheme.background, contentColor = readingTheme.chromeForeground) {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                                .padding(start = 16.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            bookTitle(Modifier.weight(1f))
+                            headphones()
+                        }
+                    }
+                }
                 ChromeEdgeFade(theme = readingTheme, solidAtTop = true)
             }
         }
