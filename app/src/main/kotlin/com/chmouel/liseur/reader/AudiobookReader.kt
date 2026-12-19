@@ -276,9 +276,8 @@ internal fun audiobookAction(
     val scope = rememberCoroutineScope()
     val speakFromPage by rememberUpdatedState(onSpeak)
     var available by remember(reading) { mutableStateOf<List<Recording>?>(null) }
-    val activePlayback by remember(reading) {
-        reading.feature.session.map { it?.audiobook }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = reading.feature.session.value?.audiobook)
+    val session by reading.feature.session.collectAsStateWithLifecycle()
+    val activePlayback = session?.audiobook
     val opening = reading.listeningRequest
     val requested = opening as? ListeningRequest.Audiobook
     // An explicit listening request is served even off the page gate, so
