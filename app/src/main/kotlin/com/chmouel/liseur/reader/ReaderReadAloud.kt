@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -58,16 +59,33 @@ class ReaderReadAloud(
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun Flow<ReadAloudUi?>.suspendsReading(bookId: String): Flow<Boolean> =
     map { session -> session?.takeIf { it.bookId == bookId } }
-        .distinctUntilChangedBy { it?.playing to it?.audiobook }
+        .distinctUntilChangedBy { it?.playing to it?.player }
         .flatMapLatest { session ->
-            val audio = session?.audiobook
+            val player = session?.player
             when {
                 session?.playing == true -> flowOf(true)
-                audio == null -> flowOf(false)
-                else -> snapshotFlow { audio.presentation.fullScreen }
+                player == null -> flowOf(false)
+                else -> snapshotFlow { player.presentation.fullScreen }
             }
         }
         .distinctUntilChanged()
+
+/** The reserve changes before reflow starts, and is applied before the page is restored. */
+internal suspend fun ReflowScope.awaitPlayerLayout(reserveApplied: () -> Boolean) {
+    snapshotFlow { reserveApplied() && !active }.first { it }
+}
+
+internal suspend fun ReaderReadAloud.shouldFollowAfterResize(
+    reflow: ReflowScope,
+    reserveApplied: () -> Boolean,
+    detached: () -> Boolean,
+): Boolean {
+    reflow.awaitPlayerLayout(reserveApplied)
+    // The first sentence can arrive while Readium is resizing the page.
+    val now = feature.session.value ?: return false
+    return now.bookId == bookId && now.audiobook == null && now.playing && now.utterance != null &&
+        now.player?.presentation?.followsText == true && !detached()
+}
 
 /** Only an explicit resume may use a recording's saved time after the page has moved. */
 internal suspend fun ReaderReadAloud.openingTime(recording: Recording, requested: ListeningRequest.Audiobook?): Long? =

@@ -1,16 +1,15 @@
 package com.chmouel.liseur.audiobook
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.readaloud.ListeningPlayerState
+import com.chmouel.liseur.readaloud.ListeningPresentation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 
 class AudioStart(val recording: Recording, timeline: Timeline, val time: Long, val play: Boolean = true) {
     var timeline = timeline
         internal set
-    val presentation = AudioPresentation(listenOnly = timeline.passages.isEmpty(), collapsed = !play)
+    val presentation = ListeningPresentation(listenOnly = timeline.passages.isEmpty(), collapsed = !play)
 }
 
 class AudioPlayback(
@@ -46,8 +45,8 @@ class AudioPlayback(
         onTimelineChanged()
     }
 
-    // Belongs to the live recording, including when its reader is recreated.
-    var presentation by mutableStateOf(start.presentation)
+    // Belongs to the live recording, including when its reader is recreated
+    val player = ListeningPlayerState(start.presentation)
 
     // The same snapshot may have opened without its transcript after a failed download.
     fun canReuse(start: AudioStart): Boolean =
@@ -58,27 +57,13 @@ class AudioPlayback(
             recording.mapSnapshot == start.recording.mapSnapshot &&
             this.start.timeline.passages.isNotEmpty() == start.timeline.passages.isNotEmpty()
 
-    fun collapse() {
-        presentation = presentation.copy(collapsed = true)
-    }
-
-    suspend fun expand(listenOnly: Boolean = presentation.listenOnly, settlePlace: suspend () -> Unit) {
-        // Entering Listen only disposes the navigator and its pending scroll capture.
-        if (listenOnly) settlePlace()
-        presentation = presentation.copy(listenOnly = listenOnly, collapsed = false)
-    }
-
-    fun skipSeconds(forward: Boolean) {
-        val delta = if (forward) 15_000L else -15_000L
+    fun skipSeconds(forward: Boolean, seconds: Int = DEFAULT_SKIP_SECONDS) {
+        require(seconds > 0)
+        val delta = seconds * if (forward) 1_000L else -1_000L
         seek((position.value + delta).coerceIn(0L, recording.tracks.duration))
     }
-}
 
-data class AudioPresentation(
-    val listenOnly: Boolean = false,
-    val collapsed: Boolean = false,
-    val wholeBook: Boolean = false,
-) {
-    val fullScreen get() = listenOnly && !collapsed
-    val followsText get() = !listenOnly
+    companion object {
+        const val DEFAULT_SKIP_SECONDS = 15
+    }
 }

@@ -37,48 +37,30 @@ class AudioPlaybackTest {
     }
 
     @Test
-    fun `collapse keeps read along following and restores either presentation without seeking`() = runTest {
+    fun `a verified transcript allows recap in a gap while speech needs a sentence`() {
+        position.value = 35_000L
         val audio = playback(mapped = true)
-        val reading = audio.presentation
-        audio.collapse()
-        assertTrue(audio.presentation.collapsed)
-        assertTrue(audio.presentation.followsText)
-        audio.expand { error("Read along keeps the page") }
-        assertEquals(reading, audio.presentation)
-
-        var captures = 0
-        audio.expand(listenOnly = true) {
-            assertEquals(reading, audio.presentation)
-            captures++
-        }
-        audio.presentation = audio.presentation.copy(wholeBook = true)
-        val listening = audio.presentation
-        assertTrue(listening.fullScreen)
-        audio.collapse()
-        assertFalse(audio.presentation.fullScreen)
-        assertFalse(audio.presentation.followsText)
-        position.value = 25_000
-        audio.expand {
-            assertTrue(audio.presentation.collapsed)
-            captures++
-        }
-        assertEquals(2, captures)
-        assertEquals(listening, audio.presentation)
-        audio.expand(listenOnly = false) { error("No page to capture") }
-        assertTrue(audio.presentation.followsText)
-        assertEquals(25_000L, audio.position.value)
-        assertTrue(seeks.isEmpty())
+        assertEquals(null, audio.passage.value)
+        val gap = ReadAloudUi("book", playing = true, utterance = null, audiobook = audio, transcript = Timeline(listOf(cue)))
+        assertTrue(gap.canRecap)
+        assertFalse(gap.copy(transcript = null).canRecap)
+        assertFalse(ReadAloudUi("book", playing = true, utterance = null).canRecap)
     }
 
     @Test
-    fun `without a transcript playback opens in listen only and a paused restore leaves the reader visible`() = runTest {
-        assertTrue(playback(mapped = false).presentation.fullScreen)
+    fun `changing presentation never seeks playback and unmapped start defaults to listen only`() = runTest {
+        val audio = playback(mapped = true)
+        audio.player.collapse()
+        audio.player.expand(listenOnly = true) {}
+        position.value = 25_000
+        audio.player.collapse()
+        audio.player.expand {}
+        audio.player.expand(listenOnly = false) {}
+        assertEquals(25_000L, audio.position.value)
+
+        assertTrue(playback(mapped = false).player.presentation.fullScreen)
         val restored = playback(mapped = false, play = false)
-        assertTrue(restored.presentation.collapsed)
-        restored.expand {}
-        assertTrue(restored.presentation.fullScreen)
-        restored.expand(listenOnly = false) {}
-        assertFalse(restored.presentation.fullScreen)
+        assertTrue(restored.player.presentation.collapsed)
         assertEquals(null, restored.passage.value)
         assertTrue(seeks.isEmpty())
     }
@@ -88,11 +70,22 @@ class AudioPlaybackTest {
         val audio = playback(mapped = true)
         audio.skipSeconds(true)
         audio.skipSeconds(false)
-        audio.expand(listenOnly = true) {}
+        audio.player.expand(listenOnly = true) {}
         position.value = 50_000
         audio.skipSeconds(true)
         audio.skipSeconds(false)
         assertEquals(listOf(27_000L, 0L, 60_000L, 35_000L), seeks)
+    }
+
+    @Test
+    fun `choosing a skip duration jumps once without changing the next tap`() {
+        val audio = playback(mapped = false)
+        audio.skipSeconds(forward = false, seconds = 5)
+        audio.skipSeconds(forward = true, seconds = 30)
+        audio.skipSeconds(forward = true, seconds = 60)
+        audio.skipSeconds(forward = false, seconds = 60)
+        audio.skipSeconds(forward = true)
+        assertEquals(listOf(7_000L, 42_000L, 60_000L, 0L, 27_000L), seeks)
     }
 
     @Test
@@ -109,7 +102,7 @@ class AudioPlaybackTest {
     @Test
     fun `a paused player suspends reading only while hiding this book`() = runTest {
         val audio = playback(mapped = false)
-        val playing = ReadAloudUi("book", playing = true, utterance = null, audiobook = audio)
+        val playing = ReadAloudUi("book", playing = true, utterance = null, audiobook = audio, player = audio.player)
         val session = MutableStateFlow<ReadAloudUi?>(playing)
         val suspended = mutableListOf<Boolean>()
         backgroundScope.launch { session.suspendsReading("book").toList(suspended) }
@@ -118,11 +111,11 @@ class AudioPlaybackTest {
         runCurrent()
         assertEquals(listOf(true), suspended)
 
-        audio.collapse()
+        audio.player.collapse()
         Snapshot.sendApplyNotifications()
         runCurrent()
         assertEquals(listOf(true, false), suspended)
-        audio.expand {}
+        audio.player.expand {}
         Snapshot.sendApplyNotifications()
         runCurrent()
         assertEquals(listOf(true, false, true), suspended)

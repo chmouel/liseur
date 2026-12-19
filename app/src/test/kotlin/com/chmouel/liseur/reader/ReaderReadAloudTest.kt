@@ -1,10 +1,14 @@
 package com.chmouel.liseur.reader
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.AudioTracks
 import com.chmouel.liseur.audiobook.Timeline
 import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.readaloud.ListeningPlayerState
+import com.chmouel.liseur.readaloud.ListeningPresentation
 import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.readaloud.spokenBookmark
@@ -16,10 +20,14 @@ import com.chmouel.liseur.translate.SentenceTranslator
 import com.chmouel.liseur.translate.Translated
 import com.chmouel.liseur.tts.SpeechTranslation
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,6 +88,52 @@ class ReaderReadAloudTest {
 
         assertSame(original, readAloudStartLocator(selected, original, translated = true))
         assertSame(selected, readAloudStartLocator(selected, original = null, translated = false))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `speech that starts while docking follows the new page unless the reader moved`() = runTest {
+        val player = ListeningPlayerState()
+        val starting = ReadAloudUi("book", playing = false, utterance = null, player = player)
+        val live = MutableStateFlow<ReadAloudUi?>(starting)
+        val feature = object : ReadAloudFeature by ReadAloudFeature.None {
+            override val session = live
+        }
+        val reading = ReaderReadAloud(feature, "book", start = { _, _ -> }, awaitingCapture = { null })
+        val reflow = ReflowScope()
+        var detached = false
+        val following = reflow.within {
+            val check = async { reading.shouldFollowAfterResize(reflow, { true }) { detached } }
+            runCurrent()
+            assertFalse(check.isCompleted)
+            live.value = starting.copy(
+                playing = true,
+                utterance = Locator(href = Url("chapter.xhtml")!!, mediaType = MediaType.XHTML),
+            )
+            check
+        }
+        Snapshot.sendApplyNotifications()
+        assertTrue(following.await())
+        detached = true
+        assertFalse(reading.shouldFollowAfterResize(reflow, { true }) { detached })
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `undocking waits for the new reserve and the subsequent page restore`() = runTest {
+        val reflow = ReflowScope()
+        val reserve = mutableStateOf(120)
+        val capture = async { reflow.awaitPlayerLayout { reserve.value == 0 } }
+        runCurrent()
+        assertFalse(capture.isCompleted)
+        reflow.within {
+            reserve.value = 0
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            assertFalse(capture.isCompleted)
+        }
+        Snapshot.sendApplyNotifications()
+        capture.await()
     }
 
     @Test
@@ -492,5 +546,32 @@ class ReaderReadAloudTest {
             NavigatorPositionEvent.LOCAL_JUMP,
             spokenBookmarkNavigationEvent(alignedAudioCue = false, listeningPlaying = true),
         )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `paused tts suspends reading only while listen-only player is full screen`() = runTest {
+        val player = ListeningPlayerState(ListeningPresentation(listenOnly = true, collapsed = false))
+        val paused = ReadAloudUi("book", playing = false, utterance = null, player = player)
+        val session = MutableStateFlow<ReadAloudUi?>(paused)
+        val suspended = mutableListOf<Boolean>()
+        backgroundScope.launch { session.suspendsReading("book").toList(suspended) }
+        runCurrent()
+        assertEquals(listOf(true), suspended)
+
+        player.collapse()
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        assertEquals(listOf(true, false), suspended)
+
+        player.expand(listenOnly = false) {}
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        assertEquals(listOf(true, false), suspended)
+
+        player.expand(listenOnly = true) {}
+        Snapshot.sendApplyNotifications()
+        runCurrent()
+        assertEquals(listOf(true, false, true), suspended)
     }
 }

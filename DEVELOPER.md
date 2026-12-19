@@ -1677,12 +1677,18 @@ changing reader behavior.
   and ends with the session. It keeps running with the screen off and
   while the device sleeps. End of chapter pauses before the next
   reading-order resource and clears itself.
-- The player is a `ChromeCard` above the scrubber; its voice chip shows
-  `ReadAloudSession.choice`. While waiting for audio
-  (`ReadAloudUi.preparing`, `SpeechObserver.onWaiting`) `VoiceWait`
-  replaces play/pause and a "Preparing the voice" pill shows with hidden
-  controls, after 400 ms, lingering 150 ms, still on e-ink or with
-  animations off.
+- `ListeningPlayer` ([ADR 83](docs/adr/0083-unified-listening-player.md))
+  serves both audiobooks and TTS in mini, read-along and full-screen
+  listen-only modes (`ListeningPlayerState` on the session, exposed via
+  `ReadAloudUi.player` and carried across service restarts). Docked
+  presentations stay visible independent of reader chrome, replace the
+  footer, and reserve only the measured `ChromeCard` height (`cardModifier`)
+  while problem, notice and preparing overlays sit unmeasured above it.
+  Listen-only removes the page navigator for both sources. While waiting
+  for audio (`ReadAloudUi.preparing`, `SpeechObserver.onWaiting`),
+  `VoiceWait` replaces play/pause (`400 ms` delay, `150 ms` linger, still
+  on e-ink); the "Preparing the voice" pill appears only during
+  `starting`, before a session exists.
 
 ### Translation
 

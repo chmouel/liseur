@@ -78,7 +78,7 @@ internal class AudiobookSession(
         request, position, passage, word, seeks, ::seek, ::followVisible, ::update,
     )
     override val ui = MutableStateFlow(ReadAloudUi(handle.bookId, false, null, preparing = true,
-        chapters = chapters.size > 1, audiobook = playback))
+        chapters = chapters.size > 1, audiobook = playback, player = playback.player))
     private val resources = handle.publication.readingOrder.associateBy { ResourceAddress.canonicalPath(it.url().toString()) }
     private val player = ExoPlayer.Builder(application)
         .setWakeMode(if (recording.offlineBytes == null) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)

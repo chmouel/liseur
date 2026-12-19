@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.readium.r2.shared.publication.Locator
 
-internal val READ_ALOUD_EXPANDED_MIN_HEIGHT = 540.dp
 internal val READ_ALOUD_SCRUBBER_MIN_HEIGHT = 680.dp
 
 /** What the reader shows of the book being read aloud. */
@@ -37,9 +36,12 @@ data class ReadAloudUi(
     /** Whether the book is split into several resources, so a chapter skip has somewhere to go. */
     val chapters: Boolean = false,
     val audiobook: com.chmouel.liseur.audiobook.AudioPlayback? = null,
+    val player: ListeningPlayerState? = null,
     /** Only while the recording's timing matches the playing track. */
     val transcript: com.chmouel.liseur.audiobook.Timeline? = null,
-)
+) {
+    val canRecap: Boolean get() = if (audiobook != null) transcript != null else utterance != null
+}
 
 /**
  * Whether Continue listening can play [bookId] on: the session in progress
@@ -204,23 +206,20 @@ interface ReadAloudFeature {
     fun VoiceSheet(bookId: String, start: (Locator, SpeechTranslation?) -> Unit, onDismiss: () -> Unit) = Unit
 
     /**
-     * The player laid over [bookId]'s page while it is being read aloud,
-     * painted in the reading [theme], with whatever the listener should
-     * be told: a problem with [bookId], shown whether or not it is still
-     * being read. Draws nothing else for another book or no session. The
-     * speech controls follow the reader chrome via [controls]. A recording
-     * keeps its own presentation and uses [book] and [authors] for artwork
-     * and credits. [away], set while the reader is away from the sentence
-     * being read, playing or paused, offers [onReturnToVoice] to take the
-     * page back to it and, with [onReadFromHere], reading on from the page
-     * in front. Reading that has to start again, as after changing the
-     * service from its voice sheet, goes through the reader's own [start].
+     * The player for [bookId] while it is being read aloud or listened to,
+     * painted in the reading [theme], with any active problem or notice for
+     * [bookId] rendered above the card and excluded from [cardModifier]
+     * measurement. Draws nothing else for another book or no session.
+     * [away], set while the reader is away from the sentence being read,
+     * offers [onReturnToVoice] to take the page back to it and, with
+     * [onReadFromHere], reading on from the page in front. Reading that has
+     * to start again, as after changing the service from its voice sheet,
+     * goes through the reader's own [start].
      */
     @Composable
     fun Player(
         bookId: String,
         theme: ReaderTheme,
-        controls: Boolean,
         away: Boolean,
         onReturnToVoice: () -> Unit,
         onReadFromHere: (() -> Unit)?,
@@ -231,6 +230,7 @@ interface ReadAloudFeature {
         onBookmark: (Locator) -> Unit,
         onRecap: ((ReadAloudUi) -> Unit)?,
         modifier: Modifier,
+        cardModifier: Modifier = Modifier,
         availableHeight: Dp = windowHeight(),
         start: (Locator, SpeechTranslation?) -> Unit,
     )
@@ -262,7 +262,6 @@ interface ReadAloudFeature {
         override fun Player(
             bookId: String,
             theme: ReaderTheme,
-            controls: Boolean,
             away: Boolean,
             onReturnToVoice: () -> Unit,
             onReadFromHere: (() -> Unit)?,
@@ -273,6 +272,7 @@ interface ReadAloudFeature {
             onBookmark: (Locator) -> Unit,
             onRecap: ((ReadAloudUi) -> Unit)?,
             modifier: Modifier,
+            cardModifier: Modifier,
             availableHeight: Dp,
             start: (Locator, SpeechTranslation?) -> Unit,
         ) = Unit
