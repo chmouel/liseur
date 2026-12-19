@@ -270,18 +270,21 @@ internal fun audiobookAction(
     onStart: () -> Unit,
 ): ((dismissSelection: (() -> Unit)?, speak: () -> Unit) -> Unit)? {
     var restoreTried by remember(reading) { mutableStateOf(false) }
-    if (reading == null || document == null) return null
+    if (reading == null) return null
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val speakFromPage by rememberUpdatedState(onSpeak)
     var available by remember(reading) { mutableStateOf<List<Recording>?>(null) }
-    var request by remember(reading, document) { mutableStateOf<NarrationRequest?>(null) }
+    val activePlayback by remember(reading) {
+        reading.feature.session.map { it?.audiobook }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = reading.feature.session.value?.audiobook)
     val opening = reading.listeningRequest
     val requested = opening as? ListeningRequest.Audiobook
     // An explicit listening request is served even off the page gate, so
     // recordings are discovered whenever the request exists, not only for TTS.
-    val discover = enabled || opening != null
+    // Active playback also discovers updates so Listen-only mode refreshes transcripts.
+    val discover = (document != null && (enabled || opening != null)) || activePlayback != null
     if (discover) {
         LaunchedEffect(reading, lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -289,14 +292,18 @@ internal fun audiobookAction(
             }
         }
     }
-    if (!enabled && opening == null) return null
-    // Wait for discovery before deciding between the narration sheet and TTS.
-    val recordings = available ?: return null
-    LaunchedEffect(reading, recordings) {
-        reading.feature.session.map { it?.audiobook }.distinctUntilChanged().collectLatest { playback ->
-            playback?.refreshTranscript(recordings)
+    val recordings = available
+    if (recordings != null) {
+        LaunchedEffect(reading, recordings) {
+            reading.feature.session.map { it?.audiobook }.distinctUntilChanged().collectLatest { playback ->
+                playback?.refreshTranscript(recordings)
+            }
         }
     }
+    if (document == null || (!enabled && opening == null)) return null
+    // Wait for discovery before deciding between the narration sheet and TTS.
+    if (recordings == null) return null
+    var request by remember(reading, document) { mutableStateOf<NarrationRequest?>(null) }
     val ready = opening == ListeningRequest.Start || recordings.isNotEmpty() || requested != null
     if (!restoreTried && ready) {
         LaunchedEffect(reading, document, recordings, translationResolved.value, lifecycle) {

@@ -260,6 +260,29 @@ class AudiobookDownloadTest {
         assertEquals(5, http.requestCount)
     }
 
+    @Test fun refreshUpdatesAllSavedCopiesOfTheSameAudio() = runBlocking {
+        downloadStory()
+        val older = "c".repeat(64)
+        val root = storage.files.directory(server.accountKey, book.url)
+        val firstDir = root.resolve(snapshot)
+        val secondDir = root.resolve(older)
+        firstDir.copyRecursively(secondDir)
+        val manifest = org.json.JSONObject(secondDir.resolve("recording.json").readText())
+            .put("snapshot", older)
+        secondDir.resolve("recording.json").writeText(manifest.toString())
+
+        val changed = "b".repeat(64)
+        listing(snapshot = changed)
+        http.enqueue(MockResponse(body = transcript(250)))
+        http.enqueue(MockResponse(body = transcript(250)))
+
+        val refreshed = source(storage, true).recordings(server, book, playback = true).toList().last()
+        assertEquals(2, refreshed.size)
+        assertEquals(setOf(snapshot, older), refreshed.map { it.snapshot }.toSet())
+        assertTrue(refreshed.all { it.mapSnapshot == changed })
+        assertTrue(refreshed.all { it.load().passages.single().begin == 250L })
+    }
+
     @Test fun singleTrackUsesResponseLengthWithoutServerSize() = runBlocking {
         listing(tracks = "0")
         http.enqueue(MockResponse(body = "single"))
