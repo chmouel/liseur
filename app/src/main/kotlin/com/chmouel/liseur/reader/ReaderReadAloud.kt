@@ -1,13 +1,20 @@
 package com.chmouel.liseur.reader
 
+import androidx.compose.runtime.snapshotFlow
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.readaloud.ReadAloudFeature
+import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.readaloud.audioTime
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.translate.SentenceTranslations
 import com.chmouel.liseur.tts.SpeechTranslation
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.r2.shared.publication.Locator
 
@@ -46,6 +53,21 @@ class ReaderReadAloud(
     val resumeTime: (Recording) -> Long? = { null },
     val startRecording: (com.chmouel.liseur.audiobook.AudioStart) -> Unit = {},
 )
+
+/** A pause returns to reading time only when the page is visible. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<ReadAloudUi?>.suspendsReading(bookId: String): Flow<Boolean> =
+    map { session -> session?.takeIf { it.bookId == bookId } }
+        .distinctUntilChangedBy { it?.playing to it?.audiobook }
+        .flatMapLatest { session ->
+            val audio = session?.audiobook
+            when {
+                session?.playing == true -> flowOf(true)
+                audio == null -> flowOf(false)
+                else -> snapshotFlow { audio.presentation.fullScreen }
+            }
+        }
+        .distinctUntilChanged()
 
 /** Only an explicit resume may use a recording's saved time after the page has moved. */
 internal suspend fun ReaderReadAloud.openingTime(recording: Recording, requested: ListeningRequest.Audiobook?): Long? =

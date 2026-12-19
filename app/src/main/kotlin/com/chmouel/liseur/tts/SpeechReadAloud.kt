@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.settings.AppSettings
 import com.chmouel.liseur.data.settings.AppSettingsRepository
 import com.chmouel.liseur.data.settings.ReaderTheme
@@ -853,7 +854,10 @@ internal class SpeechReadAloud(
         away: Boolean,
         onReturnToVoice: () -> Unit,
         onReadFromHere: (() -> Unit)?,
+        settlePlace: suspend () -> Unit,
         onChooseNarration: (() -> Unit)?,
+        book: Book?,
+        authors: List<String>,
         onBookmark: (Locator) -> Unit,
         modifier: Modifier,
         availableHeight: Dp,
@@ -866,7 +870,10 @@ internal class SpeechReadAloud(
         away,
         onReturnToVoice,
         onReadFromHere,
+        settlePlace,
         onChooseNarration,
+        book,
+        authors,
         onBookmark,
         modifier,
         availableHeight,

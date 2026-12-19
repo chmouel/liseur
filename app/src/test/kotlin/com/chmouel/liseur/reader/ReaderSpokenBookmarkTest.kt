@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.chmouel.liseur.AppContainer
+import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.AudioTracks
 import com.chmouel.liseur.audiobook.Timeline
@@ -128,7 +129,7 @@ class ReaderSpokenBookmarkTest {
                 revalidate = { true },
             )
             val audio = AudioPlayback(
-                recording = recording,
+                start = AudioStart(recording, Timeline(emptyList()), 12_345L),
                 position = MutableStateFlow(12_345L),
                 passage = MutableStateFlow(null),
                 word = MutableStateFlow(null),

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Start with an expanded, playing Read along controller on an English API 36
+# phone emulator in portrait with the stock launcher. Use a recording with
+# at least two minutes left and no sleep timer.
+# Run once with a transcript and once without one.
+set -euo pipefail
+
+serial=${1:-${ANDROID_SERIAL:-}}
+[[ $serial == emulator-* ]] || { echo "Pass an emulator serial" >&2; exit 1; }
+adb() { command adb -s "$serial" "$@"; }
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# shellcheck source=hack/lib/device.sh
+source "$(dirname "$0")/../lib/device.sh"
+
+session() {
+    adb shell dumpsys media_session | sed -n 's/.*Media button session is \(com.chmouel.liseur\/[^ ]*\).*/\1/p'
+}
+
+playing() {
+    [[ $(session) == "$original" ]] || die 'Playback session changed'
+    adb shell dumpsys media_session | grep -F 'state=PLAYING' >/dev/null || die 'Playback interrupted'
+}
+
+original=$(session)
+[[ -n $original ]] || die 'No Liseur media session'
+playing
+tap_on 'Collapse player'
+playing
+tap_on 'Expand player'
+on_screen 'Listen only' || die 'Read along was not restored'
+tap_on 'Listen only'
+playing
+on_screen 'Read along' || die 'Listen only did not open'
+# The launcher shortcut reopens the reader with an explicit resume request.
+# A paused Listen only session has no EPUB navigator to wait for.
+tap_on 'Pause audiobook'
+on_screen 'Play audiobook' || die 'Listen only did not pause'
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+size=$(adb shell wm size | tail -1 | tr -d '\r')
+width=${size##* }
+height=${width#*x}
+width=${width%x*}
+adb shell input swipe "$((width / 2))" "$((height * 9 / 10))" "$((width / 2))" "$((height / 6))" 270
+at=$(wait_for 'Liseur' 5 exact) || die 'Liseur missing from app drawer'
+read -r x y <<<"$at"
+adb shell input swipe "$x" "$y" "$x" "$y" 820
+tap_on 'Resume listening'
+wait_for 'Pause audiobook' 10 >/dev/null || die 'Shortcut did not resume playback'
+on_screen 'Read along' || die 'Shortcut left Listen only'
+playing
+if adb shell dumpsys activity top | grep -F 'EpubNavigatorFragment' >/dev/null; then
+    die 'EPUB navigator still attached'
+fi
+tap_on 'Collapse player'
+playing
+tap_on 'Pause audiobook'
+on_screen 'Play audiobook' || die 'Mini-player did not pause'
+tap_on 'Play audiobook'
+playing
+adb shell input keyevent KEYCODE_SLEEP
+sleep 3
+playing
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+tap_on 'Expand player'
+on_screen 'Read along' || die 'Listen only was not restored'
+playing
+tap_on 'Read along'
+on_screen 'Listen only' || die 'Could not return to reading'
+playing
+echo 'Audiobook presentations, mini-player and screen-off playback passed.'

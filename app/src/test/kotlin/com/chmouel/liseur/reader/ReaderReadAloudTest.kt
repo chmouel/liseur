@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader
 
+import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.AudioTracks
 import com.chmouel.liseur.audiobook.Timeline
@@ -402,7 +403,7 @@ class ReaderReadAloudTest {
         val recording = recording()
         val position = MutableStateFlow(25_000L)
         val audio = AudioPlayback(
-            recording = recording,
+            start = AudioStart(recording, Timeline(emptyList()), position.value),
             position = position,
             passage = MutableStateFlow(null),
             word = MutableStateFlow(null),

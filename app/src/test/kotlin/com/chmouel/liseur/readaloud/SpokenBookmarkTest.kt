@@ -1,5 +1,6 @@
 package com.chmouel.liseur.readaloud
 
+import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.AudioTracks
 import com.chmouel.liseur.audiobook.Timeline
@@ -51,7 +52,7 @@ class SpokenBookmarkTest {
         )
         val position = MutableStateFlow(31_456L)
         val audio = AudioPlayback(
-            recording, position, MutableStateFlow(null), MutableStateFlow(null), MutableStateFlow(0L), {}, {},
+            AudioStart(recording, Timeline(emptyList()), position.value), position, MutableStateFlow(null), MutableStateFlow(null), MutableStateFlow(0L), {}, {},
         )
         val mark = session.copy(audiobook = audio).spokenBookmark()!!
         position.value = 40_000L

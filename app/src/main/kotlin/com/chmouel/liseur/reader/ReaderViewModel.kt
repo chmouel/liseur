@@ -136,6 +136,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1816,9 +1817,6 @@ class ReaderViewModel(
             }
             openedBookOrbit?.let(::watchBookOrbitServer)
             openedBookOrbit?.let(::syncBookOrbitAnnotations)
-            // onResume arrives before a publication has necessarily
-            // opened. Only now can foreground time be reading time.
-            sessions.onReaderReady()
             if (lookTarget != null) sessions.suspendForPeek()
             lastLocator?.let { _progress.value = progressAt(it) }
             (lastLocator ?: publication.readingOrder.firstOrNull()?.let { publication.locatorFromLink(it) })
@@ -1834,17 +1832,18 @@ class ReaderViewModel(
                 // Listening is neither reading time nor reading pace, even
                 // with the reader in front: the page turn that ends it must
                 // not measure the distance listened from the page before.
-                readAloud.session
-                    .map { session -> session?.let { it.bookId == bookId && it.playing } == true }
-                    .distinctUntilChanged()
-                    .collect { playing ->
-                        if (playing) {
+                readAloud.session.suspendsReading(bookId)
+                    .collectIndexed { index, suspended ->
+                        if (suspended) {
                             endPeek()
                             speed.forgetLastPosition()
                             sessions.suspendForListening()
                         } else {
                             sessions.resumeAfterListening()
                         }
+                        // A reader opening straight into Listen only must not start
+                        // a reading session before the first playback state arrives.
+                        if (index == 0) sessions.onReaderReady()
                     }
             }
         }
