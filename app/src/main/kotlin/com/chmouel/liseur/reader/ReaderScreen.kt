@@ -47,6 +47,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -5339,12 +5340,16 @@ internal fun ReaderScreen(
                         }
                     },
                     actions = {
+                        // Leave room for Back and the app bar's edge padding on narrow screens.
+                        val action = if (chooseNarration != null) {
+                            Modifier.widthIn(max = ((windowWidth() - 56.dp) / 6).coerceAtLeast(40.dp))
+                        } else Modifier
                         if (chooseNarration != null) {
-                            IconButton(onClick = chooseNarration) {
+                            IconButton(onClick = chooseNarration, modifier = action) {
                                 Icon(Icons.Outlined.Headphones, stringResource(R.string.audiobook_choose))
                             }
                         }
-                        IconButton(onClick = { searchFor = "" }) {
+                        IconButton(onClick = { searchFor = "" }, modifier = action) {
                             Icon(
                                 Icons.Outlined.Search,
                                 contentDescription = stringResource(R.string.reader_search),
@@ -5361,7 +5366,7 @@ internal fun ReaderScreen(
                                 advancedOpenedFromMore = false
                                 sheet = ReaderSheet.TYPOGRAPHY
                             },
-                            modifier = Modifier.semantics {
+                            modifier = action.semantics {
                                 contentDescription = typographyLabel
                             },
                         ) {
@@ -5370,7 +5375,7 @@ internal fun ReaderScreen(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
-                        IconButton(onClick = { showToc = true }) {
+                        IconButton(onClick = { showToc = true }, modifier = action) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.List,
                                 contentDescription = stringResource(R.string.reader_contents),
@@ -5379,7 +5384,7 @@ internal fun ReaderScreen(
                         // The bar owns this corner while it is up, ribbon and
                         // all, so it owns the bookmark with it. Next to the
                         // corner, with only the overflow past it.
-                        IconButton(onClick = ::toggleBookmarkHere) {
+                        IconButton(onClick = ::toggleBookmarkHere, modifier = action) {
                             Icon(
                                 if (bookmarked) {
                                     Icons.Filled.Bookmark
@@ -5395,7 +5400,7 @@ internal fun ReaderScreen(
                                 ),
                             )
                         }
-                        IconButton(onClick = { sheet = ReaderSheet.MORE }) {
+                        IconButton(onClick = { sheet = ReaderSheet.MORE }, modifier = action) {
                             Icon(
                                 Icons.Outlined.MoreVert,
                                 contentDescription = stringResource(R.string.more_options),
