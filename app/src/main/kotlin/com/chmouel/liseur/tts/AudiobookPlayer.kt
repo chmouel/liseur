@@ -96,9 +96,15 @@ internal fun AudiobookPlayer(
     val scope = rememberCoroutineScope()
     val mode = audio.presentation
     val recording = audio.recording
+    val returnToVoice: @Composable () -> Unit = {
+        ControlButton(onReturnToVoice, enabled = here.utterance != null) {
+            Icon(Icons.Filled.MyLocation, stringResource(R.string.read_aloud_return_to_voice))
+        }
+    }
     if (mode.collapsed) {
         ChromeCard(theme) {
             MiniPlayer(audio, book, onExpand = { scope.launch { audio.expand(settlePlace = settlePlace) } }) {
+                if (away) returnToVoice()
                 PlayButton(feature, here, waiting, theme, away, 48.dp)
             }
         }
@@ -140,10 +146,6 @@ internal fun AudiobookPlayer(
                 if (canUndo) {
                     ControlButton(session.listeningMoves::undo) {
                         Icon(Icons.AutoMirrored.Filled.Undo, stringResource(R.string.undo))
-                    }
-                } else if (away) {
-                    ControlButton(onReturnToVoice) {
-                        Icon(Icons.Filled.MyLocation, stringResource(R.string.read_aloud_return_to_voice))
                     }
                 } else {
                     SpokenBookmarkButton(session, here, onBookmark)
@@ -193,6 +195,7 @@ internal fun AudiobookPlayer(
                         if (here.chapters) Box(Modifier.weight(1f)) {
                             ListeningChapters(session, here, theme, compact = true)
                         }
+                        returnToVoice()
                     }
                     AudiobookScrubber(audio, speed, full = false)
                 }
@@ -262,7 +265,7 @@ private fun Artwork(book: Book?, width: Dp) {
 }
 
 @Composable
-private fun MiniPlayer(audio: AudioPlayback, book: Book?, onExpand: () -> Unit, play: @Composable () -> Unit) {
+private fun MiniPlayer(audio: AudioPlayback, book: Book?, onExpand: () -> Unit, controls: @Composable () -> Unit) {
     val position by audio.position.collectAsStateWithLifecycle()
     val starts = audio.recording.chapterStarts
     val range = ListeningRange.chapter(starts, audio.recording.tracks.duration, position)
@@ -287,7 +290,7 @@ private fun MiniPlayer(audio: AudioPlayback, book: Book?, onExpand: () -> Unit, 
                 color = ink, trackColor = ink.copy(alpha = 0.2f), drawStopIndicator = {},
             )
         }
-        play()
+        Row(verticalAlignment = Alignment.CenterVertically) { controls() }
         Icon(Icons.Filled.KeyboardArrowUp, expand)
     }
 }
