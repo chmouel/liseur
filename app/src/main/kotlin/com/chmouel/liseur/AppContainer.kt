@@ -1493,6 +1493,7 @@ class AppContainer(
             },
             inTransaction = { work -> bookRemoval.together(work) },
             metadata = database.bookMetadataDao(),
+            observedBooks = libraryRepository.books,
         )
 
     val seriesExtras =

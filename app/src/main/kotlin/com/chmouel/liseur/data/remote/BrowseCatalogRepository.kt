@@ -144,6 +144,7 @@ class BrowseCatalogRepository(
     private val closeOrbit: suspend (RemoteServer) -> Unit = {},
     private val inTransaction: suspend (suspend () -> Unit) -> Unit,
     private val metadata: BookMetadataDao? = null,
+    private val observedBooks: Flow<List<Book>> = books.observeAll(),
 ) {
     private val changing = Mutex()
     private val walks = BrowseWalkCache()
@@ -160,7 +161,7 @@ class BrowseCatalogRepository(
     /** Books from this catalog already in the library, keyed by remote id, with live download state. */
     fun observeOwned(serverId: Long): Flow<Map<String, BrowseOwned>> =
         combine(
-            books.observeAll(),
+            observedBooks,
             downloads.progress,
             saved,
             servers.observe(),

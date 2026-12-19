@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.db.ReadingProgressDao
 import com.chmouel.liseur.data.db.ReadingSessionDao
@@ -189,6 +190,7 @@ class ReadingStatsViewModel(
     accounts: Flow<StatsAccount> = flowOf(StatsAccount.NONE),
     private val snapshotSource: LiseurSyncSnapshots? = null,
     private val remoteStats: RemoteStatsRefresh? = null,
+    books: Flow<List<Book>> = bookDao.observeAll(),
 ) : ViewModel() {
 
     private val accounts = accounts.distinctUntilChanged()
@@ -607,7 +609,7 @@ class ReadingStatsViewModel(
     // and the whole library again for a single book's spans.
     private val local = combine(
         sessionDao.observeAll(),
-        bookDao.observeAll(),
+        books,
         progressDao.observeProgressions(),
         _window,
     ) { sessions, books, progressions, window ->
@@ -1120,6 +1122,7 @@ class ReadingStatsViewModel(
                     accounts = container.remoteAccount.server.map(StatsAccount::from),
                     settings = container.appSettings,
                     remoteStats = container.remoteStatsRefresh,
+                    books = container.libraryRepository.books,
                 )
             }
         }
