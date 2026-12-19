@@ -2,8 +2,10 @@ package com.chmouel.liseur.tts
 
 import android.text.format.DateUtils
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,14 +29,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -53,6 +60,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -153,30 +161,64 @@ internal fun AudiobookPlayer(
             }
         }
     }
+    val collapse: @Composable () -> Unit = {
+        ControlButton(audio::collapse) {
+            Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.audiobook_collapse), Modifier.size(32.dp))
+        }
+    }
+    val backward: @Composable () -> Unit = { SkipButton(audio, forward = false) }
+    val play: @Composable () -> Unit = {
+        PlayButton(feature, here, waiting, theme, away, if (full) 80.dp else 56.dp)
+    }
+    val forward: @Composable () -> Unit = { SkipButton(audio, forward = true) }
+    val stop: @Composable () -> Unit = {
+        ControlButton(feature::stop) {
+            Icon(Icons.Filled.Stop, stringResource(R.string.audiobook_stop))
+        }
+    }
     val transport: @Composable () -> Unit = {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ControlButton(audio::collapse) {
-                Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.audiobook_collapse), Modifier.size(32.dp))
-            }
-            TextControlButton(stringResource(R.string.audiobook_backward), { audio.skipSeconds(false) }) {
-                Text("−15", style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            }
-            PlayButton(feature, here, waiting, theme, away, if (full) 80.dp else 56.dp)
-            TextControlButton(stringResource(R.string.audiobook_forward), { audio.skipSeconds(true) }) {
-                Text("+15", style = MaterialTheme.typography.titleMedium, maxLines = 1)
-            }
-            ControlButton(feature::stop) {
-                Icon(Icons.Filled.Stop, stringResource(R.string.audiobook_stop))
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp)) {
+            if (maxWidth < 320.dp) {
+                Column(
+                    Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        collapse()
+                        play()
+                        stop()
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        backward()
+                        forward()
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    collapse()
+                    backward()
+                    play()
+                    forward()
+                    stop()
+                }
             }
         }
     }
     if (!full) {
         ChromeCard(theme) {
-            Column(Modifier.heightIn(max = (availableHeight * 0.48f).coerceAtLeast(148.dp))) {
+            Column(Modifier.heightIn(max = (availableHeight * 0.48f).coerceAtLeast(168.dp))) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     tools()
                     Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +248,9 @@ internal fun AudiobookPlayer(
         Surface(Modifier.fillMaxSize(), color = theme.background, contentColor = theme.chromeForeground) {
             BoxWithConstraints(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp)) {
                 val wide = maxWidth > maxHeight && maxWidth >= 540.dp
-                val contentHeight = (maxHeight - 92.dp).coerceAtLeast(0.dp)
+                val wrappedTransport = maxWidth - 8.dp < 320.dp
+                val transportHeight = if (wrappedTransport) 144.dp else 92.dp
+                val contentHeight = (maxHeight - transportHeight).coerceAtLeast(0.dp)
                 val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
                 val width = if (wide) minOf(maxWidth * 0.34f, maxHeight * 0.56f, 320.dp)
                     else minOf(maxWidth * 0.58f, maxHeight * 0.36f, 320.dp) / fontScale
@@ -249,6 +293,55 @@ internal fun AudiobookPlayer(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+private val skipDurations = listOf(5, 10, AudioPlayback.DEFAULT_SKIP_SECONDS, 30, 60)
+
+@Composable
+private fun SkipButton(audio: AudioPlayback, forward: Boolean) {
+    var open by remember(audio) { mutableStateOf(false) }
+    val highlight by animateFloatAsState(if (open) 0.12f else 0f, label = "skipHighlight")
+    val label = if (forward) R.string.audiobook_forward else R.string.audiobook_backward
+    Box {
+        Box(
+            Modifier.widthIn(min = 48.dp).height(48.dp).clip(CircleShape)
+                .background(LocalContentColor.current.copy(alpha = highlight))
+                .combinedClickable(
+                    role = Role.Button,
+                    onClick = { audio.skipSeconds(forward) },
+                    onLongClickLabel = stringResource(R.string.audiobook_choose_skip),
+                    onLongClick = { open = true },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    if (forward) Icons.Filled.FastForward else Icons.Filled.FastRewind,
+                    stringResource(label, AudioPlayback.DEFAULT_SKIP_SECONDS),
+                    Modifier.size(16.dp),
+                )
+                Text(
+                    AudioPlayback.DEFAULT_SKIP_SECONDS.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+                Icon(Icons.Filled.MoreTime, null, Modifier.size(12.dp))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (seconds in skipDurations) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(label, seconds)) },
+                    onClick = {
+                        open = false
+                        audio.skipSeconds(forward, seconds)
+                    },
+                )
             }
         }
     }

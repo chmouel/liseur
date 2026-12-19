@@ -68,9 +68,14 @@ class AudioPlayback(
         presentation = presentation.copy(listenOnly = listenOnly, collapsed = false)
     }
 
-    fun skipSeconds(forward: Boolean) {
-        val delta = if (forward) 15_000L else -15_000L
+    fun skipSeconds(forward: Boolean, seconds: Int = DEFAULT_SKIP_SECONDS) {
+        require(seconds > 0)
+        val delta = seconds * if (forward) 1_000L else -1_000L
         seek((position.value + delta).coerceIn(0L, recording.tracks.duration))
+    }
+
+    companion object {
+        const val DEFAULT_SKIP_SECONDS = 15
     }
 }
 

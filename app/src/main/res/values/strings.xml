@@ -1577,8 +1577,9 @@
     <string name="audiobook_play">Play audiobook</string>
     <string name="audiobook_pause">Pause audiobook</string>
     <string name="audiobook_stop">Stop audiobook</string>
-    <string name="audiobook_backward">Back 15 seconds</string>
-    <string name="audiobook_forward">Forward 15 seconds</string>
+    <string name="audiobook_backward">Back %1$d seconds</string>
+    <string name="audiobook_forward">Forward %1$d seconds</string>
+    <string name="audiobook_choose_skip">Choose how far to skip</string>
     <string name="audiobook_choose">Choose audiobook</string>
     <string name="audiobook_loading">Loading audiobook</string>
     <string name="audiobook_here">Listen from here</string>

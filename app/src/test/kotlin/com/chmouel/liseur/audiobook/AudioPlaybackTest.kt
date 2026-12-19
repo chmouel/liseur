@@ -96,6 +96,17 @@ class AudioPlaybackTest {
     }
 
     @Test
+    fun `choosing a skip duration jumps once without changing the next tap`() {
+        val audio = playback(mapped = false)
+        audio.skipSeconds(forward = false, seconds = 5)
+        audio.skipSeconds(forward = true, seconds = 30)
+        audio.skipSeconds(forward = true, seconds = 60)
+        audio.skipSeconds(forward = false, seconds = 60)
+        audio.skipSeconds(forward = true)
+        assertEquals(listOf(7_000L, 42_000L, 60_000L, 0L, 27_000L), seeks)
+    }
+
+    @Test
     fun `a recovered transcript replaces playback opened without one for the same snapshot`() {
         val audio = playback(mapped = false, aligned = true)
         val missing = AudioStart(audio.recording, Timeline(emptyList()), 0)
