@@ -59,6 +59,7 @@ import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -4369,6 +4370,9 @@ internal fun ReaderScreen(
         }
     }
 
+    val chooseNarration: (() -> Unit)? = if (audioAction != null && readAloudFromHere != null) {
+        { narrate(speak = readAloudFromHere) }
+    } else null
     val effectivePlayerHeight = effectiveBottomHeight(foldPosture)
     val player: @Composable (Modifier) -> Unit = { modifier ->
         readAloud?.let {
@@ -4385,9 +4389,7 @@ internal fun ReaderScreen(
                 onReadFromHere = readAloudFromHere.takeIf { audio == null },
                 settlePlace = holdReaderScrolledPlace,
                 onBookmark = onAnnotationAction.bookmarkSpoken,
-                onChooseNarration = if (audioAction != null && readAloudFromHere != null) {
-                    { narrate(speak = readAloudFromHere) }
-                } else null,
+                onChooseNarration = chooseNarration,
                 modifier = modifier,
                 book = currentBookFlow.collectAsStateWithLifecycle().value,
                 authors = displayAuthors,
@@ -5337,6 +5339,11 @@ internal fun ReaderScreen(
                         }
                     },
                     actions = {
+                        if (chooseNarration != null) {
+                            IconButton(onClick = chooseNarration) {
+                                Icon(Icons.Outlined.Headphones, stringResource(R.string.audiobook_choose))
+                            }
+                        }
                         IconButton(onClick = { searchFor = "" }) {
                             Icon(
                                 Icons.Outlined.Search,
