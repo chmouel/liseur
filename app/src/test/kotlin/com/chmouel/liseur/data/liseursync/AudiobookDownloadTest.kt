@@ -208,11 +208,13 @@ class AudiobookDownloadTest {
             start, MutableStateFlow(start.time), MutableStateFlow(null), MutableStateFlow(null),
             MutableStateFlow(0L), { error("Refreshing timings must not seek") }, {},
         )
+        val changesBeforeRefresh = storage.files.changes.value
         val changed = "b".repeat(64)
         listing(snapshot = changed)
         http.enqueue(MockResponse(body = transcript(250)))
         val provider = source(storage, true)
         val emissions = provider.recordings(server, book, playback = true).toList()
+        assertEquals(changesBeforeRefresh + 1, storage.files.changes.value)
         assertEquals(listOf(snapshot, changed), emissions.map { it.single().mapSnapshot })
         assertTrue(http.takeRequest().url.encodedPath.endsWith("/recordings"))
         assertTrue(http.takeRequest().url.encodedPath.endsWith("/local/$changed/map"))
