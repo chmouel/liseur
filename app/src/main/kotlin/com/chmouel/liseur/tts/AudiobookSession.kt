@@ -75,7 +75,7 @@ internal class AudiobookSession(
     private val seeks = MutableStateFlow(0L)
     private var seekPending = false
     private val playback = AudioPlayback(
-        request, position, passage, word, seeks, ::seek, ::followVisible,
+        request, position, passage, word, seeks, ::seek, ::followVisible, ::update,
     )
     override val ui = MutableStateFlow(ReadAloudUi(handle.bookId, false, null, preparing = true,
         chapters = chapters.size > 1, audiobook = playback))

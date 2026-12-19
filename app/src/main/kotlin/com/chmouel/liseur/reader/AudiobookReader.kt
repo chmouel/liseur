@@ -77,6 +77,7 @@ import com.chmouel.liseur.ui.windowWidth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -291,6 +292,11 @@ internal fun audiobookAction(
     if (!enabled && opening == null) return null
     // Wait for discovery before deciding between the narration sheet and TTS.
     val recordings = available ?: return null
+    LaunchedEffect(reading, recordings) {
+        reading.feature.session.map { it?.audiobook }.distinctUntilChanged().collectLatest { playback ->
+            playback?.refreshTranscript(recordings)
+        }
+    }
     val ready = opening == ListeningRequest.Start || recordings.isNotEmpty() || requested != null
     if (!restoreTried && ready) {
         LaunchedEffect(reading, document, recordings, translationResolved.value, lifecycle) {
@@ -412,7 +418,10 @@ private fun NarrationSheet(
     }
     // A streamed recording arriving late joins the options without reopening the sheet.
     LaunchedEffect(recordings) {
-        if (recordings.isNotEmpty() && recordings.none { it.checkpointKey == recording.checkpointKey }) {
+        val selected = recordings.firstOrNull { it.downloadKey == recording.downloadKey }
+        if (selected != null && selected.mapSnapshot != recording.mapSnapshot) {
+            recording = selected
+        } else if (recordings.isNotEmpty() && recordings.none { it.checkpointKey == recording.checkpointKey }) {
             recording = recordings.firstOrNull { it.aligned } ?: recordings.first()
         }
     }

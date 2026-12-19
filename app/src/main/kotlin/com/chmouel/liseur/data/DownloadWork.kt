@@ -327,7 +327,7 @@ internal fun Context.wifiConnected() = callbackFlow {
     awaitClose { manager.unregisterNetworkCallback(listener) }
 }
 
-private suspend fun <T : Any> Context.onPreferredNetwork(transfer: suspend () -> T): T? = coroutineScope {
+internal suspend fun <T : Any> Context.onPreferredNetwork(transfer: suspend () -> T): T? = coroutineScope {
     val wifi = wifiConnected()
     val mobile = container.mobileDownloads.enabled.map { it ?: false }
     if (!mobile.first() && !onWifi()) return@coroutineScope null
