@@ -4,7 +4,6 @@ import com.chmouel.liseur.insights.UsageEvent
 
 import android.util.Log
 import com.chmouel.liseur.data.settings.CompanionDetail
-import com.chmouel.liseur.translate.TranslationError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -441,30 +440,10 @@ class RecapWorker<P>(
     }
 
     private suspend fun ask(batch: List<Passage<P>>, unit: RecapUnit, setup: RecapSetup, allowed: () -> Boolean): ChapterRecap {
-        var requests = 0
-        val user = Recaps.user(batch, unit.index, catalog.map.chapterCount)
         val detail = detail()
-        var messages = listOf(ChatMessage("system", Recaps.system(detail)), ChatMessage("user", user))
-        var code = "not_json"
-        repeat(2) { attempt ->
-            val reply = try {
-                setup.chat.reply(messages) {
-                    if (!allowed()) throw CancellationException("No longer allowed")
-                    if (++requests > MAX_REQUESTS) throw CompanionError.TooManyRequests()
-                }
-            } catch (_: TranslationError.Truncated) {
-                null
-            }
-            code = if (reply == null) CompanionPrompt.TOO_LONG else "not_json"
-            reply?.let { Recaps.parse(it, batch, detail) }?.let { return it }
-            if (attempt == 0) messages = listOf(messages[0], ChatMessage("user", user + "\n\n" + Recaps.correction(code)))
+        return Recaps.ask(setup.chat, Recaps.system(detail), Recaps.user(batch, unit.index, catalog.map.chapterCount), allowed) {
+            Recaps.parse(it, batch, detail)
         }
-        throw CompanionError.Malformed(code)
-    }
-
-    private companion object {
-        // The request, its one correction, and a temperature retry for each.
-        const val MAX_REQUESTS = 4
     }
 }
 

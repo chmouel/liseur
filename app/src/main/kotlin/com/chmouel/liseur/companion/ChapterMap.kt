@@ -37,9 +37,10 @@ fun ReadPoint?.notAfter(other: ReadPoint?): Boolean = when {
  * Where a lookup was asked from: chapters numbered below [lo] may be
  * used, and [count] is the book's chapter count. With [until], so may
  * the text before that point in reading order, the asking chapter's
- * own up to the selection.
+ * own up to the selection. The asking chapter is certain only when
+ * [lo] and [hi] agree.
  */
-data class AskingScope(val lo: Int, val count: Int, val until: ReadPoint? = null) {
+data class AskingScope(val lo: Int, val count: Int, val until: ReadPoint? = null, val hi: Int = lo) {
     /** Whether any text at all may lie before the place asked from. */
     val hasEarlier: Boolean get() = lo > 0 || (until != null && (until.resource > 0 || until.element > 0))
 }
@@ -52,6 +53,10 @@ data class AskingScope(val lo: Int, val count: Int, val until: ReadPoint? = null
  * resource is unknown never passes the second test.
  */
 object Eligibility {
+    /** A recording has its own chapters. Never include a cue straddling either boundary. */
+    fun allows(chapterStart: Long, until: Long, cue: com.chmouel.liseur.audiobook.AudioPassage): Boolean =
+        cue.begin >= chapterStart && cue.finish <= until
+
     fun allows(scope: AskingScope, range: ChapterRange): Boolean = range.hi < scope.lo
 
     fun allows(scope: AskingScope, passage: Passage<*>): Boolean {

@@ -560,6 +560,7 @@
     <string name="reader_page_short">p.\u00A0%1$d</string>
     <string name="spoken_bookmark">Bookmark spoken passage</string>
     <string name="spoken_bookmark_saved">Passage bookmarked</string>
+    <string name="spoken_bookmark_unavailable">Can’t bookmark here</string>
     <string name="reader_add_bookmark">Bookmark this page</string>
     <string name="reader_remove_bookmark">Remove bookmark</string>
     <string name="annotation_tint_yellow">Highlight in yellow</string>
@@ -1569,6 +1570,8 @@
     <string name="audio_seek_book">Seek across the book</string>
     <string name="audio_seek_chapter">Seek within this chapter</string>
     <string name="audiobook_read_along">Read along</string>
+    <string name="listening_recap">Chapter recap</string>
+    <string name="listening_recap_send">Send the text of this chapter up to your listening position to %1$s for a recap?</string>
     <string name="audiobook_listen_only">Listen only</string>
     <string name="audiobook_collapse">Collapse player</string>
     <string name="audiobook_expand">Expand player</string>
@@ -1577,9 +1580,8 @@
     <string name="audiobook_play">Play audiobook</string>
     <string name="audiobook_pause">Pause audiobook</string>
     <string name="audiobook_stop">Stop audiobook</string>
-    <string name="audiobook_backward">Back %1$d seconds</string>
-    <string name="audiobook_forward">Forward %1$d seconds</string>
-    <string name="audiobook_choose_skip">Choose how far to skip</string>
+    <string name="audiobook_backward">Back 15 seconds</string>
+    <string name="audiobook_forward">Forward 15 seconds</string>
     <string name="audiobook_choose">Choose audiobook</string>
     <string name="audiobook_loading">Loading audiobook</string>
     <string name="audiobook_here">Listen from here</string>

@@ -1,0 +1,60 @@
+package com.chmouel.liseur.companion
+
+import com.chmouel.liseur.audiobook.Timeline
+import com.chmouel.liseur.data.settings.CompanionDetail
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+
+/** A partial chapter for the player only. It must never enter the store as a finished chapter. */
+class ListeningRecap private constructor(val chapter: Int, private val parts: List<String>) {
+    val size get() = parts.size
+
+    internal suspend fun summarize(
+        from: Int,
+        chat: CompanionChat,
+        detail: CompanionDetail,
+        aside: suspend (suspend () -> Unit) -> Unit,
+        onPart: (String) -> Unit,
+    ) {
+        if (from >= parts.size) return
+        aside {
+            for (index in from.coerceAtLeast(0) until parts.size) {
+                onPart(summarize(index, chat, detail))
+            }
+        }
+    }
+
+    internal suspend fun summarize(index: Int, chat: CompanionChat, detail: CompanionDetail): String {
+        val context = currentCoroutineContext()
+        val user = CompanionPrompt.block("P1", ChapterRange(chapter, chapter), parts[index])
+        return Recaps.ask(chat, Recaps.listeningSystem(detail), user, allowed = { context.isActive }) {
+            StorySummaries.parse(it, StorySummaries.TOP, detail)
+        }
+    }
+
+    companion object {
+        internal suspend fun <P> speech(
+            scope: AskingScope,
+            limit: Int,
+            passagesOf: suspend (Int) -> List<Passage<P>>,
+        ): ListeningRecap? {
+            if (scope.lo != scope.hi) return null
+            val chapter = ChapterRange(scope.lo, scope.hi)
+            val text = passagesOf(scope.lo).asSequence()
+                .filter { it.range == chapter && Eligibility.allows(scope, it) }
+                .joinToString("\n") { it.text }
+            return ListeningRecap(scope.lo, PassageText.split(text, limit))
+        }
+
+        internal fun recording(timeline: Timeline, starts: List<Long>, time: Long, limit: Int): ListeningRecap {
+            val chapter = starts.indexOfLast { it <= time }.coerceAtLeast(0)
+            val start = starts.getOrNull(chapter) ?: 0L
+            val text = timeline.passages.asSequence()
+                .dropWhile { it.finish <= start }
+                .takeWhile { it.begin < time }
+                .filter { Eligibility.allows(start, time, it) }
+                .joinToString("\n") { it.quote }
+            return ListeningRecap(chapter, PassageText.split(text, limit))
+        }
+    }
+}

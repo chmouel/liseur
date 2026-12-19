@@ -586,6 +586,7 @@
     <string name="reader_page_short">с.\u00A0%1$d</string>
     <string name="spoken_bookmark">Добавить закладку на озвученный фрагмент</string>
     <string name="spoken_bookmark_saved">Закладка добавлена</string>
+    <string name="spoken_bookmark_unavailable">Здесь нельзя добавить закладку</string>
     <string name="reader_add_bookmark">Закладка на эту страницу</string>
     <string name="reader_remove_bookmark">Убрать закладку</string>
     <string name="annotation_tint_yellow">Выделить жёлтым</string>
@@ -1640,6 +1641,8 @@
     <string name="audio_seek_book">Перемотка по всей книге</string>
     <string name="audio_seek_chapter">Перемотка в пределах главы</string>
     <string name="audiobook_read_along">Читать и слушать</string>
+    <string name="listening_recap">Краткое содержание главы</string>
+    <string name="listening_recap_send">Отправить в %1$s текст главы до текущей позиции прослушивания, чтобы получить краткое содержание?</string>
     <string name="audiobook_listen_only">Только слушать</string>
     <string name="audiobook_collapse">Свернуть плеер</string>
     <string name="audiobook_expand">Развернуть плеер</string>
@@ -1648,9 +1651,8 @@
     <string name="audiobook_play">Воспроизвести аудиокнигу</string>
     <string name="audiobook_pause">Приостановить аудиокнигу</string>
     <string name="audiobook_stop">Остановить аудиокнигу</string>
-    <string name="audiobook_backward">Назад на %1$d секунд</string>
-    <string name="audiobook_forward">Вперёд на %1$d секунд</string>
-    <string name="audiobook_choose_skip">Выбрать интервал перемотки</string>
+    <string name="audiobook_backward">Назад на 15 секунд</string>
+    <string name="audiobook_forward">Вперёд на 15 секунд</string>
     <string name="audiobook_choose">Выбрать аудиокнигу</string>
     <string name="audiobook_loading">Загрузка аудиокниги</string>
     <string name="audiobook_here">Слушать отсюда</string>

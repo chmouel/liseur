@@ -542,6 +542,7 @@
     <string name="reader_page_short">S.\u00A0%1$d</string>
     <string name="spoken_bookmark">Vorgelesene Stelle merken</string>
     <string name="spoken_bookmark_saved">Lesezeichen gesetzt</string>
+    <string name="spoken_bookmark_unavailable">Hier kann kein Lesezeichen gesetzt werden</string>
     <string name="reader_add_bookmark">Seite mit Lesezeichen versehen</string>
     <string name="reader_remove_bookmark">Lesezeichen entfernen</string>
     <string name="annotation_tint_yellow">Gelb markieren</string>
@@ -1526,6 +1527,8 @@
     <string name="audio_seek_book">Im ganzen Buch spulen</string>
     <string name="audio_seek_chapter">In diesem Kapitel spulen</string>
     <string name="audiobook_read_along">Mitlesen</string>
+    <string name="listening_recap">Kapitelzusammenfassung</string>
+    <string name="listening_recap_send">Den Text dieses Kapitels bis zur aktuellen Hörposition für eine Zusammenfassung an %1$s senden?</string>
     <string name="audiobook_listen_only">Nur hören</string>
     <string name="audiobook_collapse">Player minimieren</string>
     <string name="audiobook_expand">Player erweitern</string>
@@ -1534,9 +1537,8 @@
     <string name="audiobook_play">Hörbuch abspielen</string>
     <string name="audiobook_pause">Hörbuch pausieren</string>
     <string name="audiobook_stop">Hörbuch stoppen</string>
-    <string name="audiobook_backward">%1$d Sekunden zurück</string>
-    <string name="audiobook_forward">%1$d Sekunden vor</string>
-    <string name="audiobook_choose_skip">Sprungweite wählen</string>
+    <string name="audiobook_backward">15 Sekunden zurück</string>
+    <string name="audiobook_forward">15 Sekunden vor</string>
     <string name="audiobook_choose">Hörbuch auswählen</string>
     <string name="audiobook_loading">Hörbuch wird geladen</string>
     <string name="audiobook_here">Ab hier hören</string>

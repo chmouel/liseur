@@ -4380,6 +4380,7 @@ internal fun ReaderScreen(
             }
         }
     } else null
+    val onRecap = if (companion != null && listening != null) listeningRecapAction(companion, listening) else null
     val effectivePlayerHeight = effectiveBottomHeight(foldPosture)
     val player: @Composable (Modifier) -> Unit = { modifier ->
         readAloud?.let {
@@ -4396,6 +4397,7 @@ internal fun ReaderScreen(
                 onReadFromHere = readAloudFromHere.takeIf { audio == null },
                 settlePlace = holdReaderScrolledPlace,
                 onBookmark = onAnnotationAction.bookmarkSpoken,
+                onRecap = onRecap,
                 onChooseNarration = chooseNarration,
                 modifier = modifier,
                 book = currentBookFlow.collectAsStateWithLifecycle().value,

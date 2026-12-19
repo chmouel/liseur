@@ -101,7 +101,6 @@ import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudProblem
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.readaloud.spokenBookmark
-import com.chmouel.liseur.readaloud.spokenQuote
 import com.chmouel.liseur.reader.chrome.ChromeCard
 import com.chmouel.liseur.reader.chrome.ChromePill
 import com.chmouel.liseur.ui.LocalEInk
@@ -130,6 +129,7 @@ internal fun ReadAloudPlayer(
     book: Book?,
     authors: List<String>,
     onBookmark: (Locator) -> Unit,
+    onRecap: ((ReadAloudUi) -> Unit)?,
     modifier: Modifier,
     availableHeight: Dp = windowHeight(),
     start: (Locator, SpeechTranslation?) -> Unit,
@@ -208,10 +208,18 @@ internal fun ReadAloudPlayer(
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         val waitShown = rememberWaitShown(starting || here?.preparing == true)
         val audio = here?.audiobook
+        val recap: (() -> Unit)? = if (onRecap != null && narration != null &&
+            (if (audio != null) here.transcript != null else here?.utterance != null)
+        ) {
+            {
+                narration.pause()
+                onRecap(narration.ui.value)
+            }
+        } else null
         if (audio != null && narration != null) {
             AudiobookPlayer(
                 feature, narration, here, audio, theme, book, authors, availableHeight, waitShown,
-                away, onReturnToVoice, settlePlace, onChooseNarration, onBookmark,
+                away, onReturnToVoice, settlePlace, onChooseNarration, onBookmark, recap,
             )
             return@Column
         }
@@ -305,7 +313,7 @@ internal fun ReadAloudPlayer(
                         }
                     }
                     if (expanded) BoxWithConstraints(Modifier.fillMaxWidth().heightIn(max = availableHeight * 0.32f)) {
-                        val inlineTools = !away && maxWidth >= 360.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                        val inlineTools = !away && maxWidth >= (if (recap == null) 360.dp else 440.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f)
                         Column(Modifier.verticalScroll(rememberScrollState())) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -315,9 +323,10 @@ internal fun ReadAloudPlayer(
                                     VoiceChip(feature, bookId, Modifier) { openVoice(false, false) }
                                 }
                                 if (inlineTools) {
+                                    recap?.let { RecapButton(it) }
                                     SpeedButton(feature, null)
                                     PlaybackMenu(feature)
-                                    SpokenBookmarkButton(narration, here, onBookmark)
+                                    SpokenBookmarkButton(narration, onBookmark)
                                 }
                             }
                             if (here?.chapters == true && narration != null) {
@@ -340,9 +349,10 @@ internal fun ReadAloudPlayer(
                                     itemVerticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
+                                    recap?.let { RecapButton(it) }
                                     SpeedButton(feature, null)
                                     PlaybackMenu(feature)
-                                    SpokenBookmarkButton(narration, here, onBookmark)
+                                    SpokenBookmarkButton(narration, onBookmark)
                                     if (away) ControlButton(onReturnToVoice) {
                                         Icon(Icons.Filled.MyLocation, stringResource(R.string.read_aloud_return_to_voice))
                                     }
@@ -396,19 +406,14 @@ internal fun ReadAloudPlayer(
 }
 
 @Composable
-internal fun SpokenBookmarkButton(session: NarrationSession?, here: ReadAloudUi?, save: (Locator) -> Unit) {
-    if (session == null || here?.spokenQuote == null) return
+internal fun SpokenBookmarkButton(session: NarrationSession?, save: (Locator) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    IconButton(
-        enabled = !here.preparing,
-        onClick = {
-            session.ui.value.spokenBookmark()?.let {
-                save(it)
-                android.widget.Toast.makeText(context, R.string.spoken_bookmark_saved, android.widget.Toast.LENGTH_SHORT).show()
-            }
-        },
-        colors = IconButtonDefaults.iconButtonColors(contentColor = LocalContentColor.current),
-    ) {
+    ControlButton(onClick = {
+        val place = session?.ui?.value?.spokenBookmark()
+        if (place != null) save(place)
+        val message = if (place == null) R.string.spoken_bookmark_unavailable else R.string.spoken_bookmark_saved
+        android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
+    }) {
         Icon(Icons.Outlined.BookmarkAdd, stringResource(R.string.spoken_bookmark))
     }
 }
@@ -805,6 +810,13 @@ internal fun MenuItem(label: String, selected: Boolean, onClick: () -> Unit) {
             null
         },
     )
+}
+
+@Composable
+internal fun RecapButton(onClick: () -> Unit) {
+    TextControlButton(stringResource(R.string.listening_recap), onClick) {
+        Text(stringResource(R.string.story_summarize), style = MaterialTheme.typography.labelLarge)
+    }
 }
 
 /** A control showing text, which an icon-sized button would clip. */

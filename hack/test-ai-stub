@@ -177,6 +177,14 @@ def main() -> int:
               answer["summary"] and [c["name"] for c in answer["characters"]] == ["Jim", "Silver"]
               and answer["characters"][0]["facts"][0]["refs"] == ["P1"], answer)
 
+        listening = {"messages": [
+            {"role": "system", "content": "You help a listener catch up on a chapter they missed while listening."},
+            {"role": "user", "content": '<book ref="P1" chapter="2">Jim found the map.</book>'},
+        ]}
+        code, reply = stub.json("POST", "/v1/chat/completions", listening)
+        answer = json.loads(reply["choices"][0]["message"]["content"])
+        check("a listening recap gets just a summary", list(answer) == ["summary"] and answer["summary"], answer)
+
         so_far = {"messages": [
             {"role": "system", "content": "You tell a reader the story so far of the book they are reading."},
             {"role": "user", "content": '<summary chapter="1">Before.</summary>'},
@@ -214,7 +222,7 @@ def main() -> int:
         code, entries = stub.json("GET", "/_stub/requests")
         first_chat = next((e for e in entries if e["path"] == "/v1/chat/completions"), {})
         first_speech = next((e for e in entries if e["path"] == "/v1/audio/speech"), {})
-        check("the log keeps every request", code == 200 and len(entries) == 14, len(entries))
+        check("the log keeps every request", code == 200 and len(entries) == 15, len(entries))
         check(
             "the log splits the prompt's blocks",
             first_chat.get("blocks") == {"book": "Book: Dune", "context": "Il fait gris.", "passage": "Il pleut."},
@@ -225,7 +233,7 @@ def main() -> int:
             first_speech.get("blocks") == {"book": "Book: Dune", "context": "Earlier text."},
             first_speech.get("blocks"),
         )
-        check("the log file matches the endpoint", len(stub.log.read_text().splitlines()) == 14)
+        check("the log file matches the endpoint", len(stub.log.read_text().splitlines()) == len(entries))
 
         stub.json("DELETE", "/_stub/requests")
         code, entries = stub.json("GET", "/_stub/requests")

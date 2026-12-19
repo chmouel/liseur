@@ -194,6 +194,8 @@ def companion(body: dict, long: bool = False, realistic: bool = False) -> dict |
             "changes": [], "connections": [],
             "unknown": ["Stub: what the passages leave open."],
         }
+    if system.startswith("You help a listener catch up") and 'ref="P1"' in text:
+        return {"summary": "Stub: what happened in this chapter up to the listening position."}
     if system.startswith("You index one stretch"):
         recap = re.findall(r'ref="(P\d+)"', text)
         if not recap:

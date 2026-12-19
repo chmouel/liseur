@@ -3,6 +3,7 @@ package com.chmouel.liseur.companion
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.chmouel.liseur.data.settings.CompanionDetail
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -134,6 +135,93 @@ class PublicationCatalogTest {
         // From chapter 4 on, the whole file lies before and is reachable.
         val four = catalog.scopeOf(all.first { "FOUR" in it.text }.place, translated = false)!!
         assertTrue("Mira THREE" in texts(catalog.passagesBefore(four)))
+    }
+
+    @Test
+    fun `a missing chapter start cannot make a speech recap send the preceding file`() = runBlocking {
+        val epub = File(folder.root, "missing-start.epub")
+        writeBook(
+            epub,
+            spine = listOf("one", "two"),
+            contents = """
+                <li><a href="one.xhtml">One</a></li>
+                <li><a href="two.xhtml#missing">Two</a></li>""",
+            pages = mapOf("one" to page("<p>Previous chapter.</p>"), "two" to page("<p>Spoken paragraph.</p>")),
+        )
+        val publication = openPublication(epub)
+        try {
+            val catalog = PublicationCatalog(publication)
+            val spoken = catalog.passagesOf(1).single()
+            val scope = catalog.scopeOf(spoken.place, translated = false)!!
+            assertEquals(0, scope.lo)
+            assertEquals(1, scope.hi)
+            assertEquals(null, ListeningRecap.speech<Locator>(scope, 12_000) { error("No chapter should be read") })
+        } finally {
+            publication.close()
+        }
+    }
+
+    @Test
+    fun `speech recap includes an earlier file of a multi-file chapter and excludes earlier chapters sharing one file`() = runBlocking {
+        val sent = mutableListOf<String>()
+        val chat = CompanionChat { messages, before ->
+            before()
+            sent += messages.last().content
+            """{"summary":"Recap."}"""
+        }
+
+        // Multi-file chapter: chapter 5 spans five-a.xhtml and five-b.xhtml.
+        val catalog = open()
+        val fiveB = catalog.passagesBefore(AskingScope(6, 6)).first { "FIVEB" in it.text }
+        val fiveScope = catalog.scopeOf(fiveB.place, translated = false)!!
+        val multiFileRecap = ListeningRecap.speech(fiveScope, 12_000, catalog::passagesOf)!!
+        assertEquals(4, multiFileRecap.chapter)
+        assertEquals(1, multiFileRecap.size)
+        assertEquals("Recap.", multiFileRecap.summarize(0, chat, CompanionDetail.NORMAL))
+        val multiFilePrompt = sent.last()
+        assertTrue("earlier file in the same chapter is included", "Mira FIVEA learns the secret." in multiFilePrompt)
+        for (excluded in listOf("ONE", "TWO", "THREE", "FOUR", "FIVEB", "SIX")) {
+            assertFalse("$excluded must not leak into chapter 5 recap", excluded in multiFilePrompt)
+        }
+
+        // Two chapters sharing one file: chapter 2 must not leak into chapter 3's listening recap.
+        val sharedEpub = File(folder.root, "shared-speech.epub")
+        writeBook(
+            sharedEpub,
+            spine = listOf("shared"),
+            contents = """
+                <li><a href="shared.xhtml">Two</a></li>
+                <li><a href="shared.xhtml#c3">Three</a></li>""",
+            pages = mapOf(
+                "shared" to page(
+                    "<p>Mira TWO meets Tobin.</p>",
+                    "<p id=\"c3\">Mira THREE arrives.</p>",
+                    "<p>Mira THREE crosses the river.</p>",
+                ),
+            ),
+        )
+        val sharedPub = openPublication(sharedEpub)
+        try {
+            val sharedCatalog = PublicationCatalog(sharedPub)
+            val all = sharedCatalog.passagesBefore(AskingScope(2, 2))
+            val ch3First = all.first { "arrives" in it.text }
+            val ch3Second = all.first { "crosses the river" in it.text }
+
+            val atStart = ListeningRecap.speech(sharedCatalog.scopeOf(ch3First.place, translated = false)!!, 12_000, sharedCatalog::passagesOf)!!
+            assertEquals(1, atStart.chapter)
+            assertEquals("nothing from chapter 2 leaks at start of chapter 3", 0, atStart.size)
+
+            val midChapter = ListeningRecap.speech(sharedCatalog.scopeOf(ch3Second.place, translated = false)!!, 12_000, sharedCatalog::passagesOf)!!
+            assertEquals(1, midChapter.chapter)
+            assertEquals(1, midChapter.size)
+            assertEquals("Recap.", midChapter.summarize(0, chat, CompanionDetail.NORMAL))
+            val sharedPrompt = sent.last()
+            assertTrue("earlier paragraph of chapter 3 is included", "Mira THREE arrives." in sharedPrompt)
+            assertFalse("chapter 2 must not leak", "TWO" in sharedPrompt)
+            assertFalse("current spoken paragraph must not leak", "crosses the river" in sharedPrompt)
+        } finally {
+            sharedPub.close()
+        }
     }
 
     @Test
