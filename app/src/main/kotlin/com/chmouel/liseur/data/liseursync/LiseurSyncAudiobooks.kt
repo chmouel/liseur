@@ -32,6 +32,7 @@ import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.data.remote.RemoteCredentials
 import com.chmouel.liseur.data.remote.RemoteHttp
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
@@ -132,8 +133,13 @@ internal class LiseurSyncAudiobooks(
                     withContext(Dispatchers.IO) {
                         check(available())
                         if (!aligned) Timeline(emptyList()) else optionalTimeline(::available) {
-                            if (saved) parse(folder.mapFile(JSONObject(manifest.readText())))
-                            else storage.map(key + snapshot, { current(servers.get()) }, ::fetch, ::parse)
+                            if (saved) try {
+                                parse(folder.mapFile(JSONObject(manifest.readText())))
+                            } catch (_: FileNotFoundException) {
+                                refreshes.withBook(folder.path) {
+                                    parse(folder.mapFile(JSONObject(manifest.readText())))
+                                }
+                            } else storage.map(key + snapshot, { current(servers.get()) }, ::fetch, ::parse)
                         }
                     }
                 },
@@ -223,29 +229,33 @@ internal class LiseurSyncAudiobooks(
             entry.put("edition", json.getString("edition_sha256")).put("catalog", id)
             entry.remove("map_snapshot")
             val latest = recording(entry, credentials)
-            val index = saved.indexOfFirst {
+            val matches = saved.indices.filter { i ->
+                val it = saved[i]
                 it.checkpointKey == latest.checkpointKey && it.tracks.duration == latest.tracks.duration &&
                     it.tracks.starts == latest.tracks.starts
             }
-            if (index < 0) {
+            if (matches.isEmpty()) {
                 remote.add(latest)
                 continue
             }
-            val local = saved[index]
-            if (local.mapSnapshot == latest.snapshot || entry.getInt("normalization") != 1) continue
-            val folder = directory.resolve(local.snapshot)
+            if (entry.getInt("normalization") != 1) continue
             val root = "$base/${entry.getString("source")}/${latest.snapshot}"
-            try {
-                refreshOnNetwork {
-                    val refreshed = refreshMap(folder, local, latest.snapshot, root, credentials) {
-                        current(servers.get()) && currentBook() && allowed(server.baseUrl)
+            for (index in matches) {
+                val local = saved[index]
+                if (local.mapSnapshot == latest.snapshot) continue
+                val folder = directory.resolve(local.snapshot)
+                try {
+                    refreshOnNetwork {
+                        val refreshed = refreshMap(folder, local, latest.snapshot, root, credentials) {
+                            current(servers.get()) && currentBook() && allowed(server.baseUrl)
+                        }
+                        updated[index] = recording(refreshed)
                     }
-                    updated[index] = recording(refreshed)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A failed refresh leaves the download playable. Retry on the next discovery.
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // A failed refresh leaves the download playable. Retry on the next discovery.
             }
         }
         if ((remote.isNotEmpty() || updated != saved) && current(servers.get())) emit(updated + remote)
