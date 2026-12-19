@@ -109,6 +109,7 @@ data class Book(
      * does not count, and for every local book.
      */
     @ColumnInfo(name = "remote_page_count") val remotePageCount: Int? = null,
+    @ColumnInfo(name = "has_audiobook", defaultValue = "0") val hasAudiobook: Boolean = false,
     /**
      * How big the server says the file is, in bytes. Kept so that
      * "download everything" can say what that will cost before it
@@ -412,6 +413,9 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE remote_uuid IS NOT NULL AND browse_server_id IS NULL ORDER BY url")
     suspend fun allRemote(): List<Book>
 
+    @Query("UPDATE books SET has_audiobook = 0 WHERE browse_server_id IS NULL AND has_audiobook = 1")
+    suspend fun clearRemoteAudiobookFlags()
+
     @Query("SELECT EXISTS(SELECT 1 FROM books WHERE catalog_missing_since IS NOT NULL AND browse_server_id IS NULL)")
     suspend fun hasSuspectedCatalogRemovals(): Boolean
 
@@ -430,7 +434,7 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE browse_server_id = :serverId AND local_uri IS NULL")
     suspend fun undownloadedFromBrowseServer(serverId: Long): List<Book>
 
-    @Query("UPDATE books SET remote_uuid = NULL, download_href = NULL, download_formats = NULL, cover_url = NULL, " +
+    @Query("UPDATE books SET remote_uuid = NULL, has_audiobook = 0, download_href = NULL, download_formats = NULL, cover_url = NULL, " +
             "catalog_title = NULL, catalog_author = NULL, " +
             "title = CASE WHEN title_override = 1 AND user_title <> '' THEN user_title ELSE COALESCE(file_title, title) END, " +
             "author = CASE WHEN author_override = 1 THEN NULLIF(user_author, '') ELSE file_author END, " +
@@ -549,7 +553,7 @@ interface BookDao {
      * anchoring an index-only manual reorder.
      */
     @Query(
-        "UPDATE books SET remote_uuid = NULL, remote_book_id = NULL, cover_url = NULL, " +
+        "UPDATE books SET remote_uuid = NULL, has_audiobook = 0, remote_book_id = NULL, cover_url = NULL, " +
             "link_generation = link_generation + 1, " +
             "download_href = NULL, download_formats = NULL, remote_updated_at = NULL, remote_page_count = NULL, " +
             "download_state = 'REMOTE', " +
@@ -581,7 +585,7 @@ interface BookDao {
      * sync against whichever server is connected next.
      */
     @Query(
-        "UPDATE books SET remote_uuid = NULL, remote_book_id = NULL, cover_url = NULL, " +
+        "UPDATE books SET remote_uuid = NULL, has_audiobook = 0, remote_book_id = NULL, cover_url = NULL, " +
             "link_generation = link_generation + 1, " +
             "download_href = NULL, download_formats = NULL, remote_updated_at = NULL, remote_page_count = NULL, " +
             "catalog_series_name = NULL, catalog_series_index = NULL, " +
@@ -618,7 +622,7 @@ interface BookDao {
      * against an id the server no longer knows.
      */
     @Query(
-        "UPDATE books SET remote_uuid = NULL, remote_book_id = NULL, cover_url = NULL, " +
+        "UPDATE books SET remote_uuid = NULL, has_audiobook = 0, remote_book_id = NULL, cover_url = NULL, " +
             "link_generation = link_generation + 1, " +
             "download_href = NULL, download_formats = NULL, remote_updated_at = NULL, remote_page_count = NULL, " +
             "catalog_series_name = NULL, catalog_series_index = NULL, " +
@@ -1238,6 +1242,7 @@ interface BookDao {
             download_href = :downloadHref, download_formats = :downloadFormats,
             remote_updated_at = :remoteUpdatedAt,
             remote_page_count = :remotePageCount,
+            has_audiobook = :hasAudiobook,
             size_bytes = COALESCE(:sizeBytes, size_bytes),
             catalog_series_name = :catalogSeriesName,
             catalog_series_index = :catalogSeriesIndex,
@@ -1377,6 +1382,7 @@ interface BookDao {
         expectedBrowseServerId: Long? = null,
         promoteBrowse: Boolean = false,
         markSeriesClaimPending: Boolean = false,
+        hasAudiobook: Boolean = false,
     ): Int
 
     @Query("DELETE FROM books WHERE url IN (:urls)")

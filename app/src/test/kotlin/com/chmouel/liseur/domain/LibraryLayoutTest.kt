@@ -191,6 +191,27 @@ class LibraryLayoutTest {
     }
 
     @Test
+    fun `home replaces only the third tile and counts each audiobook once`() {
+        val remote = book("stream", finished = true).copy(hasAudiobook = true)
+        val both = book("both").copy(hasAudiobook = true)
+        val saved = book("offline")
+        val archived = book("archived", archived = true).copy(hasAudiobook = true)
+        val hidden = book("hidden").copy(hasAudiobook = true, hiddenAt = 1)
+        val books = listOf(remote, both, saved, archived, hidden, book("other"))
+        val desk = homeDeskOf(
+            books, listOf(series("s", remote, both)), null, emptyMap(), 100, 0,
+            downloadedAudiobooks = setOf(saved.url, both.url, archived.url),
+            stateOf = stateFrom(emptyMap()),
+        )
+        val audio = desk.tiles[2]
+        assertEquals(HomeShelfKind.AUDIOBOOKS, audio.kind)
+        assertEquals(3, audio.count)
+        assertEquals(2, audio.note)
+        assertEquals(setOf(remote, both, saved), audio.covers.toSet())
+        assertEquals(HomeShelfKind.ALL, desk(listOf(archived, hidden, book("plain"))).tiles[2].kind)
+    }
+
+    @Test
     fun `recently added leaves out the hero and keeps only unread books`() {
         val hero = book("hero", openedAt = 50)
         val reading = book("reading", openedAt = 10)

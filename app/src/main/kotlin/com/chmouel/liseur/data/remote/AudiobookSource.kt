@@ -7,7 +7,10 @@ import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.RemoteServer
 import kotlinx.coroutines.flow.Flow
 
-fun interface AudiobookSource {
+interface AudiobookSource {
+    /** Book URLs with a complete offline recording for this account. */
+    fun downloadedBooks(server: RemoteServer, library: Flow<List<Book>>): Flow<Set<String>>
+
     /** Saved recordings arrive first, even when the server is unreachable. */
     fun recordings(server: RemoteServer, book: Book, playback: Boolean): Flow<List<Recording>>
 }

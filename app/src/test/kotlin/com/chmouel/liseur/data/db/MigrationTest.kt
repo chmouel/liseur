@@ -36,6 +36,25 @@ class MigrationTest {
     )
 
     @Test
+    fun `audiobook upgrade refreshes catalog cards without resetting reading sync`() {
+        helper.createDatabase(TEST_DB, 91).use { db ->
+            db.execSQL(
+                """INSERT INTO remote_server
+                    (id, kind, base_url, can_download, can_manage_library, can_upload, can_delete,
+                     can_read_insights, can_admin, added_at, catalog_cursor, sync_cursor_seq)
+                    VALUES (1, 'LISEUR_SYNC', 'https://books.test', 1, 0, 0, 0, 0, 0, 1, 'previous', 42)""",
+            )
+        }
+        helper.runMigrationsAndValidate(TEST_DB, LATEST, true, *LiseurDatabase.MIGRATIONS).use { db ->
+            db.query("SELECT catalog_cursor, sync_cursor_seq FROM remote_server").use {
+                assertTrue(it.moveToFirst())
+                assertTrue(it.isNull(0))
+                assertEquals(42L, it.getLong(1))
+            }
+        }
+    }
+
+    @Test
     fun `every released version migrates all the way up`() {
         for (from in 1 until LATEST) {
             helper.createDatabase(TEST_DB, from).close()
@@ -2323,6 +2342,6 @@ class MigrationTest {
         const val TEST_DB = "migration-test.db"
 
         /** Kept in step with the `version` on [LiseurDatabase]. */
-        const val LATEST = 91
+        const val LATEST = 92
     }
 }

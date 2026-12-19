@@ -35,6 +35,8 @@
     <string name="filter_menu">Фильтр</string>
     <string name="filter_availability">На устройстве</string>
     <string name="filter_reading">Чтение</string>
+    <string name="filter_has_audiobook">Есть аудиокнига</string>
+    <string name="filter_audiobook_downloaded">Аудиокнига скачана</string>
     <string name="filter_downloaded">Скачанные</string>
     <string name="filter_not_downloaded">Не скачанные</string>
     <string name="filter_unread">Непрочитанные</string>
@@ -2463,6 +2465,7 @@
     <string name="library_chip_all">Все</string>
     <string name="home_tile_reading">Читаю</string>
     <string name="home_tile_to_read">Прочитать</string>
+    <string name="home_tile_audiobooks">Аудиокниги</string>
     <string name="home_tile_series">Серии</string>
     <string name="home_tile_finished">Прочитано</string>
     <string name="home_tile_all">Все книги</string>
@@ -2520,6 +2523,12 @@
         <item quantity="few">%d начаты</item>
         <item quantity="many">%d начато</item>
         <item quantity="other">%d начато</item>
+    </plurals>
+    <plurals name="home_note_audio_downloaded">
+        <item quantity="one">Скачана %1$d</item>
+        <item quantity="few">Скачано %1$d</item>
+        <item quantity="many">Скачано %1$d</item>
+        <item quantity="other">Скачано %1$d</item>
     </plurals>
     <plurals name="home_note_this_month">
         <item quantity="one">%d в этом месяце</item>

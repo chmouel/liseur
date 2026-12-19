@@ -81,6 +81,7 @@ data class RemoteBook(
      * first. Only OPDS lists more than one; see [DownloadFormats].
      */
     val formats: List<DownloadFormat> = emptyList(),
+    val hasAudiobook: Boolean = false,
 )
 
 data class RemoteSeriesMembership(

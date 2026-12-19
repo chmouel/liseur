@@ -149,7 +149,7 @@ class LiseurSyncCatalogClientTest {
                     "updated_at":"2026-08-15T08:30:34.105Z",
                     "cover_url":"/v1/books/b-1/cover",
                     "media_type":"application/epub+zip","filename":"iron.epub",
-                    "sha256":"ab12","size_bytes":1126528,
+                    "sha256":"ab12","size_bytes":1126528,"has_audiobook":true,
                     "contributors":[
                         {"id":"a-1","name":"Pierce Brown","role":"author"},
                         {"id":"a-2","name":"calibre","role":"bkp"}],
@@ -175,6 +175,7 @@ class LiseurSyncCatalogClientTest {
         assertEquals(listOf("shared", "folder"), book.series.map { it.source })
         assertEquals(1126528L, book.sizeBytes)
         assertEquals("ab12", book.sha256)
+        assertTrue(book.hasAudiobook)
         assertEquals("/v1/books/b-1/cover", book.coverHref)
         assertEquals("/v1/books/b-1/download", book.downloadHref)
         assertEquals(

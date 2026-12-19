@@ -42,12 +42,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+
+private fun savedRecordings(directory: File): List<JSONObject> =
+    directory.listFiles().orEmpty().mapNotNull { dir ->
+        if (dir.extension == "part") return@mapNotNull null
+        runCatching { JSONObject(dir.resolve("recording.json").readText()) }.getOrNull()
+            ?.takeIf { it.optString("snapshot") == dir.name && it.optString("catalog").isNotBlank() }
+    }
 
 @OptIn(UnstableApi::class)
 internal class LiseurSyncAudiobooks(
@@ -59,6 +67,22 @@ internal class LiseurSyncAudiobooks(
     private val allowed: suspend (String) -> Boolean,
 ) : AudiobookSource {
     private val http = RemoteHttp(RemoteHttp.forDownloads().newBuilder().followRedirects(false).build())
+
+    override fun downloadedBooks(server: RemoteServer, library: Flow<List<Book>>): Flow<Set<String>> =
+        storage.files.changes.map {
+            // Scan only completed downloads, once per file change. An adopted book keeps its local URL.
+            val account = storage.files.accountDirectory(server.accountKey)
+            account.listFiles().orEmpty().flatMap { directory ->
+                savedRecordings(directory).map { it.getString("catalog") to directory.name }
+            }.groupBy({ it.first }, { it.second })
+        }.combine(library) { saved, books ->
+            if (saved.isEmpty()) return@combine emptySet()
+            books.mapNotNullTo(mutableSetOf()) { book ->
+                val id = works.catalogIdOf(book) ?: return@mapNotNullTo null
+                val directories = saved[id] ?: return@mapNotNullTo null
+                book.url.takeIf { audioKey(it) in directories }
+            }
+        }.flowOn(Dispatchers.IO)
 
     override fun recordings(server: RemoteServer, book: Book, playback: Boolean): Flow<List<Recording>> = flow {
         val id = works.catalogIdOf(book) ?: return@flow
@@ -190,11 +214,7 @@ internal class LiseurSyncAudiobooks(
             )
         }
 
-        val manifests = directory.listFiles().orEmpty().mapNotNull { dir ->
-            if (dir.extension == "part") return@mapNotNull null
-            runCatching { JSONObject(dir.resolve("recording.json").readText()) }.getOrNull()
-                ?.takeIf { it.optString("catalog") == id && it.optString("snapshot") == dir.name }
-        }
+        val manifests = savedRecordings(directory).filter { it.getString("catalog") == id }
         val saved = manifests.map { recording(it) }
         if (saved.isNotEmpty()) {
             if (!sameAccount(servers.get())) return@flow

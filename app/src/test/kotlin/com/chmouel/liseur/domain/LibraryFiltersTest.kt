@@ -57,6 +57,35 @@ class LibraryFiltersTest {
         LibraryFilters(options = options.toSet())
 
     @Test
+    fun `opening audiobooks from Home replaces filters and keeps series grouping`() {
+        val stored = filters(LibraryFilterOption.UNREAD, LibraryFilterOption.DOWNLOADED).copy(groupBySeries = true)
+        val audio = stored.forHomeShelf(setOf(LibraryFilterOption.HAS_AUDIOBOOK))
+        assertEquals(setOf(LibraryFilterOption.HAS_AUDIOBOOK), audio.options)
+        assertTrue(audio.groupBySeries)
+        assertEquals(LibraryFilters(groupBySeries = true), audio.toggle(LibraryFilterOption.HAS_AUDIOBOOK))
+    }
+
+    @Test
+    fun `audiobook availability and downloads are independent of the book file`() {
+        val audio = filters(LibraryFilterOption.HAS_AUDIOBOOK)
+        val remote = book(downloaded = false).copy(hasAudiobook = true)
+        assertTrue(audio.accepts(remote))
+        assertTrue(audio.accepts(remote.copy(finishedAt = 1)))
+        assertFalse(audio.accepts(book()))
+        assertFalse(audio.accepts(remote.copy(archivedAt = 1)))
+        assertTrue(audio.accepts(book(), audioDownloaded = true))
+        val saved = audio.toggle(LibraryFilterOption.AUDIOBOOK_DOWNLOADED)
+        assertFalse(saved.accepts(remote.copy(downloadState = DownloadState.DOWNLOADED)))
+        assertTrue(saved.accepts(remote, audioDownloaded = true))
+        assertEquals(saved.options, LibraryFilters.parse(saved.serialise()))
+        assertEquals(audio, saved.toggle(LibraryFilterOption.HAS_AUDIOBOOK))
+        val reading = saved.toggle(LibraryFilterOption.IN_PROGRESS)
+        assertFalse(reading.accepts(remote, audioDownloaded = true))
+        assertTrue(reading.accepts(remote, 0.4, audioDownloaded = true))
+        assertFalse(reading.accepts(remote, 0.4))
+    }
+
+    @Test
     fun `nothing ticked shows the shelf but not the books read`() {
         assertTrue(LibraryFilters.None.accepts(book()))
         assertTrue(LibraryFilters.None.accepts(book(downloaded = false)))

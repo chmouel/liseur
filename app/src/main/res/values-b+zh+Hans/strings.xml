@@ -198,6 +198,8 @@
     <string name="filter_menu">筛选</string>
     <string name="filter_availability">在本机</string>
     <string name="filter_reading">在读</string>
+    <string name="filter_has_audiobook">提供有声书版本</string>
+    <string name="filter_audiobook_downloaded">有声书已下载</string>
     <string name="filter_downloaded">已下载</string>
     <string name="filter_not_downloaded">未下载</string>
     <string name="filter_unread">未读</string>
@@ -2230,6 +2232,7 @@
     <string name="library_chip_all">全部</string>
     <string name="home_tile_reading">在读</string>
     <string name="home_tile_to_read">待读</string>
+    <string name="home_tile_audiobooks">有声书</string>
     <string name="home_tile_series">系列</string>
     <string name="home_tile_finished">已读完</string>
     <string name="home_tile_all">所有图书</string>
@@ -2275,6 +2278,9 @@
     </plurals>
     <plurals name="home_note_series_underway">
         <item quantity="other">%d 个在读</item>
+    </plurals>
+    <plurals name="home_note_audio_downloaded">
+        <item quantity="other">已下载 %1$d 本</item>
     </plurals>
     <plurals name="home_note_this_month">
         <item quantity="other">本月 %d 本</item>

@@ -107,6 +107,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -344,6 +345,7 @@ data class LibraryUiState(
     val libraryIsEmpty: Boolean = true,
     /** Whether anything is archived, so the way to it is only offered when there is one. */
     val hasArchived: Boolean = false,
+    val hasAudiobooks: Boolean = false,
     /**
      * Whether the shelf holds a finished book, which by default is a
      * book it is not showing. What lets an empty-looking shelf say where
@@ -443,10 +445,15 @@ internal fun matchingSeries(
     progressions: Map<String, Double>,
     overrides: Map<String, FinishedOverride>,
     rated: Set<String>,
+    downloadedAudiobooks: Set<String> = emptySet(),
 ): List<SeriesShelf> = series.filter { shelf ->
     shelf.volumes.any { volume ->
         val book = volume.book
-        filters.accepts(book, progressions[book.url], overrides[book.url] ?: FinishedOverride.NONE, book.url in rated)
+        filters.accepts(
+            book, progressions[book.url], overrides[book.url] ?: FinishedOverride.NONE,
+            rated = book.url in rated,
+            audioDownloaded = book.url in downloadedAudiobooks,
+        )
     }
 }
 
@@ -959,6 +966,13 @@ class LibraryViewModel(
             .distinctUntilChanged()
             .flowOn(Dispatchers.Main.immediate)
 
+    private val downloadedAudiobooks = account.server
+        .distinctUntilChangedBy { it?.accountKey }
+        .flatMapLatest { server ->
+            server?.let { router.audiobooksFor(it.kind)?.downloadedBooks(it, libraryBooks) }
+                ?: flowOf(emptySet())
+        }.distinctUntilChanged()
+
     val state: StateFlow<LibraryUiState> =
         combine(
             combine(
@@ -981,6 +995,7 @@ class LibraryViewModel(
                 listeningShelf,
                 externalLibrarySyncActive,
                 librarySync.uploadTarget,
+                downloadedAudiobooks,
             ) { values -> values },
             _searchQuery,
             _isSearchActive,
@@ -1011,6 +1026,9 @@ class LibraryViewModel(
             val rated = (baseValues[15] as List<String>).toSet()
             val listening = baseValues[16] as ListeningShelf
             val uploadTarget = baseValues[18] as LibraryUploadTarget?
+            @Suppress("UNCHECKED_CAST")
+            val audioDownloads = baseValues[19] as Set<String>
+            val hasAudiobooks = books.any { it.hasAudiobook || it.url in audioDownloads }
 
             @Suppress("UNCHECKED_CAST")
             val readAtList = baseValues[7] as List<BookReadAt>
@@ -1086,6 +1104,10 @@ class LibraryViewModel(
                     options =
                         stored.options.filterTo(mutableSetOf()) { option ->
                             when (option) {
+                                LibraryFilterOption.HAS_AUDIOBOOK,
+                                LibraryFilterOption.AUDIOBOOK_DOWNLOADED,
+                                -> hasAudiobooks
+
                                 LibraryFilterOption.DOWNLOADED,
                                 LibraryFilterOption.NOT_DOWNLOADED,
                                 -> server != null
@@ -1122,6 +1144,7 @@ class LibraryViewModel(
                             progressions[it.url],
                             overrides[it.url] ?: FinishedOverride.NONE,
                             rated = it.url in rated,
+                            audioDownloaded = it.url in audioDownloads,
                         )
                     }
 
@@ -1154,8 +1177,12 @@ class LibraryViewModel(
             // unread books should leave a part-read series on the
             // shelf rather than hide the volume that has not been
             // started.
-            val narrowedSeries = matchingSeries(arrangedSeries, filters, progressions, overrides, rated)
-            val seriesTabSeries = matchingSeries(allArrangedSeries, filters, progressions, overrides, rated)
+            val narrowedSeries = matchingSeries(arrangedSeries, filters, progressions, overrides, rated, audioDownloads)
+            val seriesTabSeries = matchingSeries(allArrangedSeries, filters, progressions, overrides, rated, audioDownloads)
+
+            val quickShelf = if (filters.options.any { it.group == FilterGroup.AUDIOBOOK }) {
+                onTheShelf.filter { filters.acceptsAudio(it, it.url in audioDownloads) }
+            } else onTheShelf
 
             val layout = settings.libraryLayout
             val current =
@@ -1237,6 +1264,7 @@ class LibraryViewModel(
                 isSearchActive = searchActive,
                 libraryIsEmpty = books.none { !it.archived },
                 hasArchived = books.any { it.archived },
+                hasAudiobooks = hasAudiobooks,
                 hasFinished = books.any { !it.archived && it.finished },
                 hasServer = server != null,
                 canSyncPositions =
@@ -1299,6 +1327,7 @@ class LibraryViewModel(
                             progressions = progressions,
                             now = System.currentTimeMillis(),
                             thisMonthFrom = LocalDate.now(zone).withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+                            downloadedAudiobooks = audioDownloads,
                             nextUpEligible = { book ->
                                 readingStatusFor(null, overrides[book.url] ?: FinishedOverride.NONE).isNextUp()
                             },
@@ -1309,12 +1338,12 @@ class LibraryViewModel(
                         HomeDesk()
                     },
                 quickCounts =
-                    onTheShelf
+                    quickShelf
                         .map { shelfStateFor(it, progressions[it.url], overrides[it.url] ?: FinishedOverride.NONE) }
                         .let { states ->
                             QuickFilterCounts(
                                 all = states.size,
-                                reading = onTheShelf.count { book ->
+                                reading = quickShelf.count { book ->
                                     LibraryFilters(setOf(LibraryFilterOption.IN_PROGRESS)).accepts(
                                         book, progressions[book.url], overrides[book.url] ?: FinishedOverride.NONE,
                                     )
@@ -1409,7 +1438,7 @@ class LibraryViewModel(
     /**
      * Narrows the reading axis to [options] alone, or clears it with an
      * empty set, leaving availability and the archive as they were. The
-     * Library chips and the Home shelf tiles both come through here.
+     * Library chips keep the current audiobook choice.
      */
     fun setReadingFilter(options: Set<LibraryFilterOption>) {
         editFilters { stored ->
@@ -1417,6 +1446,10 @@ class LibraryViewModel(
                 options = stored.options.filterTo(mutableSetOf()) { it.group != FilterGroup.READING } + options,
             )
         }
+    }
+
+    fun setHomeFilter(options: Set<LibraryFilterOption>) {
+        editFilters { it.forHomeShelf(options) }
     }
 
     fun setGroupBySeries(grouped: Boolean) {

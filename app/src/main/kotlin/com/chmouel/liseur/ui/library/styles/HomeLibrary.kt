@@ -29,11 +29,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -1007,6 +1009,7 @@ private val HomeShelfKind.label: Int
     get() = when (this) {
         HomeShelfKind.READING -> R.string.home_tile_reading
         HomeShelfKind.TO_READ -> R.string.home_tile_to_read
+        HomeShelfKind.AUDIOBOOKS -> R.string.home_tile_audiobooks
         HomeShelfKind.SERIES -> R.string.home_tile_series
         HomeShelfKind.FINISHED -> R.string.home_tile_finished
         HomeShelfKind.ALL -> R.string.home_tile_all
@@ -1016,6 +1019,7 @@ private val HomeShelfKind.note: Int
     get() = when (this) {
         HomeShelfKind.READING -> R.plurals.home_note_almost_done
         HomeShelfKind.TO_READ -> R.plurals.home_note_added_lately
+        HomeShelfKind.AUDIOBOOKS -> R.plurals.home_note_audio_downloaded
         HomeShelfKind.SERIES -> R.plurals.home_note_series_underway
         HomeShelfKind.FINISHED -> R.plurals.home_note_this_month
         HomeShelfKind.ALL -> R.plurals.home_note_added_lately
@@ -1025,6 +1029,7 @@ internal val HomeShelfKind.icon: ImageVector
     get() = when (this) {
         HomeShelfKind.READING -> Icons.Outlined.AutoStories
         HomeShelfKind.TO_READ -> Icons.Outlined.BookmarkBorder
+        HomeShelfKind.AUDIOBOOKS -> Icons.Outlined.Headphones
         HomeShelfKind.SERIES -> Icons.Outlined.Layers
         HomeShelfKind.FINISHED -> Icons.Outlined.TaskAlt
         HomeShelfKind.ALL -> Icons.Outlined.LocalLibrary
@@ -1034,7 +1039,7 @@ private fun HomePalette.tint(kind: HomeShelfKind): TileTint = when (kind) {
     HomeShelfKind.READING -> reading
     HomeShelfKind.TO_READ -> toRead
     // Only ever shown in the Series tile's place, so it borrows its colours.
-    HomeShelfKind.SERIES, HomeShelfKind.ALL -> series
+    HomeShelfKind.SERIES, HomeShelfKind.ALL, HomeShelfKind.AUDIOBOOKS -> series
     HomeShelfKind.FINISHED -> finished
 }
 
@@ -1178,12 +1183,22 @@ private fun ShelfTile(
                     )
                     .padding(16.dp),
             ) {
-                Icon(
-                    imageVector = tile.kind.icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(30.dp),
-                )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = tile.kind.icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(30.dp),
+                    )
+                    if (tile.kind == HomeShelfKind.AUDIOBOOKS) {
+                        Spacer(Modifier.weight(1f))
+                        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                            tile.covers.asReversed().forEach { book ->
+                                BookCover(book, Modifier.size(21.dp, 30.dp), RoundedCornerShape(3.dp))
+                            }
+                        }
+                    }
+                }
                 Row(
                     verticalAlignment = Alignment.Bottom,
                     modifier = Modifier.padding(top = 14.dp),
@@ -1192,6 +1207,10 @@ private fun ShelfTile(
                         Text(
                             text = stringResource(tile.kind.label),
                             style = MaterialTheme.typography.titleMedium,
+                            autoSize = TextAutoSize.StepBased(
+                                minFontSize = 12.sp,
+                                maxFontSize = MaterialTheme.typography.titleMedium.fontSize,
+                            ),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

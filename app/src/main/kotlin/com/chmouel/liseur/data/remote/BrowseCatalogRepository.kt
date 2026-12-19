@@ -401,6 +401,8 @@ class BrowseCatalogRepository(
                     )
                     val book = merged.copy(
                         browseServerId = serverId,
+                        // The player can resolve recordings only through the main connection.
+                        hasAudiobook = false,
                         coverUrl = merged.coverUrl?.let { browseCoverUrl(it, server) },
                     )
                     books.upsert(book)

@@ -19,6 +19,8 @@ import javax.crypto.KeyGenerator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
@@ -87,6 +89,32 @@ class AudiobookDownloadTest {
             {"edition_sha256":"$hash","recordings":[{"source":"local","title":"Story","revision":"rev",
             "snapshot":"$snapshot","duration_ms":90000,${sizeField}"track_starts":[$tracks],"chapter_starts":[0],"normalization":1}]}
         """.trimIndent()))
+    }
+
+    @Test fun libraryTracksOnlyCompletedRecordingsForThisAccountAndBook() = runBlocking {
+        listing(tracks = "0")
+        http.enqueue(MockResponse(body = "audio"))
+        http.enqueue(MockResponse(body = "[]"))
+        val provider = source(storage, true)
+        val remote = provider.recordings(server, book, playback = false).single().single()
+        val library = flowOf(listOf(book, book.copy(url = "file:///duplicate.epub")))
+        val downloads = provider.downloadedBooks(server, library).produceIn(this)
+        try {
+            withTimeout(5000) {
+                assertTrue(downloads.receive().isEmpty())
+                remote.download!! {}
+                assertEquals(setOf(book.url), downloads.receive())
+                assertTrue(provider.downloadedBooks(server.copy(accountId = "other"), library).first().isEmpty())
+                val replaced = flowOf(listOf(book.copy(remoteUuid = "another")))
+                assertTrue(provider.downloadedBooks(server, replaced).first().isEmpty())
+                val saved = provider.recordings(server, book, playback = true).first().single()
+                saved.removeDownload!!()
+                assertTrue(downloads.receive().isEmpty())
+                assertEquals(3, http.requestCount)
+            }
+        } finally {
+            downloads.cancel()
+        }
     }
 
     @Test fun downloadReopensWithTranscriptWithoutNetworkAndCanBeRemoved() = runBlocking {
@@ -179,6 +207,7 @@ class AudiobookDownloadTest {
         repeat(3) { http.takeRequest() }
         val offset = received - 5
         assertTrue(offset in 1 until 100000L)
+        assertTrue(source(storage, false).downloadedBooks(server, flowOf(listOf(book))).first().isEmpty())
         listing(size = 100005)
         http.enqueue(MockResponse.Builder().code(206).addHeader("Content-Range", "bytes $offset-99999/100000")
             .body("x".repeat(100000 - offset.toInt())).build())

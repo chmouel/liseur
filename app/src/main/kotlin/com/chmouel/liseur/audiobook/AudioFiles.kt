@@ -41,8 +41,10 @@ internal class AudioFiles(context: Context) {
         }.getOrElse { upstream.createDataSource() }
     }
 
+    fun accountDirectory(account: String) = downloads.resolve(audioKey(account))
+
     fun directory(account: String, bookUrl: String) =
-        downloads.resolve(audioKey(account)).resolve(audioKey(bookUrl))
+        accountDirectory(account).resolve(audioKey(bookUrl))
 
     // Startup and the first worker share this sweep so it can never delete a live download.
     private val cleanup by lazy {
