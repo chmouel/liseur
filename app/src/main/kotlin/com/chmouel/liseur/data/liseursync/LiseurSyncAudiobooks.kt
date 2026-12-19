@@ -19,6 +19,7 @@ import com.chmouel.liseur.audiobook.AudioTracks
 import com.chmouel.liseur.audiobook.AudioWord
 import com.chmouel.liseur.audiobook.Timeline
 import com.chmouel.liseur.audiobook.audioKey
+import com.chmouel.liseur.data.calibre.BookDownloadLocks
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.data.db.RemoteServer
@@ -64,8 +65,10 @@ internal class LiseurSyncAudiobooks(
     private val works: WorkResolver,
     private val fingerprints: BookFingerprintStore,
     private val storage: AudioStorage,
+    private val refreshOnNetwork: suspend (suspend () -> Unit) -> Unit,
     private val allowed: suspend (String) -> Boolean,
 ) : AudiobookSource {
+    private val refreshes = BookDownloadLocks()
     private val http = RemoteHttp(RemoteHttp.forDownloads().newBuilder().followRedirects(false).build())
 
     override fun downloadedBooks(server: RemoteServer, library: Flow<List<Book>>): Flow<Set<String>> =
@@ -91,6 +94,10 @@ internal class LiseurSyncAudiobooks(
             row.kind == server.kind && row.accountKey == server.accountKey
         fun current(row: RemoteServer?) = row != null && row.canDownload && row.addedAt == server.addedAt &&
             LiveIdentity.from(row) == identity
+        suspend fun currentBook(): Boolean {
+            val row = books.getByUrl(book.url) ?: return false
+            return row.id == book.id && row.linkGeneration == book.linkGeneration && works.catalogIdOf(row) == id
+        }
         val base = LiseurSyncApi.recordings(server.baseUrl, id)
         val directory = storage.files.directory(server.accountKey, book.url)
         val cachePrefix = "${directory.parentFile!!.name}/${directory.name}/"
@@ -110,29 +117,13 @@ internal class LiseurSyncAudiobooks(
             val aligned = playback && hasMap && fingerprints.of(book)?.sha256 == edition
             val folder = directory.resolve(snapshot)
             val manifest = folder.resolve("recording.json")
+            suspend fun fetch(file: File) = fetchMap(root, credentials, file)
             fun cacheKey(i: Int) = "$cachePrefix$snapshot/$i"
             fun track(i: Int) = "$root/tracks/$i"
             fun upstream(calls: Call.Factory) = OkHttpDataSource.Factory(calls)
                 .setDefaultRequestProperties(http.request(root, credentials).build().headers.toMap())
             fun valid(row: RemoteServer?) = if (saved) sameAccount(row) && manifest.isFile else current(row)
             suspend fun available() = valid(servers.get()) && (saved || allowed(server.baseUrl))
-            suspend fun fetchMap(file: File) {
-                http.client.newCall(http.request("$root/map", credentials).build()).readRecording { response ->
-                    if (!response.isSuccessful) throw IOException("Recording unavailable")
-                    file.outputStream().use { output ->
-                        val input = response.body.byteStream()
-                        val buffer = ByteArray(32768)
-                        var total = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            require(total <= 128L * 1024 * 1024)
-                            output.write(buffer, 0, count)
-                        }
-                    }
-                }
-            }
             suspend fun parse(file: File) = JsonReader(file.bufferedReader()).use { it.timeline(tracks.duration) }
             return Recording(
                 title, if (source == "local") "liseur-sync" else "Audiobookshelf",
@@ -141,8 +132,8 @@ internal class LiseurSyncAudiobooks(
                     withContext(Dispatchers.IO) {
                         check(available())
                         if (!aligned) Timeline(emptyList()) else optionalTimeline(::available) {
-                            if (saved) parse(folder.resolve("map"))
-                            else storage.map(key + snapshot, { current(servers.get()) }, ::fetchMap, ::parse)
+                            if (saved) parse(folder.mapFile(JSONObject(manifest.readText())))
+                            else storage.map(key + snapshot, { current(servers.get()) }, ::fetch, ::parse)
                         }
                     }
                 },
@@ -171,15 +162,14 @@ internal class LiseurSyncAudiobooks(
                         }
                     }
                 },
+                mapSnapshot = r.optString("map_snapshot", snapshot),
                 sizeBytes = sizeBytes,
                 offlineBytes = if (saved) r.getLong("bytes") else null,
                 removeDownload = if (!saved) null else suspend { withContext(Dispatchers.IO) { storage.files.remove(folder) } },
                 download = if (saved) null else { progress ->
                     withContext(Dispatchers.IO) {
                         storage.files.save(folder, resumeKey = key + snapshot, current = {
-                            val row = books.getByUrl(book.url)
-                            row != null && row.id == book.id && row.linkGeneration == book.linkGeneration &&
-                                works.catalogIdOf(row) == id && available()
+                            currentBook() && available()
                         }) { temp ->
                             var bytes = 0L
                             var total = sizeBytes
@@ -204,7 +194,7 @@ internal class LiseurSyncAudiobooks(
                             if (hasMap) {
                                 progress(TransferProgress(bytes, total, finishing = true))
                                 val map = temp.resolve("map")
-                                fetchMap(map)
+                                fetch(map)
                                 bytes += map.length()
                             }
                             temp.resolve("recording.json").writeText(r.put("bytes", bytes).toString())
@@ -219,9 +209,6 @@ internal class LiseurSyncAudiobooks(
         if (saved.isNotEmpty()) {
             if (!sameAccount(servers.get())) return@flow
             emit(saved)
-            // Book details still discovers new recordings. Opening a fully
-            // downloaded book in the reader need not wake up the radio.
-            if (playback && manifests.all { it.getInt("count") <= saved.size }) return@flow
         }
         if (!server.canDownload || !current(servers.get()) || !allowed(server.baseUrl)) return@flow
         val credentials = server.credentials ?: return@flow
@@ -229,14 +216,101 @@ internal class LiseurSyncAudiobooks(
             if (it.isSuccessful) JSONObject(it.body.string()) else null
         } ?: return@flow
         val list = json.getJSONArray("recordings")
-        val remote = (0 until list.length()).mapNotNull { n ->
+        val remote = mutableListOf<Recording>()
+        val updated = saved.toMutableList()
+        for (n in 0 until list.length()) {
             val entry = list.getJSONObject(n)
-            if (saved.any { it.snapshot == entry.getString("snapshot") }) return@mapNotNull null
-            entry.put("edition", json.getString("edition_sha256")).put("catalog", id).put("count", list.length())
-            recording(entry, credentials)
+            entry.put("edition", json.getString("edition_sha256")).put("catalog", id)
+            entry.remove("map_snapshot")
+            val latest = recording(entry, credentials)
+            val index = saved.indexOfFirst {
+                it.checkpointKey == latest.checkpointKey && it.tracks.duration == latest.tracks.duration &&
+                    it.tracks.starts == latest.tracks.starts
+            }
+            if (index < 0) {
+                remote.add(latest)
+                continue
+            }
+            val local = saved[index]
+            if (local.mapSnapshot == latest.snapshot || entry.getInt("normalization") != 1) continue
+            val folder = directory.resolve(local.snapshot)
+            val root = "$base/${entry.getString("source")}/${latest.snapshot}"
+            try {
+                refreshOnNetwork {
+                    val refreshed = refreshMap(folder, local, latest.snapshot, root, credentials) {
+                        current(servers.get()) && currentBook() && allowed(server.baseUrl)
+                    }
+                    updated[index] = recording(refreshed)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A failed refresh leaves the download playable. Retry on the next discovery.
+            }
         }
-        if (remote.isNotEmpty() && current(servers.get())) emit(saved + remote)
+        if ((remote.isNotEmpty() || updated != saved) && current(servers.get())) emit(updated + remote)
     }.flowOn(Dispatchers.IO)
+
+    private fun File.mapFile(manifest: JSONObject): File {
+        if (!manifest.has("map_snapshot")) return resolve("map")
+        val snapshot = manifest.getString("map_snapshot")
+        require(snapshot.matches(Regex("[0-9a-f]{64}")))
+        return resolve("map-$snapshot")
+    }
+
+    private suspend fun refreshMap(
+        folder: File,
+        local: Recording,
+        snapshot: String,
+        root: String,
+        credentials: RemoteCredentials,
+        current: suspend () -> Boolean,
+    ): JSONObject = refreshes.withBook(folder.path) {
+        val manifest = folder.resolve("recording.json")
+        val data = JSONObject(manifest.readText())
+        if (data.optString("map_snapshot", local.snapshot) != local.mapSnapshot) return@withBook data
+        check(current())
+        val old = folder.mapFile(data)
+        val temp = folder.resolve("map.tmp")
+        val next = folder.resolve("recording.tmp")
+        try {
+            fetchMap(root, credentials, temp)
+            JsonReader(temp.bufferedReader()).use { reader ->
+                require(reader.timeline(local.tracks.duration).passages.isNotEmpty())
+            }
+            data.put("bytes", data.getLong("bytes") - old.length() + temp.length())
+                .put("normalization", 1).put("map_snapshot", snapshot)
+            next.writeText(data.toString())
+            check(current())
+            currentCoroutineContext().ensureActive()
+            // Publish the manifest last so an interrupted update still points to a complete map.
+            check(temp.renameTo(folder.mapFile(data)))
+            check(next.renameTo(manifest))
+            old.delete()
+            data
+        } finally {
+            temp.delete()
+            next.delete()
+        }
+    }
+
+    private suspend fun fetchMap(root: String, credentials: RemoteCredentials?, file: File) {
+        http.client.newCall(http.request("$root/map", credentials).build()).readRecording { response ->
+            if (!response.isSuccessful) throw IOException("Recording unavailable")
+            file.outputStream().use { output ->
+                val input = response.body.byteStream()
+                val buffer = ByteArray(32768)
+                var total = 0L
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 128L * 1024 * 1024)
+                    output.write(buffer, 0, count)
+                }
+            }
+        }
+    }
 
     private suspend fun copyTrack(
         spec: DataSpec,
@@ -340,5 +414,6 @@ private suspend fun JsonReader.timeline(duration: Long): Timeline {
         passages.add(AudioPassage(href, text, start, end, begin, finish, progression, words))
     }
     endArray()
+    require(peek() == android.util.JsonToken.END_DOCUMENT)
     return Timeline(passages)
 }

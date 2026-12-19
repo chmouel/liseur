@@ -10,6 +10,7 @@ import com.chmouel.liseur.data.AndroidNetworkAvailability
 import com.chmouel.liseur.data.DownloadWork
 import com.chmouel.liseur.data.MobileDownloadPrompt
 import com.chmouel.liseur.data.onCellular
+import com.chmouel.liseur.data.onPreferredNetwork
 import com.chmouel.liseur.data.calibre.BookDownloadRepository
 import com.chmouel.liseur.data.calibre.BulkDownloadStore
 import com.chmouel.liseur.data.calibre.CalibreCatalogClient
@@ -990,6 +991,7 @@ class AppContainer(
             audiobooks = mapOf(
                 ServerKind.LISEUR_SYNC to com.chmouel.liseur.data.liseursync.LiseurSyncAudiobooks(
                     database.remoteServerDao(), database.bookDao(), workResolver, bookFingerprints, audioStorage,
+                    refreshOnNetwork = { transfer -> appContext.onPreferredNetwork(transfer) },
                 ) { !localNetwork.blocks(it) },
             ),
             serverDao = database.remoteServerDao(),

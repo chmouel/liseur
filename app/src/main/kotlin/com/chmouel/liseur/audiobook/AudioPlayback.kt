@@ -4,23 +4,47 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.chmouel.liseur.data.remote.Recording
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 
-class AudioStart(val recording: Recording, val timeline: Timeline, val time: Long, val play: Boolean = true) {
+class AudioStart(val recording: Recording, timeline: Timeline, val time: Long, val play: Boolean = true) {
+    var timeline = timeline
+        internal set
     val presentation = AudioPresentation(listenOnly = timeline.passages.isEmpty(), collapsed = !play)
 }
 
 class AudioPlayback(
-    start: AudioStart,
+    private val start: AudioStart,
     val position: StateFlow<Long>,
     val passage: StateFlow<AudioPassage?>,
     val word: StateFlow<AudioWord?>,
     val seeks: StateFlow<Long>,
     val seek: (Long) -> Unit,
     val followVisible: (Boolean) -> Unit,
+    private val onTimelineChanged: () -> Unit = {},
 ) {
-    val recording = start.recording
-    private val hasTranscript = start.timeline.passages.isNotEmpty()
+    var recording = start.recording
+        private set
+
+    suspend fun refreshTranscript(recordings: List<Recording>) {
+        if (recording.offlineBytes == null) return
+        val updated = recordings.firstOrNull {
+            it.offlineBytes != null && it.aligned && it.downloadKey == recording.downloadKey &&
+                it.mapSnapshot != recording.mapSnapshot
+        } ?: return
+        val timeline = try {
+            updated.load()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The download may have been removed during playback.
+            return
+        }
+        if (timeline.passages.isEmpty()) return
+        start.timeline = timeline
+        recording = updated
+        onTimelineChanged()
+    }
 
     // Belongs to the live recording, including when its reader is recreated.
     var presentation by mutableStateOf(start.presentation)
@@ -31,7 +55,8 @@ class AudioPlayback(
             recording.snapshot == start.recording.snapshot &&
             recording.aligned == start.recording.aligned &&
             recording.offlineBytes == start.recording.offlineBytes &&
-            hasTranscript == start.timeline.passages.isNotEmpty()
+            recording.mapSnapshot == start.recording.mapSnapshot &&
+            this.start.timeline.passages.isNotEmpty() == start.timeline.passages.isNotEmpty()
 
     fun collapse() {
         presentation = presentation.copy(collapsed = true)

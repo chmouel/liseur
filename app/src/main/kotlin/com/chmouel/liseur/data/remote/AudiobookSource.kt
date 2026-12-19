@@ -39,6 +39,8 @@ class Recording(
     val sizeBytes: Long? = null,
     val download: (suspend ((TransferProgress) -> Unit) -> Unit)? = null,
     val removeDownload: (suspend () -> Unit)? = null,
+    // Offline audio keeps its original snapshot for bookmarks and resume across map updates.
+    val mapSnapshot: String = snapshot,
 ) {
     val chapterStarts = chapters.ifEmpty { tracks.starts }.let { starts ->
         (listOf(0L) + starts.filter { it > 0 && it < tracks.duration }).distinct().sorted()
