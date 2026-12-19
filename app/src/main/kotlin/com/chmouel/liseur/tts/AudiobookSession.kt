@@ -137,6 +137,7 @@ internal class AudiobookSession(
         word.value = cue?.wordAt(now)
         ui.value = ui.value.copy(
             playing = player.playWhenReady,
+            transcript = request.timeline.takeIf { precise && it.passages.isNotEmpty() },
             preparing = resuming?.isActive == true || player.playbackState == Player.STATE_BUFFERING,
         )
     }

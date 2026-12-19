@@ -620,6 +620,7 @@
     <string name="reader_page_short">第 %1$d 页</string>
     <string name="spoken_bookmark">为朗读的段落添加书签</string>
     <string name="spoken_bookmark_saved">已添加书签</string>
+    <string name="spoken_bookmark_unavailable">无法在此处添加书签</string>
     <string name="reader_add_bookmark">为这一页添加书签</string>
     <string name="reader_remove_bookmark">移除书签</string>
     <string name="annotation_tint_yellow">用黄色标注</string>
@@ -1452,6 +1453,8 @@
     <string name="audio_seek_book">在全书范围内跳转</string>
     <string name="audio_seek_chapter">在本章内跳转</string>
     <string name="audiobook_read_along">边读边听</string>
+    <string name="listening_recap">本章回顾</string>
+    <string name="listening_recap_send">要将本章从开头到当前收听位置的文字发送给 %1$s 以生成摘要吗？</string>
     <string name="audiobook_listen_only">仅收听</string>
     <string name="audiobook_collapse">收起播放器</string>
     <string name="audiobook_expand">展开播放器</string>
@@ -1460,9 +1463,8 @@
     <string name="audiobook_play">播放有声书</string>
     <string name="audiobook_pause">暂停有声书</string>
     <string name="audiobook_stop">停止播放有声书</string>
-    <string name="audiobook_backward">快退 %1$d 秒</string>
-    <string name="audiobook_forward">快进 %1$d 秒</string>
-    <string name="audiobook_choose_skip">选择跳转时长</string>
+    <string name="audiobook_backward">快退 15 秒</string>
+    <string name="audiobook_forward">快进 15 秒</string>
     <string name="audiobook_choose">选择有声书</string>
     <string name="audiobook_loading">正在加载有声书</string>
     <string name="audiobook_here">从这里开始收听</string>

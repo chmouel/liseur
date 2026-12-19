@@ -598,6 +598,7 @@
     <string name="reader_page_short">s.\u00A0%1$d</string>
     <string name="spoken_bookmark">Přidat záložku k předčítané pasáži</string>
     <string name="spoken_bookmark_saved">Záložka přidána</string>
+    <string name="spoken_bookmark_unavailable">Tady nelze přidat záložku</string>
     <string name="reader_add_bookmark">Přidat záložku na tuto stránku</string>
     <string name="reader_remove_bookmark">Odebrat záložku</string>
     <string name="annotation_tint_yellow">Zvýraznit žlutě</string>
@@ -1672,6 +1673,8 @@
     <string name="audio_seek_book">Posun v celé knize</string>
     <string name="audio_seek_chapter">Posun v této kapitole</string>
     <string name="audiobook_read_along">Číst a poslouchat</string>
+    <string name="listening_recap">Shrnutí kapitoly</string>
+    <string name="listening_recap_send">Odeslat text této kapitoly až po aktuální místo poslechu službě %1$s ke shrnutí?</string>
     <string name="audiobook_listen_only">Jen poslouchat</string>
     <string name="audiobook_collapse">Sbalit přehrávač</string>
     <string name="audiobook_expand">Rozbalit přehrávač</string>
@@ -1680,9 +1683,8 @@
     <string name="audiobook_play">Přehrát audioknihu</string>
     <string name="audiobook_pause">Pozastavit audioknihu</string>
     <string name="audiobook_stop">Zastavit audioknihu</string>
-    <string name="audiobook_backward">Zpět o %1$d sekund</string>
-    <string name="audiobook_forward">Vpřed o %1$d sekund</string>
-    <string name="audiobook_choose_skip">Vybrat délku přeskočení</string>
+    <string name="audiobook_backward">Zpět o 15 sekund</string>
+    <string name="audiobook_forward">Vpřed o 15 sekund</string>
     <string name="audiobook_choose">Vybrat audioknihu</string>
     <string name="audiobook_loading">Načítání audioknihy</string>
     <string name="audiobook_here">Poslouchat odtud</string>

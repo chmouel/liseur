@@ -36,7 +36,7 @@ class PublicationCatalog(private val publication: Publication) : BookCatalog<Loc
         val located = selector.takeUnless { translated || listed.size > 1 }
         lock.withLock {
             val range = builder.rangeOf(resource, selector.takeUnless { translated })
-            AskingScope(range.lo, map.chapterCount, ReadPoint(resource, builder.startOf(resource, located)))
+            AskingScope(range.lo, map.chapterCount, ReadPoint(resource, builder.startOf(resource, located)), hi = range.hi)
         }
     }
 

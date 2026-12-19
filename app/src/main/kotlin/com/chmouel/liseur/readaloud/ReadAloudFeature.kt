@@ -37,6 +37,8 @@ data class ReadAloudUi(
     /** Whether the book is split into several resources, so a chapter skip has somewhere to go. */
     val chapters: Boolean = false,
     val audiobook: com.chmouel.liseur.audiobook.AudioPlayback? = null,
+    /** Only while the recording's timing matches the playing track. */
+    val transcript: com.chmouel.liseur.audiobook.Timeline? = null,
 )
 
 /**
@@ -227,6 +229,7 @@ interface ReadAloudFeature {
         book: Book?,
         authors: List<String>,
         onBookmark: (Locator) -> Unit,
+        onRecap: ((ReadAloudUi) -> Unit)?,
         modifier: Modifier,
         availableHeight: Dp = windowHeight(),
         start: (Locator, SpeechTranslation?) -> Unit,
@@ -268,6 +271,7 @@ interface ReadAloudFeature {
             book: Book?,
             authors: List<String>,
             onBookmark: (Locator) -> Unit,
+            onRecap: ((ReadAloudUi) -> Unit)?,
             modifier: Modifier,
             availableHeight: Dp,
             start: (Locator, SpeechTranslation?) -> Unit,

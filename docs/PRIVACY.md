@@ -452,6 +452,13 @@ it) and the summary sentences of up to six saved recaps of earlier
 chapters with their chapter numbers. The answer is kept in memory until
 you close the book.
 
+The player’s Recap button pauses playback. Once you confirm, Liseur
+sends the chosen service the text so far in the current chapter in
+parts of up to 12,000 characters. For text-to-speech this stops before
+the spoken paragraph. For audiobooks it includes only complete timed
+passages within the audio chapter up to the pause. No audio or timestamps
+are sent. The recap is discarded when you close the dialog.
+
 A profile or Where was I? answer is not stored unless you tap Save as
 note. It then becomes one of your notes, on the passage you selected or
 on the book, and is stored, backed up and synced like any note you

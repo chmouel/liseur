@@ -538,6 +538,7 @@
     <string name="reader_page_short">p. %1$d</string>
     <string name="spoken_bookmark">Aggiungi il brano letto ai segnalibri</string>
     <string name="spoken_bookmark_saved">Brano aggiunto ai segnalibri</string>
+    <string name="spoken_bookmark_unavailable">Impossibile aggiungere un segnalibro qui</string>
     <string name="reader_add_bookmark">Segnalibro su questa pagina</string>
     <string name="reader_remove_bookmark">Rimuovi segnalibro</string>
     <string name="annotation_tint_yellow">Evidenzia in giallo</string>
@@ -1514,6 +1515,8 @@
     <string name="audio_seek_book">Spostati nel libro</string>
     <string name="audio_seek_chapter">Spostati in questo capitolo</string>
     <string name="audiobook_read_along">Leggi e ascolta</string>
+    <string name="listening_recap">Riassunto del capitolo</string>
+    <string name="listening_recap_send">Inviare a %1$s il testo di questo capitolo fino al punto in cui sei arrivato con l’ascolto per ottenere un riassunto?</string>
     <string name="audiobook_listen_only">Solo ascolto</string>
     <string name="audiobook_collapse">Riduci lettore</string>
     <string name="audiobook_expand">Espandi lettore</string>
@@ -1522,9 +1525,8 @@
     <string name="audiobook_play">Riproduci audiolibro</string>
     <string name="audiobook_pause">Metti in pausa audiolibro</string>
     <string name="audiobook_stop">Ferma audiolibro</string>
-    <string name="audiobook_backward">Indietro di %1$d secondi</string>
-    <string name="audiobook_forward">Avanti di %1$d secondi</string>
-    <string name="audiobook_choose_skip">Scegli di quanti secondi spostarti</string>
+    <string name="audiobook_backward">Indietro di 15 secondi</string>
+    <string name="audiobook_forward">Avanti di 15 secondi</string>
     <string name="audiobook_choose">Scegli audiolibro</string>
     <string name="audiobook_loading">Caricamento audiolibro</string>
     <string name="audiobook_here">Ascolta da qui</string>

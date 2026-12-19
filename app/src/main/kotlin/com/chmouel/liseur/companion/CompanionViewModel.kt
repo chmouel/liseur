@@ -72,7 +72,7 @@ class CompanionViewModel(
     // The last place reported, kept even while untracked: placing it costs a read, done only once work needs it.
     private var lastPlace: Locator? = null
 
-    private val choice: StateFlow<CompanionChoice?> = server.choice
+    val choice: StateFlow<CompanionChoice?> = server.choice
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val detail: StateFlow<CompanionDetail> = server.detail
@@ -342,6 +342,28 @@ class CompanionViewModel(
     }
 
     fun stopWhereWasI() = whereWasI.stop()
+
+    suspend fun spokenChapter(place: Locator, limit: Int): ListeningRecap? {
+        val book = sources.await()
+        // The TTS navigator's locator is in the original EPUB even when the voice reads a translation.
+        val asked = book.scopeOf(place, translated = false) ?: return null
+        return withContext(Dispatchers.Default) { ListeningRecap.speech(asked, limit, book::passagesOf) }
+    }
+
+    suspend fun recap(
+        chosen: CompanionChoice,
+        chapter: ListeningRecap,
+        from: Int,
+        onPart: (String) -> Unit,
+    ) {
+        chapter.summarize(
+            from = from,
+            chat = server.chat(chosen),
+            detail = detail.value,
+            aside = { block -> scheduler?.aside(block) ?: block() },
+            onPart = onPart,
+        )
+    }
 
     fun retry() = lookups.retry()
 

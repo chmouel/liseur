@@ -75,7 +75,7 @@ internal fun FailureMessage(
 }
 
 @Composable
-private fun failureText(failure: CompanionFailure): String = stringResource(
+internal fun failureText(failure: CompanionFailure): String = stringResource(
     when (failure) {
         CompanionFailure.CANCELLED -> R.string.companion_failed_cancelled
         CompanionFailure.KEY -> R.string.companion_failed_key
