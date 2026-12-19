@@ -1522,8 +1522,9 @@
     <string name="audiobook_play">Riproduci audiolibro</string>
     <string name="audiobook_pause">Metti in pausa audiolibro</string>
     <string name="audiobook_stop">Ferma audiolibro</string>
-    <string name="audiobook_backward">Indietro di 15 secondi</string>
-    <string name="audiobook_forward">Avanti di 15 secondi</string>
+    <string name="audiobook_backward">Indietro di %1$d secondi</string>
+    <string name="audiobook_forward">Avanti di %1$d secondi</string>
+    <string name="audiobook_choose_skip">Scegli di quanti secondi spostarti</string>
     <string name="audiobook_choose">Scegli audiolibro</string>
     <string name="audiobook_loading">Caricamento audiolibro</string>
     <string name="audiobook_here">Ascolta da qui</string>

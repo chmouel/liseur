@@ -1460,8 +1460,9 @@
     <string name="audiobook_play">播放有声书</string>
     <string name="audiobook_pause">暂停有声书</string>
     <string name="audiobook_stop">停止播放有声书</string>
-    <string name="audiobook_backward">快退 15 秒</string>
-    <string name="audiobook_forward">快进 15 秒</string>
+    <string name="audiobook_backward">快退 %1$d 秒</string>
+    <string name="audiobook_forward">快进 %1$d 秒</string>
+    <string name="audiobook_choose_skip">选择跳转时长</string>
     <string name="audiobook_choose">选择有声书</string>
     <string name="audiobook_loading">正在加载有声书</string>
     <string name="audiobook_here">从这里开始收听</string>
