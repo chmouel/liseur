@@ -1580,8 +1580,15 @@
     <string name="audiobook_play">Play audiobook</string>
     <string name="audiobook_pause">Pause audiobook</string>
     <string name="audiobook_stop">Stop audiobook</string>
-    <string name="audiobook_backward">Back 15 seconds</string>
-    <string name="audiobook_forward">Forward 15 seconds</string>
+    <plurals name="audiobook_backward">
+        <item quantity="one">Back %d second</item>
+        <item quantity="other">Back %d seconds</item>
+    </plurals>
+    <plurals name="audiobook_forward">
+        <item quantity="one">Forward %d second</item>
+        <item quantity="other">Forward %d seconds</item>
+    </plurals>
+    <string name="audiobook_choose_skip">Choose how far to skip</string>
     <string name="audiobook_choose">Choose audiobook</string>
     <string name="audiobook_loading">Loading audiobook</string>
     <string name="audiobook_here">Listen from here</string>

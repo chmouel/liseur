@@ -3,6 +3,8 @@ package com.chmouel.liseur.tts
 import android.app.Application
 import android.content.Intent
 import com.chmouel.liseur.readaloud.ListeningCheckpoints
+import com.chmouel.liseur.readaloud.ListeningPlayerState
+import com.chmouel.liseur.readaloud.ListeningPresentation
 import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.OpenBookHandle
@@ -111,8 +113,10 @@ internal class ReadAloudSession(
      * the translation's language. The session holds it until it ends.
      */
     val translation: SpeechTranslation? = null,
+    presentation: ListeningPresentation = ListeningPresentation(),
     private val contextConfiguration: () -> SpeechContext.Configuration = { SpeechContext.Configuration.OFF },
 ) : NarrationSession {
+    val player = ListeningPlayerState(presentation)
     override val players get() = playback.navigator.map { it?.asMedia3Player() }
     override fun stopAtChapterEnd(enabled: Boolean) = playback.stopAtChapterEnd(enabled)
 
@@ -331,6 +335,7 @@ internal class ReadAloudSession(
             preparing = starting || (playing && waiting),
             translated = translation != null,
             chapters = publication.readingOrder.size > 1,
+            player = player,
         )
     }
         .stateIn(
@@ -344,6 +349,7 @@ internal class ReadAloudSession(
                 preparing = true,
                 translated = translation != null,
                 chapters = publication.readingOrder.size > 1,
+                player = player,
             ),
         )
 

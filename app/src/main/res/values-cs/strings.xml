@@ -1683,8 +1683,19 @@
     <string name="audiobook_play">Přehrát audioknihu</string>
     <string name="audiobook_pause">Pozastavit audioknihu</string>
     <string name="audiobook_stop">Zastavit audioknihu</string>
-    <string name="audiobook_backward">Zpět o 15 sekund</string>
-    <string name="audiobook_forward">Vpřed o 15 sekund</string>
+    <plurals name="audiobook_backward">
+        <item quantity="one">Zpět o %d sekundu</item>
+        <item quantity="few">Zpět o %d sekundy</item>
+        <item quantity="many">Zpět o %d sekundy</item>
+        <item quantity="other">Zpět o %d sekund</item>
+    </plurals>
+    <plurals name="audiobook_forward">
+        <item quantity="one">Vpřed o %d sekundu</item>
+        <item quantity="few">Vpřed o %d sekundy</item>
+        <item quantity="many">Vpřed o %d sekundy</item>
+        <item quantity="other">Vpřed o %d sekund</item>
+    </plurals>
+    <string name="audiobook_choose_skip">Vybrat délku přeskočení</string>
     <string name="audiobook_choose">Vybrat audioknihu</string>
     <string name="audiobook_loading">Načítání audioknihy</string>
     <string name="audiobook_here">Poslouchat odtud</string>

@@ -1651,8 +1651,19 @@
     <string name="audiobook_play">Воспроизвести аудиокнигу</string>
     <string name="audiobook_pause">Приостановить аудиокнигу</string>
     <string name="audiobook_stop">Остановить аудиокнигу</string>
-    <string name="audiobook_backward">Назад на 15 секунд</string>
-    <string name="audiobook_forward">Вперёд на 15 секунд</string>
+    <plurals name="audiobook_backward">
+        <item quantity="one">Назад на %d секунду</item>
+        <item quantity="few">Назад на %d секунды</item>
+        <item quantity="many">Назад на %d секунд</item>
+        <item quantity="other">Назад на %d секунды</item>
+    </plurals>
+    <plurals name="audiobook_forward">
+        <item quantity="one">Вперёд на %d секунду</item>
+        <item quantity="few">Вперёд на %d секунды</item>
+        <item quantity="many">Вперёд на %d секунд</item>
+        <item quantity="other">Вперёд на %d секунды</item>
+    </plurals>
+    <string name="audiobook_choose_skip">Выбрать интервал перемотки</string>
     <string name="audiobook_choose">Выбрать аудиокнигу</string>
     <string name="audiobook_loading">Загрузка аудиокниги</string>
     <string name="audiobook_here">Слушать отсюда</string>

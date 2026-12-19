@@ -1525,8 +1525,15 @@
     <string name="audiobook_play">Lire le livre audio</string>
     <string name="audiobook_pause">Mettre le livre audio en pause</string>
     <string name="audiobook_stop">Arrêter le livre audio</string>
-    <string name="audiobook_backward">Reculer de 15 secondes</string>
-    <string name="audiobook_forward">Avancer de 15 secondes</string>
+    <plurals name="audiobook_backward">
+        <item quantity="one">Reculer de %d seconde</item>
+        <item quantity="other">Reculer de %d secondes</item>
+    </plurals>
+    <plurals name="audiobook_forward">
+        <item quantity="one">Avancer de %d seconde</item>
+        <item quantity="other">Avancer de %d secondes</item>
+    </plurals>
+    <string name="audiobook_choose_skip">Choisir la durée du saut</string>
     <string name="audiobook_choose">Choisir un livre audio</string>
     <string name="audiobook_loading">Chargement du livre audio</string>
     <string name="audiobook_here">Écouter à partir d’ici</string>

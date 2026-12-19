@@ -1,5 +1,8 @@
 package com.chmouel.liseur.reader
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -29,7 +32,7 @@ import kotlinx.coroutines.sync.withLock
 class ReflowScope {
     private val mutex = Mutex()
 
-    var active: Boolean = false
+    var active by mutableStateOf(false)
         private set
 
     suspend fun <T> within(block: suspend () -> T): T =

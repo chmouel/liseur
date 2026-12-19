@@ -1537,8 +1537,15 @@
     <string name="audiobook_play">Hörbuch abspielen</string>
     <string name="audiobook_pause">Hörbuch pausieren</string>
     <string name="audiobook_stop">Hörbuch stoppen</string>
-    <string name="audiobook_backward">15 Sekunden zurück</string>
-    <string name="audiobook_forward">15 Sekunden vor</string>
+    <plurals name="audiobook_backward">
+        <item quantity="one">%d Sekunde zurück</item>
+        <item quantity="other">%d Sekunden zurück</item>
+    </plurals>
+    <plurals name="audiobook_forward">
+        <item quantity="one">%d Sekunde vor</item>
+        <item quantity="other">%d Sekunden vor</item>
+    </plurals>
+    <string name="audiobook_choose_skip">Sprungweite wählen</string>
     <string name="audiobook_choose">Hörbuch auswählen</string>
     <string name="audiobook_loading">Hörbuch wird geladen</string>
     <string name="audiobook_here">Ab hier hören</string>

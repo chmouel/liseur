@@ -203,13 +203,13 @@ internal fun AudioHighlights(
     onOffscreen: (Boolean) -> Unit,
     onSeek: () -> Unit,
 ) {
-    DisposableEffect(document, playback, playback?.presentation?.followsText) { onDispose { document?.clear() } }
+    DisposableEffect(document, playback, playback?.player?.presentation?.followsText) { onDispose { document?.clear() } }
     if (playback == null) return
     LifecycleResumeEffect(playback) {
         playback.followVisible(true)
         onPauseOrDispose { playback.followVisible(false) }
     }
-    if (document == null || !playback.presentation.followsText) return
+    if (document == null || !playback.player.presentation.followsText) return
     val chapter by document.chapters.collectAsStateWithLifecycle(initialValue = null)
     val cue by playback.passage.collectAsStateWithLifecycle()
     val word = if (eInk) null else playback.word.collectAsStateWithLifecycle().value
@@ -391,7 +391,7 @@ internal fun audiobookAction(
                 val playing = reading.feature.session.value
                 val audio = playing?.audiobook
                 if (audio != null && playing.bookId == reading.bookId && audio.canReuse(start)) {
-                    audio.presentation = start.presentation
+                    audio.player.presentation = start.presentation
                     audio.seek(start.time)
                     reading.feature.resume()
                 } else {

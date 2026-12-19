@@ -417,7 +417,7 @@ class ReaderActivity : FragmentActivity() {
                                 val session by container.readAloud.session.collectAsStateWithLifecycle()
                                 val listening = session?.takeIf { it.bookId == target?.id }
                                 // Listen only removes the navigator. Rebuild at the latest page on return.
-                                val audioOnly = listening?.audiobook?.presentation?.fullScreen == true
+                                val audioOnly = listening?.player?.presentation?.fullScreen == true
                                 // Read once, here, alongside the factory that is
                                 // built from it, and handed to the screen as the
                                 // point this navigator is being restored to.
