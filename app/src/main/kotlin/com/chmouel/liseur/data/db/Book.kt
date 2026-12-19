@@ -328,9 +328,13 @@ interface BookDao {
      * and can be tested. This one only has to be the same every time so
      * nothing flickers on the way through.
      */
+    // @Transaction keeps Android's SQLiteCursor on one snapshot across
+    // multi-window CursorWindow refills when rows are deleted concurrently.
+    @Transaction
     @Query("SELECT * FROM books ORDER BY title COLLATE NOCASE")
     fun observeAll(): Flow<List<Book>>
 
+    @Transaction
     @Query("SELECT * FROM books ORDER BY title COLLATE NOCASE")
     suspend fun allOnce(): List<Book>
 
@@ -351,6 +355,7 @@ interface BookDao {
     suspend fun mostRecentlyOpened(): Book?
 
     /** A placeholder progress row's timestamp records its creation, not reading, so it is not ranked. */
+    @Transaction
     @Query("""
         SELECT books.*, reading_progress.total_progression AS candidate_progression,
                reading_progress.coverage AS candidate_coverage,
@@ -410,6 +415,7 @@ interface BookDao {
      * another, and an unordered pair could quote one slice and fetch a
      * different one.
      */
+    @Transaction
     @Query("SELECT * FROM books WHERE remote_uuid IS NOT NULL AND browse_server_id IS NULL ORDER BY url")
     suspend fun allRemote(): List<Book>
 
@@ -425,12 +431,15 @@ interface BookDao {
         AND (b.local_uri IS NOT NULL OR b.download_state = 'DOWNLOADED') ORDER BY b.id""")
     suspend fun catalogMatchCandidates(): List<CatalogMatchCandidate>
 
+    @Transaction
     @Query("SELECT * FROM books WHERE browse_server_id = :serverId ORDER BY title COLLATE NOCASE")
     suspend fun fromBrowseServer(serverId: Long): List<Book>
 
+    @Transaction
     @Query("SELECT * FROM books WHERE browse_server_id = :serverId")
     fun observeFromBrowseServer(serverId: Long): Flow<List<Book>>
 
+    @Transaction
     @Query("SELECT * FROM books WHERE browse_server_id = :serverId AND local_uri IS NULL")
     suspend fun undownloadedFromBrowseServer(serverId: Long): List<Book>
 
@@ -485,6 +494,7 @@ interface BookDao {
      * [allRemote] cannot answer that — it asks for a `remote_uuid`, and
      * a sideloaded book has none.
      */
+    @Transaction
     @Query(
         """
         SELECT * FROM books
@@ -508,6 +518,7 @@ interface BookDao {
      * metadata/cover overrides, manual series choices, or shelf/status decisions.
      * Kept and unlinked rather than deleted when switching to an external sync backend.
      */
+    @Transaction
     @Query(
         """
         SELECT * FROM books
@@ -667,6 +678,7 @@ interface BookDao {
     @Query("UPDATE books SET catalog_missing_since = NULL WHERE url IN (:urls)")
     suspend fun clearCatalogMissing(urls: List<String>)
 
+    @Transaction
     @Query("SELECT * FROM books WHERE source = :source")
     suspend fun booksForSource(source: String): List<Book>
 
@@ -982,6 +994,7 @@ interface BookDao {
         personalSeriesUpdatedAt: Long?,
     ): Int
 
+    @Transaction
     @Query("SELECT * FROM books WHERE series_claim_pending = 1 AND browse_server_id IS NULL")
     suspend fun pendingSeriesClaims(): List<Book>
 
@@ -1150,6 +1163,7 @@ interface BookDao {
     )
     suspend fun clearCoverOverride(url: String)
 
+    @Transaction
     @Query(
         """
         SELECT * FROM books
@@ -1190,9 +1204,11 @@ interface BookDao {
     @Query("UPDATE books SET hidden_at = :at WHERE url = :url")
     suspend fun setHiddenAt(url: String, at: Long?)
 
+    @Transaction
     @Query("SELECT * FROM books WHERE hidden_at IS NOT NULL ORDER BY hidden_at DESC")
     fun observeHidden(): Flow<List<Book>>
 
+    @Transaction
     @Query("SELECT * FROM books WHERE local_uri IS NOT NULL")
     fun observeDownloaded(): Flow<List<Book>>
 

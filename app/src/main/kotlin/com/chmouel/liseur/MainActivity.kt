@@ -1358,7 +1358,7 @@ private fun LiseurApp(
 
                     Route.Support -> {
                         val books by remember(context) {
-                            context.container.database.bookDao().observeAll()
+                            context.container.libraryRepository.books
                         }.collectAsStateWithLifecycle(initialValue = emptyList())
                         val reading by remember(context) {
                             context.container.database.readingSessionDao().observeSupportReading()
