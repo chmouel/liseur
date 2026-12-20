@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader
 
+import com.chmouel.liseur.audiobook.AudioEdition
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,6 +38,23 @@ class OpenBookHandleTest {
 
     private suspend fun open(bookId: String = "book", keep: (OpenBookHandle) -> Boolean = { true }) =
         handles.open(bookId, keep) { publication() }
+
+    @Test
+    fun `content fingerprint belongs to one open edition`() = runTest {
+        val edition = AudioEdition(1, "content://books/1", 42, null)
+        var reads = 0
+        suspend fun identify() = (++reads).toString()
+        val handle = open()!!
+        assertEquals("1", handle.overlayFingerprint(edition, ::identify))
+        val session = handles.acquire("book")!!
+        assertEquals("1", session.overlayFingerprint(edition, ::identify))
+        assertEquals("2", session.overlayFingerprint(edition.copy(modified = 43), ::identify))
+        handle.release()
+        session.release()
+        val reopened = open()!!
+        assertEquals("3", reopened.overlayFingerprint(edition.copy(modified = 43), ::identify))
+        reopened.release()
+    }
 
     @Test
     fun `closing work waits for the last holder and the book closes once`() = runTest {

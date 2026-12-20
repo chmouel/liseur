@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class OverlayTextTest {
+    @Test fun repeatedFragmentsShareOneQuoteBudgetAcrossDocuments() {
+        val budget = OverlayQuoteBudget(5)
+        fun text() = OverlayText("""<body><p id="one">hello</p></body>""".toByteArray(), budget)
+        val cue = OverlayCue(0, OverlayTarget("a", "one"), OverlayClip("audio", 0, 100000), 0, 100)
+        val document = text()
+        val first = requireNotNull(document.passage(cue, "a"))
+        val repeat = requireNotNull(document.passage(cue.copy(begin = 100, finish = 200), "a"))
+        assertSame(first.quote, repeat.quote)
+        assertNull(text().passage(cue, "b"))
+    }
+
     @Test fun exactTargetsAndRevisits() {
         val text = OverlayText("""<body><p id="a">é <span id="b">日😀</span></p><p id="c">日😀</p><p id="b">wrong</p></body>""".toByteArray())
         fun passage(i: Int, id: String, path: String = "one") = text.passage(

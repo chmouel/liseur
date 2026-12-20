@@ -49,11 +49,12 @@ class ListeningRecap private constructor(val chapter: Int, private val parts: Li
         internal fun recording(timeline: Timeline, starts: List<Long>, time: Long, limit: Int): ListeningRecap {
             val chapter = starts.indexOfLast { it <= time }.coerceAtLeast(0)
             val start = starts.getOrNull(chapter) ?: 0L
-            val text = timeline.passages.asSequence()
+            val heard = timeline.passages.asSequence()
                 .dropWhile { it.finish <= start }
                 .takeWhile { it.begin < time }
                 .filter { Eligibility.allows(start, time, it) }
-                .joinToString("\n") { it.quote }
+            val passages = if (timeline.embedded) heard.distinctBy { it.path to it.fragment } else heard
+            val text = passages.joinToString("\n") { it.quote }
             return ListeningRecap(chapter, PassageText.split(text, limit))
         }
     }

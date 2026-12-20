@@ -534,16 +534,18 @@ class ReaderReadAloudTest {
 
     @Test
     fun `paused spoken bookmark navigation persists its page position`() {
-        assertEquals(
-            NavigatorPositionEvent.LOCAL_JUMP,
-            spokenBookmarkNavigationEvent(alignedAudioCue = true, listeningPlaying = false),
-        )
+        val landing = spokenBookmarkNavigationEvent(alignedAudioCue = true, listeningPlaying = false)
+        assertTrue(landing.persists)
+        assertTrue(landing.localJump)
+        assertFalse(landing.retargetsNarration)
+        assertTrue(NavigatorPositionEvent.LOCAL_JUMP.retargetsNarration)
+        assertTrue(NavigatorPositionEvent.READER_MOVEMENT.retargetsNarration)
         assertEquals(
             NavigatorPositionEvent.TTS_FOLLOW,
             spokenBookmarkNavigationEvent(alignedAudioCue = true, listeningPlaying = true),
         )
         assertEquals(
-            NavigatorPositionEvent.LOCAL_JUMP,
+            NavigatorPositionEvent.AUDIO_BOOKMARK,
             spokenBookmarkNavigationEvent(alignedAudioCue = false, listeningPlaying = true),
         )
     }

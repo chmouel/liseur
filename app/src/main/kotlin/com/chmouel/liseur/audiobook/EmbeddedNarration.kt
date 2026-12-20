@@ -5,8 +5,10 @@ import com.chmouel.liseur.data.library.BookFingerprintStore
 import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.data.remote.RecordingSource
+import com.chmouel.liseur.reader.OpenBookHandle
 import com.chmouel.liseur.reader.ResourceAddress
 import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -19,7 +21,9 @@ import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.resource.Resource
 import org.readium.r2.shared.util.use
 
-internal fun Book.audioEdition() = listOf(id, openableUri(), fileModifiedAt, downloadedAt)
+internal data class AudioEdition(val id: Long, val uri: String?, val modified: Long?, val downloaded: Long?)
+
+internal fun Book.audioEdition() = AudioEdition(id, openableUri(), fileModifiedAt, downloadedAt)
 
 private fun Link.archivePath() = url().takeUnless { it is AbsoluteUrl }?.let {
     ResourceAddress.canonicalPath(it.toString())
@@ -31,12 +35,28 @@ private suspend fun Resource.xmlBytes(): ByteArray {
     return read(0 until size).getOrNull() ?: throw IOException("Cannot read document")
 }
 
-internal fun overlayKey(bookUrl: String, edition: String) = audioKey("epub-overlay-v1", bookUrl, edition)
+// A failed resource probe can remove a clip and shift every subsequent timestamp.
+internal fun overlayKey(bookUrl: String, edition: String, cues: List<OverlayCue>): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    fun field(value: String) {
+        digest.update(value.toByteArray())
+        digest.update(0)
+    }
+    for (cue in cues) {
+        field(cue.clip.path)
+        field(cue.clip.fromUs.toString())
+        field(cue.clip.untilUs.toString())
+        field(cue.target?.path.orEmpty())
+        field(cue.target?.fragment.orEmpty())
+    }
+    return audioKey("epub-overlay-v2", bookUrl, edition, digest.digest().toHexString())
+}
 
 internal suspend fun Publication.embeddedNarration(
     book: Book,
     rows: Flow<Book?>,
     fingerprints: BookFingerprintStore,
+    handle: OpenBookHandle?,
     cache: OverlayCache,
     label: String,
     preparing: suspend () -> Unit,
@@ -49,8 +69,12 @@ internal suspend fun Publication.embeddedNarration(
     if (overlays.values.all { it == null }) return null
     preparing()
     val uri = book.openableUri() ?: throw IOException("No local EPUB")
-    val cached = if (book.fileModifiedAt != null && !uri.startsWith("content:")) fingerprints.of(book) else null
-    val edition = (cached ?: fingerprints.compute(uri))?.sha256 ?: throw IOException("Cannot identify EPUB")
+    val generation = book.audioEdition()
+    suspend fun identify(): String {
+        val cached = if (book.fileModifiedAt != null && !uri.startsWith("content:")) fingerprints.of(book) else null
+        return (cached ?: fingerprints.compute(uri))?.sha256 ?: throw IOException("Cannot identify EPUB")
+    }
+    val edition = handle?.overlayFingerprint(generation, ::identify) ?: identify()
     val links = (resources + readingOrder + readingOrder.flatMap { it.alternates })
         .mapNotNull { link -> link.archivePath()?.let { it to link } }.toMap()
     fun resource(path: String): Resource = links[path]?.let { get(it.url()) }
@@ -60,11 +84,13 @@ internal suspend fun Publication.embeddedNarration(
         durationUs = { resource(it).use { audio -> audio.audioDurationUs() } },
     ) ?: throw IOException("No playable narration")
     var partial = schedule.partial
+    val budget = OverlayQuoteBudget()
     val passages = schedule.cues.groupBy { it.target?.path }.flatMap { (path, cues) ->
         val link = spine[path] ?: return@flatMap emptyList()
         try {
-            val text = OverlayText(resource(link.archivePath()!!).use { it.xmlBytes() })
-            cues.mapNotNull { text.passage(it, link.url().toString()) }.also {
+            val text = OverlayText(resource(link.archivePath()!!).use { it.xmlBytes() }, budget)
+            val href = link.url().toString()
+            cues.mapNotNull { text.passage(it, href) }.also {
                 if (text.hasGaps(it)) partial = true
             }
         } catch (e: CancellationException) {
@@ -74,8 +100,7 @@ internal suspend fun Publication.embeddedNarration(
         }
     }.sortedBy { it.begin }
     val timeline = Timeline.overlay(passages, spine.values.map { it.url().toString() })
-    val key = overlayKey(book.url, edition)
-    val generation = book.audioEdition()
+    val key = overlayKey(book.url, edition, schedule.cues)
     val valid = rows.map { it?.audioEdition() == generation }
     return Recording(
         title = book.title,

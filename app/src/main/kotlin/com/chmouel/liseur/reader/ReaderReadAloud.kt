@@ -181,5 +181,5 @@ internal fun spokenBookmarkNavigationEvent(
 ): NavigatorPositionEvent = if (alignedAudioCue && listeningPlaying) {
     NavigatorPositionEvent.TTS_FOLLOW
 } else {
-    NavigatorPositionEvent.LOCAL_JUMP
+    NavigatorPositionEvent.AUDIO_BOOKMARK
 }

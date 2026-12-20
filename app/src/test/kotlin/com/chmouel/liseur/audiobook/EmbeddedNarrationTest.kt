@@ -9,6 +9,6 @@ class EmbeddedNarrationTest {
         val book = Book(1, "file:///test.epub", "Book", null, null, null, 0, null)
         assertEquals(book.audioEdition(), book.copy(sizeBytes = 10, linkGeneration = 2).audioEdition())
         assertNotEquals(book.audioEdition(), book.copy(fileModifiedAt = 3).audioEdition())
-        assertNotEquals(overlayKey(book.url, "a"), overlayKey(book.url, "b"))
+        assertNotEquals(overlayKey(book.url, "a", emptyList()), overlayKey(book.url, "b", emptyList()))
     }
 }

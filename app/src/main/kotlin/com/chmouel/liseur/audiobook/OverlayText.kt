@@ -7,8 +7,18 @@ import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 import org.jsoup.select.NodeVisitor
 
+/** Shared across all XHTML documents of one recording. Unmapped clips still play. */
+internal class OverlayQuoteBudget(private var remaining: Int = 4 * 1024 * 1024) {
+    fun reserve(length: Int): Boolean {
+        if (length > remaining) return false
+        remaining -= length
+        return true
+    }
+}
+
 /** Raw UTF-16 offsets match Range.toString() in the reader, including whitespace and notes. */
-internal class OverlayText(bytes: ByteArray) {
+internal class OverlayText(bytes: ByteArray, private val budget: OverlayQuoteBudget = OverlayQuoteBudget()) {
+    private val quotes = mutableMapOf<String, String>()
     private val text = StringBuilder()
     private val ranges = mutableMapOf<String, IntRange>()
 
@@ -46,8 +56,11 @@ internal class OverlayText(bytes: ByteArray) {
     fun passage(cue: OverlayCue, href: String): AudioPassage? {
         val id = cue.target?.fragment ?: return null
         val range = ranges[id] ?: return null
-        val quote = text.substring(range)
-        if (quote.isBlank()) return null
+        val quote = quotes.getOrPut(id) {
+            if (!budget.reserve(range.last + 1 - range.first)) return null
+            text.substring(range).takeUnless { it.isBlank() }.orEmpty()
+        }
+        if (quote.isEmpty()) return null
         return AudioPassage(href, quote, range.first, range.last + 1, cue.begin, cue.finish,
             range.first.toDouble() / text.length, fragment = id)
     }

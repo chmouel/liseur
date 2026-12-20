@@ -8,6 +8,7 @@ enum class NavigatorPositionEvent(
 ) {
     READER_MOVEMENT(persists = true, teachesPace = true, recordsReadingTime = true),
     LISTENING_CAPTURE(persists = true, teachesPace = false, recordsReadingTime = false),
+    AUDIO_BOOKMARK(persists = true, teachesPace = false, recordsReadingTime = false),
     LOCAL_JUMP(persists = true, teachesPace = false, recordsReadingTime = false),
     REMOTE_ADOPTION(persists = false, teachesPace = false, recordsReadingTime = false),
     PREFERENCE_REFLOW(persists = false, teachesPace = false, recordsReadingTime = false),
@@ -22,6 +23,10 @@ enum class NavigatorPositionEvent(
      * reopened, before restoration has landed.
      */
     OPENING_RESTORATION(persists = false, teachesPace = false, recordsReadingTime = false),
+    ;
+
+    internal val localJump get() = this == LOCAL_JUMP || this == AUDIO_BOOKMARK
+    internal val retargetsNarration get() = this == READER_MOVEMENT || this == LOCAL_JUMP
 }
 
 /**
@@ -78,7 +83,7 @@ fun classifyNavigatorEmission(
     },
     markerSurvives = requested != null && suppressed && !landed,
     holdForPause = if (suppressed) {
-        landed && requested == NavigatorPositionEvent.LOCAL_JUMP
+        landed && requested?.localJump == true
     } else {
         requested?.persists ?: !reflowActive
     },

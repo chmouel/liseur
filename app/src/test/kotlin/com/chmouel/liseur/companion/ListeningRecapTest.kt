@@ -32,6 +32,15 @@ class ListeningRecapTest {
     }
 
     @Test
+    fun `a repeated overlay fragment only contributes its text once`() = runTest {
+        val cue = AudioPassage("one", "Mira returns.", 0, 13, 0, 100, 0.1, fragment = "a")
+        val timeline = Timeline.overlay(listOf(cue, cue.copy(begin = 100, finish = 200)), listOf("one"))
+        val recap = ListeningRecap.recording(timeline, listOf(0L), 300, 12000)
+        recap.summarize(0, chat, CompanionDetail.NORMAL)
+        assertEquals(CompanionPrompt.block("P1", ChapterRange(0, 0), "Mira returns."), sent.single())
+    }
+
+    @Test
     fun `a recording uses only completed cues within the audio chapter even in silence`() = runTest {
         fun cue(text: String, begin: Long, finish: Long) =
             AudioPassage("private.xhtml", text, begin.toInt(), begin.toInt() + text.length, begin, finish, 0.1)

@@ -554,7 +554,11 @@ abstract class ReadingProgressDao {
     ) {
         val savedStatus = if (resumesReading) {
             clearUnreadOverride(bookUrl)
-            readingStatusFor(progression, FinishedOverride.fromStored(overrideFor(bookUrl))).wireName
+            readingStatusFor(
+                progression,
+                FinishedOverride.fromStored(overrideFor(bookUrl)),
+                partialCoverage = NarrativeCoverage.fromWire(peakCoverage) == NarrativeCoverage.PARTIAL,
+            ).wireName
         } else status
         val updated =
             updateLocal(

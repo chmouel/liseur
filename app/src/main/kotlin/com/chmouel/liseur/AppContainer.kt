@@ -1321,7 +1321,7 @@ class AppContainer(
                 }
                 try {
                     val recording = publication.embeddedNarration(
-                        book, rows, bookFingerprints, overlayCache, appContext.getString(R.string.audio_included),
+                        book, rows, bookFingerprints, handle, overlayCache, appContext.getString(R.string.audio_included),
                     ) { emit(NarrationOptions(OverlayState.PREPARING)) }
                     if (recording == null) emit(NarrationOptions(OverlayState.ABSENT))
                     else emit(NarrationOptions(OverlayState.READY, listOf(recording)))
