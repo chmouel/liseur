@@ -13,6 +13,7 @@ data class AudioPassage(
     val finish: Long,
     val progression: Double,
     val words: List<AudioWord> = emptyList(),
+    val fragment: String? = null,
 ) {
     val path = requireNotNull(ResourceAddress.canonicalPath(href))
 
@@ -39,7 +40,14 @@ private fun <T> List<T>.floor(value: Long, key: (T) -> Long): Int {
 
 data class AudioTarget(val time: Long, val nextOnly: Boolean = false)
 
-class Timeline(val passages: List<AudioPassage>) {
+class Timeline private constructor(val passages: List<AudioPassage>, private val spine: List<String>?) {
+    constructor(passages: List<AudioPassage>) : this(passages, null)
+
+    internal companion object {
+        fun overlay(passages: List<AudioPassage>, spine: List<String>) = Timeline(passages, spine.mapNotNull(ResourceAddress::canonicalPath))
+    }
+
+    val embedded get() = spine != null
     private val chapters = passages.groupBy { it.path }
 
     init {
@@ -48,7 +56,10 @@ class Timeline(val passages: List<AudioPassage>) {
         for (cue in passages) {
             val prior = previous
             require(prior == null || prior.finish <= cue.begin)
-            if (prior?.path == cue.path) require(prior.end <= cue.start) else require(seen.add(cue.path))
+            if (!embedded) {
+                require(cue.fragment == null)
+                if (prior?.path == cue.path) require(prior.end <= cue.start) else require(seen.add(cue.path))
+            }
             previous = cue
         }
     }
@@ -74,7 +85,20 @@ class Timeline(val passages: List<AudioPassage>) {
         return cue.words.getOrNull(word)?.finish?.takeIf { it > ms } ?: cue.words.getOrNull(word + 1)?.begin ?: cue.finish
     }
 
-    fun target(href: String, start: Int, lastVisible: Int): AudioTarget? {
+    fun target(href: String, start: Int, lastVisible: Int, current: Long? = null): AudioTarget? {
+        if (spine != null) {
+            val path = ResourceAddress.canonicalPath(href) ?: return null
+            val chapter = chapters[path].orEmpty()
+            val offset = chapter.filter { it.end > start }.minOfOrNull { maxOf(it.start, start) }
+            if (offset != null) {
+                val matches = chapter.filter { offset in it.start until it.end }
+                val cue = matches.firstOrNull { current == null || it.finish > current } ?: matches.first()
+                return AudioTarget(cue.begin, offset > lastVisible)
+            }
+            val index = spine.indexOf(path).takeIf { it >= 0 } ?: return null
+            val next = spine.drop(index + 1).firstNotNullOfOrNull { chapters[it]?.firstOrNull() }
+            return next?.let { AudioTarget(it.begin, nextOnly = true) }
+        }
         val chapter = chapters[ResourceAddress.canonicalPath(href)] ?: return null
         val i = chapter.floor(start.toLong()) { it.start.toLong() }
         val cue = chapter.getOrNull(i)

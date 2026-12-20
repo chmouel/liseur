@@ -1,0 +1,45 @@
+package com.chmouel.liseur.audiobook
+
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
+import org.jsoup.parser.Parser
+import org.jsoup.select.NodeVisitor
+
+/** Raw UTF-16 offsets match Range.toString() in the reader, including whitespace and notes. */
+internal class OverlayText(bytes: ByteArray) {
+    private val text = StringBuilder()
+    private val ranges = mutableMapOf<String, IntRange>()
+
+    init {
+        val document = Jsoup.parse(bytes.inputStream(), null, "", Parser.xmlParser())
+        val active = mutableMapOf<String, Element>()
+        val body = document.getAllElements().firstOrNull { it.tagName().substringAfter(':') == "body" }
+        body?.traverse(object : NodeVisitor {
+            override fun head(node: Node, depth: Int) {
+                if (node is TextNode) text.append(node.wholeText.replace("\r\n", "\n").replace('\r', '\n'))
+                if (node is Element && node.id().isNotEmpty() && node.id() !in ranges) {
+                    active[node.id()] = node
+                    ranges[node.id()] = text.length..text.length
+                }
+            }
+
+            override fun tail(node: Node, depth: Int) {
+                if (node is Element && active[node.id()] === node) {
+                    active.remove(node.id())
+                    ranges[node.id()] = ranges.getValue(node.id()).first until text.length
+                }
+            }
+        })
+    }
+
+    fun passage(cue: OverlayCue, href: String): AudioPassage? {
+        val id = cue.target?.fragment ?: return null
+        val range = ranges[id] ?: return null
+        val quote = text.substring(range)
+        if (quote.isBlank()) return null
+        return AudioPassage(href, quote, range.first, range.last + 1, cue.begin, cue.finish,
+            range.first.toDouble() / text.length, fragment = id)
+    }
+}
