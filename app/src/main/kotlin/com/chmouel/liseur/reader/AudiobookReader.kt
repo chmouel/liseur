@@ -134,7 +134,7 @@ internal class AudioDocument(private val nav: EpubNavigatorFragment) {
 
     private fun AudioPassage.args(word: AudioWord?): String {
         val span = word?.takeIf { it.start >= start && it.end <= end }?.let { "[${it.start},${it.end}]" } ?: "null"
-        return "$start,$end,${JSONObject.quote(quote)},$span"
+        return "$start,$end,${JSONObject.quote(quote)},$span,${JSONObject.quote(fragment ?: "")}"
     }
 
     suspend fun visible(cue: AudioPassage, word: AudioWord?) =
@@ -184,7 +184,7 @@ internal class AudioDocument(private val nav: EpubNavigatorFragment) {
         val href = nav.currentLocator.value.href.toString()
         val raw = call(href, if (selected) "'selection'" else "'page'") ?: return null
         val offsets = JSONArray(raw)
-        return AudioViewport(href, offsets.getInt(0), offsets.getInt(1))
+        return AudioViewport(href, offsets.getInt(0), offsets.getInt(1), offsets.optInt(2), offsets.optInt(3))
     }
 
     companion object {
@@ -192,7 +192,7 @@ internal class AudioDocument(private val nav: EpubNavigatorFragment) {
     }
 }
 
-internal data class AudioViewport(val href: String, val first: Int, val last: Int)
+internal data class AudioViewport(val href: String, val first: Int, val last: Int, val rawFirst: Int = first, val rawLast: Int = last)
 
 @Composable
 internal fun AudioHighlights(
@@ -491,7 +491,9 @@ private fun NarrationSheet(
                                 )
                                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
                             }
-                            else -> RecordingStarts(recording, ready, viewport, reading.resumeTime(recording), onPlay)
+                            else -> RecordingStarts(recording, ready, viewport, reading.resumeTime(recording),
+                                reading.feature.session.value?.audiobook?.takeIf { it.recording.checkpointKey == recording.checkpointKey }?.position?.value,
+                                onPlay)
                         }
                     }
                     HorizontalDivider()
@@ -526,9 +528,13 @@ private fun RecordingStarts(
     timeline: Timeline,
     viewport: AudioViewport?,
     resume: Long?,
+    current: Long?,
     onPlay: (AudioStart) -> Unit,
 ) {
-    val target = viewport?.let { timeline.target(it.href, it.first, it.last) }
+    val target = viewport?.let {
+        if (timeline.embedded) timeline.target(it.href, it.rawFirst, it.rawLast, current)
+        else timeline.target(it.href, it.first, it.last)
+    }
     if (timeline.passages.isEmpty()) {
         Text(stringResource(R.string.audiobook_no_map), style = MaterialTheme.typography.bodySmall)
     }

@@ -117,11 +117,17 @@
         }
       }
     }
-    return first < 0 ? null : [first, last];
+    if (first < 0) return null;
+    const prefix = document.createRange();
+    prefix.selectNodeContents(document.body);
+    function offset(p, extra) {
+      prefix.setEnd(p.node, p.i + extra);
+      return prefix.toString().length;
+    }
+    return [first, last, offset(points[first].first, 0), offset(points[last].last, 1) - 1];
   }
 
-  function anchor(start, end) {
-    const p = points[start].first;
+  function anchor(start, end, p = points[start].first) {
     let el = p.node.parentElement;
     while (el && el !== document.body && !blocks.has(el.localName)) el = el.parentElement;
     if (!el) return null;
@@ -156,7 +162,7 @@
   observer.observe(document.body, { childList: true, subtree: true, characterData: true,
     attributes: true, attributeFilter: ["hidden", "aria-hidden", "epub:type"] });
 
-  window.liseurAudio = (action, start, end, quote, word) => {
+  window.liseurAudio = (action, start, end, quote, word, fragment) => {
     if (action === "clear") { clear(); return; }
     // Before any reindex, which forgets the painted passage: a mark left on
     // screen while paused must still answer after the page has mutated.
@@ -167,20 +173,34 @@
       if (!vw || !vh) return false;
       const fx = start, fy = end;
       const px = fx * vw, py = fy * vh, slop = 8;
-      return ranges(painted.start, painted.end).some(r =>
+      return (painted.ranges || ranges(painted.start, painted.end)).some(r =>
         Array.from(r.getClientRects()).some(b =>
           b.width > 0 && b.height > 0 && b.right > 0 && b.bottom > 0 && b.left < vw && b.top < vh &&
           px >= b.left - slop && px <= b.right + slop && py >= b.top - slop && py <= b.bottom + slop));
     }
     if (dirty) index();
     if (action === "page" || action === "selection") return viewport(action === "selection");
-    if (text.slice(start, end) !== quote || !points[start] || !points[start].first) {
-      clear();
-      return null;
-    }
     const focus = word ? word[0] : start;
-    if (action === "anchor") return anchor(focus, end);
-    if (action === "visible") return visible(range(points[focus].first, points[focus].last));
+    let first, marks;
+    if (fragment) {
+      const element = document.getElementById(fragment);
+      if (!element || !element.textContent.trim()) { clear(); return null; }
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode()) && !node.data.trim()) {}
+      if (!node) { clear(); return null; }
+      first = { node, i: node.data.search(/\S/) };
+      const mark = document.createRange();
+      mark.selectNodeContents(element);
+      marks = [mark];
+    } else {
+      if (text.slice(start, end) !== quote || !points[start]?.first) { clear(); return null; }
+      first = points[focus].first;
+    }
+    if (action === "anchor") return anchor(focus, end, first);
+    const width = fragment && first.node.data.codePointAt(first.i) > 0xffff ? 2 : 1;
+    const inView = visible(range(first, fragment ? { node: first.node, i: first.i + width - 1 } : points[focus].last));
+    if (action === "visible") return inView;
     if (window.CSS && CSS.highlights && window.Highlight) {
       if (!style) {
         style = document.createElement("style");
@@ -188,9 +208,10 @@
           "::highlight(liseur-word){background:rgba(245,146,0,.72)}";
         document.head.appendChild(style);
       }
-      if (!painted || painted.start !== start || painted.end !== end) {
-        CSS.highlights.set("liseur-passage", new Highlight(...ranges(start, end)));
-        painted = { start, end };
+      if (fragment || !painted || painted.start !== start || painted.end !== end) {
+        if (!marks) marks = ranges(start, end);
+        CSS.highlights.set("liseur-passage", new Highlight(...marks));
+        painted = { start, end, ranges: marks };
       }
       CSS.highlights.delete("liseur-word");
       if (word) {
@@ -206,14 +227,15 @@
       layer.style.cssText = "position:absolute;top:0;left:0;pointer-events:none;width:0;height:0";
       document.body.appendChild(layer);
       const origin = layer.getBoundingClientRect();
-      for (const r of ranges(start, end)) for (const b of r.getClientRects()) {
+      if (!marks) marks = ranges(start, end);
+      for (const r of marks) for (const b of r.getClientRects()) {
         const box = document.createElement("span");
         box.style.cssText = "position:absolute;background:rgba(255,185,20,.32);left:" + (b.left-origin.left) +
           "px;top:" + (b.top-origin.top) + "px;width:" + b.width + "px;height:" + b.height + "px";
         layer.appendChild(box);
       }
-      painted = { start, end };
+      painted = { start, end, ranges: marks };
     }
-    return visible(range(points[focus].first, points[focus].last));
+    return inView;
   };
 })();

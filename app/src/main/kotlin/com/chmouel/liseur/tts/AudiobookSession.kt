@@ -128,7 +128,7 @@ internal class AudiobookSession(
             val locator = if (cue != null && link != null) {
                 Locator(
                     href = link.url(), mediaType = link.mediaType ?: MediaType.XHTML,
-                    locations = Locator.Locations(progression = cue.progression),
+                    locations = Locator.Locations(progression = cue.progression, fragments = listOfNotNull(cue.fragment)),
                     text = Locator.Text(highlight = cue.quote),
                 )
             } else null
