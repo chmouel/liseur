@@ -84,6 +84,7 @@ import com.chmouel.liseur.audiobook.ListeningRange
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.readaloud.ListeningPlayerState
+import com.chmouel.liseur.readaloud.MiniTimeMode
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.chrome.ChromeCard
 import com.chmouel.liseur.ui.LocalEInk
@@ -129,8 +130,10 @@ internal fun ListeningPlayer(
     if (mode.collapsed) {
         ChromeCard(theme, modifier = modifier) {
             MiniPlayer(
+                feature = feature,
                 session = session,
                 here = here,
+                player = player,
                 title = title,
                 book = book,
                 theme = theme,
@@ -523,8 +526,10 @@ private fun Artwork(book: Book?, width: Dp) {
 
 @Composable
 private fun MiniPlayer(
+    feature: SpeechReadAloud,
     session: NarrationSession,
     here: ReadAloudUi,
+    player: ListeningPlayerState,
     title: String,
     book: Book?,
     theme: ReaderTheme,
@@ -533,15 +538,55 @@ private fun MiniPlayer(
     controls: @Composable () -> Unit,
 ) {
     val audio = here.audiobook
-    val (subtitle, fraction) = if (audio != null) {
+    val subtitle: String
+    val subtitleA11y: String?
+    val fraction: Float
+    var cycleTime: (() -> Unit)? = null
+    if (audio != null) {
+        val speed by feature.speed.collectAsStateWithLifecycle()
         val position by audio.position.collectAsStateWithLifecycle()
         val starts = audio.recording.chapterStarts
-        val range = ListeningRange.chapter(starts, audio.recording.tracks.duration, position)
-        val chapter = if (starts.size > 1) {
-            stringResource(R.string.scrubber_chapter_of, starts.binarySearch(range.start) + 1, starts.size)
-        } else stringResource(R.string.audiobook)
-        val elapsed = DateUtils.formatElapsedTime((position - range.start) / 1000)
-        "$chapter · $elapsed" to range.fraction(position)
+        val hasChapters = starts.size > 1
+        val mode = player.presentation.miniTimeMode.effective(hasChapters)
+        val chapterRange = ListeningRange.chapter(starts, audio.recording.tracks.duration, position)
+        val bookRange = ListeningRange(0, audio.recording.tracks.duration)
+        val activeRange = if (mode.isBook) bookRange else chapterRange
+        val chapterLabel = if (hasChapters) {
+            stringResource(R.string.scrubber_chapter_of, starts.binarySearch(chapterRange.start) + 1, starts.size)
+        } else {
+            stringResource(R.string.audiobook)
+        }
+        val scopeLabel = if (mode.isBook) stringResource(R.string.audio_range_book) else chapterLabel
+        val timeText: String
+        when (mode) {
+            MiniTimeMode.RemainingChapter -> {
+                val left = DateUtils.formatElapsedTime(chapterRange.secondsLeft(position, speed))
+                timeText = "−$left"
+                subtitleA11y = if (hasChapters) {
+                    "$chapterLabel, ${stringResource(R.string.footer_left_in_chapter, left)}"
+                } else {
+                    "$chapterLabel, ${stringResource(R.string.footer_left_in_book, left)}"
+                }
+            }
+            MiniTimeMode.ElapsedChapter -> {
+                val elapsed = DateUtils.formatElapsedTime(chapterRange.elapsedSeconds(position))
+                timeText = elapsed
+                subtitleA11y = "$chapterLabel, ${stringResource(R.string.audiobook_elapsed, elapsed)}"
+            }
+            MiniTimeMode.RemainingBook -> {
+                val left = DateUtils.formatElapsedTime(bookRange.secondsLeft(position, speed))
+                timeText = "−$left"
+                subtitleA11y = stringResource(R.string.footer_left_in_book, left)
+            }
+            MiniTimeMode.ElapsedBook -> {
+                val elapsed = DateUtils.formatElapsedTime(bookRange.elapsedSeconds(position))
+                timeText = elapsed
+                subtitleA11y = "$scopeLabel, ${stringResource(R.string.audiobook_elapsed, elapsed)}"
+            }
+        }
+        subtitle = "$scopeLabel · $timeText"
+        fraction = activeRange.fraction(position)
+        cycleTime = { player.presentation = player.presentation.copy(miniTimeMode = mode.next(hasChapters)) }
     } else {
         val order = session.handle.publication.readingOrder
         val current = here.utterance?.let { order.indexOfFirstWithHref(it.href) }?.takeIf { it >= 0 }
@@ -550,7 +595,9 @@ private fun MiniPlayer(
         } else null
         val progression = (here.utterance?.locations?.progression?.toFloat() ?: 0f).coerceIn(0f, 1f)
         val percent = stringResource(R.string.footer_percent, (progression * 100).toInt())
-        listOfNotNull(section, percent).joinToString(" · ") to progression
+        subtitle = listOfNotNull(section, percent).joinToString(" · ")
+        subtitleA11y = null
+        fraction = progression
     }
     val expand = stringResource(R.string.audiobook_expand)
     var choosingChapter by remember(session) { mutableStateOf(false) }
@@ -579,7 +626,32 @@ private fun MiniPlayer(
         ) else Modifier
         Column(Modifier.weight(1f).then(chapterPress), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val subtitleModifier = if (cycleTime != null && subtitleA11y != null) {
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.audiobook_cycle_time),
+                        onClick = cycleTime,
+                        onLongClickLabel = if (here.chapters) stringResource(R.string.go_to_chapters) else null,
+                        onLongClick = if (here.chapters) {
+                            { choosingChapter = true }
+                        } else {
+                            null
+                        },
+                    )
+                    .padding(vertical = 2.dp)
+                    .clearAndSetSemantics { contentDescription = subtitleA11y }
+            } else {
+                Modifier
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = subtitleModifier,
+            )
             val ink = LocalContentColor.current
             LinearProgressIndicator(
                 progress = { fraction },
@@ -607,7 +679,7 @@ private fun AudiobookScrubber(playback: AudioPlayback, speed: Float, full: Boole
     val range = dragRange ?: if (whole) book else ListeningRange.chapter(starts, duration, position)
     val fraction = dragging ?: range.fraction(position)
     val preview = dragging?.let(range::time) ?: position.coerceIn(range.start, range.end)
-    val elapsed = DateUtils.formatElapsedTime((preview - range.start) / 1000)
+    val elapsed = DateUtils.formatElapsedTime(range.elapsedSeconds(preview))
     val left = DateUtils.formatElapsedTime(range.secondsLeft(preview, speed))
     val remaining = stringResource(if (whole) R.string.footer_left_in_book else R.string.footer_left_in_chapter, left)
     val style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum")

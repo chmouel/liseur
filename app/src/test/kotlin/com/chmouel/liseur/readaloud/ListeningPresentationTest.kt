@@ -49,4 +49,45 @@ class ListeningPresentationTest {
         restored.expand(listenOnly = false) {}
         assertFalse(restored.presentation.fullScreen)
     }
+
+    @Test
+    fun `mini time mode cycles all modes with chapters and only chapter modes without`() {
+        assertEquals(MiniTimeMode.ElapsedChapter, MiniTimeMode.RemainingChapter.next(hasChapters = true))
+        assertEquals(MiniTimeMode.RemainingBook, MiniTimeMode.ElapsedChapter.next(hasChapters = true))
+        assertEquals(MiniTimeMode.ElapsedBook, MiniTimeMode.RemainingBook.next(hasChapters = true))
+        assertEquals(MiniTimeMode.RemainingChapter, MiniTimeMode.ElapsedBook.next(hasChapters = true))
+
+        assertEquals(MiniTimeMode.ElapsedChapter, MiniTimeMode.RemainingChapter.next(hasChapters = false))
+        assertEquals(MiniTimeMode.RemainingChapter, MiniTimeMode.ElapsedChapter.next(hasChapters = false))
+        assertEquals(MiniTimeMode.ElapsedChapter, MiniTimeMode.RemainingBook.next(hasChapters = false))
+        assertEquals(MiniTimeMode.RemainingChapter, MiniTimeMode.ElapsedBook.next(hasChapters = false))
+    }
+
+    @Test
+    fun `mini time mode effective normalizes book modes when there are no chapters`() {
+        for (mode in MiniTimeMode.entries) {
+            assertEquals(mode, mode.effective(hasChapters = true))
+        }
+        assertEquals(MiniTimeMode.RemainingChapter, MiniTimeMode.RemainingChapter.effective(hasChapters = false))
+        assertEquals(MiniTimeMode.ElapsedChapter, MiniTimeMode.ElapsedChapter.effective(hasChapters = false))
+        assertEquals(MiniTimeMode.RemainingChapter, MiniTimeMode.RemainingBook.effective(hasChapters = false))
+        assertEquals(MiniTimeMode.ElapsedChapter, MiniTimeMode.ElapsedBook.effective(hasChapters = false))
+
+        assertFalse(MiniTimeMode.RemainingChapter.isBook)
+        assertFalse(MiniTimeMode.ElapsedChapter.isBook)
+        assertTrue(MiniTimeMode.RemainingBook.isBook)
+        assertTrue(MiniTimeMode.ElapsedBook.isBook)
+    }
+
+    @Test
+    fun `mini time mode survives collapse and expand within a session`() = runTest {
+        val player = ListeningPlayerState()
+        player.presentation = player.presentation.copy(miniTimeMode = MiniTimeMode.RemainingBook)
+        player.collapse()
+        assertEquals(MiniTimeMode.RemainingBook, player.presentation.miniTimeMode)
+        player.expand(listenOnly = true) {}
+        assertEquals(MiniTimeMode.RemainingBook, player.presentation.miniTimeMode)
+        player.collapse()
+        assertEquals(MiniTimeMode.RemainingBook, player.presentation.miniTimeMode)
+    }
 }

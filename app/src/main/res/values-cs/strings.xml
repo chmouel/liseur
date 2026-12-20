@@ -1678,6 +1678,8 @@
     <string name="audiobook_listen_only">Jen poslouchat</string>
     <string name="audiobook_collapse">Sbalit přehrávač</string>
     <string name="audiobook_expand">Rozbalit přehrávač</string>
+    <string name="audiobook_cycle_time">Změnit zobrazení času</string>
+    <string name="audiobook_elapsed">uplynulo %s</string>
     <string name="audiobook_chapter">Kapitola audioknihy %1$d z %2$d</string>
     <string name="audiobook_no_match">Zde není odpovídající text. Při čtení můžete dál poslouchat.</string>
     <string name="audiobook_play">Přehrát audioknihu</string>

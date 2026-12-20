@@ -1570,6 +1570,8 @@
     <string name="audiobook_listen_only">Só ouvir</string>
     <string name="audiobook_collapse">Recolher player</string>
     <string name="audiobook_expand">Expandir player</string>
+    <string name="audiobook_cycle_time">Alterar exibição do tempo</string>
+    <string name="audiobook_elapsed">%s decorrido</string>
     <string name="audiobook_chapter">Capítulo de áudio %1$d de %2$d</string>
     <string name="audiobook_no_match">Não há texto correspondente aqui. Você pode continuar ouvindo enquanto lê.</string>
     <string name="audiobook_play">Reproduzir audiolivro</string>

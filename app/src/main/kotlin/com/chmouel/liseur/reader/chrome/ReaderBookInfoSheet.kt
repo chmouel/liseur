@@ -3,8 +3,8 @@ package com.chmouel.liseur.reader.chrome
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +46,7 @@ import androidx.core.text.HtmlCompat
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.reader.progress.BookScreenEstimate
+import com.chmouel.liseur.reader.progress.FooterPages
 import com.chmouel.liseur.reader.progress.ReaderProgress
 import com.chmouel.liseur.reader.progress.SectionScreens
 import com.chmouel.liseur.reader.progress.footerPages
@@ -148,61 +151,11 @@ internal fun ReaderBookInfoSheet(
             }
 
             if (progress != null) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.book_details_reading_progress),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            val progressSummary = if (pages != null) {
-                                val pageLabel = if (pages.exact) {
-                                    stringResource(R.string.footer_page, pages.page, pages.pages)
-                                } else {
-                                    stringResource(R.string.footer_page_about, pages.page, pages.pages)
-                                }
-                                "${stringResource(R.string.reading_stats_progress, progress.percent)} · $pageLabel"
-                            } else {
-                                stringResource(R.string.reading_stats_progress, progress.percent)
-                            }
-                            Text(
-                                text = progressSummary,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { progress.totalProgression.coerceIn(0f, 1f) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape),
-                            trackColor = if (eInk) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
-                            gapSize = 0.dp,
-                            drawStopIndicator = {},
-                        )
-                        progress.chapterTitle?.takeIf { it.isNotBlank() }?.let { chapter ->
-                            Text(
-                                text = chapter,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                ReaderProgressCard(
+                    progress = progress,
+                    pages = pages,
+                    eInk = eInk,
+                )
             }
 
             if (publishers != null || languages != null) {
@@ -254,6 +207,97 @@ internal fun ReaderBookInfoSheet(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderProgressCard(
+    progress: ReaderProgress,
+    pages: FooterPages?,
+    eInk: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val headingA11y = stringResource(R.string.book_details_reading_progress)
+    val percentA11y = stringResource(R.string.reading_stats_progress, progress.percent)
+    val pageA11y = pages?.let {
+        stringResource(
+            if (it.exact) R.string.footer_page else R.string.footer_page_about,
+            it.page,
+            it.pages,
+        )
+    }
+    val progressA11y = if (pageA11y != null) {
+        "$headingA11y, $percentA11y, $pageA11y"
+    } else {
+        "$headingA11y, $percentA11y"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics {
+                        contentDescription = progressA11y
+                    },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    text = stringResource(R.string.footer_percent, progress.percent),
+                    modifier = Modifier.padding(end = 8.dp),
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+                if (pages != null) {
+                    Text(
+                        text = stringResource(
+                            if (pages.exact) R.string.footer_page_compact else R.string.footer_screen_compact,
+                            pages.page,
+                            pages.pages,
+                        ),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            LinearProgressIndicator(
+                progress = { progress.totalProgression.coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape)
+                    .clearAndSetSemantics {},
+                trackColor = if (eInk) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
+                gapSize = 0.dp,
+                drawStopIndicator = {},
+            )
+            progress.chapterTitle?.takeIf { it.isNotBlank() }?.let { chapter ->
+                Text(
+                    text = chapter,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

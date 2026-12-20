@@ -1520,6 +1520,8 @@
     <string name="audiobook_listen_only">Solo ascolto</string>
     <string name="audiobook_collapse">Riduci lettore</string>
     <string name="audiobook_expand">Espandi lettore</string>
+    <string name="audiobook_cycle_time">Cambia visualizzazione del tempo</string>
+    <string name="audiobook_elapsed">%s trascorsi</string>
     <string name="audiobook_chapter">Capitolo audio %1$d di %2$d</string>
     <string name="audiobook_no_match">Nessun testo corrispondente qui. Puoi continuare ad ascoltare mentre leggi.</string>
     <string name="audiobook_play">Riproduci audiolibro</string>

@@ -10,6 +10,8 @@ internal data class ListeningRange(val start: Long, val end: Long) {
 
     fun time(fraction: Float): Long = start + ((end - start) * fraction.coerceIn(0f, 1f).toDouble()).roundToLong()
 
+    fun elapsedSeconds(time: Long): Long = (time.coerceIn(start, end) - start) / 1000
+
     fun secondsLeft(time: Long, speed: Float): Long {
         // A 1.3x second is exactly 1300 ms. Float error before ceil would add a second.
         val mediaMsPerSecond = (1000 * speed).roundToInt()
