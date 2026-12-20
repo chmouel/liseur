@@ -43,6 +43,23 @@ class OverlayScheduleTest {
         assertTrue(schedule.partial)
     }
 
+    @Test fun transientProbeFailureChangesCheckpointAndBookmarkIdentity() = runBlocking {
+        val xml = ("<body>" + par("b#one", "").replace("shared.mp3", "a.mp3") +
+            par("b#two", "") + "</body>").toByteArray()
+        suspend fun key(firstDuration: Long): String {
+            val schedule = requireNotNull(compileOverlays(mapOf("b" to "mo/a"), { xml }, {
+                if (it == "mo/a.mp3") {
+                    if (firstDuration == 0L) error("unavailable")
+                    firstDuration
+                } else 1_000_000L
+            }))
+            return overlayKey("book", "edition", schedule.cues)
+        }
+        assertNotEquals(key(0), key(1000000))
+        assertNotEquals(key(1000000), key(2000000))
+        assertEquals(key(1000000), key(1000000))
+    }
+
     @Test fun clocks() {
         assertEquals(3600000000L, overlayTimeUs("1h"))
         assertEquals(24500000L, overlayTimeUs("0:00:24.500"))

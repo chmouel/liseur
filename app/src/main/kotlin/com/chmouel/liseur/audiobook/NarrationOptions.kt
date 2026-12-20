@@ -10,5 +10,5 @@ data class NarrationOptions(
     val remotePending: Boolean = false,
 ) {
     val pending get() = state == OverlayState.CHECKING || state == OverlayState.PREPARING ||
-        (remotePending && recordings.isEmpty() && state == OverlayState.ABSENT)
+        (remotePending && recordings.isEmpty())
 }

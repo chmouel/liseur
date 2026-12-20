@@ -21,8 +21,12 @@ class AudioPlaybackTest {
     private val position = MutableStateFlow(12_000L)
     private val seeks = mutableListOf<Long>()
 
-    private fun playback(mapped: Boolean, play: Boolean = true, aligned: Boolean = mapped): AudioPlayback {
-        val timeline = Timeline(if (mapped) listOf(cue) else emptyList())
+    private fun playback(
+        mapped: Boolean,
+        play: Boolean = true,
+        aligned: Boolean = mapped,
+        timeline: Timeline = Timeline(if (mapped) listOf(cue) else emptyList()),
+    ): AudioPlayback {
         val recording = Recording(
             title = "Book", sourceLabel = "Local", tracks = AudioTracks(listOf(0L), 60_000),
             chapters = listOf(0L, 15_000L, 40_000L), checkpointKey = "key", snapshot = "snapshot",
@@ -34,6 +38,20 @@ class AudioPlaybackTest {
             start, position, MutableStateFlow(timeline.at(position.value)), MutableStateFlow(null),
             MutableStateFlow(0L), seeks::add, {},
         )
+    }
+
+    @Test
+    fun `returning to the paused voice cancels the next page seek`() {
+        val next = cue.copy(href = "next", begin = 30000, finish = 40000, fragment = "next")
+        val timeline = Timeline.overlay(listOf(cue, next), listOf("chapter.xhtml", "next"))
+        val audio = playback(mapped = true, play = false, timeline = timeline)
+        audio.movedWhilePaused("next", 0, 3)
+        assertEquals(30000L, audio.pausedTarget)
+        val revision = audio.pausedMoveRevision
+        audio.clearPausedTarget()
+        assertEquals(null, audio.pausedTarget)
+        assertTrue(revision != audio.pausedMoveRevision)
+        assertEquals(12000L, audio.position.value)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.chmouel.liseur.reader
 
 import android.os.SystemClock
+import com.chmouel.liseur.audiobook.AudioEdition
 import com.chmouel.liseur.data.bookorbit.BookOrbitPullOffer
 import com.chmouel.liseur.reader.progress.BookPositions
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
@@ -32,6 +33,16 @@ class OpenBookHandle internal constructor(
     private var closed = false
     private val closings = mutableListOf<() -> Unit>()
     private val positionsLock = Mutex()
+    private val fingerprintLock = Mutex()
+    private var fingerprint: Pair<AudioEdition, String>? = null
+
+    // A provider can reuse a URI and modification time. Recheck on the next open.
+    internal suspend fun overlayFingerprint(edition: AudioEdition, identify: suspend () -> String): String =
+        fingerprintLock.withLock {
+            fingerprint?.takeIf { it.first == edition }?.second
+                ?: identify().also { fingerprint = edition to it }
+        }
+
     private val precedingByLanguage = mutableMapOf<String?, PrecedingText>()
 
     /** The book's facts by resource path, computed once across all holders. */

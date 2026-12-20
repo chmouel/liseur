@@ -25,6 +25,9 @@ class AudioPlayback(
     var recording = start.recording
         private set
 
+    internal var pausedMoveRevision = 0L
+        private set
+
     internal var pausedTarget: Long? = null
         private set
 
@@ -35,6 +38,8 @@ class AudioPlayback(
     }
 
     internal fun clearPausedTarget() {
+        // A viewport lookup started before an exact seek or return must not undo it.
+        pausedMoveRevision++
         pausedTarget = null
     }
 

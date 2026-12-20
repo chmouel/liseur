@@ -1168,15 +1168,15 @@ internal fun ReaderScreen(
         expectedNative: Locator? = null,
         stillWanted: () -> Boolean = { true },
     ): Boolean {
-        val candidate = if (event.persists) candidateFor(nav, locator, expectedNative) else null
         val paused = readAloudFeature.session.value?.takeIf {
-            it.bookId == readAloud?.bookId && !it.playing && event.persists &&
-                event != NavigatorPositionEvent.LISTENING_CAPTURE
+            it.bookId == readAloud?.bookId && !it.playing && event.retargetsNarration
         }?.audiobook?.takeIf { it.recording.source == com.chmouel.liseur.data.remote.RecordingSource.EMBEDDED }
+        val revision = paused?.pausedMoveRevision
+        val candidate = if (event.persists) candidateFor(nav, locator, expectedNative) else null
         val viewport = if (paused != null && !pageTranslated) audioDocument?.viewport(false) else null
         if (!stillWanted()) return false
         val current = readAloudFeature.session.value
-        if (paused != null && current?.audiobook === paused && !current.playing) {
+        if (paused != null && paused.pausedMoveRevision == revision && current?.audiobook === paused && !current.playing) {
             when {
                 pageTranslated -> paused.clearPausedTarget()
                 viewport == null -> paused.movedWhilePaused(locator.href.toString(), -1, -1)
@@ -1358,7 +1358,7 @@ internal fun ReaderScreen(
     suspend fun go(nav: EpubNavigatorFragment, locator: Locator, event: NavigatorPositionEvent): Boolean {
         retargetGate(locator)
         markPendingPositionEvent(event)
-        if (event != NavigatorPositionEvent.LOCAL_JUMP) appMoves++
+        if (!event.localJump) appMoves++
         val token = moves.issue(
             from = nav.currentLocator.value.restorePoint(),
             to = locator.destination(),
@@ -1758,7 +1758,7 @@ internal fun ReaderScreen(
                 if (event != NavigatorPositionEvent.PREFERENCE_REFLOW) reflowAnchor = null
                 if (listeningPlayingNow && (
                         event == NavigatorPositionEvent.READER_MOVEMENT ||
-                            event == NavigatorPositionEvent.LOCAL_JUMP
+                            event.localJump
                         )
                 ) {
                     // A locator emission can be a move issued before the
@@ -4437,7 +4437,11 @@ internal fun ReaderScreen(
                     bookId = it.bookId,
                     theme = readingThemeNow,
                     away = awayFromVoiceNow,
-                    onReturnToVoice = { onReturnToVoiceNow() },
+                    onReturnToVoice = {
+                        readAloudFeature.session.value?.takeIf { session -> session.bookId == it.bookId }
+                            ?.audiobook?.clearPausedTarget()
+                        onReturnToVoiceNow()
+                    },
                     onReadFromHere = onReadFromHereNow,
                     settlePlace = settlePlaceNow,
                     onBookmark = onBookmarkNow,

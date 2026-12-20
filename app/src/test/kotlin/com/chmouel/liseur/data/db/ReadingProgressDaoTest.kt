@@ -658,7 +658,9 @@ class ReadingProgressDaoTest {
     @Test
     fun `partial narration persists current and peak coverage until an ordinary page turn`() = runTest {
         for (at in listOf(0.98, 0.99)) {
-            dao.recordLocal(book, "{}", at, null, null, null, null, "Reading", 1000, peakCoverage = "partial")
+            dao.recordLocal(book, "{}", at, null, null, null, null, "Reading", 1000,
+                resumesReading = true, peakCoverage = "partial")
+            assertEquals("Reading", row().status)
             assertEquals("partial", row().coverage)
             assertEquals("partial", row().peakCoverage)
         }

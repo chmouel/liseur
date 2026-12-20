@@ -25,6 +25,10 @@ internal data class OverlaySchedule(
     val partial: Boolean,
 )
 
+// Limit both object count and variable-length metadata across all SMIL documents.
+private const val MAX_CUES = 150_000
+private const val MAX_REFERENCE_CHARS = 16 * 1024 * 1024
+
 private val clock = Regex("""(\d+(?:\.\d+)?)(h|min|s|ms)?""")
 
 internal fun overlayTimeUs(raw: String): Long {
@@ -72,6 +76,7 @@ internal suspend fun compileOverlays(
     var lastChapter: String? = null
     var partial = false
     var elapsedUs = 0L
+    var referenceChars = 0
     fun millis() = elapsedUs / 1000
     for (overlay in associations.values.filterNotNull().distinct()) {
         val xml = try {
@@ -123,6 +128,8 @@ internal suspend fun compileOverlays(
                 partial = true
                 continue
             }
+            referenceChars += path.length + (target?.path?.length ?: 0) + (target?.fragment?.length ?: 0)
+            if (cues.size >= MAX_CUES || referenceChars > MAX_REFERENCE_CHARS) return null
             val begin = millis()
             elapsedUs = Math.addExact(elapsedUs, clip.untilUs - clip.fromUs)
             val previous = sources.lastOrNull()
