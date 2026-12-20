@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,7 +48,6 @@ import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -72,6 +72,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -127,6 +128,7 @@ internal fun ReadAloudPlayer(
     authors: List<String>,
     onBookmark: (Locator) -> Unit,
     onRecap: ((ReadAloudUi) -> Unit)?,
+    onOpenBookInfo: () -> Unit,
     modifier: Modifier,
     cardModifier: Modifier = Modifier,
     availableHeight: Dp = windowHeight(),
@@ -305,6 +307,7 @@ internal fun ReadAloudPlayer(
                 onChooseVoice = { openVoice(false, false) },
                 onBookmark = onBookmark,
                 onRecap = recap,
+                onOpenBookInfo = onOpenBookInfo,
                 modifier = cardModifier,
             )
             Column(
@@ -338,6 +341,7 @@ internal fun ReadAloudPlayer(
                     onChooseVoice = { openVoice(false, false) },
                     onBookmark = onBookmark,
                     onRecap = recap,
+                    onOpenBookInfo = onOpenBookInfo,
                     modifier = cardModifier,
                 )
             }
@@ -379,15 +383,8 @@ internal fun SpokenBookmarkButton(session: NarrationSession?, save: (Locator) ->
 @Composable
 internal fun ListeningChapters(session: NarrationSession, here: ReadAloudUi, theme: ReaderTheme, compact: Boolean = false) {
     val starts = here.audiobook?.recording?.chapterStarts
-    val publication = session.handle.publication
-    val order = publication.readingOrder
-    val count = starts?.size ?: order.size
-    val current = if (starts != null) {
-        val time by here.audiobook.position.collectAsStateWithLifecycle()
-        starts.indexOfLast { it <= time }.coerceAtLeast(0)
-    } else {
-        here.utterance?.let { order.indexOfFirstWithHref(it.href) } ?: return
-    }
+    val count = starts?.size ?: session.handle.publication.readingOrder.size
+    val current = currentChapter(session, here) ?: return
     var choosing by remember(session) { mutableStateOf(false) }
     Row(
         if (compact) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -419,7 +416,28 @@ internal fun ListeningChapters(session: NarrationSession, here: ReadAloudUi, the
             Icon(Icons.Filled.SkipNext, stringResource(R.string.read_aloud_next_chapter))
         }
     }
-    if (choosing) Dialog(onDismissRequest = { choosing = false }) {
+    if (choosing) ChapterPicker(session, here, theme) { choosing = false }
+}
+
+@Composable
+private fun currentChapter(session: NarrationSession, here: ReadAloudUi): Int? {
+    val starts = here.audiobook?.recording?.chapterStarts
+    return if (starts != null) {
+        val time by here.audiobook.position.collectAsStateWithLifecycle()
+        starts.indexOfLast { it <= time }.coerceAtLeast(0)
+    } else {
+        here.utterance?.let { session.handle.publication.readingOrder.indexOfFirstWithHref(it.href) }
+    }
+}
+
+@Composable
+internal fun ChapterPicker(session: NarrationSession, here: ReadAloudUi, theme: ReaderTheme, onDismiss: () -> Unit) {
+    val starts = here.audiobook?.recording?.chapterStarts
+    val publication = session.handle.publication
+    val order = publication.readingOrder
+    val count = starts?.size ?: order.size
+    val current = currentChapter(session, here) ?: return
+    Dialog(onDismissRequest = onDismiss) {
         ChromeCard(theme = theme) {
             LazyColumn(
                 state = rememberLazyListState(current),
@@ -433,7 +451,7 @@ internal fun ListeningChapters(session: NarrationSession, here: ReadAloudUi, the
                     val label = title?.let { "${index + 1} · $it" }
                         ?: stringResource(R.string.whole_book_sections, index + 1, count)
                     MenuItem(label, index == current) {
-                        choosing = false
+                        onDismiss()
                         session.selectChapter(index)
                     }
                 }
@@ -459,16 +477,14 @@ internal fun PlayButton(
     theme: ReaderTheme,
     away: Boolean,
     size: Dp = 56.dp,
+    onLongClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val accent = when {
         LocalEInk.current -> theme.chromeForeground
         theme.background.luminance() < 0.4f -> ReferenceLavenderDark
         else -> ReferenceLavenderLight
     }
-    val colors = IconButtonDefaults.filledIconButtonColors(
-        containerColor = accent,
-        contentColor = theme.background,
-    )
     val eInk = LocalEInk.current
     val iconSize = size * 0.45f
     val preparing = stringResource(if (here?.audiobook != null) R.string.audiobook_loading else R.string.read_aloud_preparing)
@@ -505,13 +521,17 @@ internal fun PlayButton(
         }
         here.playing -> {
             val pause = stringResource(if (here.audiobook != null) R.string.audiobook_pause else R.string.read_aloud_pause)
-            FilledIconButton(
-                feature::pause,
-                Modifier.size(size).semantics {
+            PlayCircle(
+                onClick = feature::pause,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick,
+                accent = accent,
+                content = theme.background,
+                size = size,
+                modifier = Modifier.semantics {
                     contentDescription = pause
                     if (waitShown) stateDescription = preparing
                 },
-                colors = colors,
             ) {
                 Crossfade(waitShown, animationSpec = if (eInk) snap() else tween(), label = "play-wait") { waiting ->
                     if (waiting) {
@@ -522,12 +542,47 @@ internal fun PlayButton(
                 }
             }
         }
-        else -> FilledIconButton(feature::resume, Modifier.size(size), colors = colors) {
+        else -> PlayCircle(
+            onClick = feature::resume,
+            onLongClickLabel = onLongClickLabel,
+            onLongClick = onLongClick,
+            accent = accent,
+            content = theme.background,
+            size = size,
+        ) {
             val label = stringResource(
                 if (here.audiobook != null) R.string.audiobook_play else if (away) R.string.read_aloud_resume_listening else R.string.read_aloud_resume,
             )
             Icon(Icons.Filled.PlayArrow, label, Modifier.size(iconSize))
         }
+    }
+}
+
+@Composable
+private fun PlayCircle(
+    onClick: () -> Unit,
+    onLongClickLabel: String?,
+    onLongClick: (() -> Unit)?,
+    accent: Color,
+    content: Color,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+) {
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(accent)
+            .combinedClickable(
+                role = Role.Button,
+                onLongClickLabel = onLongClickLabel,
+                onLongClick = onLongClick,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides content, content = icon)
     }
 }
 
@@ -735,20 +790,26 @@ internal fun PlaybackMenu(feature: SpeechReadAloud) {
                 )
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            MenuItem(stringResource(R.string.read_aloud_sleep_off), timer == null) {
-                open = false
-                feature.setSleepTimer(null)
-            }
-            MenuItem(stringResource(R.string.read_aloud_sleep_end_of_chapter), timer == SleepTimer.EndOfChapter) {
-                open = false
-                feature.setSleepTimerToChapterEnd()
-            }
-            SleepTimer.CHOICES.forEach { minutes ->
-                MenuItem(pluralStringResource(R.plurals.read_aloud_sleep_minutes, minutes, minutes), (timer as? SleepTimer.Timed)?.minutes == minutes) {
-                    open = false
-                    feature.setSleepTimer(minutes)
-                }
+        SleepTimerMenu(feature, open) { open = false }
+    }
+}
+
+@Composable
+internal fun SleepTimerMenu(feature: SpeechReadAloud, expanded: Boolean, onDismiss: () -> Unit) {
+    val timer by feature.sleepTimer.collectAsStateWithLifecycle()
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        MenuItem(stringResource(R.string.read_aloud_sleep_off), timer == null) {
+            onDismiss()
+            feature.setSleepTimer(null)
+        }
+        MenuItem(stringResource(R.string.read_aloud_sleep_end_of_chapter), timer == SleepTimer.EndOfChapter) {
+            onDismiss()
+            feature.setSleepTimerToChapterEnd()
+        }
+        SleepTimer.CHOICES.forEach { minutes ->
+            MenuItem(pluralStringResource(R.plurals.read_aloud_sleep_minutes, minutes, minutes), (timer as? SleepTimer.Timed)?.minutes == minutes) {
+                onDismiss()
+                feature.setSleepTimer(minutes)
             }
         }
     }

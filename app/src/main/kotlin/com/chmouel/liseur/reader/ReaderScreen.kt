@@ -4430,6 +4430,7 @@ internal fun ReaderScreen(
                     onBookmark = onBookmarkNow,
                     onRecap = onRecapNow,
                     onChooseNarration = chooseNarrationNow,
+                    onOpenBookInfo = { sheet = ReaderSheet.BOOK_INFO },
                     modifier = modifier,
                     cardModifier = cardModifier,
                     book = bookNow,
