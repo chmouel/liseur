@@ -112,6 +112,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import com.chmouel.liseur.audiobook.OverlayCache
+import com.chmouel.liseur.audiobook.audioEdition
+import com.chmouel.liseur.audiobook.embeddedNarration
+import com.chmouel.liseur.audiobook.NarrationOptions
+import com.chmouel.liseur.audiobook.OverlayState
+import org.readium.r2.shared.util.AbsoluteUrl
+import org.readium.r2.shared.util.getOrElse
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -1291,8 +1300,48 @@ class AppContainer(
             onError = { message, error -> Log.e("reading-position", message, error) },
         )
 
+    private val overlayCache by lazy { OverlayCache(File(appContext.cacheDir, "epub-audio")) }
+
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    fun recordings(bookId: String, playback: Boolean): Flow<List<Recording>> =
+    fun recordings(bookId: String, playback: Boolean): Flow<NarrationOptions> {
+        val rows = database.bookDao().observeByUrl(bookId)
+        val local = rows.distinctUntilChangedBy { it?.audioEdition() }.flatMapLatest { book ->
+            val url = book?.openableUri()?.let { AbsoluteUrl(it) }
+                ?: return@flatMapLatest flowOf(NarrationOptions(OverlayState.ABSENT))
+            flow {
+                emit(NarrationOptions(OverlayState.CHECKING))
+                bookRemoval.awaitCleanup(bookId)
+                val handle = openBookHandles.acquire(bookId)
+                val publication = handle?.publication ?: run {
+                    val asset = assetRetriever.retrieve(url).getOrElse { error("Unavailable EPUB") }
+                    publicationOpener.open(asset, allowUserInteraction = false).getOrElse {
+                        asset.close()
+                        error("Cannot open EPUB")
+                    }
+                }
+                try {
+                    val recording = publication.embeddedNarration(
+                        book, rows, bookFingerprints, overlayCache, appContext.getString(R.string.audio_included),
+                    ) { emit(NarrationOptions(OverlayState.PREPARING)) }
+                    if (recording == null) emit(NarrationOptions(OverlayState.ABSENT))
+                    else emit(NarrationOptions(OverlayState.READY, listOf(recording)))
+                } finally {
+                    if (handle != null) handle.release() else publication.close()
+                }
+            }.catch {
+                if (it is CancellationException) throw it
+                emit(NarrationOptions(OverlayState.FAILED))
+            }
+        }
+        val remote = remoteRecordings(bookId, playback)
+            .map<List<Recording>, List<Recording>?> { it }.onStart { emit(null) }
+        return local.combine(remote) { embedded, recordings ->
+            embedded.copy(recordings = embedded.recordings + recordings.orEmpty(), remotePending = recordings == null)
+        }.flowOn(Dispatchers.IO)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun remoteRecordings(bookId: String, playback: Boolean): Flow<List<Recording>> =
         database.remoteServerDao().observe()
             .distinctUntilChangedBy { it?.let { row -> Triple(LiveIdentity.from(row), row.addedAt, row.canDownload) } }
             .combine(audioStorage.files.changes) { server, _ -> server }

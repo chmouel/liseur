@@ -1,6 +1,8 @@
 package com.chmouel.liseur.reader
 
 import androidx.compose.runtime.snapshotFlow
+import com.chmouel.liseur.audiobook.NarrationOptions
+import com.chmouel.liseur.audiobook.OverlayState
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.readaloud.ReadAloudUi
@@ -49,7 +51,7 @@ class ReaderReadAloud(
     /** Emits when read aloud is unblocked by any BookOrbit choice or catch-up. */
     val unblocked: Flow<Unit> = flowOf(Unit),
     val listeningRequest: ListeningRequest? = null,
-    val recordings: () -> Flow<List<Recording>> = { flowOf(emptyList()) },
+    val recordings: () -> Flow<NarrationOptions> = { flowOf(NarrationOptions(OverlayState.ABSENT)) },
     val restoreTime: suspend (Recording) -> Long? = { null },
     val resumeTime: (Recording) -> Long? = { null },
     val startRecording: (com.chmouel.liseur.audiobook.AudioStart) -> Unit = {},

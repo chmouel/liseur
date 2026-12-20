@@ -76,7 +76,15 @@ and footnotes open over the page instead of at the back of the book. Translate a
 passage with Android's translator or a server you add, or the whole page
 sentence by sentence.
 
-Pair an EPUB with an audiobook on liseur-sync. Download the EPUB, open it
+If your EPUB 3 includes recorded narration (Media Overlays), open
+**Read aloud** and choose **Included in EPUB**. It works offline without
+an account. Liseur highlights each passage and follows the publisher’s
+timing. Long passages may span several pages between cues. For partially
+narrated books, playback skips unrecorded sections. You can choose
+text-to-speech separately.
+
+You can also pair an EPUB with an audiobook on liseur-sync.
+Download the EPUB, open it
 and choose **Read aloud**. The audiobook appears above text-to-speech.
 Liseur streams the recording from your Sync library or Audiobookshelf.
 

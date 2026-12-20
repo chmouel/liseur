@@ -1549,6 +1549,8 @@
     </plurals>
     <string name="audiobook_choose_skip">Sprungweite wählen</string>
     <string name="audiobook_choose">Hörbuch auswählen</string>
+    <string name="audio_included">Im EPUB enthalten</string>
+    <string name="audio_partial">Teilweise vertont</string>
     <string name="audiobook_loading">Hörbuch wird geladen</string>
     <string name="audiobook_here">Ab hier hören</string>
     <string name="audiobook_begin">Von Anfang an abspielen</string>

@@ -1699,6 +1699,8 @@
     </plurals>
     <string name="audiobook_choose_skip">Vybrat délku přeskočení</string>
     <string name="audiobook_choose">Vybrat audioknihu</string>
+    <string name="audio_included">Součást EPUB</string>
+    <string name="audio_partial">Částečné předčítání</string>
     <string name="audiobook_loading">Načítání audioknihy</string>
     <string name="audiobook_here">Poslouchat odtud</string>
     <string name="audiobook_begin">Přehrát od začátku</string>
