@@ -648,7 +648,7 @@ private fun MiniPlayer(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = subtitleModifier,
             )
