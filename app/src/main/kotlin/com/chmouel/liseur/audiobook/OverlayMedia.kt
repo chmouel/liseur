@@ -9,6 +9,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
+import androidx.media3.exoplayer.source.BundledExtractorsAdapter
+import androidx.media3.exoplayer.source.ProgressiveMediaExtractor
 import androidx.media3.exoplayer.source.ClippingMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -49,16 +51,48 @@ internal suspend fun Resource.audioDurationUs(): Long {
     }
 }
 
-private class OverlayDataSource(
+// Media3 may reopen a data source several times just to find an MP4 index.
+// Hold the seekable file for the extractor lifetime, including subsequent seeks.
+private class OverlayFile(
     private val cache: OverlayCache,
     private val edition: String,
     private val path: String,
     private val resource: () -> Resource,
-    private val delegate: FileDataSource = FileDataSource(),
-) : DataSource by delegate {
+) {
     private var lease: OverlayCache.Lease? = null
+    private var readers = 0
 
-    override fun open(dataSpec: DataSpec): Long {
+    @Synchronized
+    fun extractor(): ProgressiveMediaExtractor {
+        readers++
+        val extractors = DefaultExtractorsFactory().setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+        val adapter = BundledExtractorsAdapter(extractors)
+        return object : ProgressiveMediaExtractor by adapter {
+            private var released = false
+
+            override fun release() {
+                if (released) return
+                released = true
+                try {
+                    adapter.release()
+                } finally {
+                    releaseReader()
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun releaseReader() {
+        if (--readers == 0) {
+            lease?.close()
+            lease = null
+        }
+    }
+
+    @Synchronized
+    fun uri(): Uri {
+        lease?.let { return Uri.fromFile(it.file) }
         try {
             val copy = runBlocking {
                 resource().use { audio ->
@@ -76,25 +110,21 @@ private class OverlayDataSource(
                     }.also { lease = it }
                 }
             }
-            return delegate.open(dataSpec.withUri(Uri.fromFile(copy.file)))
+            return Uri.fromFile(copy.file)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
-            close()
             throw java.io.InterruptedIOException()
         } catch (e: Exception) {
-            close()
             throw IOException("Cannot open embedded narration", e)
         }
     }
+}
 
-    override fun close() {
-        try {
-            delegate.close()
-        } finally {
-            lease?.close()
-            lease = null
-        }
-    }
+private class OverlayDataSource(
+    private val audio: OverlayFile,
+    private val delegate: FileDataSource = FileDataSource(),
+) : DataSource by delegate {
+    override fun open(dataSpec: DataSpec) = delegate.open(dataSpec.withUri(audio.uri()))
 }
 
 internal fun OverlaySchedule.media(
@@ -102,8 +132,9 @@ internal fun OverlaySchedule.media(
     edition: String,
     resource: (String) -> Resource,
 ): List<MediaSource> = sources.map { clip ->
-    val factory = DataSource.Factory { OverlayDataSource(cache, edition, clip.path, { resource(clip.path) }) }
-    val extractors = DefaultExtractorsFactory().setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+    val file = OverlayFile(cache, edition, clip.path) { resource(clip.path) }
+    val factory = DataSource.Factory { OverlayDataSource(file) }
+    val extractors = ProgressiveMediaExtractor.Factory { file.extractor() }
     val source = ProgressiveMediaSource.Factory(factory, extractors)
         .createMediaSource(MediaItem.fromUri(Uri.Builder().scheme("epub").path(clip.path).build()))
     ClippingMediaSource.Builder(source)
