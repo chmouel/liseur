@@ -81,7 +81,7 @@ internal class AudiobookSession(
         chapters = chapters.size > 1, audiobook = playback, player = playback.player))
     private val resources = handle.publication.readingOrder.associateBy { ResourceAddress.canonicalPath(it.url().toString()) }
     private val player = ExoPlayer.Builder(application)
-        .setWakeMode(if (recording.offlineBytes == null) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
+        .setWakeMode(if (recording.source == com.chmouel.liseur.data.remote.RecordingSource.STREAM) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
         .setLoadControl(DefaultLoadControl.Builder()
             .setBufferDurationsMsForStreaming(30_000, 180_000, 1_500, 3_000)
             .build())

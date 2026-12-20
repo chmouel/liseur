@@ -1592,6 +1592,8 @@
     </plurals>
     <string name="audiobook_choose_skip">Choose how far to skip</string>
     <string name="audiobook_choose">Choose audiobook</string>
+    <string name="audio_included">Included in EPUB</string>
+    <string name="audio_partial">Partial narration</string>
     <string name="audiobook_loading">Loading audiobook</string>
     <string name="audiobook_here">Listen from here</string>
     <string name="audiobook_begin">Play from the beginning</string>

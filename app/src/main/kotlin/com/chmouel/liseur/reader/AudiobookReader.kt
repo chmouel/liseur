@@ -62,12 +62,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.chmouel.liseur.R
+import com.chmouel.liseur.audiobook.NarrationOptions
+import com.chmouel.liseur.audiobook.OverlayState
 import com.chmouel.liseur.audiobook.AudioPassage
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioWord
 import com.chmouel.liseur.audiobook.Timeline
 import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.data.remote.RecordingSource
 import com.chmouel.liseur.reader.chrome.visibleWebView
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
@@ -90,6 +93,10 @@ import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.navigator.input.TapEvent
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
+
+@Composable
+internal fun rememberAudioDocument(navigator: EpubNavigatorFragment?) =
+    remember(navigator) { navigator?.let(::AudioDocument) }
 
 @OptIn(ExperimentalReadiumApi::class)
 internal class AudioDocument(private val nav: EpubNavigatorFragment) {
@@ -259,6 +266,7 @@ private class NarrationRequest(
 )
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 internal fun audiobookAction(
     reading: ReaderReadAloud?,
     document: AudioDocument?,
@@ -275,7 +283,8 @@ internal fun audiobookAction(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val speakFromPage by rememberUpdatedState(onSpeak)
-    var available by remember(reading) { mutableStateOf<List<Recording>?>(null) }
+    var discovery by remember(reading) { mutableStateOf(NarrationOptions(OverlayState.CHECKING)) }
+    val available by rememberUpdatedState(discovery.recordings)
     val session by reading.feature.session.collectAsStateWithLifecycle()
     val activePlayback = session?.audiobook
     val opening = reading.listeningRequest
@@ -287,12 +296,12 @@ internal fun audiobookAction(
     if (discover) {
         LaunchedEffect(reading, lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                reading.recordings().collect { available = it }
+                reading.recordings().collect { discovery = it }
             }
         }
     }
     val recordings = available
-    if (recordings != null) {
+    if (recordings.isNotEmpty()) {
         LaunchedEffect(reading, recordings) {
             reading.feature.session.map { it?.audiobook }.distinctUntilChanged().collectLatest { playback ->
                 playback?.refreshTranscript(recordings)
@@ -301,10 +310,9 @@ internal fun audiobookAction(
     }
     if (document == null || (!enabled && opening == null)) return null
     // Wait for discovery before deciding between the narration sheet and TTS.
-    if (recordings == null) return null
     var request by remember(reading, document) { mutableStateOf<NarrationRequest?>(null) }
     val ready = opening == ListeningRequest.Start || recordings.isNotEmpty() || requested != null
-    if (!restoreTried && ready) {
+    if (!restoreTried && ready && !discovery.pending) {
         LaunchedEffect(reading, document, recordings, translationResolved.value, lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 if (restoreTried) return@repeatOnLifecycle
@@ -318,7 +326,7 @@ internal fun audiobookAction(
                             snapshotFlow { available to translationResolved.value }
                                 .first { (list, resolved) -> !list.isNullOrEmpty() || resolved }
                         }
-                        options = available.orEmpty()
+                        options = available
                     }
                     when {
                         options.isNotEmpty() ->
@@ -341,7 +349,7 @@ internal fun audiobookAction(
                 if (requested != null && effective.none { it.downloadKey == requested.downloadKey }) {
                     // The first emission holds downloads; a streamed recording lands with the remote list.
                     effective = withTimeoutOrNull(10_000) {
-                        snapshotFlow { available }.map { it.orEmpty() }.first { list -> list.any { it.downloadKey == requested.downloadKey } }
+                        snapshotFlow { available }.first { list -> list.any { it.downloadKey == requested.downloadKey } }
                     } ?: emptyList()
                     if (effective.none { it.downloadKey == requested.downloadKey }) {
                         restoreTried = true
@@ -383,7 +391,26 @@ internal fun audiobookAction(
         }
     }
     request?.let { pending ->
-        NarrationSheet(reading, document, pending, recordings, onDismiss = { request = null }) { start ->
+        fun speak() {
+            request = null
+            pending.dismissSelection?.invoke()
+            pending.speak()
+        }
+        if (recordings.isEmpty() && !discovery.pending && discovery.state == OverlayState.ABSENT) {
+            LaunchedEffect(pending) { speak() }
+        } else if (recordings.isEmpty()) {
+            LiseurModalBottomSheet(
+                onDismissRequest = { request = null },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            ) {
+                Column(Modifier.padding(24.dp)) {
+                    Text(stringResource(if (discovery.pending) R.string.audiobook_loading else R.string.audiobook_unavailable))
+                    TextButton(onClick = { speak() }) {
+                        Text(stringResource(R.string.reader_menu_read_aloud_detail))
+                    }
+                }
+            }
+        } else NarrationSheet(reading, document, pending, recordings, onDismiss = { request = null }) { start ->
             request = null
             scope.launch {
                 if (start.presentation.fullScreen) settlePlace()
@@ -400,7 +427,7 @@ internal fun audiobookAction(
             }
         }
     }
-    if (recordings.isEmpty()) return null
+    if (recordings.isEmpty() && !discovery.pending && discovery.state == OverlayState.ABSENT) return null
     return { dismissSelection, speak ->
         restoreTried = true
         request = NarrationRequest(dismissSelection, speak)
@@ -417,10 +444,12 @@ private fun NarrationSheet(
     onDismiss: () -> Unit,
     onPlay: (AudioStart) -> Unit,
 ) {
+    fun preferred() = recordings.firstOrNull { it.source == RecordingSource.EMBEDDED }
+        ?: recordings.firstOrNull { it.aligned } ?: recordings.first()
     var recording by remember(request) {
         val active = reading.feature.session.value?.audiobook?.recording
         mutableStateOf(recordings.firstOrNull { it.checkpointKey == active?.checkpointKey }
-            ?: recordings.firstOrNull { it.aligned } ?: recordings.first())
+            ?: preferred())
     }
     // A streamed recording arriving late joins the options without reopening the sheet.
     LaunchedEffect(recordings) {
@@ -428,7 +457,7 @@ private fun NarrationSheet(
         if (selected != null && selected.mapSnapshot != recording.mapSnapshot) {
             recording = selected
         } else if (recordings.isNotEmpty() && recordings.none { it.checkpointKey == recording.checkpointKey }) {
-            recording = recordings.firstOrNull { it.aligned } ?: recordings.first()
+            recording = preferred()
         }
     }
     var viewport by remember(request) { mutableStateOf<AudioViewport?>(null) }
@@ -534,6 +563,9 @@ private fun RecordingStarts(
     val target = viewport?.let {
         if (timeline.embedded) timeline.target(it.href, it.rawFirst, it.rawLast, current)
         else timeline.target(it.href, it.first, it.last)
+    }
+    if (recording.partial) {
+        Text(stringResource(R.string.audio_partial), style = MaterialTheme.typography.bodySmall)
     }
     if (timeline.passages.isEmpty()) {
         Text(stringResource(R.string.audiobook_no_map), style = MaterialTheme.typography.bodySmall)

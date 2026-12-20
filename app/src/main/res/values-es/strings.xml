@@ -1537,6 +1537,8 @@
     </plurals>
     <string name="audiobook_choose_skip">Elegir cuántos segundos saltar</string>
     <string name="audiobook_choose">Elegir audiolibro</string>
+    <string name="audio_included">Incluido en el EPUB</string>
+    <string name="audio_partial">Narración parcial</string>
     <string name="audiobook_loading">Cargando audiolibro</string>
     <string name="audiobook_here">Escuchar desde aquí</string>
     <string name="audiobook_begin">Reproducir desde el principio</string>

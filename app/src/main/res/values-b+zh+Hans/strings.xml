@@ -1473,6 +1473,8 @@
     </plurals>
     <string name="audiobook_choose_skip">选择跳转时长</string>
     <string name="audiobook_choose">选择有声书</string>
+    <string name="audio_included">EPUB 内置</string>
+    <string name="audio_partial">部分朗读</string>
     <string name="audiobook_loading">正在加载有声书</string>
     <string name="audiobook_here">从这里开始收听</string>
     <string name="audiobook_begin">从头播放</string>

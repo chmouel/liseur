@@ -1667,6 +1667,8 @@
     </plurals>
     <string name="audiobook_choose_skip">Выбрать интервал перемотки</string>
     <string name="audiobook_choose">Выбрать аудиокнигу</string>
+    <string name="audio_included">Встроено в EPUB</string>
+    <string name="audio_partial">Частичная озвучка</string>
     <string name="audiobook_loading">Загрузка аудиокниги</string>
     <string name="audiobook_here">Слушать отсюда</string>
     <string name="audiobook_begin">Слушать с начала</string>

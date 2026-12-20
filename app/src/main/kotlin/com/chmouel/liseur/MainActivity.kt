@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
 import android.os.Bundle
+import kotlinx.coroutines.flow.map
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -1052,7 +1053,7 @@ private fun LiseurApp(
                         val detailsBook = (detailsState as? BookDetailsUiState.Ready)?.details?.book
                         val context = LocalContext.current
                         val audio by remember(target.bookUrl) {
-                            context.container.recordings(target.bookUrl, playback = false)
+                            context.container.recordings(target.bookUrl, playback = false).map { it.recordings }
                         }.collectAsStateWithLifecycle(emptyList())
                         BookDetailsScreen(
                             state = detailsState,
