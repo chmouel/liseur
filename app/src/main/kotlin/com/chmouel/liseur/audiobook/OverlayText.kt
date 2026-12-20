@@ -34,6 +34,15 @@ internal class OverlayText(bytes: ByteArray) {
         })
     }
 
+    fun hasGaps(passages: List<AudioPassage>): Boolean {
+        var covered = 0
+        for (cue in passages.sortedBy { it.start }) {
+            if ((covered until cue.start).any { text[it].isLetterOrDigit() }) return true
+            covered = maxOf(covered, cue.end)
+        }
+        return (covered until text.length).any { text[it].isLetterOrDigit() }
+    }
+
     fun passage(cue: OverlayCue, href: String): AudioPassage? {
         val id = cue.target?.fragment ?: return null
         val range = ranges[id] ?: return null

@@ -5,6 +5,7 @@ import com.chmouel.liseur.data.bookorbit.BookOrbitLocalCandidate
 import com.chmouel.liseur.data.bookorbit.BookOrbitPullOffer
 import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.SyncOutcome
+import com.chmouel.liseur.domain.NarrativeCoverage
 import com.chmouel.liseur.domain.FinishedOverride
 import com.chmouel.liseur.domain.readingStatusFor
 import kotlinx.coroutines.CancellationException
@@ -41,6 +42,7 @@ data class PositionUpdate(
     val readAt: Long = updatedAt,
     val sync: Sync = Sync.PAGE_TURN,
     val resumesReading: Boolean = false,
+    val coverage: NarrativeCoverage? = null,
 ) {
     enum class Sync { PAGE_TURN, IMMEDIATE, LOCAL_ONLY }
 }
@@ -227,7 +229,7 @@ class ReadingPositionPublisher(
     private suspend fun store(update: PositionUpdate) {
         val stored = retry {
             val override = overrideFor(update.bookUrl)
-            persist(update, readingStatusFor(update.progression, override).wireName)
+            persist(update, readingStatusFor(update.progression, override, update.coverage == NarrativeCoverage.PARTIAL).wireName)
         }
         if (!stored) {
             hurt(update.bookUrl, Injury.POSITION)

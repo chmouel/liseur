@@ -7,6 +7,7 @@ enum class NavigatorPositionEvent(
     val recordsReadingTime: Boolean,
 ) {
     READER_MOVEMENT(persists = true, teachesPace = true, recordsReadingTime = true),
+    LISTENING_CAPTURE(persists = true, teachesPace = false, recordsReadingTime = false),
     LOCAL_JUMP(persists = true, teachesPace = false, recordsReadingTime = false),
     REMOTE_ADOPTION(persists = false, teachesPace = false, recordsReadingTime = false),
     PREFERENCE_REFLOW(persists = false, teachesPace = false, recordsReadingTime = false),

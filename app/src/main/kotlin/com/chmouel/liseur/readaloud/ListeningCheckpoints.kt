@@ -35,6 +35,7 @@ class ListeningCheckpoints(
         locator: Locator,
         spokenAt: Long,
         share: Boolean,
+        partial: Boolean = false,
     ): Boolean {
         if (!handle.listeningHolds(generation)) return false
         val prepared = handle.prepareLocator(locator)
@@ -42,6 +43,7 @@ class ListeningCheckpoints(
         val elapsed = SystemClock.elapsedRealtime()
         val send = share || (elapsed - handle.lastListeningSyncAt >= SYNC_INTERVAL_MS && networkAvailability.isAvailable())
         val settles = handle.listeningSettles
+        val coverage = com.chmouel.liseur.domain.NarrativeCoverage.PARTIAL.takeIf { partial }
         val accepted = publisher.publish(
             PositionUpdate(
                 bookUrl = handle.bookId,
@@ -59,11 +61,13 @@ class ListeningCheckpoints(
                 // Listening is reading on, so it withdraws an unread choice
                 // the way a page turn does.
                 resumesReading = true,
+                coverage = coverage,
             ),
         )
         if (accepted) {
             if (send) handle.lastListeningSyncAt = elapsed
             handle.noteListened()
+            handle.listeningCoverage = coverage
             handle.awaitingPageCapture = true
             handle.lastHeard = locator
             if (settles?.declined != null) handle.listeningSettles = settles.copy(declined = null)

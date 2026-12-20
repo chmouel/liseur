@@ -30,6 +30,25 @@ class AudioStorageTest {
             load = { Timeline(emptyList()) }, media = { emptyList() }, valid = flowOf(true), revalidate = { true },
         )
 
+    @Test fun embeddedResumeIsLocalAndEditionSpecific() = runBlocking {
+        fun embedded(edition: String): Recording {
+            val key = overlayKey("book", edition)
+            return Recording("Book", "EPUB", AudioTracks(listOf(0L), 300000L), emptyList(),
+                key, key, true, load = { Timeline(emptyList()) }, media = { emptyList() },
+                valid = flowOf(true), revalidate = { true },
+                source = com.chmouel.liseur.data.remote.RecordingSource.EMBEDDED)
+        }
+        val original = embedded("first")
+        storage.save(original, 1000L, 3L, null, "book")
+        storage.forget("alice")
+        assertEquals(1000L, storage.restore(original, 3L))
+        assertEquals(1000L, storage.resume(original))
+        assertNull(storage.resume(embedded("replacement")))
+        assertNull(storage.restore(embedded("replacement"), 3L))
+        assertFalse(NarrationOptions(OverlayState.READY, listOf(original), remotePending = true).pending)
+        assertTrue(NarrationOptions(OverlayState.ABSENT, remotePending = true).pending)
+    }
+
     @Test fun onlyRestoresTheSameRecordingAndReadingBaseline() {
         val audio = recording()
         storage.save(audio, 202619L, 3L, null, "book")

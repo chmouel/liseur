@@ -328,11 +328,6 @@ abstract class ReadingProgressDao {
 
     /**
      * Puts back the coverage a restored position was recorded with.
-     *
-     * Written after [recordLocal] rather than through it: a place read
-     * here is an ebook's, and clears any coverage it inherited. A place
-     * restored from a backup is the one it was backed up as, and the peak
-     * it becomes keeps that too — see [recordLocal].
      */
     @Query("UPDATE reading_progress SET coverage = :coverage WHERE book_url = :bookUrl")
     abstract suspend fun restoreBackupCoverage(
@@ -359,7 +354,6 @@ abstract class ReadingProgressDao {
                     partialCoverage = partial,
                 ).wireName
         recordLocal(bookUrl, locatorJson, progression, null, null, null, null, status, now, peakCoverage = coverage)
-        restoreBackupCoverage(bookUrl, coverage)
         restoreBackupReadAt(bookUrl, readAt.coerceAtMost(now))
     }
 
@@ -447,7 +441,7 @@ abstract class ReadingProgressDao {
             updated_at = :updatedAt,
             read_at = :readAt,
             status = :status,
-            coverage = NULL,
+            coverage = :peakCoverage,
             peak_locator = CASE WHEN :progression BETWEEN 0 AND 1 AND
                 (peak_progression IS NULL OR :progression > peak_progression)
                 THEN :locatorJson ELSE peak_locator END,
@@ -502,7 +496,7 @@ abstract class ReadingProgressDao {
             reading_pace_elapsed_ms, reading_pace_evidence,
             updated_at, read_at, status, synced_at, local_revision, acked_revision,
             position_revision, peak_progression, peak_locator, peak_revision, peak_at, peak_edition,
-            peak_coverage
+            coverage, peak_coverage
         )
         VALUES (:bookUrl, :locatorJson, :progression, NULL,
                 :readingSecondsPerPosition, COALESCE(:readingPaceSamples, 0),
@@ -517,7 +511,7 @@ abstract class ReadingProgressDao {
                     (SELECT MIN(edition_sha) FROM work_alias WHERE book_url = :bookUrl
                         AND (confirmed = 1 OR confidence = 'high')
                         GROUP BY book_url HAVING COUNT(DISTINCT edition_sha) = 1)),
-                CASE WHEN :progression BETWEEN 0 AND 1 THEN :peakCoverage END)
+                :peakCoverage, CASE WHEN :progression BETWEEN 0 AND 1 THEN :peakCoverage END)
         """,
     )
     abstract suspend fun insertLocal(

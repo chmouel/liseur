@@ -187,6 +187,8 @@ internal class AudioDocument(private val nav: EpubNavigatorFragment) {
         return webMarksAt(root, event, passage.path) { _, fx, fy -> hitScript(fx, fy) }
     }
 
+    fun currentHref() = nav.currentLocator.value.href.toString()
+
     suspend fun viewport(selected: Boolean): AudioViewport? {
         val href = nav.currentLocator.value.href.toString()
         val raw = call(href, if (selected) "'selection'" else "'page'") ?: return null
@@ -460,10 +462,18 @@ private fun NarrationSheet(
             recording = preferred()
         }
     }
+    // Keep the occurrence tied to the selection captured when the sheet opened.
+    val current = remember(request, recording) {
+        reading.feature.session.value?.audiobook
+            ?.takeIf { it.recording.checkpointKey == recording.checkpointKey }?.position?.value
+    }
     var viewport by remember(request) { mutableStateOf<AudioViewport?>(null) }
     var captured by remember(request) { mutableStateOf(false) }
     LaunchedEffect(request) {
         viewport = withTimeoutOrNull(2000) { document.viewport(request.dismissSelection != null) }
+        if (viewport == null && request.dismissSelection == null) {
+            viewport = AudioViewport(document.currentHref(), -1, -1, -1, -1)
+        }
         captured = true
         request.dismissSelection?.invoke()
     }
@@ -520,9 +530,7 @@ private fun NarrationSheet(
                                 )
                                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
                             }
-                            else -> RecordingStarts(recording, ready, viewport, reading.resumeTime(recording),
-                                reading.feature.session.value?.audiobook?.takeIf { it.recording.checkpointKey == recording.checkpointKey }?.position?.value,
-                                onPlay)
+                            else -> RecordingStarts(recording, ready, viewport, reading.resumeTime(recording), current, onPlay)
                         }
                     }
                     HorizontalDivider()
@@ -562,7 +570,7 @@ private fun RecordingStarts(
 ) {
     val target = viewport?.let {
         if (timeline.embedded) timeline.target(it.href, it.rawFirst, it.rawLast, current)
-        else timeline.target(it.href, it.first, it.last)
+        else if (it.first >= 0) timeline.target(it.href, it.first, it.last) else null
     }
     if (recording.partial) {
         Text(stringResource(R.string.audio_partial), style = MaterialTheme.typography.bodySmall)
