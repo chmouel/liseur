@@ -111,6 +111,7 @@ internal fun ListeningPlayer(
     onChooseVoice: () -> Unit,
     onBookmark: (Locator) -> Unit,
     onRecap: (() -> Unit)?,
+    onOpenBookInfo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -132,10 +133,20 @@ internal fun ListeningPlayer(
                 here = here,
                 title = title,
                 book = book,
+                theme = theme,
                 onExpand = { scope.launch { player.expand(settlePlace = settlePlace) } },
+                onOpenBookInfo = onOpenBookInfo,
             ) {
                 if (away) returnToVoice()
-                PlayButton(feature, here, waiting, theme, away, 48.dp)
+                var sleepMenu by remember { mutableStateOf(false) }
+                Box {
+                    PlayButton(
+                        feature, here, waiting, theme, away, 48.dp,
+                        onLongClickLabel = stringResource(R.string.read_aloud_sleep_timer),
+                        onLongClick = { sleepMenu = true },
+                    )
+                    SleepTimerMenu(feature, sleepMenu) { sleepMenu = false }
+                }
             }
         }
         return
@@ -516,7 +527,9 @@ private fun MiniPlayer(
     here: ReadAloudUi,
     title: String,
     book: Book?,
+    theme: ReaderTheme,
     onExpand: () -> Unit,
+    onOpenBookInfo: () -> Unit,
     controls: @Composable () -> Unit,
 ) {
     val audio = here.audiobook
@@ -540,14 +553,31 @@ private fun MiniPlayer(
         listOfNotNull(section, percent).joinToString(" · ") to progression
     }
     val expand = stringResource(R.string.audiobook_expand)
+    var choosingChapter by remember(session) { mutableStateOf(false) }
+    if (choosingChapter) ChapterPicker(session, here, theme) { choosingChapter = false }
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = expand, onClick = onExpand)
             .padding(start = 14.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Artwork(book, 34.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Box(
+            Modifier.clip(RoundedCornerShape(4.dp)).combinedClickable(
+                role = Role.Button,
+                onClickLabel = expand,
+                onClick = onExpand,
+                onLongClickLabel = stringResource(R.string.reader_menu_book_info),
+                onLongClick = onOpenBookInfo,
+            ).semantics { contentDescription = title },
+        ) { Artwork(book, 34.dp) }
+        val chapterPress = if (here.chapters) Modifier.combinedClickable(
+            role = Role.Button,
+            onClickLabel = expand,
+            onClick = onExpand,
+            onLongClickLabel = stringResource(R.string.go_to_chapters),
+            onLongClick = { choosingChapter = true },
+        ) else Modifier
+        Column(Modifier.weight(1f).then(chapterPress), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val ink = LocalContentColor.current
