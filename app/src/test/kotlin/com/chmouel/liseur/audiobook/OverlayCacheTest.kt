@@ -24,6 +24,15 @@ class OverlayCacheTest {
         assertEquals(2, copies)
     }
 
+    @Test fun recreatesEvictedDirectoryWithoutRestarting() {
+        val directory = folder.newFolder("epub-audio")
+        val cache = OverlayCache(directory)
+        fun acquire() = cache.acquire("edition", "a", 1) { it.write(42) }
+        acquire().close()
+        assertTrue(directory.deleteRecursively())
+        acquire().use { assertEquals(42.toByte(), it.file.readBytes().single()) }
+    }
+
     @Test fun failedCopyCannotPoisonLaterPlayback() {
         val cache = OverlayCache(folder.root)
         assertThrows(IOException::class.java) { cache.acquire("v1", "a", 4) { it.write(1) } }

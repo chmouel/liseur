@@ -70,7 +70,6 @@ import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioWord
 import com.chmouel.liseur.audiobook.Timeline
 import com.chmouel.liseur.data.remote.Recording
-import com.chmouel.liseur.data.remote.RecordingSource
 import com.chmouel.liseur.reader.chrome.visibleWebView
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
@@ -266,7 +265,9 @@ internal fun AudioHighlights(
 private class NarrationRequest(
     val dismissSelection: (() -> Unit)?,
     val speak: () -> Unit,
-)
+) {
+    var picked by mutableStateOf<String?>(null)
+}
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -413,7 +414,10 @@ internal fun audiobookAction(
                     }
                 }
             }
-        } else NarrationSheet(reading, document, pending, recordings, onDismiss = { request = null }) { start ->
+        } else NarrationSheet(
+            reading, document, pending, discovery, activePlayback?.recording?.checkpointKey,
+            onDismiss = { request = null },
+        ) { start ->
             request = null
             scope.launch {
                 if (start.presentation.fullScreen) settlePlace()
@@ -443,26 +447,12 @@ private fun NarrationSheet(
     reading: ReaderReadAloud,
     document: AudioDocument,
     request: NarrationRequest,
-    recordings: List<Recording>,
+    options: NarrationOptions,
+    active: String?,
     onDismiss: () -> Unit,
     onPlay: (AudioStart) -> Unit,
 ) {
-    fun preferred() = recordings.firstOrNull { it.source == RecordingSource.EMBEDDED }
-        ?: recordings.firstOrNull { it.aligned } ?: recordings.first()
-    var recording by remember(request) {
-        val active = reading.feature.session.value?.audiobook?.recording
-        mutableStateOf(recordings.firstOrNull { it.checkpointKey == active?.checkpointKey }
-            ?: preferred())
-    }
-    // A streamed recording arriving late joins the options without reopening the sheet.
-    LaunchedEffect(recordings) {
-        val selected = recordings.firstOrNull { it.downloadKey == recording.downloadKey }
-        if (selected != null && selected.mapSnapshot != recording.mapSnapshot) {
-            recording = selected
-        } else if (recordings.isNotEmpty() && recordings.none { it.checkpointKey == recording.checkpointKey }) {
-            recording = preferred()
-        }
-    }
+    val recording = options.preferred(request.picked, active) ?: return
     // Keep the occurrence tied to the selection captured when the sheet opened.
     val current = remember(request, recording) {
         reading.feature.session.value?.audiobook
@@ -508,7 +498,7 @@ private fun NarrationSheet(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Column {
-                    RecordingPicker(recording, recordings) { recording = it }
+                    RecordingPicker(recording, options.recordings) { request.picked = it.downloadKey }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
                         val ready = timeline
                         when {

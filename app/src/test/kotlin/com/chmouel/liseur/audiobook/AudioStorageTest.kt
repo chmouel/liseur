@@ -30,14 +30,27 @@ class AudioStorageTest {
             load = { Timeline(emptyList()) }, media = { emptyList() }, valid = flowOf(true), revalidate = { true },
         )
 
+    private fun embedded(edition: String): Recording {
+        val key = overlayKey("book", edition, emptyList())
+        return Recording("Book", "EPUB", AudioTracks(listOf(0L), 300000L), emptyList(),
+            key, key, true, load = { Timeline(emptyList()) }, media = { emptyList() },
+            valid = flowOf(true), revalidate = { true },
+            source = com.chmouel.liseur.data.remote.RecordingSource.EMBEDDED)
+    }
+
+    @Test fun discoveryOrderDoesNotOverrideAPickOrActiveRecording() {
+        val remote = recording()
+        val local = embedded("first")
+        val early = NarrationOptions(OverlayState.PREPARING, listOf(remote))
+        val ready = NarrationOptions(OverlayState.READY, listOf(local, remote))
+        assertEquals(remote, early.preferred(null, null))
+        assertEquals(local, ready.preferred(null, null))
+        assertEquals(remote, ready.preferred(null, remote.checkpointKey))
+        assertEquals(remote, ready.preferred(remote.downloadKey, local.checkpointKey))
+        assertEquals(local, ready.preferred(local.downloadKey, remote.checkpointKey))
+    }
+
     @Test fun embeddedResumeIsLocalAndEditionSpecific() = runBlocking {
-        fun embedded(edition: String): Recording {
-            val key = overlayKey("book", edition, emptyList())
-            return Recording("Book", "EPUB", AudioTracks(listOf(0L), 300000L), emptyList(),
-                key, key, true, load = { Timeline(emptyList()) }, media = { emptyList() },
-                valid = flowOf(true), revalidate = { true },
-                source = com.chmouel.liseur.data.remote.RecordingSource.EMBEDDED)
-        }
         val original = embedded("first")
         storage.save(original, 1000L, 3L, null, "book")
         storage.forget("alice")

@@ -92,7 +92,11 @@ private class OverlayFile(
 
     @Synchronized
     fun uri(): Uri {
-        lease?.let { return Uri.fromFile(it.file) }
+        lease?.let {
+            if (it.file.isFile) return Uri.fromFile(it.file)
+            it.close()
+            lease = null
+        }
         try {
             val copy = runBlocking {
                 resource().use { audio ->

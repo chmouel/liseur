@@ -129,7 +129,7 @@ internal class AudiobookSession(
                 Locator(
                     href = link.url(), mediaType = link.mediaType ?: MediaType.XHTML,
                     locations = Locator.Locations(progression = cue.progression, fragments = listOfNotNull(cue.fragment)),
-                    text = Locator.Text(highlight = cue.quote),
+                    text = Locator.Text(highlight = cue.locatorQuote()),
                 )
             } else null
             ui.value = ui.value.copy(utterance = locator, utteranceText = locator?.text?.highlight)
@@ -362,6 +362,12 @@ internal class AudiobookSession(
         player.release()
         handle.release()
     }
+}
+
+// An overlay can name a whole chapter. Keep checkpoints and bookmarks small.
+internal fun AudioPassage.locatorQuote(): String {
+    if (fragment == null) return quote
+    return quote.trimStart().take(1024).dropLastWhile { it.isHighSurrogate() }
 }
 
 private const val CHECKPOINT_MS = 10_000L

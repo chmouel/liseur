@@ -1,6 +1,7 @@
 package com.chmouel.liseur.tts
 
 import androidx.media3.common.Player
+import com.chmouel.liseur.audiobook.AudioPassage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,6 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AudiobookSessionTest {
+    @Test
+    fun `large fragments have a bounded locator excerpt without splitting an emoji`() {
+        val text = "a".repeat(1023) + "😀" + "b".repeat(10000)
+        val cue = AudioPassage("chapter", text, 0, text.length, 0, 100, 0.0, fragment = "all")
+        assertEquals("a".repeat(1023), cue.locatorQuote())
+        assertEquals(text, cue.copy(fragment = null).locatorQuote())
+    }
+
     @Test
     fun `background clock waits for the remaining checkpoint time or a nearer chapter stop`() {
         assertEquals(8200L, audiobookTickDelay(5000, 2f, null, null, 8200))

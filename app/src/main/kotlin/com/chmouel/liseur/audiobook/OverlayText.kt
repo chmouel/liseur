@@ -54,7 +54,7 @@ internal class OverlayText(bytes: ByteArray, private val budget: OverlayQuoteBud
     }
 
     fun passage(cue: OverlayCue, href: String): AudioPassage? {
-        val id = cue.target?.fragment ?: return null
+        val id = cue.target?.fragment?.takeIf { it.length <= 1024 } ?: return null
         val range = ranges[id] ?: return null
         val quote = quotes.getOrPut(id) {
             if (!budget.reserve(range.last + 1 - range.first)) return null
