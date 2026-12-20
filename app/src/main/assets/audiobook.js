@@ -68,7 +68,7 @@
       if (prev && prev.node === first.node) prev.end = i + 1;
       else spans.push({ node: first.node, start: i, end: i + 1 });
     }
-    painted = null;
+    if (!painted?.fragment) painted = null;
     dirty = false;
   }
 
@@ -117,12 +117,18 @@
         }
       }
     }
-    if (first < 0) return null;
+    if (first < 0 && !target) return null;
     const prefix = document.createRange();
     prefix.selectNodeContents(document.body);
     function offset(p, extra) {
       prefix.setEnd(p.node, p.i + extra);
       return prefix.toString().length;
+    }
+    // Explicit overlay targets can include notes excluded by server normalization.
+    if (target) {
+      prefix.setEnd(target.startContainer, target.startOffset);
+      const start = prefix.toString().length;
+      return [first, last, start, start + target.toString().length - 1];
     }
     return [first, last, offset(points[first].first, 0), offset(points[last].last, 1) - 1];
   }
@@ -178,7 +184,7 @@
           b.width > 0 && b.height > 0 && b.right > 0 && b.bottom > 0 && b.left < vw && b.top < vh &&
           px >= b.left - slop && px <= b.right + slop && py >= b.top - slop && py <= b.bottom + slop));
     }
-    if (dirty) index();
+    if (dirty && !fragment) index();
     if (action === "page" || action === "selection") return viewport(action === "selection");
     const focus = word ? word[0] : start;
     let first, marks;
@@ -208,10 +214,10 @@
           "::highlight(liseur-word){background:rgba(245,146,0,.72)}";
         document.head.appendChild(style);
       }
-      if (fragment || !painted || painted.start !== start || painted.end !== end) {
+      if (fragment || !painted || painted.fragment || painted.start !== start || painted.end !== end) {
         if (!marks) marks = ranges(start, end);
         CSS.highlights.set("liseur-passage", new Highlight(...marks));
-        painted = { start, end, ranges: marks };
+        painted = { start, end, fragment, ranges: marks };
       }
       CSS.highlights.delete("liseur-word");
       if (word) {
@@ -234,7 +240,7 @@
           "px;top:" + (b.top-origin.top) + "px;width:" + b.width + "px;height:" + b.height + "px";
         layer.appendChild(box);
       }
-      painted = { start, end, ranges: marks };
+      painted = { start, end, fragment, ranges: marks };
     }
     return inView;
   };

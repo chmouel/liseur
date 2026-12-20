@@ -52,7 +52,6 @@ internal class OverlayCache(
         val file = File(directory, audioKey(edition, path))
         synchronized(this) {
             if (!initialized) {
-                if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot create narration cache")
                 directory.listFiles()?.filter { it.extension == "tmp" }?.forEach { it.delete() }
                 trim()
                 initialized = true
@@ -65,6 +64,8 @@ internal class OverlayCache(
                 if (file.length() == length) return pin(file)
                 trim(length)
             }
+            // Android may clear the cache between acquisitions while the reader stays open.
+            if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot create narration cache")
             if (length > directory.usableSpace) throw IOException("Insufficient space for narration")
             val tmp = File.createTempFile("loading", ".tmp", directory)
             try {

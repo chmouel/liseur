@@ -8,7 +8,7 @@ cat > "$tmp/book.html" <<'HTML'
 <!DOCTYPE html><meta charset="utf-8">
 <body>
 <p>🌱   Cafe<i>́</i> <a epub:type="noteref">[1]</a>ici.</p>
-<aside epub:type="footnote">Note</aside>
+<aside id="note" epub:type="footnote">Note</aside>
 <p hidden>Ignore</p><p aria-hidden="true">Ignore</p>
 <p>Repeat.</p>
 <p id="second" style="margin-top:110vh">Repeat.<span style="display:block;margin-top:110vh"> Away.</span></p>
@@ -22,6 +22,10 @@ const second = quote.length + 1 + "Repeat.".length + 1;
 function check(ok, message) {
   if (!ok) throw Error(message);
 }
+check(liseurAudio("paint", 0, 4, null, null, "note"), "initial overlay missing");
+liseurAudio("page");
+const box = document.querySelector("#note").getBoundingClientRect();
+check(liseurAudio("hit", (box.left + 2) / innerWidth, (box.top + 2) / innerHeight), "viewport lookup lost overlay");
 check(liseurAudio("paint", 0, quote.length, quote, [3,7]), "NFC text mismatch");
 const marked = key => Array.from(CSS.highlights.get("liseur-" + key) || []);
 check(marked("word")[0].toString().normalize("NFC") === "Café", "combining mark");
@@ -45,7 +49,8 @@ check(liseurAudio("anchor", second, last, across, away).highlight === "Away.", "
 node.lastElementChild.scrollIntoView();
 check(liseurAudio("visible", second, last, across, away), "word still off screen");
 getSelection().addRange(r);
-check(String(liseurAudio("selection")) === [second, second + 6].join(), "selection lost offsets");
+const rawSecond = document.body.textContent.indexOf("Repeat. Away.");
+check(String(liseurAudio("selection")) === [second, second + 6, rawSecond, rawSecond + 6].join(), "selection lost offsets");
 getSelection().removeAllRanges();
 const tail = document.querySelector("#nfc");
 const nfc = tail.textContent;
@@ -57,6 +62,16 @@ check(emoji.startOffset === 0 && emoji.endOffset === 2, "split surrogate");
 check(liseurAudio("paint", second, second+7, "Repeat.", null) === false, "offscreen passage");
 check(liseurAudio("paint", offset, offset+nfc.length, nfc, [offset+3,offset+5]), "NFC combining mark");
 check(!liseurAudio("paint", second, second+7, "Changed", null) && !marked("passage").length, "stale highlight");
+node.scrollIntoView();
+check(liseurAudio("paint", 0, 7, null, null, "second"), "overlay fragment off screen");
+check(marked("passage")[0].commonAncestorContainer === node, "wrong duplicate overlay text");
+check(liseurAudio("paint", 0, 7, null, null, "missing") === null && !marked("passage").length, "missing target kept highlight");
+const note = document.querySelector("#note");
+note.scrollIntoView();
+check(liseurAudio("paint", 0, 4, null, null, "note"), "explicit footnote not highlighted");
+getSelection().addRange(marked("passage")[0]);
+const rawNote = document.body.textContent.indexOf("Note");
+check(String(liseurAudio("selection")) === [-1, -1, rawNote, rawNote + 3].join(), "lost footnote selection");
 document.title = "PASS";
 </script>
 HTML
