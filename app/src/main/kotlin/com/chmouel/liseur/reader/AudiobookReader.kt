@@ -139,8 +139,15 @@ internal class AudioDocument(private val nav: EpubNavigatorFragment) {
     }
 
     private fun AudioPassage.args(word: AudioWord?): String {
-        if (fragment != null) return "$start,$end,null,null,${JSONObject.quote(fragment)}"
-        val span = word?.takeIf { it.start >= start && it.end <= end }?.let { "[${it.start},${it.end}]" } ?: "null"
+        val active = word?.takeIf { it.start >= start && it.end <= end && it.begin >= begin && it.finish <= finish }
+        if (fragment != null) {
+            val span = active?.takeIf { it.fragment != null }?.let {
+                "[${it.start},${it.end},${JSONObject.quote(it.fragment)}]"
+            } ?: "null"
+            val last = words.lastOrNull()?.fragment ?: fragment
+            return "$start,$end,null,$span,${JSONObject.quote(fragment)},${JSONObject.quote(last)}"
+        }
+        val span = active?.let { "[${it.start},${it.end}]" } ?: "null"
         return "$start,$end,${JSONObject.quote(quote)},$span"
     }
 

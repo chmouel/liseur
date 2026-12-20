@@ -88,14 +88,16 @@ internal suspend fun Publication.embeddedNarration(
     val passages = schedule.cues.groupBy { it.target?.path }.flatMap { (path, cues) ->
         val link = spine[path] ?: return@flatMap emptyList()
         try {
-            val text = OverlayText(resource(link.archivePath()!!).use { it.xmlBytes() }, budget)
+            val text = OverlayText(resource(link.archivePath()!!).use { it.xmlBytes() }, budget,
+                metadata.language?.locale ?: java.util.Locale.ROOT)
             val href = link.url().toString()
-            cues.mapNotNull { text.passage(it, href) }.also {
-                if (text.hasGaps(it)) partial = true
-            }
+            val mapped = cues.mapNotNull { text.passage(it, href) }
+            if (mapped.size != cues.size || text.hasGaps(mapped)) partial = true
+            text.groupWords(mapped)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            partial = true
             emptyList()
         }
     }.sortedBy { it.begin }
@@ -115,6 +117,6 @@ internal suspend fun Publication.embeddedNarration(
         valid = valid,
         revalidate = { valid.first() },
         source = RecordingSource.EMBEDDED,
-        partial = partial || passages.size != schedule.cues.size,
+        partial = partial,
     )
 }

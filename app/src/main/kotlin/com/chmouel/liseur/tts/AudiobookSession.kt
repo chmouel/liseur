@@ -122,19 +122,23 @@ internal class AudiobookSession(
         val now = time()
         position.value = now
         val cue = request.timeline.at(now)?.takeIf { precise && it.path in resources }
-        if (passage.value !== cue) {
+        val active = cue?.wordAt(now)
+        if (passage.value !== cue || (active?.fragment != null && word.value != active)) {
             passage.value = cue
             val link = resources[cue?.path]
             val locator = if (cue != null && link != null) {
                 Locator(
                     href = link.url(), mediaType = link.mediaType ?: MediaType.XHTML,
-                    locations = Locator.Locations(progression = cue.progression, fragments = listOfNotNull(cue.fragment)),
-                    text = Locator.Text(highlight = cue.locatorQuote()),
+                    locations = Locator.Locations(
+                        progression = active?.progression ?: cue.progression,
+                        fragments = listOfNotNull(active?.fragment ?: cue.fragment),
+                    ),
+                    text = Locator.Text(highlight = cue.locatorQuote(active)),
                 )
             } else null
             ui.value = ui.value.copy(utterance = locator, utteranceText = locator?.text?.highlight)
         }
-        word.value = cue?.wordAt(now)
+        word.value = active
         ui.value = ui.value.copy(
             playing = player.playWhenReady,
             transcript = request.timeline.takeIf { precise && it.passages.isNotEmpty() },
@@ -365,9 +369,10 @@ internal class AudiobookSession(
 }
 
 // An overlay can name a whole chapter. Keep checkpoints and bookmarks small.
-internal fun AudioPassage.locatorQuote(): String {
+internal fun AudioPassage.locatorQuote(word: AudioWord? = null): String {
     if (fragment == null) return quote
-    return quote.trimStart().take(1024).dropLastWhile { it.isHighSurrogate() }
+    val target = if (word?.fragment != null) quote.substring(word.start - start, word.end - start) else quote
+    return target.trimStart().take(1024).dropLastWhile { it.isHighSurrogate() }
 }
 
 private const val CHECKPOINT_MS = 10_000L

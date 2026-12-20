@@ -78,8 +78,10 @@ sentence by sentence.
 
 If your EPUB 3 includes recorded narration (Media Overlays), open
 **Read aloud** and choose **Included in EPUB**. It works offline without
-an account. Liseur highlights each passage and follows the publisher’s
-timing. Long passages may span several pages between cues. For partially
+an account. When the publisher times individual words, Liseur highlights
+the current word against a lighter sentence highlight. For sentence or
+paragraph timings, it highlights the whole passage. Long passages may
+span several pages between cues. For partially
 narrated books, playback skips unrecorded sections. You can choose
 text-to-speech separately.
 
