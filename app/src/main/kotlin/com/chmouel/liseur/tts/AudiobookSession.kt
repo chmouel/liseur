@@ -231,6 +231,7 @@ internal class AudiobookSession(
 
     private fun seek(ms: Long) {
         if (ended) return
+        playback.clearPausedTarget()
         val from = time()
         listeningMoves.moved()
         if (from == ms.coerceIn(0, tracks.duration)) return
@@ -284,7 +285,11 @@ internal class AudiobookSession(
                 finish(save = false)
                 return@launch
             }
-            if (listeningMoves.shouldRewind()) {
+            val target = playback.pausedTarget
+            if (target != null) {
+                playback.clearPausedTarget()
+                seekDirect(target)
+            } else if (listeningMoves.shouldRewind()) {
                 val now = time()
                 val start = chapters.lastOrNull { it <= now } ?: 0L
                 val target = (now - 5000).coerceAtLeast(start)
@@ -313,7 +318,7 @@ internal class AudiobookSession(
         val heard = ui.value.utterance
         val held = generation
         if (held != null && heard != null) {
-            if (checkpoints.save(handle, held, heard, System.currentTimeMillis(), share)) lastCheckpoint = heard
+            if (checkpoints.save(handle, held, heard, System.currentTimeMillis(), share, recording.partial)) lastCheckpoint = heard
         }
         val book = handle.bookId
         container.readingPositions.afterQueuedWrites {

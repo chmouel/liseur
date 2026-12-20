@@ -25,6 +25,19 @@ class AudioPlayback(
     var recording = start.recording
         private set
 
+    internal var pausedTarget: Long? = null
+        private set
+
+    internal fun movedWhilePaused(href: String, first: Int, last: Int) {
+        if (start.timeline.embedded) {
+            pausedTarget = start.timeline.target(href, first, last, position.value)?.time
+        }
+    }
+
+    internal fun clearPausedTarget() {
+        pausedTarget = null
+    }
+
     suspend fun refreshTranscript(recordings: List<Recording>) {
         if (recording.offlineBytes == null) return
         val updated = recordings.firstOrNull {

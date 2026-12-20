@@ -17,5 +17,9 @@ class OverlayTextTest {
         assertEquals(AudioTarget(0), timeline.target("one", 3, 5))
         assertEquals(AudioTarget(300), timeline.target("one", 3, 5, 210))
         assertNull(timeline.at(410))
+        assertTrue(text.hasGaps(timeline.passages))
+        val full = OverlayText("""<body><p id="a">עִבְרִית</p></body>""".toByteArray())
+        val cue = OverlayCue(0, OverlayTarget("one", "a"), OverlayClip("audio", 0, 100000), 0, 100)
+        assertFalse(full.hasGaps(listOfNotNull(full.passage(cue, "one"))))
     }
 }

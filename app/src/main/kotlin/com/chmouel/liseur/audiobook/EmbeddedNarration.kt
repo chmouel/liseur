@@ -59,11 +59,14 @@ internal suspend fun Publication.embeddedNarration(
         read = { resource(it).use { xml -> xml.xmlBytes() } },
         durationUs = { resource(it).use { audio -> audio.audioDurationUs() } },
     ) ?: throw IOException("No playable narration")
+    var partial = schedule.partial
     val passages = schedule.cues.groupBy { it.target?.path }.flatMap { (path, cues) ->
         val link = spine[path] ?: return@flatMap emptyList()
         try {
             val text = OverlayText(resource(link.archivePath()!!).use { it.xmlBytes() })
-            cues.mapNotNull { text.passage(it, link.url().toString()) }
+            cues.mapNotNull { text.passage(it, link.url().toString()) }.also {
+                if (text.hasGaps(it)) partial = true
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -87,6 +90,6 @@ internal suspend fun Publication.embeddedNarration(
         valid = valid,
         revalidate = { valid.first() },
         source = RecordingSource.EMBEDDED,
-        partial = schedule.partial || passages.size != schedule.cues.size,
+        partial = partial || passages.size != schedule.cues.size,
     )
 }

@@ -2118,6 +2118,7 @@ class ReaderViewModel(
                 bookUrl = bookId,
                 locatorJson = locatorJson,
                 progression = totalProgression,
+                coverage = bookHandle?.listeningCoverage?.takeIf { effectiveEvent == NavigatorPositionEvent.LISTENING_CAPTURE },
                 readingSecondsPerPosition = speed.secondsPerPosition,
                 readingPaceSamples = speed.pace.samples,
                 readingPaceElapsedMs = speed.pace.elapsedMs,

@@ -705,6 +705,7 @@ internal fun ReaderScreen(
     // This book being read aloud, if it is. The session outlives the
     // screen, so everything here is read back from it rather than kept.
     val readAloudFeature = readAloud?.feature ?: ReadAloudFeature.None
+    val audioDocument = rememberAudioDocument(navigator)
     val audio = listening?.audiobook
     val presentation = listening?.player?.presentation
     val audioOnly = presentation?.fullScreen == true
@@ -1168,7 +1169,20 @@ internal fun ReaderScreen(
         stillWanted: () -> Boolean = { true },
     ): Boolean {
         val candidate = if (event.persists) candidateFor(nav, locator, expectedNative) else null
+        val paused = readAloudFeature.session.value?.takeIf {
+            it.bookId == readAloud?.bookId && !it.playing && event.persists &&
+                event != NavigatorPositionEvent.LISTENING_CAPTURE
+        }?.audiobook?.takeIf { it.recording.source == com.chmouel.liseur.data.remote.RecordingSource.EMBEDDED }
+        val viewport = if (paused != null && !pageTranslated) audioDocument?.viewport(false) else null
         if (!stillWanted()) return false
+        val current = readAloudFeature.session.value
+        if (paused != null && current?.audiobook === paused && !current.playing) {
+            when {
+                pageTranslated -> paused.clearPausedTarget()
+                viewport == null -> paused.movedWhilePaused(locator.href.toString(), -1, -1)
+                else -> paused.movedWhilePaused(viewport.href, viewport.rawFirst, viewport.rawLast)
+            }
+        }
         if (candidate != null) {
             cachedBookOrbitCfi = candidate
             onVerifiedLocatorChanged(
@@ -2588,7 +2602,6 @@ internal fun ReaderScreen(
     // lasts, paused or not, so the listener can find where the voice is.
     val spoken = listening?.utterance?.takeUnless { presentation?.listenOnly == true }
     val audioNow by rememberUpdatedState(audio?.takeIf { presentation?.followsText == true })
-    val audioDocument = remember(navigator) { navigator?.let(::AudioDocument) }
     fun activeAudioPassage() =
         audioNow?.takeUnless { pageTranslated || focusReadingActiveNow }?.passage?.value
     fun requestReturn() {
@@ -3069,7 +3082,7 @@ internal fun ReaderScreen(
             val saved = publishCaptured(
                 nav,
                 captured,
-                NavigatorPositionEvent.LOCAL_JUMP,
+                NavigatorPositionEvent.LISTENING_CAPTURE,
                 expectedNative = native.takeUnless { effectiveScrollingNow },
                 stillWanted = { stillPending(since) },
             )

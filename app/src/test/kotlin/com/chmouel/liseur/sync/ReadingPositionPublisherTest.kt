@@ -25,6 +25,20 @@ import org.junit.Test
 class ReadingPositionPublisherTest {
 
     @Test
+    fun `partial narration near the end cannot complete a book`() = runTest {
+        var status: String? = null
+        val publisher = ReadingPositionPublisher(
+            scope = backgroundScope, overrideFor = { FinishedOverride.NONE },
+            persist = { _, value -> status = value }, refreshFinished = {}, markFinished = {},
+            latestSync = LatestPositionSync(backgroundScope, { SyncOutcome.Success }, {}, { _, _ -> }),
+            scheduleClose = {}, onError = { _, error -> throw error },
+        )
+        publisher.publish(update(0.99).copy(coverage = com.chmouel.liseur.domain.NarrativeCoverage.PARTIAL))
+        runCurrent()
+        assertEquals(com.chmouel.liseur.domain.ReadingStatus.READING.wireName, status)
+    }
+
+    @Test
     fun `queued completion uses reporting state when it was accepted`() = runTest {
         val gate = CompletableDeferred<Unit>()
         var reporting = false

@@ -121,6 +121,9 @@ class OpenBookHandle internal constructor(
     @Volatile
     var awaitingPageCapture: Boolean = false
 
+    @Volatile
+    var listeningCoverage: com.chmouel.liseur.domain.NarrativeCoverage? = null
+
     /** The utterance the last listening checkpoint saved. */
     @Volatile
     var lastHeard: Locator? = null

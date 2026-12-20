@@ -25,6 +25,7 @@ class BookOrbitLocalPositionWriter(private val database: LiseurDatabase) {
             updatedAt = update.updatedAt,
             readAt = update.readAt,
             resumesReading = update.resumesReading,
+            peakCoverage = update.coverage?.wireName,
         )
         // Agreed in the move's own transaction, so a restart cannot separate them.
         update.bookOrbitApproximate?.takeIf { it.context.bookUrl == update.bookUrl }
