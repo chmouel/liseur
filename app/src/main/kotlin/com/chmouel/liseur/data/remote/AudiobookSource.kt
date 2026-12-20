@@ -23,6 +23,8 @@ data class TransferProgress(val bytes: Long, val totalBytes: Long?, val finishin
         }
 }
 
+enum class RecordingSource { STREAM, DOWNLOAD, EMBEDDED }
+
 class Recording(
     val title: String,
     val sourceLabel: String,
@@ -41,6 +43,8 @@ class Recording(
     val removeDownload: (suspend () -> Unit)? = null,
     // Offline audio keeps its original snapshot for bookmarks and resume across map updates.
     val mapSnapshot: String = snapshot,
+    val source: RecordingSource = if (offlineBytes == null) RecordingSource.STREAM else RecordingSource.DOWNLOAD,
+    val partial: Boolean = false,
 ) {
     val chapterStarts = chapters.ifEmpty { tracks.starts }.let { starts ->
         (listOf(0L) + starts.filter { it > 0 && it < tracks.duration }).distinct().sorted()
