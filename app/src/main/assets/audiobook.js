@@ -168,7 +168,7 @@
   observer.observe(document.body, { childList: true, subtree: true, characterData: true,
     attributes: true, attributeFilter: ["hidden", "aria-hidden", "epub:type"] });
 
-  window.liseurAudio = (action, start, end, quote, word, fragment) => {
+  window.liseurAudio = (action, start, end, quote, word, fragment, lastFragment = fragment) => {
     if (action === "clear") { clear(); return; }
     // Before any reindex, which forgets the painted passage: a mark left on
     // screen while paused must still answer after the page has mutated.
@@ -187,23 +187,43 @@
     if (dirty && !fragment) index();
     if (action === "page" || action === "selection") return viewport(action === "selection");
     const focus = word ? word[0] : start;
-    let first, marks;
+    let first, marks, wordMarks;
     if (fragment) {
-      const element = document.getElementById(fragment);
+      // Overlay offsets count raw text, including notes and formatting whitespace.
+      // Resolve both highlights by ID, independently of the server transcript index.
+      const element = document.getElementById(word ? word[2] : fragment);
       if (!element || !element.textContent.trim()) { clear(); return null; }
       const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
       let node;
       while ((node = walker.nextNode()) && !node.data.trim()) {}
       if (!node) { clear(); return null; }
       first = { node, i: node.data.search(/\S/) };
-      const mark = document.createRange();
-      mark.selectNodeContents(element);
-      marks = [mark];
+      if (action === "paint") {
+        const head = document.getElementById(fragment);
+        const tail = document.getElementById(lastFragment);
+        if (word) {
+          const active = document.createRange();
+          active.selectNodeContents(element);
+          wordMarks = [active];
+        }
+        if (head && tail && painted?.head === head && painted.tail === tail &&
+            painted.start === start && painted.end === end) {
+          marks = painted.ranges;
+        } else {
+          const mark = document.createRange();
+          if (head && tail) {
+            mark.setStart(head, 0);
+            mark.setEnd(tail, tail.childNodes.length);
+          }
+          if (mark.collapsed || !mark.intersectsNode(element)) mark.selectNodeContents(element);
+          marks = [mark];
+        }
+      }
     } else {
       if (text.slice(start, end) !== quote || !points[start]?.first) { clear(); return null; }
       first = points[focus].first;
     }
-    if (action === "anchor") return anchor(focus, end, first);
+    if (action === "anchor") return anchor(focus, fragment && word ? word[1] : end, first);
     const width = fragment && first.node.data.codePointAt(first.i) > 0xffff ? 2 : 1;
     const inView = visible(range(first, fragment ? { node: first.node, i: first.i + width - 1 } : points[focus].last));
     if (action === "visible") return inView;
@@ -214,14 +234,15 @@
           "::highlight(liseur-word){background:rgba(245,146,0,.72)}";
         document.head.appendChild(style);
       }
-      if (fragment || !painted || painted.fragment || painted.start !== start || painted.end !== end) {
+      if (fragment ? marks !== painted?.ranges : !painted || painted.fragment || painted.start !== start || painted.end !== end) {
         if (!marks) marks = ranges(start, end);
         CSS.highlights.set("liseur-passage", new Highlight(...marks));
-        painted = { start, end, fragment, ranges: marks };
+        painted = { start, end, fragment, ranges: marks,
+          head: marks[0]?.startContainer, tail: marks[0]?.endContainer };
       }
       CSS.highlights.delete("liseur-word");
       if (word) {
-        const active = new Highlight(...ranges(word[0], word[1]));
+        const active = new Highlight(...(wordMarks || ranges(word[0], word[1])));
         active.priority = 1;
         CSS.highlights.set("liseur-word", active);
 
@@ -234,12 +255,16 @@
       document.body.appendChild(layer);
       const origin = layer.getBoundingClientRect();
       if (!marks) marks = ranges(start, end);
-      for (const r of marks) for (const b of r.getClientRects()) {
-        const box = document.createElement("span");
-        box.style.cssText = "position:absolute;background:rgba(255,185,20,.32);left:" + (b.left-origin.left) +
-          "px;top:" + (b.top-origin.top) + "px;width:" + b.width + "px;height:" + b.height + "px";
-        layer.appendChild(box);
+      function draw(rects, color) {
+        for (const r of rects) for (const b of r.getClientRects()) {
+          const box = document.createElement("span");
+          box.style.cssText = "position:absolute;background:" + color + ";left:" + (b.left-origin.left) +
+            "px;top:" + (b.top-origin.top) + "px;width:" + b.width + "px;height:" + b.height + "px";
+          layer.appendChild(box);
+        }
       }
+      draw(marks, "rgba(255,185,20,.32)");
+      if (wordMarks) draw(wordMarks, "rgba(245,146,0,.72)");
       painted = { start, end, fragment, ranges: marks };
     }
     return inView;

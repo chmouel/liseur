@@ -2,7 +2,14 @@ package com.chmouel.liseur.audiobook
 
 import com.chmouel.liseur.reader.ResourceAddress
 
-data class AudioWord(val start: Int, val end: Int, val begin: Long, val finish: Long)
+data class AudioWord(
+    val start: Int,
+    val end: Int,
+    val begin: Long,
+    val finish: Long,
+    val fragment: String? = null,
+    val progression: Double? = null,
+)
 
 data class AudioPassage(
     val href: String,
@@ -89,12 +96,26 @@ class Timeline private constructor(val passages: List<AudioPassage>, private val
         if (spine != null) {
             val path = ResourceAddress.canonicalPath(href) ?: return null
             val chapter = chapters[path].orEmpty()
-            val offset = chapter.filter { it.end > start }.minOfOrNull { maxOf(it.start, start) }
-            if (offset != null) {
-                val matches = chapter.filter { offset in it.start until it.end }
-                val cue = matches.firstOrNull { current == null || it.finish > current } ?: matches.first()
-                return AudioTarget(cue.begin, offset > lastVisible)
+            // Compare the authored targets, including the individual words of a sentence.
+            var nearest = Int.MAX_VALUE
+            var first: Long? = null
+            var upcoming: Long? = null
+            fun consider(from: Int, until: Int, begin: Long, finish: Long) {
+                if (until <= start) return
+                val offset = maxOf(from, start)
+                if (offset < nearest) {
+                    nearest = offset
+                    first = begin
+                    upcoming = null
+                }
+                if (offset == nearest && upcoming == null && (current == null || finish > current)) upcoming = begin
             }
+            for (cue in chapter) {
+                if (cue.end <= start || cue.start > nearest) continue
+                if (cue.words.isEmpty()) consider(cue.start, cue.end, cue.begin, cue.finish)
+                else cue.words.firstOrNull { it.end > start }?.let { consider(it.start, it.end, it.begin, it.finish) }
+            }
+            (upcoming ?: first)?.let { return AudioTarget(it, nearest > lastVisible) }
             val index = spine.indexOf(path).takeIf { it >= 0 } ?: return null
             val next = spine.drop(index + 1).firstNotNullOfOrNull { chapters[it]?.firstOrNull() }
             return next?.let { AudioTarget(it.begin, nextOnly = true) }

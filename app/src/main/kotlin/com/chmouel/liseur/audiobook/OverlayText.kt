@@ -1,5 +1,7 @@
 package com.chmouel.liseur.audiobook
 
+import java.text.BreakIterator
+import java.util.Locale
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -7,41 +9,93 @@ import org.jsoup.nodes.TextNode
 import org.jsoup.parser.Parser
 import org.jsoup.select.NodeVisitor
 
+// Jsoup's XML parser does not mark XHTML tags as block elements.
+private val blockTags = setOf(
+    "p", "li", "div", "h1", "h2", "h3", "h4", "h5", "h6", "br", "section", "article", "aside",
+    "blockquote", "pre", "dt", "dd", "td", "th", "figcaption", "header", "footer", "figure", "hr",
+)
+
 /** Shared across all XHTML documents of one recording. Unmapped clips still play. */
 internal class OverlayQuoteBudget(private var remaining: Int = 4 * 1024 * 1024) {
+    private var context = remaining
+
     fun reserve(length: Int): Boolean {
         if (length > remaining) return false
         remaining -= length
         return true
     }
+
+    // Sentence excerpts must never consume the budget for later publisher targets.
+    fun reserveContext(length: Int): Boolean {
+        if (length > context) return false
+        context -= length
+        return true
+    }
 }
 
 /** Raw UTF-16 offsets match Range.toString() in the reader, including whitespace and notes. */
-internal class OverlayText(bytes: ByteArray, private val budget: OverlayQuoteBudget = OverlayQuoteBudget()) {
-    private val quotes = mutableMapOf<String, String>()
+internal class OverlayText(
+    bytes: ByteArray,
+    private val budget: OverlayQuoteBudget = OverlayQuoteBudget(),
+    language: Locale = Locale.ROOT,
+) {
+    private class Target(val start: Int, val block: Int) {
+        var end = start
+        var quote: String? = null
+        var word = false
+    }
+
     private val text = StringBuilder()
-    private val ranges = mutableMapOf<String, IntRange>()
+    private val targets = mutableMapOf<String, Target>()
+    private val words: BreakIterator
+    private val sentences: BreakIterator
 
     init {
         val document = Jsoup.parse(bytes.inputStream(), null, "", Parser.xmlParser())
+        val html = document.selectFirst("html")
+        val locale = html?.attr("xml:lang")?.ifBlank { html.attr("lang") }
+            ?.takeIf { it.isNotBlank() }?.let(Locale::forLanguageTag) ?: language
+        words = BreakIterator.getWordInstance(locale)
+        sentences = BreakIterator.getSentenceInstance(locale)
         val active = mutableMapOf<String, Element>()
+        var block = 0
         val body = document.getAllElements().firstOrNull { it.tagName().substringAfter(':') == "body" }
         body?.traverse(object : NodeVisitor {
             override fun head(node: Node, depth: Int) {
                 if (node is TextNode) text.append(node.wholeText.replace("\r\n", "\n").replace('\r', '\n'))
-                if (node is Element && node.id().isNotEmpty() && node.id() !in ranges) {
+                if (node !is Element) return
+                if (node.normalName().substringAfter(':') in blockTags) block++
+                if (node.id().isNotEmpty() && node.id() !in targets) {
                     active[node.id()] = node
-                    ranges[node.id()] = text.length..text.length
+                    targets[node.id()] = Target(text.length, block)
                 }
             }
 
             override fun tail(node: Node, depth: Int) {
-                if (node is Element && active[node.id()] === node) {
+                if (node !is Element) return
+                if (node.normalName().substringAfter(':') in blockTags) block++
+                if (active[node.id()] === node) {
                     active.remove(node.id())
-                    ranges[node.id()] = ranges.getValue(node.id()).first until text.length
+                    targets.getValue(node.id()).end = text.length
                 }
             }
         })
+    }
+
+    private fun isWord(quote: String): Boolean {
+        words.setText(quote)
+        var found = false
+        var start = words.first()
+        var end = words.next()
+        while (end != BreakIterator.DONE) {
+            if ((start until end).any { Character.isLetterOrDigit(quote.codePointAt(it)) }) {
+                if (found) return false
+                found = true
+            }
+            start = end
+            end = words.next()
+        }
+        return found
     }
 
     fun hasGaps(passages: List<AudioPassage>): Boolean {
@@ -55,13 +109,67 @@ internal class OverlayText(bytes: ByteArray, private val budget: OverlayQuoteBud
 
     fun passage(cue: OverlayCue, href: String): AudioPassage? {
         val id = cue.target?.fragment?.takeIf { it.length <= 1024 } ?: return null
-        val range = ranges[id] ?: return null
-        val quote = quotes.getOrPut(id) {
-            if (!budget.reserve(range.last + 1 - range.first)) return null
-            text.substring(range).takeUnless { it.isBlank() }.orEmpty()
+        val target = targets[id] ?: return null
+        if (target.quote == null) {
+            if (!budget.reserve(target.end - target.start)) return null
+            val quote = text.substring(target.start, target.end)
+            target.quote = quote.takeUnless { it.isBlank() }.orEmpty()
+            target.word = isWord(quote)
         }
-        if (quote.isEmpty()) return null
-        return AudioPassage(href, quote, range.first, range.last + 1, cue.begin, cue.finish,
-            range.first.toDouble() / text.length, fragment = id)
+        val quote = target.quote?.takeIf { it.isNotEmpty() } ?: return null
+        return AudioPassage(href, quote, target.start, target.end, cue.begin, cue.finish,
+            target.start.toDouble() / text.length, fragment = id)
+    }
+
+    private fun wordRunEnd(cues: List<AudioPassage>, start: Int): Int {
+        val first = cues[start]
+        val target = targets[first.fragment]?.takeIf { it.word } ?: return start + 1
+        var limit = start + 1
+        while (limit < cues.size) {
+            val prev = cues[limit - 1]
+            val next = cues[limit]
+            val candidate = targets[next.fragment] ?: break
+            if (!candidate.word || candidate.block != target.block || prev.finish != next.begin ||
+                prev.end > next.start || next.end - first.start > 8192 ||
+                (prev.end until next.start).any { Character.isLetterOrDigit(text.codePointAt(it)) }
+            ) break
+            limit++
+        }
+        return limit
+    }
+
+    // Sentence boundaries only define the surrounding highlight. Every word
+    // keeps its own SMIL interval and ID. A lone cue could also be a heading.
+    fun groupWords(cues: List<AudioPassage>): List<AudioPassage> = buildList {
+        var i = 0
+        while (i < cues.size) {
+            val first = cues[i]
+            val limit = wordRunEnd(cues, i)
+            if (limit == i + 1) {
+                add(first)
+                i++
+                continue
+            }
+            // Pretty-printed XHTML often has a line break between every word.
+            sentences.setText(text.substring(first.start, cues[limit - 1].end).replace('\n', ' '))
+            var boundary = sentences.next()
+            while (i < limit) {
+                val from = i
+                val head = cues[i++]
+                while (boundary != BreakIterator.DONE && first.start + boundary <= head.start) boundary = sentences.next()
+                while (i < limit && (boundary == BreakIterator.DONE || cues[i].start < first.start + boundary)) i++
+                val tail = cues[i - 1]
+                if (head === tail || !budget.reserveContext(tail.end - head.start)) {
+                    addAll(cues.subList(from, i))
+                } else {
+                    add(head.copy(
+                        quote = text.substring(head.start, tail.end), end = tail.end, finish = tail.finish,
+                        words = cues.subList(from, i).map {
+                            AudioWord(it.start, it.end, it.begin, it.finish, it.fragment, it.progression)
+                        },
+                    ))
+                }
+            }
+        }
     }
 }

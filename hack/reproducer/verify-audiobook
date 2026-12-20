@@ -13,6 +13,8 @@ cat > "$tmp/book.html" <<'HTML'
 <p>Repeat.</p>
 <p id="second" style="margin-top:110vh">Repeat.<span style="display:block;margin-top:110vh"> Away.</span></p>
 <p id="nfc">🌱 x́.</p>
+<p><span id="w1">Call</span> <span id="w2"><i>me</i></span>
+<span id="w3" style="display:block;margin-top:110vh">Ishmael.</span> <span id="sentence">Some years ago…</span></p>
 <script>
 HTML
 cat app/src/main/assets/audiobook.js >> "$tmp/book.html"
@@ -72,6 +74,37 @@ check(liseurAudio("paint", 0, 4, null, null, "note"), "explicit footnote not hig
 getSelection().addRange(marked("passage")[0]);
 const rawNote = document.body.textContent.indexOf("Note");
 check(String(liseurAudio("selection")) === [-1, -1, rawNote, rawNote + 3].join(), "lost footnote selection");
+getSelection().removeAllRanges();
+const words = ["w1", "w2", "w3"].map(id => document.getElementById(id));
+const start = document.body.textContent.indexOf("Call me");
+function follow(action, i) {
+  const word = words[i];
+  const prefix = document.createRange();
+  prefix.selectNodeContents(document.body);
+  prefix.setEnd(word, 0);
+  const offset = prefix.toString().length;
+  return liseurAudio(action, start, start + 16, null, [offset, offset + word.textContent.length, word.id], "w1", "w3");
+}
+words[0].scrollIntoView();
+check(follow("paint", 0), "initial word missing");
+const context = marked("passage")[0];
+check(context.toString().replace(/\s+/g, " ") === "Call me Ishmael.", "wrong sentence bounds");
+check(marked("word")[0].toString() === "Call", "wrong first word");
+check(follow("paint", 1) && marked("word")[0].toString() === "me", "nested word lost");
+check(marked("passage")[0] === context, "rebuilt sentence at each word");
+check(follow("paint", 2) === false, "offscreen word failed to trigger follow");
+check(follow("anchor", 2).highlight === "Ishmael.", "follow focused on sentence start");
+words[2].scrollIntoView();
+check(follow("visible", 2), "word still off screen after page turn");
+check(liseurAudio("paint", start, start + 16, null, null, "w1", "w3") === false &&
+    !marked("word").length && marked("passage")[0] === context, "e-ink should show only the passage");
+follow("paint", 2);
+check(liseurAudio("paint", 0, 15, null, null, "sentence") && !marked("word").length, "word survived coarser cue");
+check(liseurAudio("paint", start, start + 16, null, [3,5,"absent"], "w1", "w3") === null &&
+    !marked("passage").length && !marked("word").length, "missing word kept a stale highlight");
+Object.defineProperty(CSS, "highlights", { value: undefined });
+check(follow("paint", 2) && document.body.lastElementChild.querySelector('[style*="245, 146, 0"]'),
+    "fallback did not paint active word");
 document.title = "PASS";
 </script>
 HTML
