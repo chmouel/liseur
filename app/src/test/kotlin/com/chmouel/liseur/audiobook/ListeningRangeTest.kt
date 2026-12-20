@@ -50,6 +50,25 @@ class ListeningRangeTest {
     }
 
     @Test
+    fun `elapsedSeconds clamps to range bounds and truncates partial seconds`() {
+        val chapter = ListeningRange(10_000, 40_000)
+        assertEquals(0L, chapter.elapsedSeconds(-1_000))
+        assertEquals(0L, chapter.elapsedSeconds(9_999))
+        assertEquals(0L, chapter.elapsedSeconds(10_000))
+        assertEquals(15L, chapter.elapsedSeconds(25_000))
+        assertEquals(15L, chapter.elapsedSeconds(25_999))
+        assertEquals(30L, chapter.elapsedSeconds(40_000))
+        assertEquals(30L, chapter.elapsedSeconds(55_000))
+
+        val book = ListeningRange(0, 60_000)
+        assertEquals(0L, book.elapsedSeconds(-500))
+        assertEquals(0L, book.elapsedSeconds(0))
+        assertEquals(27L, book.elapsedSeconds(27_400))
+        assertEquals(60L, book.elapsedSeconds(60_000))
+        assertEquals(60L, book.elapsedSeconds(90_000))
+    }
+
+    @Test
     fun `recording chapterStarts falls back to tracks and normalizes starts`() {
         fun recording(tracks: AudioTracks, chapters: List<Long>) = Recording(
             title = "Book",

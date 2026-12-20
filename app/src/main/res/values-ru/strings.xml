@@ -1646,6 +1646,8 @@
     <string name="audiobook_listen_only">Только слушать</string>
     <string name="audiobook_collapse">Свернуть плеер</string>
     <string name="audiobook_expand">Развернуть плеер</string>
+    <string name="audiobook_cycle_time">Изменить отображение времени</string>
+    <string name="audiobook_elapsed">прошло %s</string>
     <string name="audiobook_chapter">Аудиоглава %1$d из %2$d</string>
     <string name="audiobook_no_match">Для этого фрагмента нет текста. Можно продолжать слушать во время чтения.</string>
     <string name="audiobook_play">Воспроизвести аудиокнигу</string>

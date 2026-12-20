@@ -1575,6 +1575,8 @@
     <string name="audiobook_listen_only">Listen only</string>
     <string name="audiobook_collapse">Collapse player</string>
     <string name="audiobook_expand">Expand player</string>
+    <string name="audiobook_cycle_time">Change time display</string>
+    <string name="audiobook_elapsed">%s elapsed</string>
     <string name="audiobook_chapter">Audio chapter %1$d of %2$d</string>
     <string name="audiobook_no_match">No matching text here. You can keep listening while you read.</string>
     <string name="audiobook_play">Play audiobook</string>

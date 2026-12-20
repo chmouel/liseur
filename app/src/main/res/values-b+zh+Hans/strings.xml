@@ -1458,6 +1458,8 @@
     <string name="audiobook_listen_only">仅收听</string>
     <string name="audiobook_collapse">收起播放器</string>
     <string name="audiobook_expand">展开播放器</string>
+    <string name="audiobook_cycle_time">切换时间显示</string>
+    <string name="audiobook_elapsed">已播放 %s</string>
     <string name="audiobook_chapter">音频第 %1$d 章，共 %2$d 章</string>
     <string name="audiobook_no_match">此处没有匹配的文本。你可以在阅读时继续收听。</string>
     <string name="audiobook_play">播放有声书</string>

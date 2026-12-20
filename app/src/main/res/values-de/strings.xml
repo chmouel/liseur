@@ -1532,6 +1532,8 @@
     <string name="audiobook_listen_only">Nur hören</string>
     <string name="audiobook_collapse">Player minimieren</string>
     <string name="audiobook_expand">Player erweitern</string>
+    <string name="audiobook_cycle_time">Zeitanzeige ändern</string>
+    <string name="audiobook_elapsed">%s vergangen</string>
     <string name="audiobook_chapter">Hörbuchkapitel %1$d von %2$d</string>
     <string name="audiobook_no_match">Hier gibt es keinen passenden Text. Du kannst beim Lesen weiterhören.</string>
     <string name="audiobook_play">Hörbuch abspielen</string>
