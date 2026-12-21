@@ -52,7 +52,7 @@ internal fun overlayKey(bookUrl: String, edition: String, cues: List<OverlayCue>
         field(cue.target?.path.orEmpty())
         field(cue.target?.fragment.orEmpty())
     }
-    return audioKey("epub-overlay-v2", bookUrl, edition, digest.digest().toHexString())
+    return audioKey("epub-overlay-v3", bookUrl, edition, digest.digest().toHexString())
 }
 
 /**

@@ -48,6 +48,21 @@ class OverlayScheduleTest {
         assertEquals(38000L, schedule.tracks.duration)
     }
 
+    @Test fun shortPausesInOneFilePlayThrough() {
+        val schedule = compile(
+            par("b#x", """clipBegin="0s" clipEnd="1s"""") +
+                par("b#y", """clipBegin="1.2s" clipEnd="2s"""") +
+                par("b#z", """clipBegin="3s" clipEnd="4s""""),
+        )
+        assertEquals(
+            listOf(OverlayClip("mo/shared.mp3", 0, 2_000_000), OverlayClip("mo/shared.mp3", 3_000_000, 4_000_000)),
+            schedule.sources,
+        )
+        assertEquals(listOf(0L, 2000L), schedule.tracks.starts)
+        assertEquals(3000L, schedule.tracks.duration)
+        assertEquals(listOf(0L to 1200L, 1200L to 2000L, 2000L to 3000L), schedule.cues.map { it.begin to it.finish })
+    }
+
     @Test fun sharedOverlayAndCoalescedAudioRetainChapters() {
         val schedule = compile(
             par("un%20é#x", """clipEnd="01.0009s"""") +
