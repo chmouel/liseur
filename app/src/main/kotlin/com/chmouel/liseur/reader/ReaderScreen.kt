@@ -160,6 +160,7 @@ import com.chmouel.liseur.translate.PageTranslationCache
 import com.chmouel.liseur.translate.PageTranslationModes
 import com.chmouel.liseur.translate.TranslateFeature
 import com.chmouel.liseur.translate.startPageTranslation
+import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.readaloud.READ_ALOUD_SCRUBBER_MIN_HEIGHT
 import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.readaloud.ReadAloudUi
@@ -358,6 +359,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -3130,6 +3132,8 @@ internal fun ReaderScreen(
         reading: ReaderReadAloud,
         startingPoint: suspend () -> Locator,
     ) {
+        // A session opening full page disposes the navigator, as Listen only does.
+        if (readAloudFeature.playerSize.filterNotNull().first() == PlayerSize.FULL) holdReaderScrolledPlace()
         var attempt = pageTranslationStarts.get()
         val run = pageTranslation
         if (
@@ -3425,6 +3429,12 @@ internal fun ReaderScreen(
             reading.unblocked.collect {
                 while (gate.isGated) delay(READ_ALOUD_CAPTURE_WAIT_MS)
                 if (!pageTranslated || (reading.listeningRequest == ListeningRequest.Resume && listeningTranslatedNow)) {
+                    // A paused voice that plays on opens in the remembered size, full page disposing the navigator.
+                    if (reading.listeningRequest == ListeningRequest.Resume &&
+                        readAloudFeature.playerSize.filterNotNull().first() == PlayerSize.FULL
+                    ) {
+                        holdReaderScrolledPlace()
+                    }
                     reading.continueListening()
                 }
             }

@@ -2,15 +2,22 @@ package com.chmouel.liseur.audiobook
 
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.readaloud.ListeningPlayerState
-import com.chmouel.liseur.readaloud.ListeningPresentation
+import com.chmouel.liseur.readaloud.PlayerSize
+import com.chmouel.liseur.readaloud.opening
 import com.chmouel.liseur.reader.ResourceAddress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 
-class AudioStart(val recording: Recording, timeline: Timeline, val time: Long, val play: Boolean = true) {
+class AudioStart(
+    val recording: Recording,
+    timeline: Timeline,
+    val time: Long,
+    val play: Boolean = true,
+    size: PlayerSize = PlayerSize.EXPANDED,
+) {
     var timeline = timeline
         internal set
-    val presentation = ListeningPresentation(listenOnly = timeline.passages.isEmpty(), collapsed = !play)
+    val presentation = size.opening(play, listenOnly = timeline.passages.isEmpty())
 }
 
 class AudioPlayback(
@@ -22,6 +29,7 @@ class AudioPlayback(
     val seek: (Long) -> Unit,
     val followVisible: (Boolean) -> Unit,
     private val onTimelineChanged: () -> Unit = {},
+    private val onResized: (PlayerSize) -> Unit = {},
 ) {
     var recording = start.recording
         private set
@@ -69,7 +77,8 @@ class AudioPlayback(
     }
 
     // Belongs to the live recording, including when its reader is recreated
-    val player = ListeningPlayerState(start.presentation)
+    // Without a transcript it can only be full page, which says nothing about the size the listener wants.
+    val player = ListeningPlayerState(start.presentation) { if (start.timeline.passages.isNotEmpty()) onResized(it) }
 
     // The same snapshot may have opened without its transcript after a failed download.
     fun canReuse(start: AudioStart): Boolean =

@@ -18,6 +18,7 @@ import com.chmouel.liseur.audiobook.AudioWord
 import com.chmouel.liseur.container
 import com.chmouel.liseur.data.remote.RecordingSource
 import com.chmouel.liseur.readaloud.ListeningCheckpoints
+import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.OpenBookHandle
 import com.chmouel.liseur.reader.ResourceAddress
@@ -64,6 +65,7 @@ internal class AudiobookSession(
     private val onChapterEnded: () -> Unit,
     private val onFailure: () -> Unit,
     private val onEnded: (AudiobookSession) -> Unit,
+    onResized: (PlayerSize) -> Unit = {},
 ) : NarrationSession, Player.Listener {
     private val container = application.container
     private val scope = MainScope()
@@ -77,7 +79,7 @@ internal class AudiobookSession(
     private val seeks = MutableStateFlow(0L)
     private var seekPending = false
     private val playback = AudioPlayback(
-        request, position, passage, word, seeks, ::seek, ::followVisible, ::update,
+        request, position, passage, word, seeks, ::seek, ::followVisible, ::update, onResized,
     )
     override val ui = MutableStateFlow(ReadAloudUi(handle.bookId, false, null, preparing = true,
         chapters = chapters.size > 1, audiobook = playback, player = playback.player))

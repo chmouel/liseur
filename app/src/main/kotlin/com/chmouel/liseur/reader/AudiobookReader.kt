@@ -70,6 +70,7 @@ import com.chmouel.liseur.audiobook.NarrationOptions
 import com.chmouel.liseur.audiobook.OverlayState
 import com.chmouel.liseur.audiobook.Timeline
 import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.reader.chrome.visibleWebView
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
@@ -81,6 +82,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -372,11 +374,12 @@ internal fun audiobookAction(
                 }
                 try {
                     var started = false
+                    val size = reading.feature.playerSize.filterNotNull().first()
                     for (rec in effective) {
                         val time = reading.openingTime(rec, requested) ?: continue
                         val timeline = rec.load()
                         val play = requested != null || opening == ListeningRequest.Resume
-                        val start = AudioStart(rec, timeline, time, play = play)
+                        val start = AudioStart(rec, timeline, time, play = play, size = size)
                         if (start.presentation.fullScreen) settlePlace()
                         if (time == reading.openingTime(rec, requested) && rec.valid.first() && !restoreTried &&
                             reading.feature.session.value?.bookId == session?.bookId && reading.feature.starting.value == null
@@ -528,7 +531,10 @@ private fun NarrationSheet(
                                 )
                                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
                             }
-                            else -> RecordingStarts(recording, ready, viewport, reading.resumeTime(recording), current, onPlay)
+                            else -> RecordingStarts(
+                                recording, ready, viewport, reading.resumeTime(recording), current,
+                                size = { reading.feature.playerSize.value ?: PlayerSize.EXPANDED }, onPlay,
+                            )
                         }
                     }
                     HorizontalDivider()
@@ -564,6 +570,7 @@ private fun RecordingStarts(
     viewport: AudioViewport?,
     resume: Long?,
     current: Long?,
+    size: () -> PlayerSize,
     onPlay: (AudioStart) -> Unit,
 ) {
     val target = viewport?.let {
@@ -587,10 +594,10 @@ private fun RecordingStarts(
         add(stringResource(R.string.audiobook_begin) to 0L)
     }.distinctBy { it.second }
     val (label, time) = starts.first()
-    Button(onClick = { onPlay(AudioStart(recording, timeline, time)) }, Modifier.fillMaxWidth()) { Text(label) }
+    Button(onClick = { onPlay(AudioStart(recording, timeline, time, size = size())) }, Modifier.fillMaxWidth()) { Text(label) }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
         starts.drop(1).forEach { (text, at) ->
-            TextButton(onClick = { onPlay(AudioStart(recording, timeline, at)) }) { Text(text) }
+            TextButton(onClick = { onPlay(AudioStart(recording, timeline, at, size = size())) }) { Text(text) }
         }
     }
 }
