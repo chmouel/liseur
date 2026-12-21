@@ -53,13 +53,15 @@ class AppSettingsRepositoryTest {
     fun `the listening player size stays on this device`() = runTest {
         val store = store("player-size.preferences_pb")
         val repo = AppSettingsRepository(store)
+        assertEquals(PlayerSize.MINI, repo.current().listeningPlayerSize)
+        repo.setListeningPlayerSize(PlayerSize.EXPANDED)
         assertEquals(PlayerSize.EXPANDED, repo.current().listeningPlayerSize)
         repo.setListeningPlayerSize(PlayerSize.FULL)
         assertEquals(PlayerSize.FULL, repo.current().listeningPlayerSize)
         assertFalse(JSONObject(repo.backupValues().toString()).has("listening_player_size"))
 
         store.edit { it[stringPreferencesKey("listening_player_size")] = "HUGE" }
-        assertEquals(PlayerSize.EXPANDED, repo.current().listeningPlayerSize)
+        assertEquals(PlayerSize.MINI, repo.current().listeningPlayerSize)
     }
 
     @Test

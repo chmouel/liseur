@@ -249,7 +249,7 @@ interface ReadAloudFeature {
         override val starting: StateFlow<String?> = MutableStateFlow<String?>(null).asStateFlow()
         override val problem: StateFlow<ReadAloudProblem?> = MutableStateFlow<ReadAloudProblem?>(null).asStateFlow()
         override val notices: SharedFlow<ReadAloudBookNotice> = MutableSharedFlow<ReadAloudBookNotice>().asSharedFlow()
-        override val playerSize: StateFlow<PlayerSize?> = MutableStateFlow(PlayerSize.EXPANDED).asStateFlow()
+        override val playerSize: StateFlow<PlayerSize?> = MutableStateFlow(PlayerSize.Default).asStateFlow()
 
         override fun start(handle: OpenBookHandle, selection: Locator, reader: Intent, translation: SpeechTranslation?) {
             translation?.translations?.release()

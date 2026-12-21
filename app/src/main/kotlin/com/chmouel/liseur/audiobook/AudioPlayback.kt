@@ -13,7 +13,7 @@ class AudioStart(
     timeline: Timeline,
     val time: Long,
     val play: Boolean = true,
-    size: PlayerSize = PlayerSize.EXPANDED,
+    size: PlayerSize = PlayerSize.Default,
 ) {
     var timeline = timeline
         internal set

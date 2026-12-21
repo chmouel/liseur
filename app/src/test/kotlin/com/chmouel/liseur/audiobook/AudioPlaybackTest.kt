@@ -104,7 +104,10 @@ class AudioPlaybackTest {
         audio.player.expand(listenOnly = false) {}
         assertEquals(25_000L, audio.position.value)
 
-        assertTrue(playback(mapped = false).player.presentation.fullScreen)
+        val unmapped = playback(mapped = false).player
+        assertTrue(unmapped.presentation.collapsed && unmapped.presentation.listenOnly)
+        unmapped.expand {}
+        assertTrue(unmapped.presentation.fullScreen)
         val restored = playback(mapped = false, play = false)
         assertTrue(restored.player.presentation.collapsed)
         assertEquals(null, restored.passage.value)
@@ -148,6 +151,7 @@ class AudioPlaybackTest {
     fun `an audiobook opens in the remembered size unless it has no transcript or opens paused`() {
         val recording = playback(mapped = true).recording
         val mapped = Timeline(listOf(cue))
+        assertEquals(PlayerSize.MINI, AudioStart(recording, mapped, 0).presentation.size)
         for (size in PlayerSize.entries) {
             assertEquals(size, AudioStart(recording, mapped, 0, size = size).presentation.size)
             assertEquals(PlayerSize.MINI, AudioStart(recording, mapped, 0, play = false, size = size).presentation.size)
@@ -182,6 +186,7 @@ class AudioPlaybackTest {
     @Test
     fun `a paused player suspends reading only while hiding this book`() = runTest {
         val audio = playback(mapped = false)
+        audio.player.expand {}
         val playing = ReadAloudUi("book", playing = true, utterance = null, audiobook = audio, player = audio.player)
         val session = MutableStateFlow<ReadAloudUi?>(playing)
         val suspended = mutableListOf<Boolean>()

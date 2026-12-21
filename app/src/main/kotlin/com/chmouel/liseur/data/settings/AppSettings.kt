@@ -454,7 +454,7 @@ data class AppSettings(
     val focusReadingAutoAdvance: Boolean = false,
     val readAloudSentencesPerRequest: Int = 1,
     val readAloudContext: Boolean = false,
-    val listeningPlayerSize: PlayerSize = PlayerSize.EXPANDED,
+    val listeningPlayerSize: PlayerSize = PlayerSize.Default,
     val narrationIntroSeen: Boolean = false,
     val deviceVoice: String? = null,
     /** The voice chosen for each language, per speech service; see [VoicePreference]. */
@@ -816,7 +816,7 @@ class AppSettingsRepository(
                 .coerceIn(AppSettings.SENTENCES_PER_REQUEST),
             readAloudContext = p[Keys.READ_ALOUD_CONTEXT] ?: false,
             listeningPlayerSize = PlayerSize.entries.firstOrNull { it.name == p[Keys.LISTENING_PLAYER_SIZE] }
-                ?: PlayerSize.EXPANDED,
+                ?: PlayerSize.Default,
             narrationIntroSeen = p[Keys.NARRATION_INTRO_SEEN] ?: false,
             deviceVoice = p[Keys.READ_ALOUD_DEVICE_VOICE],
             voicePreferences = VoicePreferences.decode(p[Keys.READ_ALOUD_VOICE_PREFERENCES]),

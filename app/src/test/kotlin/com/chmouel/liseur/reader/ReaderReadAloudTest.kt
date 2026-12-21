@@ -456,6 +456,7 @@ class ReaderReadAloudTest {
             assertEquals(25_000L, start.time)
             assertTrue(start.play)
             assertEquals(choice == NarrationIntro.LISTEN_ONLY, start.presentation.fullScreen)
+            assertEquals(choice == NarrationIntro.READ_ALONG, start.presentation.collapsed)
         }
         assertEquals(null, reading.openingAudio(options, NarrationIntro.JUST_READ))
     }
