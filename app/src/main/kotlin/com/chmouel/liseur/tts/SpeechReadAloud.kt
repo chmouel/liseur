@@ -594,6 +594,13 @@ internal class SpeechReadAloud(
         mutableCurrent.value?.stop()
     }
 
+    override fun stopWithoutSaving() {
+        startingJob?.cancel()
+        setSleepTimer(null)
+        mutableStarting.value = null
+        mutableCurrent.value?.stopWithoutSaving()
+    }
+
     /** [stop], because a setting changed what reading needs. */
     private fun stopForSettings() {
         if (mutableCurrent.value is AudiobookSession) return

@@ -243,10 +243,11 @@ class AppContainer(
                     // Non-cancellable: the database commit already happened, so splitting the cleanup risks resurrecting the book.
                     withContext(NonCancellable) {
                         // Anyone mid-listen on a forgotten book goes with it, so no late playback callback can re-mark it.
-                        // Stops happen on the main thread: the audio session talks to ExoPlayer there.
+                        // Stops happen on the main thread: the audio session talks to ExoPlayer there, and the place heard is not saved.
                         openedReadAloud.value?.let { feature ->
-                            if (feature.session.value?.bookId in urls) {
-                                withContext(Dispatchers.Main.immediate) { feature.stop() }
+                            withContext(Dispatchers.Main.immediate) {
+                                // Checked on the main thread, with the stop: a session for another book may start between check and stop.
+                                if (feature.session.value?.bookId in urls) feature.stopWithoutSaving()
                             }
                         }
                         // Direct, not queued: a closed queue drops barrier work silently, and the paused record must not survive the forget.

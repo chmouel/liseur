@@ -600,15 +600,27 @@ internal class ReadAloudSession(
         onPaused(this, null)
     }
 
+    /** [stop], but for a book being forgotten: the heard place is not saved. */
+    override fun stopWithoutSaving() {
+        if (ended) return
+        end(save = false)
+        onPaused(this, null)
+    }
+
     /** [stop], as the system puts the app away: a pause still stands for when it comes back. */
     override fun putAway() = end()
 
-    private fun end() {
+    private fun end(save: Boolean = true) {
         if (ended) return
         ended = true
         resumeWhenLanded.drop()
         endedAt = place() ?: startedFrom
-        settle()
+        if (save) {
+            settle()
+        } else {
+            generation?.let(handle::handBack)
+            generation = null
+        }
         checkpointJob?.cancel()
         playback.close()
         scope.cancel()
