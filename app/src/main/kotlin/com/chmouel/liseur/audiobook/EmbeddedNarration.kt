@@ -13,7 +13,10 @@ import java.io.OutputStream
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -122,17 +125,74 @@ internal class CompiledNarration(val schedule: OverlaySchedule, val timeline: Ti
 /**
  * Compiling reads every overlay and narrated document, so the latest
  * edition stays compiled for the reader's next resume or reopening.
+ *
+ * A provider can reuse a URI and modification time, so a content:// EPUB
+ * is identified by reading all of it rather than by its stored
+ * fingerprint. That read is kept for this process only, while [stamp],
+ * what the provider reports without a read, stays the same. A null stamp
+ * is never trusted.
  */
-internal class CompiledNarrations {
+internal class CompiledNarrations(private val stamp: (uri: String) -> Any?) {
+    private class Compiled(val generation: AudioEdition, val edition: String, val narration: CompiledNarration)
+
     private val lock = Mutex()
+    private val editions = ConcurrentHashMap<String, Pair<Any, String>>()
 
     @Volatile
-    private var latest: Pair<String, CompiledNarration>? = null
+    private var latest: Compiled? = null
 
-    fun has(edition: String) = latest?.first == edition
+    suspend fun edition(uri: String, read: suspend () -> String): String {
+        val before = stamp(uri)
+        editions[uri]?.takeIf { before != null && it.first == before }?.let { return it.second }
+        val edition = read()
+        // A read that raced a write says nothing about the bytes.
+        if (before != null && stamp(uri) == before) editions[uri] = before to edition else editions.remove(uri)
+        return edition
+    }
 
-    suspend fun of(edition: String, compile: suspend () -> CompiledNarration): CompiledNarration = lock.withLock {
-        latest?.takeIf { it.first == edition }?.second ?: compile().also { latest = edition to it }
+    /**
+     * The edition [identify] names for [generation], with its narration.
+     * Unless [generation] is the one compiled, compiling runs while it is
+     * identified, since either can take a full read of the EPUB. Only
+     * [preparing] and [identify] run in the caller's coroutine.
+     */
+    suspend fun of(
+        generation: AudioEdition,
+        preparing: suspend () -> Unit,
+        identify: suspend () -> String,
+        compile: suspend () -> CompiledNarration,
+    ): Pair<String, CompiledNarration> {
+        val announced = latest?.generation != generation
+        // Announced before waiting too, since another edition may be compiling.
+        if (announced) preparing()
+        return lock.withLock {
+            val held = latest
+            val current = if (held != null && held.generation == generation) {
+                val edition = identify()
+                val narration = if (held.edition == edition) {
+                    held.narration
+                } else {
+                    if (!announced) preparing()
+                    compile()
+                }
+                Compiled(generation, edition, narration)
+            } else {
+                if (!announced) preparing()
+                coroutineScope {
+                    val fresh = async { compile() }
+                    val edition = identify()
+                    val narration = if (held != null && held.edition == edition) {
+                        fresh.cancel()
+                        held.narration
+                    } else {
+                        fresh.await()
+                    }
+                    Compiled(generation, edition, narration)
+                }
+            }
+            latest = current
+            current.edition to current.narration
+        }
     }
 }
 
@@ -156,19 +216,17 @@ internal suspend fun Publication.embeddedNarration(
     if (overlays.values.all { it == null }) return null
     val uri = book.openableUri() ?: throw IOException("No local EPUB")
     val generation = book.audioEdition()
-    suspend fun identify(): String {
+    suspend fun fingerprint(): String {
         preparing()
         val cached = if (book.fileModifiedAt != null && !uri.startsWith("content:")) fingerprints.of(book) else null
         return (cached ?: fingerprints.compute(uri))?.sha256 ?: throw IOException("Cannot identify EPUB")
     }
-    val edition = handle?.overlayFingerprint(generation, ::identify) ?: identify()
+    suspend fun identify() = if (uri.startsWith("content:")) compiled.edition(uri, ::fingerprint) else fingerprint()
     val links = (resources + readingOrder + readingOrder.flatMap { it.alternates })
         .mapNotNull { link -> link.archivePath()?.let { it to link } }.toMap()
     fun resource(path: String): Resource = links[path]?.let { get(it.url()) }
         ?: throw IOException("Unknown EPUB resource")
-    // Announced before waiting too, since the cache may be compiling another edition.
-    if (!compiled.has(edition)) preparing()
-    val narration = compiled.of(edition) {
+    suspend fun compile(): CompiledNarration {
         val schedule = compileOverlays(overlays,
             read = { resource(it).use { xml -> xml.xmlBytes() } },
             exists = { path -> links[path]?.let { get(it.url()) }?.use { true } ?: false },
@@ -178,8 +236,10 @@ internal suspend fun Publication.embeddedNarration(
             href = { spine.getValue(it).url().toString() },
             read = { resource(it).use { xml -> xml.xmlBytes() } },
         )
-        CompiledNarration(schedule, Timeline.overlay(passages, spine.values.map { it.url().toString() }), partial)
+        return CompiledNarration(schedule, Timeline.overlay(passages, spine.values.map { it.url().toString() }), partial)
     }
+    val (edition, narration) =
+        compiled.of(generation, preparing, { handle?.overlayFingerprint(generation, ::identify) ?: identify() }, ::compile)
     val schedule = narration.schedule
     val key = overlayKey(book.url, edition, narration.digest)
     val valid = rows.map { it?.audioEdition() == generation }
