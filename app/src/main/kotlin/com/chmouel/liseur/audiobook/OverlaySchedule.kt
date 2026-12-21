@@ -65,12 +65,14 @@ private fun resolve(base: String, ref: String): OverlayTarget {
 internal suspend fun compileOverlays(
     associations: Map<String, String?>,
     read: suspend (String) -> ByteArray,
+    exists: suspend (String) -> Boolean,
     durationUs: suspend (String) -> Long,
 ): OverlaySchedule? {
     val cues = mutableListOf<OverlayCue>()
     val sources = mutableListOf<OverlayClip>()
     val starts = mutableListOf<Long>()
     val chapters = mutableListOf<Long>()
+    val present = mutableMapOf<String, Boolean>()
     val durations = mutableMapOf<String, Long>()
     var lastChapter: String? = null
     var elapsedUs = 0L
@@ -94,19 +96,24 @@ internal suspend fun compileOverlays(
                 .getOrNull()?.takeIf { associations[it.path] == overlay }
             val path = runCatching { resolve(overlay, audio.attr("src").also { require(it.isNotBlank()) }).path }
                 .getOrNull() ?: continue
-            val duration = durations.getOrPut(path) {
-                try {
-                    durationUs(path).coerceAtLeast(0)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    0L
+            if (!present.getOrPut(path) { exists(path) }) continue
+            val clipEnd = audio.attr("clipEnd")
+            // A written end stands as is: the length probe can come up short, and playback
+            // stops at the real end of the file anyway. Only an open-ended clip needs it.
+            val fileEnd = if (clipEnd.isBlank()) {
+                durations.getOrPut(path) {
+                    try {
+                        durationUs(path).coerceAtLeast(0)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        0L
+                    }
                 }
-            }
+            } else null
             val clip = runCatching {
                 val from = audio.attr("clipBegin").ifBlank { "0" }.let(::overlayTimeUs)
-                val until = audio.attr("clipEnd").takeIf { it.isNotBlank() }?.let(::overlayTimeUs) ?: duration
-                OverlayClip(path, from, minOf(until, duration))
+                OverlayClip(path, from, fileEnd ?: overlayTimeUs(clipEnd))
             }.getOrNull()
             if (clip == null || clip.untilUs - clip.fromUs < 1000) continue
             referenceChars += path.length + (target?.path?.length ?: 0) + (target?.fragment?.length ?: 0)

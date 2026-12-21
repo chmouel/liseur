@@ -13,6 +13,7 @@ class OverlayScheduleTest {
         val schedule = compileOverlays(
             mapOf("un é" to "mo/a", "b" to "mo/a"),
             { reads++; "<body><seq>$content</seq></body>".toByteArray() },
+            { true },
             { 26_000_000L },
         )
         assertEquals(1, reads)
@@ -25,10 +26,26 @@ class OverlayScheduleTest {
                 par("b#x", """clipBegin="00:20" clipEnd="30s"""") +
                 par("un%20é#x", """clipBegin="10s" clipEnd="12s""""),
         )
-        assertEquals(12000L, schedule.tracks.duration)
+        assertEquals(16000L, schedule.tracks.duration)
         val (index, time) = schedule.tracks.position(5000)
         assertEquals(21000L, schedule.sources[index].fromUs / 1000 + time)
-        assertEquals(listOf(0L, 4000L, 10000L), schedule.chapters)
+        assertEquals(listOf(0L, 4000L, 14000L), schedule.chapters)
+    }
+
+    @Test fun writtenClipEndsNeedNoLengthProbe() = runBlocking {
+        val probed = mutableListOf<String>()
+        val xml = "<body>" + par("b#x", """clipBegin="2s" clipEnd="40s"""") +
+            par("b#y", """clipBegin="40s"""").replace("shared.mp3", "open.mp3") +
+            par("b#z", """clipEnd="9s"""").replace("shared.mp3", "gone.mp3") + "</body>"
+        val schedule = requireNotNull(compileOverlays(
+            mapOf("b" to "mo/a"),
+            { xml.toByteArray() },
+            { it != "mo/gone.mp3" },
+            { probed += it; error("unreadable") },
+        ))
+        assertEquals(listOf("mo/open.mp3"), probed)
+        assertEquals(listOf(OverlayClip("mo/shared.mp3", 2_000_000, 40_000_000)), schedule.sources)
+        assertEquals(38000L, schedule.tracks.duration)
     }
 
     @Test fun sharedOverlayAndCoalescedAudioRetainChapters() {
@@ -45,7 +62,7 @@ class OverlayScheduleTest {
         val xml = ("<body>" + par("b#one", "").replace("shared.mp3", "a.mp3") +
             par("b#two", "") + "</body>").toByteArray()
         suspend fun key(firstDuration: Long): String {
-            val schedule = requireNotNull(compileOverlays(mapOf("b" to "mo/a"), { xml }, {
+            val schedule = requireNotNull(compileOverlays(mapOf("b" to "mo/a"), { xml }, { true }, {
                 if (it == "mo/a.mp3") {
                     if (firstDuration == 0L) error("unavailable")
                     firstDuration
@@ -74,6 +91,7 @@ class OverlayScheduleTest {
         val schedule = requireNotNull(compileOverlays(
             mapOf("a" to "missing", "b" to "mo/a", "c" to null),
             { if (it == "missing") error("broken"); xml.toByteArray() },
+            { true },
             { probes++; if (it != "mo/shared.mp3") error("broken"); 1000000L },
         ))
         assertEquals(2, probes)

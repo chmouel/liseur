@@ -16,6 +16,7 @@ import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioWord
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.remote.RecordingSource
 import com.chmouel.liseur.readaloud.ListeningCheckpoints
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.OpenBookHandle
@@ -166,7 +167,7 @@ internal class AudiobookSession(
         if (player.playbackState == Player.STATE_READY && player.duration > 0) {
             val i = player.currentMediaItemIndex
             val expected = (tracks.starts.getOrNull(i + 1) ?: tracks.duration) - tracks.starts[i]
-            verifiedTrack = i.takeIf { kotlin.math.abs(player.duration - expected) <= 1000 }
+            verifiedTrack = i.takeIf { trackInStep(recording.source == RecordingSource.EMBEDDED, player.duration, expected) }
         }
         if (player.playWhenReady && generation == null) generation = handle.claimForListening()
         if (player.isPlaying) listeningMoves.moved()
@@ -401,6 +402,11 @@ internal fun AudioPassage.locatorText(word: AudioWord?): Locator.Text {
             .dropLastWhile { it.isHighSurrogate() }.ifEmpty { null },
     )
 }
+
+// An EPUB clip can claim more audio than its file holds. The player stops at the
+// file's end and the cues before it stay in step, so only a longer track is suspect.
+internal fun trackInStep(embedded: Boolean, durationMs: Long, expectedMs: Long): Boolean =
+    durationMs - expectedMs <= 1000 && (embedded || expectedMs - durationMs <= 1000)
 
 private const val CHECKPOINT_MS = 10_000L
 

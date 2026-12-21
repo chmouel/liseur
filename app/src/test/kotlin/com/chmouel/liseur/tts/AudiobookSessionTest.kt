@@ -49,6 +49,14 @@ class AudiobookSessionTest {
         assertEquals(12L, audiobookTickDelay(5000, 1f, null, 5000, 250))
     }
 
+    @Test
+    fun `an embedded track that ends before its clip times stays in step`() {
+        assertTrue(trackInStep(embedded = true, durationMs = 30_000, expectedMs = 40_000))
+        assertFalse(trackInStep(embedded = true, durationMs = 41_500, expectedMs = 40_000))
+        assertFalse(trackInStep(embedded = false, durationMs = 30_000, expectedMs = 40_000))
+        assertTrue(trackInStep(embedded = false, durationMs = 40_800, expectedMs = 40_000))
+    }
+
     private val chapters = listOf(0L, 60_000L, 120_000L)
     private val duration = 180_000L
 

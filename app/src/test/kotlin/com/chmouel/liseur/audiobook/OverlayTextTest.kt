@@ -17,7 +17,7 @@ class OverlayTextTest {
         val xml = clips.zipWithNext().mapIndexed { i, (from, to) ->
             """<par><text src="book#${'a' + i}"/><audio src="story.mp3" clipBegin="$from" clipEnd="$to"/></par>"""
         }.joinToString("", "<body>", "</body>")
-        val schedule = requireNotNull(compileOverlays(mapOf("book" to "mo"), { xml.toByteArray() }, { 50_000_000L }))
+        val schedule = requireNotNull(compileOverlays(mapOf("book" to "mo"), { xml.toByteArray() }, { true }, { 50_000_000L }))
         val mapped = schedule.cues.map { requireNotNull(text.passage(it, "book")) }
         assertEquals(0, text.unspoken(mapped))
         val timeline = Timeline.overlay(text.groupWords(mapped), listOf("book"))
