@@ -112,6 +112,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import com.chmouel.liseur.audiobook.CompiledNarrations
 import com.chmouel.liseur.audiobook.OverlayCache
 import com.chmouel.liseur.audiobook.audioEdition
 import com.chmouel.liseur.audiobook.embeddedNarration
@@ -1301,6 +1302,7 @@ class AppContainer(
         )
 
     private val overlayCache by lazy { OverlayCache(File(appContext.cacheDir, "epub-audio")) }
+    private val compiledNarrations = CompiledNarrations()
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun recordings(bookId: String, playback: Boolean): Flow<NarrationOptions> {
@@ -1308,11 +1310,12 @@ class AppContainer(
         val local = rows.distinctUntilChangedBy { it?.audioEdition() }.flatMapLatest { book ->
             val url = book?.openableUri()?.let { AbsoluteUrl(it) }
                 ?: return@flatMapLatest flowOf(NarrationOptions(OverlayState.ABSENT))
+            // Nothing comes before the outcome or slow work, so a resume keeps the last recording on screen.
             flow {
-                emit(NarrationOptions(OverlayState.CHECKING))
                 bookRemoval.awaitCleanup(bookId)
                 val handle = openBookHandles.acquire(bookId)
                 val publication = handle?.publication ?: run {
+                    emit(NarrationOptions(OverlayState.CHECKING))
                     val asset = assetRetriever.retrieve(url).getOrElse { error("Unavailable EPUB") }
                     publicationOpener.open(asset, allowUserInteraction = false).getOrElse {
                         asset.close()
@@ -1321,7 +1324,8 @@ class AppContainer(
                 }
                 try {
                     val recording = publication.embeddedNarration(
-                        book, rows, bookFingerprints, handle, overlayCache, appContext.getString(R.string.audio_included),
+                        book, rows, bookFingerprints, handle, playback, compiledNarrations, overlayCache,
+                        appContext.getString(R.string.audio_included),
                     ) { emit(NarrationOptions(OverlayState.PREPARING)) }
                     if (recording == null) emit(NarrationOptions(OverlayState.ABSENT))
                     else emit(NarrationOptions(OverlayState.READY, listOf(recording)))

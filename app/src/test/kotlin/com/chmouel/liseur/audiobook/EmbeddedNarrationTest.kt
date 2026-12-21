@@ -14,6 +14,21 @@ class EmbeddedNarrationTest {
         assertNotEquals(overlayKey(book.url, "a", emptyList()), overlayKey(book.url, "b", emptyList()))
     }
 
+    @Test fun anEditionCompilesOnceUntilAnotherReplacesIt() = runBlocking {
+        val narrations = CompiledNarrations()
+        var compiles = 0
+        suspend fun of(edition: String) = narrations.of(edition) {
+            compiles++
+            CompiledNarration(OverlaySchedule(emptyList(), emptyList(), AudioTracks(listOf(0L), 1_000), emptyList()), Timeline(emptyList()), false)
+        }
+        val first = of("a")
+        assertSame(first, of("a"))
+        assertEquals(1, compiles)
+        of("b")
+        assertNotSame(first, of("a"))
+        assertEquals(3, compiles)
+    }
+
     @Test fun partialNarrationCountsOnlyTheNarratedSpan() = runBlocking {
         val sentence = "Call me Ishmael. Some years ago, never mind how long precisely."
         val pages = mapOf("cover" to "Cover", "one" to sentence, "part" to "Part two", "two" to sentence,

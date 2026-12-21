@@ -14,6 +14,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.readium.r2.shared.publication.services.isRestricted
 import org.readium.r2.shared.publication.Layout
 import org.readium.r2.shared.publication.Link
@@ -96,11 +98,34 @@ internal suspend fun overlayPassages(
     return passages to (unspoken * 10 > letters)
 }
 
+/** An edition's compiled narration. It holds nothing from an open publication. */
+internal class CompiledNarration(val schedule: OverlaySchedule, val timeline: Timeline, val partial: Boolean)
+
+/**
+ * Compiling reads every overlay and narrated document, so the latest
+ * edition stays compiled for the reader's next resume or reopening.
+ */
+internal class CompiledNarrations {
+    private val lock = Mutex()
+
+    @Volatile
+    private var latest: Pair<String, CompiledNarration>? = null
+
+    fun has(edition: String) = latest?.first == edition
+
+    suspend fun of(edition: String, compile: suspend () -> CompiledNarration): CompiledNarration = lock.withLock {
+        latest?.takeIf { it.first == edition }?.second ?: compile().also { latest = edition to it }
+    }
+}
+
+/** Announces [preparing] only before work that takes a while: identifying the EPUB or compiling it. */
 internal suspend fun Publication.embeddedNarration(
     book: Book,
     rows: Flow<Book?>,
     fingerprints: BookFingerprintStore,
     handle: OpenBookHandle?,
+    playback: Boolean,
+    compiled: CompiledNarrations,
     cache: OverlayCache,
     label: String,
     preparing: suspend () -> Unit,
@@ -111,10 +136,10 @@ internal suspend fun Publication.embeddedNarration(
         link.alternates.firstOrNull { it.mediaType.toString().substringBefore(";").trim().equals("application/smil+xml", true) }?.archivePath()
     }
     if (overlays.values.all { it == null }) return null
-    preparing()
     val uri = book.openableUri() ?: throw IOException("No local EPUB")
     val generation = book.audioEdition()
     suspend fun identify(): String {
+        preparing()
         val cached = if (book.fileModifiedAt != null && !uri.startsWith("content:")) fingerprints.of(book) else null
         return (cached ?: fingerprints.compute(uri))?.sha256 ?: throw IOException("Cannot identify EPUB")
     }
@@ -123,16 +148,21 @@ internal suspend fun Publication.embeddedNarration(
         .mapNotNull { link -> link.archivePath()?.let { it to link } }.toMap()
     fun resource(path: String): Resource = links[path]?.let { get(it.url()) }
         ?: throw IOException("Unknown EPUB resource")
-    val schedule = compileOverlays(overlays,
-        read = { resource(it).use { xml -> xml.xmlBytes() } },
-        exists = { path -> links[path]?.let { get(it.url()) }?.use { true } ?: false },
-        durationUs = { resource(it).use { audio -> audio.audioDurationUs() } },
-    ) ?: throw IOException("No playable narration")
-    val (passages, partial) = overlayPassages(overlays, schedule.cues, metadata.language?.locale ?: Locale.ROOT,
-        href = { spine.getValue(it).url().toString() },
-        read = { resource(it).use { xml -> xml.xmlBytes() } },
-    )
-    val timeline = Timeline.overlay(passages, spine.values.map { it.url().toString() })
+    // Announced before waiting too, since the cache may be compiling another edition.
+    if (!compiled.has(edition)) preparing()
+    val narration = compiled.of(edition) {
+        val schedule = compileOverlays(overlays,
+            read = { resource(it).use { xml -> xml.xmlBytes() } },
+            exists = { path -> links[path]?.let { get(it.url()) }?.use { true } ?: false },
+            durationUs = { resource(it).use { audio -> audio.audioDurationUs() } },
+        ) ?: throw IOException("No playable narration")
+        val (passages, partial) = overlayPassages(overlays, schedule.cues, metadata.language?.locale ?: Locale.ROOT,
+            href = { spine.getValue(it).url().toString() },
+            read = { resource(it).use { xml -> xml.xmlBytes() } },
+        )
+        CompiledNarration(schedule, Timeline.overlay(passages, spine.values.map { it.url().toString() }), partial)
+    }
+    val schedule = narration.schedule
     val key = overlayKey(book.url, edition, schedule.cues)
     val valid = rows.map { it?.audioEdition() == generation }
     return Recording(
@@ -142,12 +172,17 @@ internal suspend fun Publication.embeddedNarration(
         chapters = schedule.chapters,
         checkpointKey = key,
         snapshot = key,
-        aligned = passages.isNotEmpty(),
-        load = { timeline },
-        media = { schedule.media(cache, edition, ::resource) },
+        aligned = narration.timeline.passages.isNotEmpty(),
+        load = { narration.timeline },
+        // A book opened just to look is closed again at once, so only a reader's recording plays.
+        media = if (playback && handle != null) {
+            { schedule.media(cache, edition, ::resource) }
+        } else {
+            { error("Embedded narration plays only from an open book") }
+        },
         valid = valid,
         revalidate = { valid.first() },
         source = RecordingSource.EMBEDDED,
-        partial = partial,
+        partial = narration.partial,
     )
 }
