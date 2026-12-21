@@ -245,20 +245,20 @@ class AppContainer(
                         // Anyone mid-listen on a forgotten book goes with it, so no late playback callback can re-mark it.
                         // Stops happen on the main thread: the audio session talks to ExoPlayer there, and the place heard is not saved.
                         openedReadAloud.value?.let { feature ->
-                            withContext(Dispatchers.Main.immediate) {
-                                // Checked on the main thread, with the stop: a session for another book may start between check and stop.
-                                if (feature.session.value?.bookId in urls) feature.stopWithoutSaving()
-                            }
+                            withContext(Dispatchers.Main.immediate) { feature.stopWithoutSavingIfReading(urls) }
                         }
-                        // Direct, not queued: a closed queue drops barrier work silently, and the paused record must not survive the forget.
-                        urls.forEach { pausedListening.forgetNow(it) }
                         // Queued behind any checkpoint save the stop made, so a late save cannot resurrect the book.
                         try {
-                            readingPositions.inOrder { withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) } }
+                            readingPositions.inOrder {
+                                withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) }
+                                // After queued pause writes have drained, so a stale pause cannot survive the forget.
+                                urls.forEach { pausedListening.forgetNow(it) }
+                            }
                         } catch (e: Exception) {
                             // The publisher went away, or the clear failed; nothing will run later, so clearing directly is the safest left.
                             android.util.Log.e("launcher-shortcut", "Ordered cleanup failed, clearing directly", e)
                             withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) }
+                            urls.forEach { pausedListening.forgetNow(it) }
                         }
                     }
                 }

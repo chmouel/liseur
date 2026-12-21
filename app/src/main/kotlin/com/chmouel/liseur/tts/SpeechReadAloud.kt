@@ -594,11 +594,14 @@ internal class SpeechReadAloud(
         mutableCurrent.value?.stop()
     }
 
-    override fun stopWithoutSaving() {
+    override fun stopWithoutSavingIfReading(bookUrls: List<String>) {
+        // Called on the main thread, right as the forget lands; the session object is the authority here, not the derived UI state.
+        val current = mutableCurrent.value ?: return
+        if (current.handle.bookId !in bookUrls) return
         startingJob?.cancel()
         setSleepTimer(null)
         mutableStarting.value = null
-        mutableCurrent.value?.stopWithoutSaving()
+        current.stopWithoutSaving()
     }
 
     /** [stop], because a setting changed what reading needs. */

@@ -189,8 +189,8 @@ interface ReadAloudFeature {
     fun resume()
     fun stop()
 
-    /** [stop], but for a book being forgotten: the heard place is not saved. */
-    fun stopWithoutSaving()
+    /** Ends the session without saving, only when it is reading one of [bookUrls]. Called on the main thread. */
+    fun stopWithoutSavingIfReading(bookUrls: List<String>)
     fun skipForward()
     fun skipBackward()
 
@@ -257,7 +257,7 @@ interface ReadAloudFeature {
         override fun pause() = Unit
         override fun resume() = Unit
         override fun stop() = Unit
-        override fun stopWithoutSaving() = Unit
+        override fun stopWithoutSavingIfReading(bookUrls: List<String>) = Unit
         override fun skipForward() = Unit
         override fun skipBackward() = Unit
 
