@@ -2510,6 +2510,7 @@
     <string name="settings_library_layout_detailed">Podrobné</string>
     <string name="library_tab_library">Knihovna</string>
     <string name="home_continue">Pokračovat</string>
+    <string name="home_listen">Poslouchat</string>
     <string name="home_series_underway">Rozečtené série</string>
     <string name="home_see_all">Zobrazit vše</string>
     <string name="tab_stats">Statistiky</string>

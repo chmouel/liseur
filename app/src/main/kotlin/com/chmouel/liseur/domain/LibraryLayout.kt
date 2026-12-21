@@ -369,6 +369,8 @@ data class HomeDesk(
     val recentlyAdded: List<Book> = emptyList(),
     val starter: Book? = null,
     val shelfSize: Int = 0,
+    /** Whether the book the hero shows has an audiobook, by the Audiobooks tile's rule. */
+    val currentListenable: Boolean = false,
 )
 
 private const val HOME_STRIP_LIMIT = 12
@@ -481,6 +483,7 @@ fun homeDeskOf(
             .take(HOME_STRIP_LIMIT),
         starter = unread.firstOrNull().takeIf { current == null },
         shelfSize = shelf.size,
+        currentListenable = books.any { it.url == current && (it.hasAudiobook || it.url in downloadedAudiobooks) },
     )
 }
 

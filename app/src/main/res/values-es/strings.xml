@@ -2318,6 +2318,7 @@
     <string name="settings_library_layout_detailed">Detallado</string>
     <string name="library_tab_library">Biblioteca</string>
     <string name="home_continue">Continuar</string>
+    <string name="home_listen">Escuchar</string>
     <string name="home_series_underway">Series en curso</string>
     <string name="home_see_all">Ver todo</string>
     <string name="tab_stats">Estadísticas</string>

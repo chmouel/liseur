@@ -92,7 +92,9 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chmouel.liseur.AppContainer
 import com.chmouel.liseur.R
+import com.chmouel.liseur.audiobook.OverlayState
 import com.chmouel.liseur.container
 import com.chmouel.liseur.data.calibre.DownloadProgress
 import com.chmouel.liseur.data.label
@@ -132,7 +134,9 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Everything the app knows about one book. The book itself and what to do
@@ -477,6 +481,31 @@ internal fun detailsListeningRequest(
     recordingKey != null -> ListeningRequest.Audiobook(recordingKey)
     else -> ListeningRequest.Start
 }
+
+/**
+ * What Listen asks of the reader when the book's recordings are not on
+ * screen to decide it, as Book details would: they are looked up once,
+ * and a slow lookup gives way to the reader's own narration chooser.
+ */
+internal suspend fun AppContainer.listeningRequestFor(bookUrl: String): ListeningRequest {
+    val sessionBookId = readAloud.session.value?.bookId
+    if (sessionBookId == bookUrl) return ListeningRequest.Resume
+    val paused = pausedListening.record.first()
+    val progress = database.readingProgressDao().get(bookUrl)
+    val pausedHere = readAloud.configured.value && paused?.bookId == bookUrl &&
+        paused.revision == progress?.positionRevision && paused.positionJson == progress.locatorJson
+    if (sessionBookId == null && pausedHere) return ListeningRequest.Resume
+    var found = emptyList<Recording>()
+    withTimeoutOrNull(RECORDINGS_WAIT_MS) {
+        recordings(bookUrl, playback = false).first { options ->
+            found = options.recordings
+            options.state != OverlayState.CHECKING && options.state != OverlayState.PREPARING && !options.remotePending
+        }
+    }
+    return detailsListeningRequest(bookUrl, sessionBookId, pausedHere, audioStorage.resumableRecording(found)?.downloadKey)
+}
+
+private const val RECORDINGS_WAIT_MS = 5_000L
 
 @Composable
 private fun ListenButton(details: BookDetails, recordings: List<Recording>, modifier: Modifier, onListen: (ListeningRequest) -> Unit) {

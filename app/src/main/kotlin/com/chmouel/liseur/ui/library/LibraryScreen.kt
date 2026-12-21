@@ -220,6 +220,8 @@ fun LibraryScreen(
     onBookSelected: (Book) -> Unit,
     /** Opens [Book] to play the listening paused in it, as Continue listening asks. */
     onResumeListening: (Book) -> Unit,
+    /** Opens [Book] to listen to its audiobook, as Book details' Listen does. */
+    onListen: (Book) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenNotes: () -> Unit,
     onOpenStats: () -> Unit,
@@ -425,6 +427,15 @@ fun LibraryScreen(
         }
     }
     val openShelfBook: (Book) -> Unit = { book -> openBook(book, resumeListening = false) }
+    // Read aloud is only built once the hero's book has an audiobook to offer.
+    val canListen = state.home.currentListenable &&
+        (LocalContext.current.applicationContext as? LiseurApplication)?.container?.readAloud?.isAvailable == true
+    // A book still on the server is fetched first, and asked to pick up a saved listening.
+    val listenToBook: ((Book) -> Unit)? = if (canListen) {
+        { book -> if (book.openableUrl == null) openBook(book, resumeListening = true) else onListen(book) }
+    } else {
+        null
+    }
     // One row above the books, whatever style is showing. Whether it
     // belongs at all is decided with the state (continueListeningFor), so
     // this only draws it.
@@ -1125,6 +1136,7 @@ fun LibraryScreen(
                         onBookSelected = openShelfBook,
                         onBookLongPress = { sheetBook = it },
                         onOpenBookDetails = onOpenBookDetails,
+                        onListen = listenToBook,
                         onSeriesSelected = onSeriesSelected,
                         onChooseStyle = { choosingStyle = true },
                         onOpenShelf = { kind ->

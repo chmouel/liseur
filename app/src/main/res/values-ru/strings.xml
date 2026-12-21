@@ -2478,6 +2478,7 @@
     <string name="settings_library_layout_detailed">Подробный</string>
     <string name="library_tab_library">Библиотека</string>
     <string name="home_continue">Продолжить</string>
+    <string name="home_listen">Слушать</string>
     <string name="home_series_underway">Начатые серии</string>
     <string name="home_see_all">Все</string>
     <string name="tab_stats">Статистика</string>
