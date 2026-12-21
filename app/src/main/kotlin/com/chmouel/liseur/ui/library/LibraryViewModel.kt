@@ -30,6 +30,7 @@ import com.chmouel.liseur.data.db.UploadRefusalDao
 import com.chmouel.liseur.data.library.FinishedState
 import com.chmouel.liseur.data.library.ImportResult
 import com.chmouel.liseur.data.library.LocalLibraryRepository
+import com.chmouel.liseur.data.library.SampleEntry
 import com.chmouel.liseur.data.library.shareLatest
 import com.chmouel.liseur.data.library.fileBookInSeries
 import com.chmouel.liseur.data.library.openableUri
@@ -111,6 +112,7 @@ import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -2156,18 +2158,39 @@ class LibraryViewModel(
         }
     }
 
-    private val _openingSample = MutableStateFlow(false)
-    val openingSample: StateFlow<Boolean> = _openingSample.asStateFlow()
+    /** The sample being fetched or opened, and how far a download has got. */
+    internal data class SampleProgress(val id: String, val downloaded: Long = 0L, val total: Long = 0L)
 
-    private val _sampleOpenFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val sampleOpenFailed: SharedFlow<Unit> = _sampleOpenFailed.asSharedFlow()
+    private val _sampleProgress = MutableStateFlow<SampleProgress?>(null)
+    internal val sampleProgress: StateFlow<SampleProgress?> = _sampleProgress.asStateFlow()
 
-    fun openSampleBook() {
-        if (_openingSample.value) return
-        _openingSample.value = true
-        viewModelScope.launch {
+    /** A sample whose last attempt failed; [wifiOnly] when mobile data is not allowed. */
+    internal data class SampleFailure(val id: String, val wifiOnly: Boolean = false)
+
+    private val _sampleFailed = MutableStateFlow<SampleFailure?>(null)
+
+    /** The sample whose last attempt failed, so its card offers Retry. */
+    internal val sampleFailed: StateFlow<SampleFailure?> = _sampleFailed.asStateFlow()
+
+    internal val sampleCatalog: StateFlow<List<SampleEntry>> = flow { emit(library.sampleCatalog()) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    private var sampleJob: Job? = null
+
+    internal fun openSample(entry: SampleEntry) {
+        if (sampleJob?.isActive == true) return
+        _sampleProgress.value = SampleProgress(entry.id, total = entry.bytes)
+        _sampleFailed.value = null
+        sampleJob = viewModelScope.launch {
             try {
-                val book = when (val result = library.importSampleBook()) {
+                val result = library.importSample(entry) { done, total ->
+                    _sampleProgress.value = SampleProgress(entry.id, done, total)
+                }
+                val book = when (result) {
+                    null -> {
+                        _sampleFailed.value = SampleFailure(entry.id, wifiOnly = true)
+                        return@launch
+                    }
                     is ImportResult.Added -> result.book
                     is ImportResult.AlreadyShelved -> result.book
                     ImportResult.Failed, ImportResult.WebPage -> null
@@ -2176,12 +2199,16 @@ class LibraryViewModel(
                 if (openable != null) {
                     _openImported.value = ImportedOpen(openable, book.url)
                 } else {
-                    _sampleOpenFailed.tryEmit(Unit)
+                    _sampleFailed.value = SampleFailure(entry.id)
                 }
             } finally {
-                _openingSample.value = false
+                _sampleProgress.value = null
             }
         }
+    }
+
+    fun cancelSample() {
+        sampleJob?.cancel()
     }
 
     /** Takes a book off the shelf without touching its file. */
@@ -2314,7 +2341,8 @@ class LibraryViewModel(
         val Factory: ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
-                    val container = checkNotNull(this[APPLICATION_KEY]).container
+                    val app = checkNotNull(this[APPLICATION_KEY])
+                    val container = app.container
                     LibraryViewModel(
                         library = container.libraryRepository,
                         finishedState = container.finishedState,

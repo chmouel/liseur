@@ -35,7 +35,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.CreateNewFolder
@@ -85,6 +87,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chmouel.liseur.R
+import com.chmouel.liseur.data.library.SampleKind
 import com.chmouel.liseur.sync.LibrarySyncBackend
 import com.chmouel.liseur.ui.BusyIndicator
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
@@ -476,7 +479,7 @@ private fun LibraryEmptyIcon(icon: ImageVector) {
  *
  * The primary hero action opens a sheet for picking a single EPUB or a
  * watched folder; below it sit free public-domain reads and a bundled
- * sample book so a new reader can explore Liseur immediately, followed
+ * sample ebook or audiobook so a new reader can explore Liseur immediately, followed
  * by quieter cards for connecting a library server or restoring a
  * backup.
  */
@@ -488,8 +491,7 @@ internal fun EmptyLibrary(
     onConnectServer: () -> Unit,
     modifier: Modifier = Modifier,
     onStartWithFreeBooks: () -> Unit = {},
-    onTrySampleBook: () -> Unit = {},
-    openingSample: Boolean = false,
+    samples: SamplePicker? = null,
     onRestoreBackup: () -> Unit = {},
     librarySync: LibrarySyncBackend = LibrarySyncBackend.None,
 ) {
@@ -498,6 +500,11 @@ internal fun EmptyLibrary(
     // app's own light/dark setting is allowed to disagree.
     val darkMark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     var addSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var sampleSheet by rememberSaveable { mutableStateOf<SampleKind?>(null) }
+
+    sampleSheet?.let { kind ->
+        if (samples != null) SampleSheet(kind, samples, onDismiss = { sampleSheet = null })
+    }
 
     if (addSheetOpen) {
         AddFirstBookSheet(
@@ -541,19 +548,26 @@ internal fun EmptyLibrary(
             modifier = Modifier.entrance(delayMillis = 3 * ENTRANCE_STEP_MS),
         )
         LibraryActionCard(
-            icon = Icons.Outlined.AutoAwesome,
-            title = stringResource(R.string.welcome_try_sample_book),
-            hint = stringResource(R.string.welcome_try_sample_book_hint),
-            onClick = onTrySampleBook,
-            busy = openingSample,
+            icon = Icons.Outlined.Book,
+            title = stringResource(R.string.welcome_try_ebook),
+            hint = stringResource(R.string.welcome_try_ebook_hint),
+            onClick = { sampleSheet = SampleKind.Ebook },
             prominence = ActionCardProminence.SECONDARY,
             modifier = Modifier.entrance(delayMillis = 4 * ENTRANCE_STEP_MS),
+        )
+        LibraryActionCard(
+            icon = Icons.Outlined.Headphones,
+            title = stringResource(R.string.welcome_try_audiobook),
+            hint = stringResource(R.string.welcome_try_audiobook_hint),
+            onClick = { sampleSheet = SampleKind.Audiobook },
+            prominence = ActionCardProminence.SECONDARY,
+            modifier = Modifier.entrance(delayMillis = 5 * ENTRANCE_STEP_MS),
         )
         MoreWaysDivider(
             text = stringResource(R.string.welcome_more_ways),
             modifier = Modifier
                 .padding(top = 6.dp)
-                .entrance(delayMillis = 5 * ENTRANCE_STEP_MS),
+                .entrance(delayMillis = 6 * ENTRANCE_STEP_MS),
         )
         LibraryActionCard(
             icon = Icons.Outlined.CloudQueue,
@@ -567,7 +581,7 @@ internal fun EmptyLibrary(
                 ?: stringResource(R.string.welcome_connect_library_hint),
             onClick = onConnectServer,
             prominence = ActionCardProminence.COMPACT,
-            modifier = Modifier.entrance(delayMillis = 6 * ENTRANCE_STEP_MS),
+            modifier = Modifier.entrance(delayMillis = 7 * ENTRANCE_STEP_MS),
         )
         LibraryActionCard(
             icon = Icons.Outlined.History,
@@ -575,13 +589,13 @@ internal fun EmptyLibrary(
             hint = stringResource(R.string.welcome_restore_backup_hint),
             onClick = onRestoreBackup,
             prominence = ActionCardProminence.COMPACT,
-            modifier = Modifier.entrance(delayMillis = 7 * ENTRANCE_STEP_MS),
+            modifier = Modifier.entrance(delayMillis = 8 * ENTRANCE_STEP_MS),
         )
         WelcomeReassuranceFooter(
             text = stringResource(R.string.welcome_footer_reassurance),
             modifier = Modifier
                 .padding(top = 4.dp)
-                .entrance(delayMillis = 8 * ENTRANCE_STEP_MS),
+                .entrance(delayMillis = 9 * ENTRANCE_STEP_MS),
         )
     }
 }

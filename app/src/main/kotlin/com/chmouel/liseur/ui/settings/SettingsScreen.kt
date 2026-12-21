@@ -392,14 +392,6 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.settingsAnchor(SettingsEntries.ServerAccount),
                     )
-                    RowDivider()
-                    SwitchRow(
-                        title = stringResource(R.string.mobile_downloads),
-                        subtitle = stringResource(R.string.mobile_downloads_detail),
-                        checked = mobileDownloads,
-                        onCheckedChange = onMobileDownloads,
-                        modifier = Modifier.settingsAnchor(SettingsEntries.MobileDownloads),
-                    )
                 }
 
                 SettingsGroup(stringResource(R.string.settings_intelligence)) {
@@ -429,6 +421,14 @@ fun SettingsScreen(
                         selected = appLanguage,
                         onSelected = onAppLanguage,
                         modifier = Modifier.settingsAnchor(SettingsEntries.AppLanguage),
+                    )
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.mobile_downloads),
+                        subtitle = stringResource(R.string.mobile_downloads_detail),
+                        checked = mobileDownloads,
+                        onCheckedChange = onMobileDownloads,
+                        modifier = Modifier.settingsAnchor(SettingsEntries.MobileDownloads),
                     )
                     RowDivider()
                     ConnectionRow(

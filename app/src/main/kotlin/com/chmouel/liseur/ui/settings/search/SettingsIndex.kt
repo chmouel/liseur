@@ -93,7 +93,7 @@ object SettingsEntries {
     )
     val MobileDownloads = entry(
         "mobile_downloads", Route.Settings, R.string.mobile_downloads, R.string.mobile_downloads_detail,
-        R.string.settings_library,
+        R.string.settings_advanced,
     )
     val Translation = entry(
         "translation", Route.Settings, R.string.translation_settings_title, section = R.string.settings_intelligence,

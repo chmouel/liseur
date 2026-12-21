@@ -14,6 +14,7 @@ import com.chmouel.liseur.audiobook.embeddedNarration
 import com.chmouel.liseur.companion.CompanionDatabase
 import com.chmouel.liseur.companion.CompanionStore
 import com.chmouel.liseur.data.AndroidNetworkAvailability
+import com.chmouel.liseur.data.DownloadNetwork
 import com.chmouel.liseur.data.DownloadWork
 import com.chmouel.liseur.data.MobileDownloadPrompt
 import com.chmouel.liseur.data.onCellular
@@ -529,6 +530,10 @@ class AppContainer(
             bookRemoval = bookRemoval,
             fingerprints = bookFingerprints,
             scope = applicationScope,
+            onAudiobookNetwork = { transfer ->
+                if (mobileDownloadPrompt.forRequest() == DownloadNetwork.ONCE) transfer()
+                else appContext.onPreferredNetwork(transfer)
+            },
         )
 
     /** Highlights and notes written to a file, and read back on another device. */

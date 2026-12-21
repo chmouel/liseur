@@ -123,15 +123,28 @@
     <string name="welcome_pick_folder">Pick a folder</string>
     <string name="welcome_browse_free_books">Browse free books</string>
     <string name="welcome_browse_free_books_hint">Discover free public-domain reads.</string>
-    <string name="welcome_try_sample_book">Try a sample book</string>
-    <string name="welcome_try_sample_book_hint">Open a sample and explore Liseur first.</string>
     <string name="welcome_more_ways">More ways to add books</string>
     <string name="welcome_connect_library">Connect a library</string>
     <string name="welcome_connect_library_hint">Calibre, BookOrbit, OPDS and more.</string>
     <string name="welcome_restore_backup">Restore a backup</string>
     <string name="welcome_restore_backup_hint">Bring back your books and settings.</string>
     <string name="welcome_footer_reassurance">You can set up sync and advanced sources later.</string>
-    <string name="welcome_sample_failed">Could not open the sample book.</string>
+    <string name="welcome_try_ebook">Try an ebook</string>
+    <string name="welcome_try_ebook_hint">Pick a language, open one now.</string>
+    <string name="welcome_try_audiobook">Try an audiobook</string>
+    <string name="welcome_try_audiobook_hint">Pick a language, then listen or read along.</string>
+    <string name="sample_included">Included</string>
+    <string name="sample_details">%1$s · %2$s · %3$s</string>
+    <string name="sample_failed">Could not get the sample.</string>
+    <string name="sample_wifi_only">Connect to Wi-Fi to download this, or allow mobile data for downloads.</string>
+    <string name="sample_open">Open</string>
+    <string name="sample_download">Download</string>
+    <string name="sample_retry">Retry</string>
+    <string name="narration_intro_title">This book has narration</string>
+    <string name="narration_intro_message">Listen while the text follows along, listen with the screen off, or just read.</string>
+    <string name="narration_intro_read_along">Listen and read</string>
+    <string name="narration_intro_listen_only">Listen only</string>
+    <string name="narration_intro_read">Just read</string>
     <string name="welcome_emblem_hello">Hello!</string>
     <string name="starter_catalog">Start with free books</string>
     <string name="starter_catalog_hint">Free books from public catalogs, starting with Project Gutenberg. Choose a catalog, browse it and download the ones you want.</string>
@@ -463,7 +476,7 @@
     <string name="download_format_epub" translatable="false">EPUB</string>
     <string name="download_format_kepub" translatable="false">Kobo EPUB</string>
     <string name="mobile_download_question">Use mobile data?</string>
-    <string name="mobile_download_explanation">Always allowing mobile data also starts queued downloads. You can change this in Settings → Library.</string>
+    <string name="mobile_download_explanation">Always allowing mobile data also starts queued downloads. You can change this in Settings → Advanced.</string>
     <string name="mobile_download_once">Download once using mobile data</string>
     <string name="mobile_download_always">Always allow mobile data</string>
     <string name="mobile_download_wait">Wait for Wi-Fi</string>

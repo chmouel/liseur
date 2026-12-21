@@ -969,6 +969,34 @@ Inspect the images before committing:
 montage docs/screenshots/*.png -tile 6x2 -geometry 320x+6+6 /tmp/sheet.png
 ```
 
+### Sample books
+
+The welcome screen's "Try an ebook" and "Try an audiobook" sheets read
+`app/src/main/assets/samples/catalog.json` (`SampleCatalog`). Each entry is one
+book in one language: `kind` (`ebook` or `audiobook`), `title`, `author`, `bytes`,
+`licence`, an optional `cover` thumbnail shipped in the APK
+(`samples/covers/<id>.webp`, about 240 px wide), and either `bundledAsset` (in the
+APK) or an HTTPS `url`. Give every audiobook a `sha256`; the download is refused
+on a mismatch. Downloads go through `BookDownloader`, so a cancelled one resumes,
+then through `importBook`. The file is `sample-<id>.epub` in `filesDir/books`, so a
+sample already on the shelf is reused. To add one, append an entry, hash the file
+with `sha256sum`, make the cover with `magick cover.jpg -resize 240x360 out.webp`,
+and open it once on an emulator. The same JSON can later be served from our own
+host; only the `url` fields change.
+
+- An audiobook sample must be a reflowable EPUB 3 with Media Overlays.
+  `embeddedNarration` and the reader skip fixed-layout books, so Bloom Library's
+  talking books (CC BY, many languages, 1 to 6 MB) do not play. They would be the
+  best free source if fixed-layout narration were ever supported.
+- ReadBeyond audiobooks are CC BY-NC-SA: link to them, never bundle them, because
+  the NonCommercial term must not reach the F-Droid APK. The IDPF Moby-Dick
+  (CC BY-SA, English, first two chapters narrated) is the one freely
+  redistributable reflowable sample found so far.
+- Ebooks from Project Gutenberg use `https://www.gutenberg.org/ebooks/<id>.epub3.images`.
+  Their bytes change when Gutenberg rebuilds a file, so they carry no `sha256`.
+- The first time a book with narration opens, `audiobookAction` asks once whether
+  to read along, listen only or just read (`narrationIntroSeen`, this device only).
+
 ## Translations
 
 English UI copy is `app/src/main/res/values/strings.xml`, with `values-fr`,

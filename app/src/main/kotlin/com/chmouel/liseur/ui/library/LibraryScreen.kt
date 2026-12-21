@@ -213,7 +213,7 @@ import com.chmouel.liseur.vocabulary.scheduleVocabulary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(
+internal fun LibraryScreen(
     state: LibraryUiState,
     onAddBook: () -> Unit,
     onAddFolder: () -> Unit,
@@ -295,8 +295,7 @@ fun LibraryScreen(
     onSetSearchActive: (Boolean) -> Unit = {},
     onSeriesSelected: (SeriesShelf) -> Unit = {},
     onStartWithFreeBooks: () -> Unit = {},
-    onTrySampleBook: () -> Unit = {},
-    openingSample: Boolean = false,
+    samples: SamplePicker? = null,
     onRestoreBackup: () -> Unit = {},
     notice: Notice? = null,
     onNoticeShown: (Long) -> Unit = {},
@@ -1107,8 +1106,7 @@ fun LibraryScreen(
                         onAddBook = onAddBook,
                         onAddFolder = onAddFolder,
                         onStartWithFreeBooks = onStartWithFreeBooks,
-                        onTrySampleBook = onTrySampleBook,
-                        openingSample = openingSample,
+                        samples = samples,
                         onConnectServer = onConnectEmptyLibrary,
                         onRestoreBackup = onRestoreBackup,
                         librarySync = (LocalContext.current.applicationContext as? LiseurApplication)

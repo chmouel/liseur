@@ -63,6 +63,16 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
+    fun `the narration question is answered once and stays on this device`() = runTest {
+        val repo = AppSettingsRepository(store("narration-intro.preferences_pb"))
+        assertFalse(repo.current().narrationIntroSeen)
+        repo.setNarrationIntroSeen()
+        repo.setNarrationIntroSeen()
+        assertTrue(repo.current().narrationIntroSeen)
+        assertFalse(JSONObject(repo.backupValues().toString()).has("narration_intro_seen"))
+    }
+
+    @Test
     fun `concurrent selection toolbar edits preserve every change`() = runTest {
         val repo = AppSettingsRepository(store("selection-layout.preferences_pb"))
         coroutineScope {
