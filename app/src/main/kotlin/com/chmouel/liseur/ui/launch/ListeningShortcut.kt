@@ -67,10 +67,10 @@ internal fun AppContainer.listeningBook(): Flow<ListeningBook?> {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun LiseurDatabase.currentListeningBook(hasListened: (String) -> Boolean): Flow<ListeningBook?> =
-    bookDao().observeMostRecent().distinctUntilChanged().flatMapLatest { book ->
-        if (book == null || book.finished || book.openableUrl == null || !hasListened(book.url)) {
-            return@flatMapLatest flowOf(null)
-        }
+    bookDao().observeRecentBooks().distinctUntilChanged().flatMapLatest { books ->
+        // Most recent listened-to book that can still continue, not just the newest book.
+        val book = books.firstOrNull { !it.finished && it.openableUrl != null && hasListened(it.url) }
+            ?: return@flatMapLatest flowOf(null)
         readingProgressDao().observe(book.url).map { progress ->
             val status = progress?.let { readingStatusFor(it.totalProgression, it.override, it.partialCoverage) }
             if (status == null || status.isNextUp()) ListeningBook(book, resume = false) else null

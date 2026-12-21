@@ -348,6 +348,9 @@ interface BookDao {
      * history offers the book that was actually left open rather than
      * whichever one the sync mentioned last.
      */
+    @Query(RECENT_BOOKS)
+    fun observeRecentBooks(): Flow<List<Book>>
+
     @Query(MOST_RECENT)
     fun observeMostRecent(): Flow<Book?>
 
@@ -1457,6 +1460,22 @@ interface BookDao {
                 COALESCE(reading_progress.read_at, reading_progress.updated_at, 0)
             ) DESC
             LIMIT 1
+        """
+
+        const val RECENT_BOOKS = """
+            SELECT books.* FROM books
+            LEFT JOIN reading_progress ON reading_progress.book_url = books.url
+            WHERE books.archived_at IS NULL
+              AND books.hidden_at IS NULL
+              AND (
+                  books.last_opened_at IS NOT NULL
+                  OR reading_progress.total_progression IS NOT NULL
+              )
+            ORDER BY MAX(
+                COALESCE(books.last_opened_at, 0),
+                COALESCE(reading_progress.read_at, reading_progress.updated_at, 0)
+            ) DESC
+            LIMIT 50
         """
     }
 }

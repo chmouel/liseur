@@ -240,6 +240,10 @@ class AppContainer(
             onBooksForgotten = { urls, committed ->
                 readingTracker.forgotBooks(urls, committed)
                 if (committed) {
+                    // Anyone mid-listen on a forgotten book goes with it, so no late playback callback can re-mark it.
+                    openedReadAloud.value?.let { feature ->
+                        if (feature.session.value?.bookId in urls) feature.stop()
+                    }
                     urls.forEach { pausedListening.forget(it) }
                     withContext(NonCancellable + Dispatchers.IO) { audioStorage.forgetBooks(urls) }
                 }
