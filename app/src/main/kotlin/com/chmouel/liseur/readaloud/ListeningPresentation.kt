@@ -40,7 +40,13 @@ data class ListeningPresentation(
 }
 
 /** The player size a listener last chose, which the next session opens in. */
-enum class PlayerSize { MINI, EXPANDED, FULL }
+enum class PlayerSize {
+    MINI, EXPANDED, FULL;
+
+    companion object {
+        val Default = MINI
+    }
+}
 
 val ListeningPresentation.size: PlayerSize
     get() = when {

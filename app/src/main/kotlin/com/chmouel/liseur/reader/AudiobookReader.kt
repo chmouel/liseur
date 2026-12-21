@@ -285,7 +285,7 @@ internal suspend fun ReaderReadAloud.openingAudio(
     val size = when (choice) {
         NarrationIntro.JUST_READ -> return null
         NarrationIntro.LISTEN_ONLY -> PlayerSize.FULL
-        NarrationIntro.READ_ALONG -> PlayerSize.EXPANDED
+        NarrationIntro.READ_ALONG -> PlayerSize.Default
         null -> feature.playerSize.filterNotNull().first()
     }
     val requested = listeningRequest as? ListeningRequest.Audiobook
@@ -380,7 +380,7 @@ internal fun audiobookAction(
             scope.launch {
                 if (choice != NarrationIntro.JUST_READ) {
                     appSettings.setListeningPlayerSize(
-                        if (choice == NarrationIntro.LISTEN_ONLY) PlayerSize.FULL else PlayerSize.EXPANDED,
+                        if (choice == NarrationIntro.LISTEN_ONLY) PlayerSize.FULL else PlayerSize.Default,
                     )
                 }
                 appSettings.setNarrationIntroSeen()
@@ -592,7 +592,7 @@ private fun NarrationSheet(
                             }
                             else -> RecordingStarts(
                                 recording, ready, viewport, reading.resumeTime(recording), current,
-                                size = { reading.feature.playerSize.value ?: PlayerSize.EXPANDED }, onPlay,
+                                size = { reading.feature.playerSize.value ?: PlayerSize.Default }, onPlay,
                             )
                         }
                     }
