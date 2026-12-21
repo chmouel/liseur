@@ -55,6 +55,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Add
@@ -337,6 +338,7 @@ internal fun LibraryScreen(
     var confirmRemoveFromLibrary by remember { mutableStateOf<Book?>(null) }
     var confirmRemoveDownload by remember { mutableStateOf<Book?>(null) }
     var choosingStyle by remember { mutableStateOf(false) }
+    var choosingSample by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     var syncing by remember { mutableStateOf(false) }
@@ -915,6 +917,16 @@ internal fun LibraryScreen(
                                         onBrowseLibraries()
                                     },
                                 )
+                                if (samples != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.try_sample_books)) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null) },
+                                        onClick = {
+                                            addMenuOpen = false
+                                            choosingSample = true
+                                        },
+                                    )
+                                }
                             }
                         }
                         // A menu rather than more icons. The bar is
@@ -1316,6 +1328,10 @@ internal fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (choosingSample && samples != null) {
+        SampleSheet(kind = null, picker = samples, onDismiss = { choosingSample = false })
     }
 
     if (choosingStyle) {

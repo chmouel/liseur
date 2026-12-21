@@ -130,6 +130,8 @@
     <string name="welcome_restore_backup">Восстановить из резервной копии</string>
     <string name="welcome_restore_backup_hint">Верните свои книги и настройки.</string>
     <string name="welcome_footer_reassurance">Синхронизацию и дополнительные источники можно настроить позже.</string>
+    <string name="try_sample_books">Попробовать электронные книги и аудиокниги</string>
+    <string name="sample_ebook">Электронная книга</string>
     <string name="welcome_try_ebook">Открыть электронную книгу</string>
     <string name="welcome_try_ebook_hint">Выберите язык и откройте сразу.</string>
     <string name="welcome_try_audiobook">Открыть аудиокнигу</string>

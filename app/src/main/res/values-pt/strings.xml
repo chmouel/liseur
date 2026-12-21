@@ -128,6 +128,8 @@
     <string name="welcome_restore_backup">Restaurar um backup</string>
     <string name="welcome_restore_backup_hint">Recupere seus livros e configurações.</string>
     <string name="welcome_footer_reassurance">Você pode configurar a sincronização e fontes avançadas depois.</string>
+    <string name="try_sample_books">Experimentar e-books e audiolivros</string>
+    <string name="sample_ebook">E-book</string>
     <string name="welcome_try_ebook">Experimentar um e-book</string>
     <string name="welcome_try_ebook_hint">Escolha um idioma e abra na hora.</string>
     <string name="welcome_try_audiobook">Experimentar um audiolivro</string>

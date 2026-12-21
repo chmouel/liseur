@@ -971,7 +971,8 @@ montage docs/screenshots/*.png -tile 6x2 -geometry 320x+6+6 /tmp/sheet.png
 
 ### Sample books
 
-The welcome screen's "Try an ebook" and "Try an audiobook" sheets read
+The library’s + menu offers both sample formats by language. The welcome
+screen opens the same picker filtered to ebooks or audiobooks. Both read
 `app/src/main/assets/samples/catalog.json` (`SampleCatalog`). Each entry is one
 book in one language: `kind` (`ebook` or `audiobook`), `title`, `author`, `bytes`,
 `licence`, an optional `cover` thumbnail shipped in the APK

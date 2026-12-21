@@ -129,6 +129,8 @@
     <string name="welcome_restore_backup">Restore a backup</string>
     <string name="welcome_restore_backup_hint">Bring back your books and settings.</string>
     <string name="welcome_footer_reassurance">You can set up sync and advanced sources later.</string>
+    <string name="try_sample_books">Try ebooks and audiobooks</string>
+    <string name="sample_ebook">Ebook</string>
     <string name="welcome_try_ebook">Try an ebook</string>
     <string name="welcome_try_ebook_hint">Pick a language, open one now.</string>
     <string name="welcome_try_audiobook">Try an audiobook</string>

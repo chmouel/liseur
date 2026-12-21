@@ -1,10 +1,10 @@
 package com.chmouel.liseur.ui.library
 
 import android.text.format.Formatter
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -49,7 +49,7 @@ import com.chmouel.liseur.data.library.SampleKind
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
 import java.util.Locale
 
-/** What the welcome screen needs to offer samples. */
+/** Catalog and active transfer shared by the welcome screen and the library menu. */
 internal class SamplePicker(
     val entries: List<SampleEntry>,
     val progress: LibraryViewModel.SampleProgress?,
@@ -60,9 +60,11 @@ internal class SamplePicker(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SampleSheet(kind: SampleKind, picker: SamplePicker, onDismiss: () -> Unit) {
+internal fun SampleSheet(kind: SampleKind?, picker: SamplePicker, onDismiss: () -> Unit) {
     val locales = LocalConfiguration.current.locales
-    val entries = remember(picker.entries, kind) { picker.entries.filter { it.kind == kind } }
+    val entries = remember(picker.entries, kind) {
+        if (kind == null) picker.entries else picker.entries.filter { it.kind == kind }
+    }
     val languages = remember(entries, locales) {
         SampleCatalog.languages(entries, (0 until locales.size()).map { locales[it].language })
     }
@@ -71,10 +73,10 @@ internal fun SampleSheet(kind: SampleKind, picker: SamplePicker, onDismiss: () -
     val running = picker.progress?.let { p -> entries.firstOrNull { it.id == p.id } }
     val failed = picker.failure?.let { f -> entries.firstOrNull { it.id == f.id } }
     val language = running?.language ?: chosen?.takeIf { it in languages } ?: failed?.language ?: languages.firstOrNull()
-    val entry = language?.let { SampleCatalog.pick(entries, it, kind) }
 
     LiseurModalBottomSheet(
         onDismissRequest = onDismiss,
+        onBack = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
@@ -88,12 +90,16 @@ internal fun SampleSheet(kind: SampleKind, picker: SamplePicker, onDismiss: () -
         ) {
             Text(
                 text = stringResource(
-                    if (kind == SampleKind.Ebook) R.string.welcome_try_ebook else R.string.welcome_try_audiobook,
+                    when (kind) {
+                        null -> R.string.try_sample_books
+                        SampleKind.Ebook -> R.string.welcome_try_ebook
+                        SampleKind.Audiobook -> R.string.welcome_try_audiobook
+                    },
                 ),
                 style = MaterialTheme.typography.titleLarge,
             )
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 for (code in languages) {
@@ -105,13 +111,18 @@ internal fun SampleSheet(kind: SampleKind, picker: SamplePicker, onDismiss: () -
                     )
                 }
             }
-            if (entry != null) SampleCard(entry, picker)
+            if (language != null) {
+                for (format in SampleKind.entries) {
+                    val entry = SampleCatalog.pick(entries, language, format) ?: continue
+                    SampleCard(entry, picker, showKind = kind == null)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun SampleCard(entry: SampleEntry, picker: SamplePicker) {
+private fun SampleCard(entry: SampleEntry, picker: SamplePicker, showKind: Boolean) {
     val context = LocalContext.current
     val progress = picker.progress?.takeIf { it.id == entry.id }
     val failure = picker.failure?.takeIf { it.id == entry.id }
@@ -130,6 +141,13 @@ private fun SampleCard(entry: SampleEntry, picker: SamplePicker) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Cover(entry)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (showKind) {
+                        Text(
+                            stringResource(if (entry.kind == SampleKind.Ebook) R.string.sample_ebook else R.string.audiobook),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(entry.author, style = MaterialTheme.typography.bodyMedium)
                     Text(

@@ -132,6 +132,8 @@
     <string name="welcome_restore_backup">Obnovit ze zálohy</string>
     <string name="welcome_restore_backup_hint">Vrať zpět své knihy a nastavení.</string>
     <string name="welcome_footer_reassurance">Synchronizaci a pokročilé zdroje můžeš nastavit později.</string>
+    <string name="try_sample_books">Vyzkoušet e-knihy a audioknihy</string>
+    <string name="sample_ebook">E-kniha</string>
     <string name="welcome_try_ebook">Vyzkoušet e-knihu</string>
     <string name="welcome_try_ebook_hint">Vyber jazyk a hned ji otevři.</string>
     <string name="welcome_try_audiobook">Vyzkoušet audioknihu</string>
