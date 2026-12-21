@@ -380,7 +380,7 @@ internal class SpeechReadAloud(
                     onCompleted = { runCatching { report(null) } },
                     onPaused = ::pausedAt,
                     translation = translation,
-                    presentation = again?.presentation ?: size.opening(play = play || resumeAfterRestore),
+                    presentation = again?.presentation ?: size.opening(),
                     onResized = ::rememberPlayerSize,
                     contextConfiguration = ::contextConfiguration,
                 )

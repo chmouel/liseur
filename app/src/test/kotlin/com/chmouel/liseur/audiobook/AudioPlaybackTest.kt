@@ -100,7 +100,9 @@ class AudioPlaybackTest {
         audio.player.expand(listenOnly = true) {}
         position.value = 25_000
         audio.player.collapse()
+        assertTrue(audio.player.presentation.followsText)
         audio.player.expand {}
+        assertEquals(PlayerSize.EXPANDED, audio.player.presentation.size)
         audio.player.expand(listenOnly = false) {}
         assertEquals(25_000L, audio.position.value)
 
@@ -108,8 +110,12 @@ class AudioPlaybackTest {
         assertTrue(unmapped.presentation.collapsed && unmapped.presentation.listenOnly)
         unmapped.expand {}
         assertTrue(unmapped.presentation.fullScreen)
+        unmapped.collapse()
+        assertTrue(unmapped.presentation.collapsed && unmapped.presentation.listenOnly)
+        unmapped.expand {}
+        assertTrue(unmapped.presentation.fullScreen)
         val restored = playback(mapped = false, play = false)
-        assertTrue(restored.player.presentation.collapsed)
+        assertTrue(restored.player.presentation.collapsed && restored.player.presentation.listenOnly)
         assertEquals(null, restored.passage.value)
         assertTrue(seeks.isEmpty())
     }
@@ -148,21 +154,25 @@ class AudioPlaybackTest {
     }
 
     @Test
-    fun `an audiobook opens in the remembered size unless it has no transcript or opens paused`() {
+    fun `an audiobook opens in the remembered size playing or paused while unmapped stays listen only`() {
         val recording = playback(mapped = true).recording
         val mapped = Timeline(listOf(cue))
+        val unmapped = Timeline(emptyList())
         assertEquals(PlayerSize.MINI, AudioStart(recording, mapped, 0).presentation.size)
         for (size in PlayerSize.entries) {
-            assertEquals(size, AudioStart(recording, mapped, 0, size = size).presentation.size)
-            assertEquals(PlayerSize.MINI, AudioStart(recording, mapped, 0, play = false, size = size).presentation.size)
+            assertEquals(size, AudioStart(recording, mapped, 0, play = true, size = size).presentation.size)
+            assertEquals(size, AudioStart(recording, mapped, 0, play = false, size = size).presentation.size)
         }
-        assertTrue(AudioStart(recording, Timeline(emptyList()), 0, size = PlayerSize.EXPANDED).presentation.fullScreen)
-        val paused = AudioStart(recording, Timeline(emptyList()), 0, play = false, size = PlayerSize.FULL).presentation
-        assertTrue(paused.collapsed && paused.listenOnly)
+        assertTrue(AudioStart(recording, unmapped, 0, play = true, size = PlayerSize.EXPANDED).presentation.fullScreen)
+        assertTrue(AudioStart(recording, unmapped, 0, play = false, size = PlayerSize.EXPANDED).presentation.fullScreen)
+        assertTrue(AudioStart(recording, unmapped, 0, play = true, size = PlayerSize.FULL).presentation.fullScreen)
+        assertTrue(AudioStart(recording, unmapped, 0, play = false, size = PlayerSize.FULL).presentation.fullScreen)
+        val pausedMini = AudioStart(recording, unmapped, 0, play = false, size = PlayerSize.MINI).presentation
+        assertTrue(pausedMini.collapsed && pausedMini.listenOnly)
     }
 
     @Test
-    fun `a recording without a transcript leaves the remembered size alone`() = runTest {
+    fun `a recording without a transcript leaves the remembered size alone and keeps full expand`() = runTest {
         val sizes = mutableListOf<PlayerSize>()
         fun audio(mapped: Boolean): AudioPlayback {
             val timeline = Timeline(if (mapped) listOf(cue) else emptyList())
@@ -174,12 +184,60 @@ class AudioPlaybackTest {
         val unmapped = audio(mapped = false).player
         unmapped.collapse()
         unmapped.expand {}
+        assertTrue(unmapped.presentation.fullScreen)
+        unmapped.collapse()
+        assertTrue(unmapped.presentation.collapsed && unmapped.presentation.listenOnly)
+        unmapped.expand {}
+        assertTrue(unmapped.presentation.fullScreen)
         assertEquals(emptyList<PlayerSize>(), sizes)
 
         val mapped = audio(mapped = true).player
         mapped.collapse()
         mapped.expand(listenOnly = true) {}
-        assertEquals(listOf(PlayerSize.MINI, PlayerSize.FULL), sizes)
+        assertTrue(mapped.presentation.fullScreen)
+        mapped.collapse()
+        assertTrue(mapped.presentation.collapsed && mapped.presentation.followsText)
+        mapped.expand {}
+        assertEquals(PlayerSize.EXPANDED, mapped.presentation.size)
+        assertEquals(listOf(PlayerSize.MINI, PlayerSize.FULL, PlayerSize.MINI, PlayerSize.EXPANDED), sizes)
+    }
+
+    @Test
+    fun `refreshing a transcript on an unmapped offline recording unlocks read-along presentation`() = runTest {
+        fun offlineRecording(aligned: Boolean, mapSnapshot: String, timeline: Timeline) = Recording(
+            title = "Book", sourceLabel = "Local", tracks = AudioTracks(listOf(0L), 60_000),
+            chapters = listOf(0L, 15_000L, 40_000L), checkpointKey = "key", snapshot = "snapshot",
+            aligned = aligned, load = { timeline }, media = { emptyList() },
+            valid = flowOf(true), revalidate = { true }, offlineBytes = 1024L, mapSnapshot = mapSnapshot,
+        )
+        val mappedTimeline = Timeline(listOf(cue))
+        val aligned = offlineRecording(aligned = true, mapSnapshot = "mapped", timeline = mappedTimeline)
+
+        fun unmappedOffline(size: PlayerSize): AudioPlayback {
+            val unmappedTimeline = Timeline(emptyList())
+            val recording = offlineRecording(aligned = false, mapSnapshot = "snapshot", timeline = unmappedTimeline)
+            return AudioPlayback(
+                AudioStart(recording, unmappedTimeline, 0, size = size),
+                position, MutableStateFlow(null), MutableStateFlow(null), MutableStateFlow(0L), {}, {},
+            )
+        }
+
+        val full = unmappedOffline(PlayerSize.FULL)
+        assertTrue(full.player.presentation.fullScreen)
+        full.refreshTranscript(listOf(aligned))
+        full.player.collapse()
+        assertTrue(full.player.presentation.collapsed)
+        assertTrue(full.player.presentation.followsText)
+        full.player.expand { error("Expanding to the middle player keeps the page") }
+        assertEquals(PlayerSize.EXPANDED, full.player.presentation.size)
+        assertTrue(full.player.presentation.followsText)
+
+        val mini = unmappedOffline(PlayerSize.MINI)
+        assertTrue(mini.player.presentation.collapsed && mini.player.presentation.listenOnly)
+        mini.refreshTranscript(listOf(aligned))
+        mini.player.expand { error("Expanding from mini after transcript refresh opens expanded") }
+        assertEquals(PlayerSize.EXPANDED, mini.player.presentation.size)
+        assertTrue(mini.player.presentation.followsText)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

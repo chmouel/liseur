@@ -3429,10 +3429,8 @@ internal fun ReaderScreen(
             reading.unblocked.collect {
                 while (gate.isGated) delay(READ_ALOUD_CAPTURE_WAIT_MS)
                 if (!pageTranslated || (reading.listeningRequest == ListeningRequest.Resume && listeningTranslatedNow)) {
-                    // A paused voice that plays on opens in the remembered size, full page disposing the navigator.
-                    if (reading.listeningRequest == ListeningRequest.Resume &&
-                        readAloudFeature.playerSize.filterNotNull().first() == PlayerSize.FULL
-                    ) {
+                    // A restored voice opens in the remembered size, full page disposing the navigator.
+                    if (readAloudFeature.playerSize.filterNotNull().first() == PlayerSize.FULL) {
                         holdReaderScrolledPlace()
                     }
                     reading.continueListening()

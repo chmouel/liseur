@@ -85,13 +85,10 @@ import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.readaloud.ListeningPlayerState
 import com.chmouel.liseur.readaloud.MiniTimeMode
-import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.chrome.ChromeCard
 import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.library.BookCover
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.indexOfFirstWithHref
@@ -142,9 +139,7 @@ internal fun ListeningPlayer(
                 theme = theme,
                 onExpand = {
                     scope.launch {
-                        // A paused session opens as a read-along mini player even when full page is remembered.
-                        val full = mode.listenOnly || feature.playerSize.filterNotNull().first() == PlayerSize.FULL
-                        player.expand(listenOnly = full, settlePlace = settlePlace)
+                        player.expand(settlePlace = settlePlace)
                     }
                 },
                 onOpenBookInfo = onOpenBookInfo,
