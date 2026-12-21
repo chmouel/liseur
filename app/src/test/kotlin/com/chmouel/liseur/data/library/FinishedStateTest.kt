@@ -157,8 +157,7 @@ class FinishedStateTest {
         val state = state()
         state.setFinished(BOOK, false)
         val reset = progress.get(BOOK)!!.unreadResetRevision
-        progress.recordLocal(BOOK, "{\"href\":\"a.xhtml\"}", 0.99, null, null, null, null, "Reading", 20)
-        progress.restoreBackupCoverage(BOOK, "partial")
+        progress.recordLocal(BOOK, "{\"href\":\"a.xhtml\"}", 0.99, null, null, null, null, "Reading", 20, peakCoverage = "partial")
         val before = progress.get(BOOK)!!
         state.setReadingChoice(BOOK, ReadingStatusChoice.PAUSED)
         val paused = progress.get(BOOK)!!

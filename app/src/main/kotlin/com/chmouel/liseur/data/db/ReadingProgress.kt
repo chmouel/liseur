@@ -326,15 +326,6 @@ abstract class ReadingProgressDao {
         readAt: Long,
     )
 
-    /**
-     * Puts back the coverage a restored position was recorded with.
-     */
-    @Query("UPDATE reading_progress SET coverage = :coverage WHERE book_url = :bookUrl")
-    abstract suspend fun restoreBackupCoverage(
-        bookUrl: String,
-        coverage: String?,
-    )
-
     @Transaction
     open suspend fun restoreBackupPosition(
         bookUrl: String,
