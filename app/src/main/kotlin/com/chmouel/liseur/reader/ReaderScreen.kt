@@ -1179,8 +1179,9 @@ internal fun ReaderScreen(
         if (paused != null && paused.pausedMoveRevision == revision && current?.audiobook === paused && !current.playing) {
             when {
                 pageTranslated -> paused.clearPausedTarget()
-                viewport == null -> paused.movedWhilePaused(locator.href.toString(), -1, -1)
-                else -> paused.movedWhilePaused(viewport.href, viewport.rawFirst, viewport.rawLast)
+                viewport != null -> paused.movedWhilePaused(viewport.href, viewport.rawFirst, viewport.rawLast)
+                // A page without text, an illustration say, places itself only as its chapter's first page.
+                locator.locations.progression == 0.0 -> paused.movedWhilePaused(locator.href.toString(), -1, -1)
             }
         }
         if (candidate != null) {
