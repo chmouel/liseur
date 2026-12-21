@@ -3,6 +3,7 @@ package com.chmouel.liseur.audiobook
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.readaloud.ListeningPlayerState
 import com.chmouel.liseur.readaloud.ListeningPresentation
+import com.chmouel.liseur.reader.ResourceAddress
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 
@@ -33,7 +34,11 @@ class AudioPlayback(
 
     internal fun movedWhilePaused(href: String, first: Int, last: Int) {
         if (start.timeline.embedded) {
-            pausedTarget = start.timeline.target(href, first, last, position.value)?.time
+            // A page still showing the paused word, or its sentence between words, resumes where it stopped.
+            val cue = passage.value?.takeIf { it.path == ResourceAddress.canonicalPath(href) }
+            val spoken = word.value
+            val shown = cue != null && (spoken?.start ?: cue.start) <= last && (spoken?.end ?: cue.end) > first
+            pausedTarget = if (shown) null else start.timeline.target(href, first, last, position.value)?.time
         }
     }
 
