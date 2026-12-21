@@ -53,14 +53,41 @@ internal fun overlayTimeUs(raw: String): Long {
     return seconds.movePointRight(6).setScale(0, RoundingMode.HALF_UP).longValueExact()
 }
 
-// Paths in the compiler are decoded archive names. Resolve references exactly once.
-private fun resolve(base: String, ref: String): OverlayTarget {
-    val url = URI(ref.trim().replace(" ", "%20"))
-    require(!url.isAbsolute && url.rawAuthority == null && !url.rawPath.isNullOrEmpty() && !url.rawPath.startsWith('/'))
-    val resolved = URI(null, null, "/$base", null).resolve(url).normalize()
-    val path = resolved.path.removePrefix("/")
-    require(path.isNotBlank() && '\\' !in path && path.split('/').none { it == ".." || it == "." })
-    return OverlayTarget(path, resolved.fragment?.takeIf { it.isNotBlank() })
+/**
+ * Resolves one overlay's references. Paths in the compiler are decoded
+ * archive names, so each reference is resolved exactly once. The clips point
+ * into a few audio files and documents: each document is resolved once and
+ * only the fragment is decoded per clip, as java.net.URI would decode it.
+ */
+private class OverlayReferences(private val base: String) {
+    private val documents = HashMap<String, String?>()
+
+    fun resolve(raw: String): OverlayTarget? {
+        val ref = raw.trim().replace(" ", "%20")
+        val hash = ref.indexOf('#')
+        val document = if (hash < 0) ref else ref.substring(0, hash)
+        val path = if (document in documents) {
+            documents[document]
+        } else {
+            runCatching { path(document) }.getOrNull().also { documents[document] = it }
+        } ?: return null
+        if (hash < 0) return OverlayTarget(path, null)
+        val fragment = ref.substring(hash + 1)
+        val decoded = if (fragment.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it in "-._~" }) {
+            fragment
+        } else {
+            runCatching { URI("#$fragment").fragment }.getOrElse { return null }
+        }
+        return OverlayTarget(path, decoded?.takeIf { it.isNotBlank() })
+    }
+
+    private fun path(document: String): String {
+        val url = URI(document)
+        require(!url.isAbsolute && url.rawAuthority == null && !url.rawPath.isNullOrEmpty() && !url.rawPath.startsWith('/'))
+        val path = URI(null, null, "/$base", null).resolve(url).normalize().path.removePrefix("/")
+        require(path.isNotBlank() && '\\' !in path && path.split('/').none { it == ".." || it == "." })
+        return path
+    }
 }
 
 internal suspend fun compileOverlays(
@@ -88,15 +115,14 @@ internal suspend fun compileOverlays(
             continue
         }
         val body = xml.getAllElements().firstOrNull { it.tagName().substringAfter(':') == "body" } ?: continue
+        val references = OverlayReferences(overlay)
         // Document order flattens nested sequential containers without reordering par siblings.
         for (par in body.getAllElements()) {
             if (par.tagName().substringAfter(':') != "par") continue
             fun src(name: String) = par.children().firstOrNull { it.tagName().substringAfter(':') == name }
             val audio = src("audio") ?: continue
-            val target = runCatching { resolve(overlay, requireNotNull(src("text")).attr("src")) }
-                .getOrNull()?.takeIf { associations[it.path] == overlay }
-            val path = runCatching { resolve(overlay, audio.attr("src").also { require(it.isNotBlank()) }).path }
-                .getOrNull() ?: continue
+            val target = src("text")?.let { references.resolve(it.attr("src")) }?.takeIf { associations[it.path] == overlay }
+            val path = references.resolve(audio.attr("src"))?.path ?: continue
             if (!present.getOrPut(path) { exists(path) }) continue
             val clipEnd = audio.attr("clipEnd")
             // A written end stands as is: the length probe can come up short, and playback
