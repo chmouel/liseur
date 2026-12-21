@@ -37,7 +37,7 @@ class OpenBookHandle internal constructor(
     private val fingerprintLock = Mutex()
     private var fingerprint: Pair<AudioEdition, String>? = null
 
-    // A provider can reuse a URI and modification time. Recheck on the next open.
+    // Kept for this open only: the next open identifies the file again.
     internal suspend fun overlayFingerprint(edition: AudioEdition, identify: suspend () -> String): String =
         fingerprintLock.withLock {
             fingerprint?.takeIf { it.first == edition }?.second
