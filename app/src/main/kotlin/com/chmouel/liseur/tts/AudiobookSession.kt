@@ -46,6 +46,9 @@ internal interface NarrationSession {
     fun pause()
     fun resume()
     fun stop()
+
+    /** [stop], for a book being forgotten: the heard place is not saved. */
+    fun stopWithoutSaving()
     fun putAway()
     fun skipForward()
     fun skipBackward()
@@ -363,6 +366,13 @@ internal class AudiobookSession(
         finish(true)
         container.readingPositions.afterQueuedWrites { container.audioStorage.dismiss() }
     }
+
+    override fun stopWithoutSaving() {
+        if (ended) return
+        finish(false)
+        container.readingPositions.afterQueuedWrites { container.audioStorage.dismiss() }
+    }
+
     override fun putAway() = finish(save = true)
 
     private fun clearCapture() {

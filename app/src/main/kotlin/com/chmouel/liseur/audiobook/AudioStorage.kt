@@ -47,19 +47,30 @@ class AudioStorage(context: Context) {
 
     /** When the book last counted as listened, or null when it never was. 0 means "listened, time unknown". */
     internal fun listenedAt(bookId: String): Long? {
-        if (positions.contains(heardKey(bookId))) {
-            // Older builds wrote a boolean here; a book with one counts as listened, time unknown.
-            return try {
-                positions.getLong(heardKey(bookId), 0L)
-            } catch (_: ClassCastException) {
-                0L
+        markerTime(bookId)?.let { return it }
+        return if (bookId in checkpointBooks()) 0L else null
+    }
+
+    /** Playback time from the marker alone, or null when the book never played here. */
+    internal fun markerTime(bookId: String): Long? {
+        if (!positions.contains(heardKey(bookId))) return null
+        // Older builds wrote a boolean here; a book with one counts as listened, time unknown.
+        return try {
+            positions.getLong(heardKey(bookId), 0L)
+        } catch (_: ClassCastException) {
+            0L
+        }
+    }
+
+    /** Books with a leftover saved checkpoint, from one preferences scan. */
+    internal fun checkpointBooks(): Set<String> {
+        val books = mutableSetOf<String>()
+        for ((key, value) in positions.all) {
+            if (value is String && key != "active") {
+                record(key)?.optString("book")?.takeIf { it.isNotBlank() }?.let(books::add)
             }
         }
-        val knownFromCheckpoint = positions.all.any { (key, value) ->
-            // Dismissing an audiobook leaves its saved time in place.
-            value is String && key != "active" && record(key)?.optString("book") == bookId
-        }
-        return if (knownFromCheckpoint) 0L else null
+        return books
     }
 
     internal fun forgetBooks(urls: List<String>) {

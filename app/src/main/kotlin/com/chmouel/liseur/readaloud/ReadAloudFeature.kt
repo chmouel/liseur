@@ -188,6 +188,9 @@ interface ReadAloudFeature {
     /** Plays on; after a failure, from the sentence that failed. */
     fun resume()
     fun stop()
+
+    /** [stop], but for a book being forgotten: the heard place is not saved. */
+    fun stopWithoutSaving()
     fun skipForward()
     fun skipBackward()
 
@@ -254,6 +257,7 @@ interface ReadAloudFeature {
         override fun pause() = Unit
         override fun resume() = Unit
         override fun stop() = Unit
+        override fun stopWithoutSaving() = Unit
         override fun skipForward() = Unit
         override fun skipBackward() = Unit
 
