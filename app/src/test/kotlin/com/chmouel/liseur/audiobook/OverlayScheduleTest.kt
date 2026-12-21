@@ -90,6 +90,17 @@ class OverlayScheduleTest {
         assertEquals(key(1000000), key(1000000))
     }
 
+    @Test fun referencesResolveAsWholeUris() = runBlocking {
+        val targets = listOf("b#lt-w1", "b#a%20b", "b#a b", "b#caf%C3%A9", "b#café", "b#", "b#%20", "b#a#b", "b&#9;#x")
+        val xml = "<body>" + targets.joinToString("") { par(it, """clipEnd="1s"""") } + "</body>"
+        val schedule = requireNotNull(compileOverlays(mapOf("b" to "mo/a"), { xml.toByteArray() }, { true }, { 0L }))
+        assertEquals(
+            listOf("lt-w1", "a b", "a b", "café", "café", null, null, null, null),
+            schedule.cues.map { it.target?.fragment },
+        )
+        assertEquals(listOf("b", "b", "b", "b", "b", "b", "b", null, null), schedule.cues.map { it.target?.path })
+    }
+
     @Test fun clocks() {
         assertEquals(3600000000L, overlayTimeUs("1h"))
         assertEquals(24500000L, overlayTimeUs("0:00:24.500"))
