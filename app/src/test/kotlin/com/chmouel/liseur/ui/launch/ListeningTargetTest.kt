@@ -73,4 +73,21 @@ class CurrentListeningBookTest {
             db.close()
         }
     }
+
+    @Test fun aPausedNewerBookDoesNotHideAnOlderListenedBook() = runTest {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), LiseurDatabase::class.java).build()
+        try {
+            val story = Book(0, "story", "Story", null, null, null, 0, 100)
+            val paused = Book(0, "paused", "Paused", null, null, null, 0, 200)
+            val target = db.currentListeningBook { it == story.url || it == paused.url }
+            db.bookDao().upsert(story)
+            db.bookDao().upsert(paused)
+            db.readingProgressDao().recordLocal(story.url, "later", 0.6, null, null, 100)
+            db.readingProgressDao().recordLocal(paused.url, "later", 0.4, null, null, 200)
+            db.readingProgressDao().setFinishedOverride(paused.url, com.chmouel.liseur.domain.FinishedOverride.PAUSED.ordinal, "paused", 0.4, 300)
+            assertEquals(story.url, target.first()?.book?.url)
+        } finally {
+            db.close()
+        }
+    }
 }
