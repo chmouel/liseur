@@ -123,23 +123,21 @@ internal class AudiobookSession(
         val now = time()
         position.value = now
         val cue = request.timeline.at(now)?.takeIf { precise && it.path in resources }
-        val active = cue?.wordAt(now)
-        if (passage.value !== cue || (active?.fragment != null && word.value != active)) {
+        // The reader follows the sentence and finds the word itself. A new place
+        // for every word would restart following before a page turn could land.
+        if (passage.value !== cue) {
             passage.value = cue
             val link = resources[cue?.path]
             val locator = if (cue != null && link != null) {
                 Locator(
                     href = link.url(), mediaType = link.mediaType ?: MediaType.XHTML,
-                    locations = Locator.Locations(
-                        progression = active?.progression ?: cue.progression,
-                        fragments = listOfNotNull(active?.fragment ?: cue.fragment),
-                    ),
-                    text = cue.locatorText(active),
+                    locations = Locator.Locations(progression = cue.progression, fragments = listOfNotNull(cue.fragment)),
+                    text = Locator.Text(highlight = cue.locatorQuote()),
                 )
             } else null
-            ui.value = ui.value.copy(utterance = locator, utteranceText = cue?.locatorQuote())
+            ui.value = ui.value.copy(utterance = locator, utteranceText = locator?.text?.highlight)
         }
-        word.value = active
+        word.value = cue?.wordAt(now)
         ui.value = ui.value.copy(
             playing = player.playWhenReady,
             transcript = request.timeline.takeIf { precise && it.passages.isNotEmpty() },
@@ -317,10 +315,22 @@ internal class AudiobookSession(
         settle()
     }
 
+    // Checkpoints keep the word being spoken, so the book reopens on it.
+    private fun heardPlace(): Locator? {
+        val place = ui.value.utterance ?: return null
+        val cue = passage.value ?: return place
+        val spoken = word.value ?: return place
+        val fragment = spoken.fragment ?: return place
+        return place.copy(
+            locations = place.locations.copy(progression = spoken.progression ?: cue.progression, fragments = listOf(fragment)),
+            text = cue.locatorText(spoken),
+        )
+    }
+
     private fun save(share: Boolean) {
         lastSave = SystemClock.elapsedRealtime()
         val at = position.value
-        val heard = ui.value.utterance
+        val heard = heardPlace()
         val held = generation
         if (held != null && heard != null) {
             if (checkpoints.save(handle, held, heard, System.currentTimeMillis(), share, recording.partial)) lastCheckpoint = heard
