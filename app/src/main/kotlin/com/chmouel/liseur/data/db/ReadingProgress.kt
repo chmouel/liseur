@@ -208,11 +208,15 @@ data class BookProgression(
     @ColumnInfo(name = "book_url") val bookUrl: String,
     @ColumnInfo(name = "total_progression") val totalProgression: Double?,
     @ColumnInfo(name = "finished_override") val finishedOverride: Int = 0,
+    @ColumnInfo(name = "coverage") val coverage: String? = null,
 ) {
     val override: com.chmouel.liseur.domain.FinishedOverride
         get() =
             com.chmouel.liseur.domain.FinishedOverride
                 .fromStored(finishedOverride)
+
+    val partialCoverage: Boolean
+        get() = NarrativeCoverage.fromWire(coverage) == NarrativeCoverage.PARTIAL
 }
 
 @Dao
@@ -390,7 +394,7 @@ abstract class ReadingProgressDao {
      * [ReadingProgress] row per book would carry every sync column with
      * it and make the dashboard rebuild whenever a token moved.
      */
-    @Query("SELECT book_url, total_progression, finished_override FROM reading_progress")
+    @Query("SELECT book_url, total_progression, finished_override, coverage FROM reading_progress")
     abstract fun observeProgressions(): kotlinx.coroutines.flow.Flow<List<BookProgression>>
 
     @Upsert

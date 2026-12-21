@@ -1475,7 +1475,6 @@ interface BookDao {
                 COALESCE(books.last_opened_at, 0),
                 COALESCE(reading_progress.read_at, reading_progress.updated_at, 0)
             ) DESC
-            LIMIT 50
         """
     }
 }

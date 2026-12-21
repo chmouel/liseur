@@ -40,15 +40,27 @@ class AudioStorage(context: Context) {
     private fun heardKey(bookId: String) = "heard_" + audioKey(bookId)
 
     internal fun markListened(bookId: String) {
-        val key = heardKey(bookId)
-        if (!positions.contains(key)) positions.edit().putBoolean(key, true).apply()
+        positions.edit().putLong(heardKey(bookId), System.currentTimeMillis()).apply()
     }
 
-    internal fun hasListened(bookId: String): Boolean =
-        positions.contains(heardKey(bookId)) || positions.all.any { (key, value) ->
+    internal fun hasListened(bookId: String): Boolean = listenedAt(bookId) != null
+
+    /** When the book last counted as listened, or null when it never was. 0 means "listened, time unknown". */
+    internal fun listenedAt(bookId: String): Long? {
+        if (positions.contains(heardKey(bookId))) {
+            // Older builds wrote a boolean here; a book with one counts as listened, time unknown.
+            return try {
+                positions.getLong(heardKey(bookId), 0L)
+            } catch (_: ClassCastException) {
+                0L
+            }
+        }
+        val knownFromCheckpoint = positions.all.any { (key, value) ->
             // Dismissing an audiobook leaves its saved time in place.
             value is String && key != "active" && record(key)?.optString("book") == bookId
         }
+        return if (knownFromCheckpoint) 0L else null
+    }
 
     internal fun forgetBooks(urls: List<String>) {
         val forgotten = urls.toSet()

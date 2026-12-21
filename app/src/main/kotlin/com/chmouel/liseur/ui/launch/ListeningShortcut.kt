@@ -61,26 +61,26 @@ internal fun AppContainer.listeningBook(): Flow<ListeningBook?> {
             combine(database.bookDao().observeByUrl(id), database.readingProgressDao().observe(id), target::eligible)
         }.distinctUntilChanged().flatMapLatest { exact ->
             if (exact != null) flowOf(ListeningBook(exact, resume = true))
-            else database.currentListeningBook(audioStorage::hasListened)
+            else database.currentListeningBook(audioStorage::listenedAt)
         }.flowOn(Dispatchers.IO)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun LiseurDatabase.currentListeningBook(hasListened: (String) -> Boolean): Flow<ListeningBook?> =
-    bookDao().observeRecentBooks().distinctUntilChanged().flatMapLatest { books ->
-        // Most recent listened-to book that can still continue, not just the newest book.
-        val candidates = books.asSequence()
-            .filter { !it.finished && it.openableUrl != null && hasListened(it.url) }
-            .take(10)
-            .toList()
-        if (candidates.isEmpty()) return@flatMapLatest flowOf(null)
-        combine(candidates.map { book -> readingProgressDao().observe(book.url).map { book to it } }) { pairs ->
-            pairs.firstNotNullOfOrNull { (book, progress) ->
+internal fun LiseurDatabase.currentListeningBook(listenedAt: (String) -> Long?): Flow<ListeningBook?> =
+    combine(bookDao().observeRecentBooks(), readingProgressDao().observeProgressions()) { books, progressions ->
+        val statusByUrl = progressions.associateBy { it.bookUrl }
+        books.asSequence()
+            // Most recently played book that can still continue, not just the newest book.
+            .mapNotNull { book -> listenedAt(book.url)?.let { book to it } }
+            .filter { (book, _) -> !book.finished && book.openableUrl != null }
+            // Stable sort: books with unknown playback time keep the library's recency order.
+            .sortedByDescending { it.second }
+            .firstNotNullOfOrNull { (book, _) ->
+                val progress = statusByUrl[book.url]
                 val status = progress?.let { readingStatusFor(it.totalProgression, it.override, it.partialCoverage) }
                 if (status == null || status.isNextUp()) ListeningBook(book, resume = false) else null
             }
-        }
-    }
+    }.distinctUntilChanged()
 
 internal suspend fun LiseurApplication.updateListeningShortcut() {
     val manager = getSystemService(ShortcutManager::class.java) ?: return

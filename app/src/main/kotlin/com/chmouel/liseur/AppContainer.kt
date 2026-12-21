@@ -240,13 +240,22 @@ class AppContainer(
             onBooksForgotten = { urls, committed ->
                 readingTracker.forgotBooks(urls, committed)
                 if (committed) {
-                    // Anyone mid-listen on a forgotten book goes with it, so no late playback callback can re-mark it.
-                    // Stops happen on the main thread: the audio session talks to ExoPlayer there.
-                    openedReadAloud.value?.let { feature ->
-                        if (feature.session.value?.bookId in urls) withContext(Dispatchers.Main.immediate) { feature.stop() }
+                    // Non-cancellable: the database commit already happened, so splitting the cleanup risks resurrecting the book.
+                    withContext(NonCancellable) {
+                        // Anyone mid-listen on a forgotten book goes with it, so no late playback callback can re-mark it.
+                        // Stops happen on the main thread: the audio session talks to ExoPlayer there.
+                        openedReadAloud.value?.let { feature ->
+                            if (feature.session.value?.bookId in urls) {
+                                withContext(Dispatchers.Main.immediate) { feature.stop() }
+                            }
+                        }
+                        urls.forEach { pausedListening.forget(it) }
+                        // Queued behind any checkpoint save the stop made, so a late save cannot resurrect the book.
+                        val disarmed = readingPositions.afterQueuedWrites {
+                            withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) }
+                        }
+                        if (!disarmed) withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) }
                     }
-                    urls.forEach { pausedListening.forget(it) }
-                    withContext(NonCancellable + Dispatchers.IO) { audioStorage.forgetBooks(urls) }
                 }
             },
             trackerKeeps = { readingTracker.keeps(it) },
