@@ -168,8 +168,13 @@ private fun SampleCard(entry: SampleEntry, picker: SamplePicker, showKind: Boole
                     }
                     Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text(entry.author, style = MaterialTheme.typography.bodyMedium)
+                    val licence = if (entry.licence == "Public domain") {
+                        stringResource(R.string.sample_public_domain)
+                    } else {
+                        entry.licence
+                    }
                     Text(
-                        text = stringResource(R.string.sample_details, languageName(entry.language), entry.licence, size),
+                        text = stringResource(R.string.sample_details, languageName(entry.language), licence, size),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -131,6 +131,7 @@
     <string name="welcome_try_audiobook">Essayer un livre audio</string>
     <string name="welcome_try_audiobook_hint">Choisissez une langue, puis écoutez ou lisez en suivant.</string>
     <string name="sample_included">Inclus</string>
+    <string name="sample_public_domain">Domaine public</string>
     <string name="sample_details">%1$s · %2$s · %3$s</string>
     <string name="sample_failed">Impossible d\'obtenir l\'exemple.</string>
     <string name="sample_wifi_only">Connectez-vous au Wi-Fi pour le télécharger, ou autorisez les données mobiles.</string>
