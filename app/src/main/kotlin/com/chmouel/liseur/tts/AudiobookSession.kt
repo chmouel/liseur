@@ -20,6 +20,7 @@ import com.chmouel.liseur.readaloud.ListeningCheckpoints
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.OpenBookHandle
 import com.chmouel.liseur.reader.ResourceAddress
+import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -133,10 +134,10 @@ internal class AudiobookSession(
                         progression = active?.progression ?: cue.progression,
                         fragments = listOfNotNull(active?.fragment ?: cue.fragment),
                     ),
-                    text = Locator.Text(highlight = cue.locatorQuote(active)),
+                    text = cue.locatorText(active),
                 )
             } else null
-            ui.value = ui.value.copy(utterance = locator, utteranceText = locator?.text?.highlight)
+            ui.value = ui.value.copy(utterance = locator, utteranceText = cue?.locatorQuote())
         }
         word.value = active
         ui.value = ui.value.copy(
@@ -373,6 +374,20 @@ internal fun AudioPassage.locatorQuote(word: AudioWord? = null): String {
     if (fragment == null) return quote
     val target = if (word?.fragment != null) quote.substring(word.start - start, word.end - start) else quote
     return target.trimStart().take(1024).dropLastWhile { it.isHighSurrogate() }
+}
+
+// Without the words around it, a word reopens at its first match in the chapter.
+internal fun AudioPassage.locatorText(word: AudioWord?): Locator.Text {
+    val highlight = locatorQuote(word)
+    if (fragment == null || word?.fragment == null) return Locator.Text(highlight = highlight)
+    val at = quote.indexOf(highlight, word.start - start)
+    return Locator.Text(
+        before = quote.substring(0, at).takeLast(ExactLocatorAnchor.MAX_BEFORE)
+            .dropWhile { it.isLowSurrogate() }.ifEmpty { null },
+        highlight = highlight,
+        after = quote.substring(at + highlight.length).take(ExactLocatorAnchor.MAX_AFTER)
+            .dropLastWhile { it.isHighSurrogate() }.ifEmpty { null },
+    )
 }
 
 private const val CHECKPOINT_MS = 10_000L
