@@ -61,7 +61,7 @@ class SpokenBookmarkTest {
         assertEquals(31_456L, restored.audioTime(snapshot = null))
         assertNull(restored.audioTime("another"))
         assertNull(restored.withoutListeningMetadata().audioTime())
-        assertEquals("Second.", restored.withoutListeningMetadata().text.highlight)
+        assertEquals(Locator.Text(highlight = "Second."), restored.withoutListeningMetadata().text)
     }
 
     @Test
