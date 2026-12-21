@@ -5,6 +5,7 @@ import android.content.Intent
 import com.chmouel.liseur.readaloud.ListeningCheckpoints
 import com.chmouel.liseur.readaloud.ListeningPlayerState
 import com.chmouel.liseur.readaloud.ListeningPresentation
+import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.OpenBookHandle
@@ -114,9 +115,10 @@ internal class ReadAloudSession(
      */
     val translation: SpeechTranslation? = null,
     presentation: ListeningPresentation = ListeningPresentation(),
+    onResized: (PlayerSize) -> Unit = {},
     private val contextConfiguration: () -> SpeechContext.Configuration = { SpeechContext.Configuration.OFF },
 ) : NarrationSession {
-    val player = ListeningPlayerState(presentation)
+    val player = ListeningPlayerState(presentation, onResized)
     override val players get() = playback.navigator.map { it?.asMedia3Player() }
     override fun stopAtChapterEnd(enabled: Boolean) = playback.stopAtChapterEnd(enabled)
 

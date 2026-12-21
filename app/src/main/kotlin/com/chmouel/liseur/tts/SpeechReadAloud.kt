@@ -23,12 +23,14 @@ import com.chmouel.liseur.readaloud.ListeningCheckpoints
 import com.chmouel.liseur.readaloud.ListeningPresentation
 import com.chmouel.liseur.readaloud.PausedListening
 import com.chmouel.liseur.readaloud.PausedReadAloud
+import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.readaloud.ReadAloudBookNotice
 import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.readaloud.ReadAloudNotice
 import com.chmouel.liseur.readaloud.ReadAloudProblem
 import com.chmouel.liseur.readaloud.ReadAloudProblems
 import com.chmouel.liseur.readaloud.ReadAloudUi
+import com.chmouel.liseur.readaloud.opening
 import com.chmouel.liseur.readaloud.resumesPausedSession
 import com.chmouel.liseur.reader.OpenBookHandle
 import java.util.Locale
@@ -361,6 +363,7 @@ internal class SpeechReadAloud(
                 // A sleep timer that ran out while the settings were open leaves it paused.
                 val slept = (again?.timer as? SleepTimer.Timed)?.let { it.endsAt <= SystemClock.elapsedRealtime() } == true
                 val play = restoring == null && (again?.play ?: true) && !slept
+                val size = playerSize.filterNotNull().first()
                 val session = ReadAloudSession(
                     application = application,
                     handle = handle,
@@ -376,7 +379,8 @@ internal class SpeechReadAloud(
                     onCompleted = { runCatching { report(null) } },
                     onPaused = ::pausedAt,
                     translation = translation,
-                    presentation = again?.presentation ?: ListeningPresentation(collapsed = !(play || resumeAfterRestore)),
+                    presentation = again?.presentation ?: size.opening(play = play || resumeAfterRestore),
+                    onResized = ::rememberPlayerSize,
                     contextConfiguration = ::contextConfiguration,
                 )
                 held = false
@@ -496,6 +500,7 @@ internal class SpeechReadAloud(
                 onChapterEnded = { setSleepTimer(null) },
                 onFailure = { mutableNotices.tryEmit(ReadAloudBookNotice(handle.bookId, ReadAloudNotice.AudiobookUnavailable)) },
                 onEnded = { if (mutableCurrent.value === it) mutableCurrent.value = null },
+                onResized = ::rememberPlayerSize,
             )
         } catch (_: RuntimeException) {
             handle.release()
@@ -807,6 +812,25 @@ internal class SpeechReadAloud(
 
     fun setSpeed(speed: Float) {
         pendingSpeed.value = ReadAloudSpeed.of(speed)
+    }
+
+    private val pendingPlayerSize = MutableStateFlow<PlayerSize?>(null)
+
+    override val playerSize: StateFlow<PlayerSize?> = pendingPlayerSize.flatMapLatest { pending ->
+        if (pending != null) flowOf(pending) else settings.settings.map { it.listeningPlayerSize }
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+    init {
+        scope.launch {
+            pendingPlayerSize.filterNotNull().collect { size ->
+                settings.setListeningPlayerSize(size)
+                pendingPlayerSize.compareAndSet(size, null)
+            }
+        }
+    }
+
+    private fun rememberPlayerSize(size: PlayerSize) {
+        pendingPlayerSize.value = size
     }
 
     /** How many sentences each request carries, within [AppSettings.SENTENCES_PER_REQUEST]. */

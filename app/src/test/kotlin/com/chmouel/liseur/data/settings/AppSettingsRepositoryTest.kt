@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.chmouel.liseur.domain.LibraryLayout
 import com.chmouel.liseur.domain.LibraryScope
+import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.reader.dictionary.ALT_LANGUAGE_OFF
 import com.chmouel.liseur.reader.annotations.SelectionAction
 import com.chmouel.liseur.reader.annotations.SelectionActionIcon
@@ -46,6 +47,19 @@ class AppSettingsRepositoryTest {
             restored.restoreBackupValues(backup)
             assertEquals(speed, restored.current().readAloudSpeed)
         }
+    }
+
+    @Test
+    fun `the listening player size stays on this device`() = runTest {
+        val store = store("player-size.preferences_pb")
+        val repo = AppSettingsRepository(store)
+        assertEquals(PlayerSize.EXPANDED, repo.current().listeningPlayerSize)
+        repo.setListeningPlayerSize(PlayerSize.FULL)
+        assertEquals(PlayerSize.FULL, repo.current().listeningPlayerSize)
+        assertFalse(JSONObject(repo.backupValues().toString()).has("listening_player_size"))
+
+        store.edit { it[stringPreferencesKey("listening_player_size")] = "HUGE" }
+        assertEquals(PlayerSize.EXPANDED, repo.current().listeningPlayerSize)
     }
 
     @Test

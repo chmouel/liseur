@@ -51,6 +51,35 @@ class ListeningPresentationTest {
     }
 
     @Test
+    fun `a remembered size opens a playing session in it and a paused one as a read along mini player`() {
+        for (size in PlayerSize.entries) {
+            assertEquals(size, size.opening(play = true).size)
+            val paused = size.opening(play = false)
+            assertTrue(paused.collapsed)
+            assertTrue(paused.followsText)
+        }
+        assertTrue(PlayerSize.EXPANDED.opening(play = true, listenOnly = true).fullScreen)
+        val mini = PlayerSize.MINI.opening(play = true, listenOnly = true)
+        assertTrue(mini.collapsed)
+        assertFalse(mini.followsText)
+    }
+
+    @Test
+    fun `only the listener's own collapse and expand are remembered`() = runTest {
+        val sizes = mutableListOf<PlayerSize>()
+        val player = ListeningPlayerState(onResized = sizes::add)
+        player.presentation = player.presentation.copy(listenOnly = true, wholeBook = true)
+        player.presentation = ListeningPresentation(collapsed = true)
+        assertEquals(emptyList<PlayerSize>(), sizes)
+
+        player.expand {}
+        player.expand(listenOnly = true) {}
+        player.collapse()
+        player.expand {}
+        assertEquals(listOf(PlayerSize.EXPANDED, PlayerSize.FULL, PlayerSize.MINI, PlayerSize.FULL), sizes)
+    }
+
+    @Test
     fun `mini time mode cycles all modes with chapters and only chapter modes without`() {
         assertEquals(MiniTimeMode.ElapsedChapter, MiniTimeMode.RemainingChapter.next(hasChapters = true))
         assertEquals(MiniTimeMode.RemainingBook, MiniTimeMode.ElapsedChapter.next(hasChapters = true))

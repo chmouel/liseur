@@ -2,7 +2,9 @@ package com.chmouel.liseur.audiobook
 
 import androidx.compose.runtime.snapshots.Snapshot
 import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.readaloud.ReadAloudUi
+import com.chmouel.liseur.readaloud.size
 import com.chmouel.liseur.reader.suspendsReading
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -140,6 +142,40 @@ class AudioPlaybackTest {
         assertTrue(audio.canReuse(missing))
         assertFalse(audio.canReuse(recovered))
         assertTrue(playback(mapped = true).canReuse(recovered))
+    }
+
+    @Test
+    fun `an audiobook opens in the remembered size unless it has no transcript or opens paused`() {
+        val recording = playback(mapped = true).recording
+        val mapped = Timeline(listOf(cue))
+        for (size in PlayerSize.entries) {
+            assertEquals(size, AudioStart(recording, mapped, 0, size = size).presentation.size)
+            assertEquals(PlayerSize.MINI, AudioStart(recording, mapped, 0, play = false, size = size).presentation.size)
+        }
+        assertTrue(AudioStart(recording, Timeline(emptyList()), 0, size = PlayerSize.EXPANDED).presentation.fullScreen)
+        val paused = AudioStart(recording, Timeline(emptyList()), 0, play = false, size = PlayerSize.FULL).presentation
+        assertTrue(paused.collapsed && paused.listenOnly)
+    }
+
+    @Test
+    fun `a recording without a transcript leaves the remembered size alone`() = runTest {
+        val sizes = mutableListOf<PlayerSize>()
+        fun audio(mapped: Boolean): AudioPlayback {
+            val timeline = Timeline(if (mapped) listOf(cue) else emptyList())
+            return AudioPlayback(
+                AudioStart(playback(mapped).recording, timeline, 0), position, MutableStateFlow(null),
+                MutableStateFlow(null), MutableStateFlow(0L), {}, {}, onResized = sizes::add,
+            )
+        }
+        val unmapped = audio(mapped = false).player
+        unmapped.collapse()
+        unmapped.expand {}
+        assertEquals(emptyList<PlayerSize>(), sizes)
+
+        val mapped = audio(mapped = true).player
+        mapped.collapse()
+        mapped.expand(listenOnly = true) {}
+        assertEquals(listOf(PlayerSize.MINI, PlayerSize.FULL), sizes)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
