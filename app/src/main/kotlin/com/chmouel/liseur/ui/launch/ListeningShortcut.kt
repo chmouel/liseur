@@ -26,7 +26,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 
 private const val LISTENING_ID = "resume_listening"
 
@@ -56,8 +55,7 @@ internal data class ListeningTarget(
 /** Resolve again on tap: even a pinned copy must never start an unrelated book. */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun AppContainer.listeningBook(): Flow<ListeningBook?> {
-    val pauses = pausedListening.record.onEach { pause -> pause?.let { audioStorage.markListened(it.bookId) } }
-    return combine(listeningBookId, pauses, audioStorage.activeRecording, ::ListeningTarget)
+    return combine(listeningBookId, pausedListening.record, audioStorage.activeRecording, ::ListeningTarget)
         .flatMapLatest { target ->
             val id = target.bookId ?: return@flatMapLatest flowOf(null)
             combine(database.bookDao().observeByUrl(id), database.readingProgressDao().observe(id), target::eligible)

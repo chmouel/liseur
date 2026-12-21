@@ -51,8 +51,16 @@ class AudioStorage(context: Context) {
         }
 
     internal fun forgetBooks(urls: List<String>) {
+        val forgotten = urls.toSet()
+        val active = positions.getString("active", null)
         val edit = positions.edit()
         urls.forEach { edit.remove(heardKey(it)) }
+        positions.all.forEach { (key, value) ->
+            if (value is String && key != "active" && record(key)?.optString("book") in forgotten) {
+                edit.remove(key)
+                if (key == active) edit.remove("active")
+            }
+        }
         edit.apply()
         files.forgetBooks(urls)
     }
