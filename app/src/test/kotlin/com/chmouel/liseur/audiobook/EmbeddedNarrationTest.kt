@@ -4,20 +4,20 @@ import com.chmouel.liseur.data.db.Book
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class EmbeddedNarrationTest {
-    private fun narration() =
-        CompiledNarration(OverlaySchedule(emptyList(), emptyList(), AudioTracks(listOf(0L), 1_000), emptyList()), Timeline(emptyList()), false)
+    @get:Rule
+    val folder = TemporaryFolder()
 
-    private fun generation(id: Long) = AudioEdition(id, "content://book", null, null)
+    private fun narration() = CompiledNarration(
+        OverlaySchedule(emptyList(), listOf(OverlayClip("audio.mp3", 0, 1_000_000)), AudioTracks(listOf(0L), 1_000), emptyList()),
+        Timeline.overlay(emptyList(), emptyList()), false,
+    )
 
     @Test fun localEditionSurvivesCatalogueChanges() {
         val book = Book(1, "file:///test.epub", "Book", null, null, null, 0, null)
@@ -42,77 +42,29 @@ class EmbeddedNarrationTest {
         assertEquals(expected.digest().toHexString(), overlayDigest(cues))
     }
 
-    @Test fun anEditionCompilesOnceUntilAnotherReplacesIt() = runBlocking {
-        val narrations = CompiledNarrations { null }
+    @Test fun anEditionCompilesOnceThenComesFromMemoryOrDisk() = runBlocking {
+        val narrations = CompiledNarrations(NarrationStore(folder.root))
         var compiles = 0
-        suspend fun of(edition: String) = narrations.of(generation(1), {}, { edition }) { compiles++; narration() }.second
+        var announced = 0
+        suspend fun of(edition: String, cache: CompiledNarrations = narrations) =
+            cache.of(edition, emptyList(), { announced++ }) { compiles++; narration() }
         val first = of("a")
         assertSame(first, of("a"))
-        assertEquals(1, compiles)
-        // Another generation of the same bytes keeps the narration and stops compiling it again.
-        val started = CompletableDeferred<Unit>()
-        var stopped = false
-        val same = narrations.of(generation(2), {}, { started.await(); "a" }) {
-            started.complete(Unit)
-            try {
-                awaitCancellation()
-            } finally {
-                stopped = true
-            }
-        }.second
-        assertSame(first, same)
-        assertTrue(stopped)
+        assertEquals(1 to 1, compiles to announced)
         of("b")
         assertNotSame(first, of("a"))
-        assertEquals(3, compiles)
-    }
-
-    @Test fun aNewGenerationCompilesWhileItIsIdentified() = runBlocking {
-        val narrations = CompiledNarrations { null }
-        val compiling = CompletableDeferred<Unit>()
-        val compiled = narration()
-        val (edition, narration) = withTimeout(5_000) {
-            narrations.of(generation(1), {}, { compiling.await(); "a" }) { compiling.complete(Unit); compiled }
-        }
-        assertEquals("a", edition)
-        assertSame(compiled, narration)
-    }
-
-    @Test fun announcementsComeFromTheCollectingCoroutine() = runBlocking {
-        val narrations = CompiledNarrations { null }
-        val states = flow {
-            narrations.of(generation(1), { emit("preparing") }, { emit("hashing"); "a" }) { narration() }
-            emit("ready")
-        }.toList()
-        assertEquals(listOf("preparing", "hashing", "ready"), states)
+        // A restart finds both editions on disk.
+        of("b", CompiledNarrations(NarrationStore(folder.root)))
+        assertEquals(2 to 4, compiles to announced)
     }
 
     @Test fun aFailedCompileLeavesNothingCompiled() = runBlocking {
-        val narrations = CompiledNarrations { null }
-        val failure = runCatching { narrations.of(generation(1), {}, { "a" }) { throw IOException("broken") } }
+        val narrations = CompiledNarrations(NarrationStore(folder.root))
+        val failure = runCatching { narrations.of("a", emptyList(), {}) { throw IOException("broken") } }
         assertTrue(failure.exceptionOrNull() is IOException)
         var compiles = 0
-        narrations.of(generation(1), {}, { "a" }) { compiles++; narration() }
+        narrations.of("a", emptyList(), {}) { compiles++; narration() }
         assertEquals(1, compiles)
-    }
-
-    @Test fun aDocumentIsReadAgainOnlyWhenItsStampChangesOrIsUnknown() = runBlocking {
-        var stamp: Any? = 1
-        val narrations = CompiledNarrations { stamp }
-        var reads = 0
-        suspend fun edition(during: () -> Unit = {}) = narrations.edition("content://book") { reads++; during(); "e$reads" }
-        assertEquals("e1", edition())
-        assertEquals("e1", edition())
-        stamp = 2
-        assertEquals("e2", edition())
-        // A read that raced a write is not kept.
-        stamp = 3
-        assertEquals("e3", edition { stamp = 4 })
-        assertEquals("e4", edition())
-        assertEquals("e4", edition())
-        stamp = null
-        assertEquals("e5", edition())
-        assertEquals("e6", edition())
     }
 
     @Test fun partialNarrationCountsOnlyTheNarratedSpan() = runBlocking {

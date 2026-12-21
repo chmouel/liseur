@@ -2,6 +2,7 @@ package com.chmouel.liseur.data.library
 
 import android.content.Context
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.BookFingerprintRow
@@ -72,6 +73,23 @@ class BookFingerprintStore(
      * be shelved at all.
      */
     suspend fun compute(url: String): BookFingerprint? = read(url)
+
+    /**
+     * [BookFingerprints.zipDirectory] of the file at [url], or null when
+     * it cannot be read at random. It tells editions of a book apart in
+     * milliseconds, but no server knows it.
+     */
+    suspend fun zipDirectory(url: String): String? = withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.openFileDescriptor(Uri.parse(url), "r")?.let { descriptor ->
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { BookFingerprints.zipDirectory(it.channel) }
+            }
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+    }
 
     private suspend fun read(url: String): BookFingerprint? = withContext(Dispatchers.IO) {
         try {

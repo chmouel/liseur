@@ -3,6 +3,9 @@ package com.chmouel.liseur.domain
 import java.io.File
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.channels.FileChannel
 import java.security.MessageDigest
 
 /**
@@ -97,6 +100,44 @@ object BookFingerprints {
     }
 
     /**
+     * A digest of a zip archive's length and central directory, or null
+     * when [channel] holds no directory this reads: a ZIP64 archive, a
+     * damaged one, or not a zip at all. The directory lists every entry
+     * with its CRC-32 and sizes, so this tells editions of an EPUB apart
+     * from a few kilobytes at the end of the file. No server knows it.
+     */
+    fun zipDirectory(channel: FileChannel): String? {
+        val size = channel.size()
+        val tail = ByteBuffer.allocate(minOf(size, END_RECORD + 0xffffL).toInt()).order(ByteOrder.LITTLE_ENDIAN)
+        if (tail.capacity() < END_RECORD || !channel.readFully(tail, size - tail.capacity())) return null
+        // The end record closes the file, after a comment of up to 64 KiB.
+        val end = (tail.capacity() - END_RECORD downTo 0).firstOrNull {
+            tail.getInt(it) == END_SIGNATURE && it + END_RECORD + (tail.getShort(it + 20).toInt() and 0xffff) == tail.capacity()
+        } ?: return null
+        val length = tail.getInt(end + 12).toLong() and 0xffffffffL
+        val offset = tail.getInt(end + 16).toLong() and 0xffffffffL
+        // A split archive, or a ZIP64 one whose directory starts beyond what this record can say.
+        if (tail.getInt(end + 4) != 0 || offset == 0xffffffffL) return null
+        if (length !in ENTRY_RECORD..MAX_DIRECTORY || offset + length > size - tail.capacity() + end) return null
+        val directory = ByteBuffer.allocate(length.toInt()).order(ByteOrder.LITTLE_ENDIAN)
+        if (!channel.readFully(directory, offset) || directory.getInt(0) != ENTRY_SIGNATURE) return null
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(ByteBuffer.allocate(Long.SIZE_BYTES).putLong(0, size).array())
+        digest.update(directory.array())
+        return hex(digest.digest())
+    }
+
+    private fun FileChannel.readFully(buffer: ByteBuffer, at: Long): Boolean {
+        var position = at
+        while (buffer.hasRemaining()) {
+            val read = read(buffer, position)
+            if (read < 0) return false
+            position += read
+        }
+        return true
+    }
+
+    /**
      * Feeds whatever part of this chunk falls inside a sample window.
      *
      * A window that starts past the end of the file contributes nothing,
@@ -126,6 +167,11 @@ object BookFingerprints {
     }
 
     private const val SAMPLE_SIZE = 1024L
+    private const val END_RECORD = 22
+    private const val END_SIGNATURE = 0x06054b50
+    private const val ENTRY_RECORD = 46L
+    private const val ENTRY_SIGNATURE = 0x02014b50
+    private const val MAX_DIRECTORY = 32L * 1024 * 1024
     private const val BUFFER = 64 * 1024
     private const val HEX = "0123456789abcdef"
 }
