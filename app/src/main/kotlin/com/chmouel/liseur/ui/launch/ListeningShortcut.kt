@@ -69,11 +69,16 @@ internal fun AppContainer.listeningBook(): Flow<ListeningBook?> {
 internal fun LiseurDatabase.currentListeningBook(hasListened: (String) -> Boolean): Flow<ListeningBook?> =
     bookDao().observeRecentBooks().distinctUntilChanged().flatMapLatest { books ->
         // Most recent listened-to book that can still continue, not just the newest book.
-        val book = books.firstOrNull { !it.finished && it.openableUrl != null && hasListened(it.url) }
-            ?: return@flatMapLatest flowOf(null)
-        readingProgressDao().observe(book.url).map { progress ->
-            val status = progress?.let { readingStatusFor(it.totalProgression, it.override, it.partialCoverage) }
-            if (status == null || status.isNextUp()) ListeningBook(book, resume = false) else null
+        val candidates = books.asSequence()
+            .filter { !it.finished && it.openableUrl != null && hasListened(it.url) }
+            .take(10)
+            .toList()
+        if (candidates.isEmpty()) return@flatMapLatest flowOf(null)
+        combine(candidates.map { book -> readingProgressDao().observe(book.url).map { book to it } }) { pairs ->
+            pairs.firstNotNullOfOrNull { (book, progress) ->
+                val status = progress?.let { readingStatusFor(it.totalProgression, it.override, it.partialCoverage) }
+                if (status == null || status.isNextUp()) ListeningBook(book, resume = false) else null
+            }
         }
     }
 
