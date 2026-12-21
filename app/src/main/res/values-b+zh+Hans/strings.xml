@@ -1454,6 +1454,9 @@
     <string name="audio_seek_chapter">在本章内跳转</string>
     <string name="audiobook_read_along">边读边听</string>
     <string name="listening_recap">本章回顾</string>
+    <string name="listening_recap_long">较长</string>
+    <string name="listening_recap_normal">标准</string>
+    <string name="listening_recap_short">简短</string>
     <string name="listening_recap_send">要将本章从开头到当前收听位置的文字发送给 %1$s 以生成摘要吗？</string>
     <string name="audiobook_listen_only">仅收听</string>
     <string name="audiobook_collapse">收起播放器</string>

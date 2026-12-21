@@ -1571,6 +1571,9 @@
     <string name="audio_seek_chapter">Seek within this chapter</string>
     <string name="audiobook_read_along">Read along</string>
     <string name="listening_recap">Chapter recap</string>
+    <string name="listening_recap_long">Long</string>
+    <string name="listening_recap_normal">Normal</string>
+    <string name="listening_recap_short">Short</string>
     <string name="listening_recap_send">Send the text of this chapter up to your listening position to %1$s for a recap?</string>
     <string name="audiobook_listen_only">Listen only</string>
     <string name="audiobook_collapse">Collapse player</string>

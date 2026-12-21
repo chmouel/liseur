@@ -1528,6 +1528,9 @@
     <string name="audio_seek_chapter">In diesem Kapitel spulen</string>
     <string name="audiobook_read_along">Mitlesen</string>
     <string name="listening_recap">Kapitelzusammenfassung</string>
+    <string name="listening_recap_long">Lang</string>
+    <string name="listening_recap_normal">Normal</string>
+    <string name="listening_recap_short">Kurz</string>
     <string name="listening_recap_send">Den Text dieses Kapitels bis zur aktuellen Hörposition für eine Zusammenfassung an %1$s senden?</string>
     <string name="audiobook_listen_only">Nur hören</string>
     <string name="audiobook_collapse">Player minimieren</string>

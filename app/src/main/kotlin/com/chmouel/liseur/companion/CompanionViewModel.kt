@@ -354,12 +354,13 @@ class CompanionViewModel(
         chosen: CompanionChoice,
         chapter: ListeningRecap,
         from: Int,
+        size: RecapSize,
         onPart: (String) -> Unit,
     ) {
         chapter.summarize(
             from = from,
             chat = server.chat(chosen),
-            detail = detail.value,
+            size = size,
             aside = { block -> scheduler?.aside(block) ?: block() },
             onPart = onPart,
         )

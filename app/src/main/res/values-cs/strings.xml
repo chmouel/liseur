@@ -1674,6 +1674,9 @@
     <string name="audio_seek_chapter">Posun v této kapitole</string>
     <string name="audiobook_read_along">Číst a poslouchat</string>
     <string name="listening_recap">Shrnutí kapitoly</string>
+    <string name="listening_recap_long">Dlouhé</string>
+    <string name="listening_recap_normal">Běžné</string>
+    <string name="listening_recap_short">Krátké</string>
     <string name="listening_recap_send">Odeslat text této kapitoly až po aktuální místo poslechu službě %1$s ke shrnutí?</string>
     <string name="audiobook_listen_only">Jen poslouchat</string>
     <string name="audiobook_collapse">Sbalit přehrávač</string>

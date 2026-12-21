@@ -1516,6 +1516,9 @@
     <string name="audio_seek_chapter">Parcourir ce chapitre</string>
     <string name="audiobook_read_along">Lire et écouter</string>
     <string name="listening_recap">Résumé du chapitre</string>
+    <string name="listening_recap_long">Long</string>
+    <string name="listening_recap_normal">Normal</string>
+    <string name="listening_recap_short">Court</string>
     <string name="listening_recap_send">Envoyer à %1$s le texte de ce chapitre jusqu’à votre position d’écoute pour en obtenir un résumé ?</string>
     <string name="audiobook_listen_only">Écouter seulement</string>
     <string name="audiobook_collapse">Réduire le lecteur</string>

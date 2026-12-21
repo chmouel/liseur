@@ -1516,6 +1516,9 @@
     <string name="audio_seek_chapter">Spostati in questo capitolo</string>
     <string name="audiobook_read_along">Leggi e ascolta</string>
     <string name="listening_recap">Riassunto del capitolo</string>
+    <string name="listening_recap_long">Lungo</string>
+    <string name="listening_recap_normal">Normale</string>
+    <string name="listening_recap_short">Breve</string>
     <string name="listening_recap_send">Inviare a %1$s il testo di questo capitolo fino al punto in cui sei arrivato con l’ascolto per ottenere un riassunto?</string>
     <string name="audiobook_listen_only">Solo ascolto</string>
     <string name="audiobook_collapse">Riduci lettore</string>
