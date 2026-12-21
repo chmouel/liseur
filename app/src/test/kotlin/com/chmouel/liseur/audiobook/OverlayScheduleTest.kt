@@ -101,6 +101,28 @@ class OverlayScheduleTest {
         assertEquals(listOf("b", "b", "b", "b", "b", "b", "b", null, null), schedule.cues.map { it.target?.path })
     }
 
+    @Test fun overlaysParseAsXmlStreams() = runBlocking {
+        suspend fun cues(xml: String) = compileOverlays(mapOf("b" to "mo/a"), { xml.toByteArray() }, { true }, { 0L })
+            ?.cues.orEmpty()
+        suspend fun fragments(xml: String) = cues(xml).map { it.target?.fragment }
+        val pars = par("b#one", """clipEnd="1s"""") + par("b#two", """clipBegin="1s" clipEnd="2s"""")
+        val doctype = """<?xml version="1.0"?><!DOCTYPE smil PUBLIC "-//W3C//DTD SMIL 3.0 Language//EN" """ +
+            """"http://www.w3.org/2008/SMIL30/SMIL30Language.dtd">"""
+        assertEquals(listOf("one", "two"), fragments("$doctype<smil><body><seq>$pars</seq></body></smil>"))
+        val prefixed = pars.replace("<par>", "<s:par>").replace("</par>", "</s:par>")
+            .replace("<text ", "<s:text ").replace("<audio ", "<s:audio ")
+        val other = par("b#three", """clipBegin="2s" clipEnd="3s"""")
+        assertEquals(listOf("one", "two"),
+            fragments("""<s:smil xmlns:s="http://www.w3.org/ns/SMIL"><s:body>$prefixed</s:body><s:body>$other</s:body></s:smil>"""))
+        assertEquals(listOf("one", "two"), fragments("<body>$pars<par><text src=\"../b#three\"/><audio src=\"shared.mp3\""))
+        // A par precedes the pars nested in it and keeps only its own first text and audio.
+        val nested = """<body><par><seq><text src="../b#inner"/></seq><text src="../b#one"/>""" +
+            par("b#two", """clipBegin="1s" clipEnd="2s"""") +
+            """<text src="../b#late"/><audio src="shared.mp3" clipEnd="1s"/><audio src="shared.mp3" clipEnd="3s"/></par></body>"""
+        assertEquals(listOf("one" to 1_000_000L, "two" to 2_000_000L),
+            cues(nested).map { it.target?.fragment to it.clip.untilUs })
+    }
+
     @Test fun clocks() {
         assertEquals(3600000000L, overlayTimeUs("1h"))
         assertEquals(24500000L, overlayTimeUs("0:00:24.500"))
