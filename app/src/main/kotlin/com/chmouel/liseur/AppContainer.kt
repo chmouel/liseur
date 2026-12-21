@@ -249,7 +249,8 @@ class AppContainer(
                                 withContext(Dispatchers.Main.immediate) { feature.stop() }
                             }
                         }
-                        urls.forEach { pausedListening.forget(it) }
+                        // Direct, not queued: a closed queue drops barrier work silently, and the paused record must not survive the forget.
+                        urls.forEach { pausedListening.forgetNow(it) }
                         // Queued behind any checkpoint save the stop made, so a late save cannot resurrect the book.
                         try {
                             readingPositions.inOrder { withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) } }
