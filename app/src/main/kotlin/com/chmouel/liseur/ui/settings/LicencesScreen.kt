@@ -121,6 +121,12 @@ private val Components = listOf(
         licenceAsset = "licences/ia-writer-duospace.txt",
     ),
     Component(
+        name = "ReadBeyond Audio-eBooks",
+        licence = "CC BY-NC-SA 3.0",
+        notice = "Alberto Pettarin · ReadBeyond",
+        licenceAsset = "licences/readbeyond.txt",
+    ),
+    Component(
         name = "liseur-sync logo",
         licence = "MIT",
         notice = "Copyright (c) 2026 chmouel\n" +

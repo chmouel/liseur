@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -208,16 +210,15 @@ private fun SampleCard(entry: SampleEntry, picker: SamplePicker, showKind: Boole
 @Composable
 private fun Cover(entry: SampleEntry) {
     val shape = RoundedCornerShape(8.dp)
-    val modifier = Modifier.size(width = 80.dp, height = 120.dp).clip(shape)
     if (entry.cover != null) {
         AsyncImage(
             model = "file:///android_asset/${entry.cover}",
             contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.width(80.dp).heightIn(max = 120.dp).clip(shape),
         )
     } else {
-        Box(modifier.then(Modifier), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(80.dp, 120.dp).clip(shape), contentAlignment = Alignment.Center) {
             Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.matchParentSize()) {}
             Icon(
                 if (entry.kind == SampleKind.Ebook) Icons.Outlined.Book else Icons.Outlined.Headphones,

@@ -111,14 +111,11 @@ class SampleCatalogTest {
             } else {
                 assertTrue(entry.id, entry.url!!.startsWith("https://"))
             }
-            if (entry.url?.startsWith("https://www.readbeyond.it/") == true) {
-                assertNull(entry.cover)
-                assertFalse("${entry.id}.webp" in context.assets.list("samples/covers").orEmpty())
-            }
             entry.cover?.let { cover ->
                 assertTrue(entry.id, context.assets.open(cover).use { it.readBytes().isNotEmpty() })
             }
             if (entry.kind == SampleKind.Audiobook) {
+                assertTrue("Missing cover for ${entry.id}", entry.cover != null)
                 assertTrue(entry.id, Regex("[0-9a-f]{64}").matches(entry.sha256.orEmpty()))
             }
         }
