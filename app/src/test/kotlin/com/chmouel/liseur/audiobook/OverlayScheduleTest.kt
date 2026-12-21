@@ -29,7 +29,6 @@ class OverlayScheduleTest {
         val (index, time) = schedule.tracks.position(5000)
         assertEquals(21000L, schedule.sources[index].fromUs / 1000 + time)
         assertEquals(listOf(0L, 4000L, 10000L), schedule.chapters)
-        assertFalse(schedule.partial)
     }
 
     @Test fun sharedOverlayAndCoalescedAudioRetainChapters() {
@@ -40,7 +39,6 @@ class OverlayScheduleTest {
         assertEquals(1, schedule.sources.size)
         assertEquals(26000L, schedule.tracks.duration)
         assertEquals(listOf(0L, 1000L), schedule.chapters)
-        assertTrue(schedule.partial)
     }
 
     @Test fun transientProbeFailureChangesCheckpointAndBookmarkIdentity() = runBlocking {
@@ -78,7 +76,6 @@ class OverlayScheduleTest {
             { if (it == "missing") error("broken"); xml.toByteArray() },
             { probes++; if (it != "mo/shared.mp3") error("broken"); 1000000L },
         ))
-        assertTrue(schedule.partial)
         assertEquals(2, probes)
         assertEquals(3, schedule.cues.size)
         assertEquals(listOf(0L), schedule.chapters)

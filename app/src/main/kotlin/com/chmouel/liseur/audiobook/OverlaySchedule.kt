@@ -22,7 +22,6 @@ internal data class OverlaySchedule(
     val sources: List<OverlayClip>,
     val tracks: AudioTracks,
     val chapters: List<Long>,
-    val partial: Boolean,
 )
 
 // Limit both object count and variable-length metadata across all SMIL documents.
@@ -74,7 +73,6 @@ internal suspend fun compileOverlays(
     val chapters = mutableListOf<Long>()
     val durations = mutableMapOf<String, Long>()
     var lastChapter: String? = null
-    var partial = false
     var elapsedUs = 0L
     var referenceChars = 0
     fun millis() = elapsedUs / 1000
@@ -84,32 +82,18 @@ internal suspend fun compileOverlays(
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            partial = true
             continue
         }
-        val body = xml.getAllElements().firstOrNull { it.tagName().substringAfter(':') == "body" }
-        if (body == null) {
-            partial = true
-            continue
-        }
+        val body = xml.getAllElements().firstOrNull { it.tagName().substringAfter(':') == "body" } ?: continue
         // Document order flattens nested sequential containers without reordering par siblings.
         for (par in body.getAllElements()) {
             if (par.tagName().substringAfter(':') != "par") continue
             fun src(name: String) = par.children().firstOrNull { it.tagName().substringAfter(':') == name }
-            val audio = src("audio")
-            if (audio == null) {
-                partial = true
-                continue
-            }
+            val audio = src("audio") ?: continue
             val target = runCatching { resolve(overlay, requireNotNull(src("text")).attr("src")) }
                 .getOrNull()?.takeIf { associations[it.path] == overlay }
-            if (target == null) partial = true
             val path = runCatching { resolve(overlay, audio.attr("src").also { require(it.isNotBlank()) }).path }
-                .getOrNull()
-            if (path == null) {
-                partial = true
-                continue
-            }
+                .getOrNull() ?: continue
             val duration = durations.getOrPut(path) {
                 try {
                     durationUs(path).coerceAtLeast(0)
@@ -124,10 +108,7 @@ internal suspend fun compileOverlays(
                 val until = audio.attr("clipEnd").takeIf { it.isNotBlank() }?.let(::overlayTimeUs) ?: duration
                 OverlayClip(path, from, minOf(until, duration))
             }.getOrNull()
-            if (clip == null || clip.untilUs - clip.fromUs < 1000) {
-                partial = true
-                continue
-            }
+            if (clip == null || clip.untilUs - clip.fromUs < 1000) continue
             referenceChars += path.length + (target?.path?.length ?: 0) + (target?.fragment?.length ?: 0)
             if (cues.size >= MAX_CUES || referenceChars > MAX_REFERENCE_CHARS) return null
             val begin = millis()
@@ -147,6 +128,5 @@ internal suspend fun compileOverlays(
         }
     }
     if (cues.isEmpty()) return null
-    val covered = cues.mapNotNullTo(mutableSetOf()) { it.target?.path }
-    return OverlaySchedule(cues, sources, AudioTracks(starts, millis()), chapters, partial || !covered.containsAll(associations.keys))
+    return OverlaySchedule(cues, sources, AudioTracks(starts, millis()), chapters)
 }
