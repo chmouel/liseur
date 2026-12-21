@@ -62,12 +62,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.chmouel.liseur.R
-import com.chmouel.liseur.audiobook.NarrationOptions
-import com.chmouel.liseur.audiobook.OverlayState
 import com.chmouel.liseur.audiobook.AudioPassage
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioWord
+import com.chmouel.liseur.audiobook.NarrationOptions
+import com.chmouel.liseur.audiobook.OverlayState
 import com.chmouel.liseur.audiobook.Timeline
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.reader.chrome.visibleWebView

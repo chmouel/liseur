@@ -4,6 +4,8 @@ import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.SyncFailure
 import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.domain.FinishedOverride
+import com.chmouel.liseur.domain.NarrativeCoverage
+import com.chmouel.liseur.domain.ReadingStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,9 +35,9 @@ class ReadingPositionPublisherTest {
             latestSync = LatestPositionSync(backgroundScope, { SyncOutcome.Success }, {}, { _, _ -> }),
             scheduleClose = {}, onError = { _, error -> throw error },
         )
-        publisher.publish(update(0.99).copy(coverage = com.chmouel.liseur.domain.NarrativeCoverage.PARTIAL))
+        publisher.publish(update(0.99).copy(coverage = NarrativeCoverage.PARTIAL))
         runCurrent()
-        assertEquals(com.chmouel.liseur.domain.ReadingStatus.READING.wireName, status)
+        assertEquals(ReadingStatus.READING.wireName, status)
     }
 
     @Test

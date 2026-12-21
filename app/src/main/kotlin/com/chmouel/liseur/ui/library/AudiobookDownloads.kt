@@ -40,6 +40,7 @@ import com.chmouel.liseur.data.DownloadWork
 import com.chmouel.liseur.data.label
 import com.chmouel.liseur.data.pausedLabel
 import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.data.remote.RecordingSource
 import com.chmouel.liseur.ui.BusyBar
 import com.chmouel.liseur.ui.LocalEInk
 
@@ -78,7 +79,7 @@ private fun AudiobookRow(bookUrl: String, recording: Recording, multiple: Boolea
         Column(Modifier.weight(1f)) {
             Text(if (multiple) "$label · ${recording.sourceLabel}" else label, style = MaterialTheme.typography.titleSmall)
             val detail = when {
-                recording.source == com.chmouel.liseur.data.remote.RecordingSource.EMBEDDED ->
+                recording.source == RecordingSource.EMBEDDED ->
                     if (multiple) duration else "${recording.sourceLabel} · $duration"
                 saved != null -> stringResource(R.string.state_on_device)
                 paused -> progress.pausedLabel(context)

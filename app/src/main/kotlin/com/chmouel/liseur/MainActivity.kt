@@ -9,7 +9,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
 import android.os.Bundle
-import kotlinx.coroutines.flow.map
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -66,6 +65,7 @@ import com.chmouel.liseur.insights.hasPendingCrashReport
 import com.chmouel.liseur.reader.ListeningRequest
 import com.chmouel.liseur.reader.ReaderActivity
 import com.chmouel.liseur.ui.launchPicker
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import com.chmouel.liseur.domain.displayTitle
 import com.chmouel.liseur.domain.localeWeekStart

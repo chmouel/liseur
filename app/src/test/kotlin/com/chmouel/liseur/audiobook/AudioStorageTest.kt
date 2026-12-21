@@ -2,6 +2,7 @@ package com.chmouel.liseur.audiobook
 
 import android.app.Application
 import com.chmouel.liseur.data.remote.Recording
+import com.chmouel.liseur.data.remote.RecordingSource
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -35,7 +36,7 @@ class AudioStorageTest {
         return Recording("Book", "EPUB", AudioTracks(listOf(0L), 300000L), emptyList(),
             key, key, true, load = { Timeline(emptyList()) }, media = { emptyList() },
             valid = flowOf(true), revalidate = { true },
-            source = com.chmouel.liseur.data.remote.RecordingSource.EMBEDDED)
+            source = RecordingSource.EMBEDDED)
     }
 
     @Test fun discoveryOrderDoesNotOverrideAPickOrActiveRecording() {

@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader
 
+import com.chmouel.liseur.data.remote.RecordingSource
 import com.chmouel.liseur.vocabulary.MAX_VOCABULARY_WORD_LENGTH
 import com.chmouel.liseur.vocabulary.VocabularyBook
 import com.chmouel.liseur.vocabulary.VocabularyLookup
@@ -1170,7 +1171,7 @@ internal fun ReaderScreen(
     ): Boolean {
         val paused = readAloudFeature.session.value?.takeIf {
             it.bookId == readAloud?.bookId && !it.playing && event.retargetsNarration
-        }?.audiobook?.takeIf { it.recording.source == com.chmouel.liseur.data.remote.RecordingSource.EMBEDDED }
+        }?.audiobook?.takeIf { it.recording.source == RecordingSource.EMBEDDED }
         val revision = paused?.pausedMoveRevision
         val candidate = if (event.persists) candidateFor(nav, locator, expectedNative) else null
         val viewport = if (paused != null && !pageTranslated) audioDocument?.viewport(false) else null
