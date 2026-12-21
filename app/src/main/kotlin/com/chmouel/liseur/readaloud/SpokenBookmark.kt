@@ -22,8 +22,7 @@ internal fun ReadAloudUi.spokenBookmark(): Locator? {
         extra[TIME] = audio.position.value
     }
     return place.copy(
-        // A recording's place holds the word and the words around it; its bookmark quotes the sentence.
-        text = if (audiobook != null) Locator.Text(highlight = quote) else place.text.copy(highlight = quote),
+        text = place.text.copy(highlight = quote),
         locations = place.locations.copy(otherLocations = extra),
     )
 }
