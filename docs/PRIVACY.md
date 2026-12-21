@@ -200,8 +200,8 @@ decide which sites are offered; the four above are what this version offers.
 
 ### Sample books
 
-"Try an ebook" and "Try an audiobook" on the welcome screen list a few books in
-several languages. Some ebooks are inside the app and open without any request.
+The welcome screen and the library’s + menu offer sample ebooks and audiobooks
+in several languages. Some ebooks are inside the app and open without any request.
 The others are downloaded only when you tap Download: ebooks from
 [Project Gutenberg](https://www.gutenberg.org) (`www.gutenberg.org`), and audiobooks
 (EPUBs with built-in narration) from [ReadBeyond](https://www.readbeyond.it/ebooks.html)

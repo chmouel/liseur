@@ -124,6 +124,8 @@
     <string name="welcome_restore_backup">Restaurar una copia de seguridad</string>
     <string name="welcome_restore_backup_hint">Recupera tus libros y ajustes.</string>
     <string name="welcome_footer_reassurance">Puedes configurar la sincronización y las fuentes avanzadas más adelante.</string>
+    <string name="try_sample_books">Probar ebooks y audiolibros</string>
+    <string name="sample_ebook">Ebook</string>
     <string name="welcome_try_ebook">Probar un ebook</string>
     <string name="welcome_try_ebook_hint">Elige un idioma y ábrelo al instante.</string>
     <string name="welcome_try_audiobook">Probar un audiolibro</string>

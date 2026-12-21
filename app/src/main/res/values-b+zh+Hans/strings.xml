@@ -287,6 +287,8 @@
     <string name="welcome_restore_backup">恢复备份</string>
     <string name="welcome_restore_backup_hint">找回您的图书与设置。</string>
     <string name="welcome_footer_reassurance">您可以稍后再设置同步与高级书源。</string>
+    <string name="try_sample_books">试用电子书和有声书</string>
+    <string name="sample_ebook">电子书</string>
     <string name="welcome_try_ebook">试用电子书</string>
     <string name="welcome_try_ebook_hint">选择语言，立即打开。</string>
     <string name="welcome_try_audiobook">试用有声书</string>

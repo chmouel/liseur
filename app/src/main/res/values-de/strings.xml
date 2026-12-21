@@ -125,6 +125,8 @@
     <string name="welcome_restore_backup">Backup wiederherstellen</string>
     <string name="welcome_restore_backup_hint">Hole deine Bücher und Einstellungen zurück.</string>
     <string name="welcome_footer_reassurance">Synchronisierung und weitere Quellen kannst du später einrichten.</string>
+    <string name="try_sample_books">E-Books und Hörbücher ausprobieren</string>
+    <string name="sample_ebook">E-Book</string>
     <string name="welcome_try_ebook">E-Book ausprobieren</string>
     <string name="welcome_try_ebook_hint">Wähle eine Sprache und öffne es sofort.</string>
     <string name="welcome_try_audiobook">Hörbuch ausprobieren</string>
