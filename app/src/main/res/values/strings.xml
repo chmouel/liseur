@@ -2397,6 +2397,7 @@
     <string name="settings_library_layout_detailed">Detailed</string>
     <string name="library_tab_library">Library</string>
     <string name="home_continue">Continue</string>
+    <string name="home_listen">Listen</string>
     <string name="home_series_underway">Series under way</string>
     <string name="home_see_all">See all</string>
     <string name="tab_stats">Stats</string>

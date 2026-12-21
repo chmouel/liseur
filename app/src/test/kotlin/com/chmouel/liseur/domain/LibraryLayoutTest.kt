@@ -212,6 +212,23 @@ class LibraryLayoutTest {
     }
 
     @Test
+    fun `home offers listening for the current book only when it has an audiobook`() {
+        val remote = book("stream", openedAt = 10).copy(hasAudiobook = true)
+        val saved = book("offline", openedAt = 20)
+        val plain = book("plain", openedAt = 30)
+        val books = listOf(remote, saved, plain)
+        fun listenable(current: String?) = homeDeskOf(
+            books, emptyList(), current, emptyMap(), 100, 0,
+            downloadedAudiobooks = setOf(saved.url),
+            stateOf = stateFrom(emptyMap()),
+        ).currentListenable
+        assertTrue(listenable(remote.url))
+        assertTrue(listenable(saved.url))
+        assertFalse(listenable(plain.url))
+        assertFalse(listenable(null))
+    }
+
+    @Test
     fun `recently added leaves out the hero and keeps only unread books`() {
         val hero = book("hero", openedAt = 50)
         val reading = book("reading", openedAt = 10)

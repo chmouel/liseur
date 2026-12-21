@@ -72,6 +72,7 @@ import com.chmouel.liseur.domain.localeWeekStart
 import com.chmouel.liseur.ui.reading.FineTypographyActions
 import com.chmouel.liseur.ui.reading.orientationLockHonoured
 import com.chmouel.liseur.ui.library.LibraryNotesScreen
+import com.chmouel.liseur.ui.library.listeningRequestFor
 import com.chmouel.liseur.ui.stats.BookReadingStatsScreen
 import com.chmouel.liseur.vocabulary.VocabularyScreen
 import com.chmouel.liseur.vocabulary.VocabularyOccurrence
@@ -1569,6 +1570,8 @@ private fun LibraryRoute(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    val listenScope = rememberCoroutineScope()
+    val listening = remember { object { var job: Job? = null } }
     if (forcedView == null) {
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
@@ -1979,6 +1982,21 @@ private fun LibraryRoute(
                         listening = ListeningRequest.Resume,
                     ),
                 )
+            }
+        },
+        onListen = { book ->
+            val uri = book.openableUri()
+            if (uri != null && listening.job?.isActive != true) {
+                val readerStarts = LaunchRequests.shared.readerStarts
+                listening.job = listenScope.launch {
+                    val request = context.container.listeningRequestFor(book.url)
+                    // The reader may have been opened another way while the recordings were looked up.
+                    if (LaunchRequests.shared.readerStarts == readerStarts &&
+                        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    ) {
+                        context.startActivity(ReaderActivity.intent(context, uri, book.url, listening = request))
+                    }
+                }
             }
         },
         onOpenSettings = onOpenSettings,

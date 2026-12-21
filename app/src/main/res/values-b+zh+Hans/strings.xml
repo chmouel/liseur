@@ -2239,6 +2239,7 @@
     <string name="settings_library_layout_detailed">详细</string>
     <string name="library_tab_library">书库</string>
     <string name="home_continue">继续</string>
+    <string name="home_listen">收听</string>
     <string name="home_series_underway">在读系列</string>
     <string name="home_see_all">查看全部</string>
     <string name="tab_stats">统计</string>
