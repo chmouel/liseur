@@ -125,6 +125,7 @@ internal suspend fun Publication.embeddedNarration(
         ?: throw IOException("Unknown EPUB resource")
     val schedule = compileOverlays(overlays,
         read = { resource(it).use { xml -> xml.xmlBytes() } },
+        exists = { path -> links[path]?.let { get(it.url()) }?.use { true } ?: false },
         durationUs = { resource(it).use { audio -> audio.audioDurationUs() } },
     ) ?: throw IOException("No playable narration")
     val (passages, partial) = overlayPassages(overlays, schedule.cues, metadata.language?.locale ?: Locale.ROOT,
