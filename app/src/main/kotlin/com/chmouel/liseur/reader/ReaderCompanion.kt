@@ -5,6 +5,7 @@ import com.chmouel.liseur.companion.Candidate
 import com.chmouel.liseur.companion.CompanionChoice
 import com.chmouel.liseur.companion.CompanionPanel
 import com.chmouel.liseur.companion.ListeningRecap
+import com.chmouel.liseur.companion.RecapSize
 import com.chmouel.liseur.companion.CodexViewModel
 import com.chmouel.liseur.companion.NoteTarget
 import com.chmouel.liseur.companion.AskingScope
@@ -43,7 +44,7 @@ class ReaderCompanion(
     val storyAvailable: StateFlow<Boolean>,
     val choice: StateFlow<CompanionChoice?>,
     val spokenChapter: suspend (Locator, Int) -> ListeningRecap?,
-    val recap: suspend (CompanionChoice, ListeningRecap, Int, (String) -> Unit) -> Unit,
+    val recap: suspend (CompanionChoice, ListeningRecap, Int, RecapSize, (String) -> Unit) -> Unit,
     /** This book's saved recaps as they change; what recap notes are read again on. */
     val recaps: StateFlow<List<SavedRecap>>,
     val story: StateFlow<StoryView?>,

@@ -3,7 +3,6 @@ package com.chmouel.liseur.companion
 import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.chmouel.liseur.data.settings.CompanionDetail
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -177,7 +176,7 @@ class PublicationCatalogTest {
         val multiFileRecap = ListeningRecap.speech(fiveScope, 12_000, catalog::passagesOf)!!
         assertEquals(4, multiFileRecap.chapter)
         assertEquals(1, multiFileRecap.size)
-        assertEquals("Recap.", multiFileRecap.summarize(0, chat, CompanionDetail.NORMAL))
+        assertEquals("Recap.", multiFileRecap.summarize(0, chat, RecapSize.LONG))
         val multiFilePrompt = sent.last()
         assertTrue("earlier file in the same chapter is included", "Mira FIVEA learns the secret." in multiFilePrompt)
         for (excluded in listOf("ONE", "TWO", "THREE", "FOUR", "FIVEB", "SIX")) {
@@ -214,7 +213,7 @@ class PublicationCatalogTest {
             val midChapter = ListeningRecap.speech(sharedCatalog.scopeOf(ch3Second.place, translated = false)!!, 12_000, sharedCatalog::passagesOf)!!
             assertEquals(1, midChapter.chapter)
             assertEquals(1, midChapter.size)
-            assertEquals("Recap.", midChapter.summarize(0, chat, CompanionDetail.NORMAL))
+            assertEquals("Recap.", midChapter.summarize(0, chat, RecapSize.LONG))
             val sharedPrompt = sent.last()
             assertTrue("earlier paragraph of chapter 3 is included", "Mira THREE arrives." in sharedPrompt)
             assertFalse("chapter 2 must not leak", "TWO" in sharedPrompt)

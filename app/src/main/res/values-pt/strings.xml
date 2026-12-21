@@ -1566,6 +1566,9 @@
     <string name="audio_seek_chapter">Avançar ou voltar neste capítulo</string>
     <string name="audiobook_read_along">Ler e ouvir</string>
     <string name="listening_recap">Resumo do capítulo</string>
+    <string name="listening_recap_long">Longo</string>
+    <string name="listening_recap_normal">Normal</string>
+    <string name="listening_recap_short">Curto</string>
     <string name="listening_recap_send">Enviar o texto deste capítulo até onde você ouviu para %1$s fazer um resumo?</string>
     <string name="audiobook_listen_only">Só ouvir</string>
     <string name="audiobook_collapse">Recolher player</string>

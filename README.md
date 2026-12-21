@@ -104,8 +104,9 @@ you back after a jump. After a pause of at least a minute, playback backs
 up one sentence or five seconds unless you moved while paused.
 
 With a Companion service set up, tap **Recap** in the expanded player
-to pause and catch up on the current chapter. Confirm to send the text
-up to your listening position. Audiobooks need a timed transcript.
+to pause and catch up on the current chapter. Pick **Long**, **Normal**
+or **Short** to send the text up to your listening position and get a
+recap of that length. Audiobooks need a timed transcript.
 For text-to-speech, the recap stops before the paragraph being read.
 
 Tap the bookmark in the player to save the spoken passage. Find it under

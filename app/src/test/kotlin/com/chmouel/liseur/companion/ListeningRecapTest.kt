@@ -2,7 +2,6 @@ package com.chmouel.liseur.companion
 
 import com.chmouel.liseur.audiobook.AudioPassage
 import com.chmouel.liseur.audiobook.Timeline
-import com.chmouel.liseur.data.settings.CompanionDetail
 import com.chmouel.liseur.translate.TranslationError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -36,7 +35,7 @@ class ListeningRecapTest {
         val cue = AudioPassage("one", "Mira returns.", 0, 13, 0, 100, 0.1, fragment = "a")
         val timeline = Timeline.overlay(listOf(cue, cue.copy(begin = 100, finish = 200)), listOf("one"))
         val recap = ListeningRecap.recording(timeline, listOf(0L), 300, 12000)
-        recap.summarize(0, chat, CompanionDetail.NORMAL)
+        recap.summarize(0, chat, RecapSize.LONG)
         assertEquals(CompanionPrompt.block("P1", ChapterRange(0, 0), "Mira returns."), sent.single())
     }
 
@@ -56,7 +55,7 @@ class ListeningRecapTest {
         assertEquals(0, recap(399).size)
         assertEquals(0, recap(800).size)
         for (time in listOf(400L, 450L, 550L)) {
-            assertEquals("Mira returns.", recap(time).summarize(0, chat, CompanionDetail.NORMAL))
+            assertEquals("Mira returns.", recap(time).summarize(0, chat, RecapSize.LONG))
             assertEquals(CompanionPrompt.block("P1", ChapterRange(1, 1), "Mira returns."), sent.last())
         }
     }
@@ -79,7 +78,7 @@ class ListeningRecapTest {
             passages
         }!!
         assertEquals(0, ListeningRecap.speech(scope.copy(until = null), 12_000) { passages }!!.size)
-        assertEquals("Mira returns.", recap.summarize(0, chat, CompanionDetail.NORMAL))
+        assertEquals("Mira returns.", recap.summarize(0, chat, RecapSize.LONG))
         assertEquals(CompanionPrompt.block("P1", ChapterRange(1, 1), "Mira returns."), sent.single())
     }
 
@@ -95,7 +94,7 @@ class ListeningRecapTest {
             sent += messages.last().content
             if (sent.size == 1) "invalid" else """{"summary":"A summary."}"""
         }
-        repeat(recap.size) { assertEquals("A summary.", recap.summarize(it, retry, CompanionDetail.BRIEF)) }
+        repeat(recap.size) { assertEquals("A summary.", recap.summarize(it, retry, RecapSize.NORMAL)) }
         assertEquals(recap.size + 1, sent.size)
         assertTrue(sent[1].startsWith(sent[0]))
         assertFalse(sent[0].contains("returns. </book>"))
@@ -128,14 +127,14 @@ class ListeningRecapTest {
         val atBoundary = ListeningRecap.recording(timeline, listOf(0L, 200L), 300L, 12_000)
         assertEquals(1, atBoundary.chapter)
         assertEquals(1, atBoundary.size)
-        assertEquals("Mira returns.", atBoundary.summarize(0, chat, CompanionDetail.NORMAL))
+        assertEquals("Mira returns.", atBoundary.summarize(0, chat, RecapSize.LONG))
         assertEquals(CompanionPrompt.block("P1", ChapterRange(1, 1), "At boundary."), sent.last())
 
         // time > lastCue.finish includes all eligible cues in the current chapter.
         val pastEnd = ListeningRecap.recording(timeline, listOf(0L, 200L), 5_000L, 12_000)
         assertEquals(1, pastEnd.chapter)
         assertEquals(1, pastEnd.size)
-        assertEquals("Mira returns.", pastEnd.summarize(0, chat, CompanionDetail.NORMAL))
+        assertEquals("Mira returns.", pastEnd.summarize(0, chat, RecapSize.LONG))
         assertEquals(
             CompanionPrompt.block("P1", ChapterRange(1, 1), "At boundary.\nAfter boundary."),
             sent.last(),
@@ -145,7 +144,7 @@ class ListeningRecapTest {
         val noStarts = ListeningRecap.recording(timeline, emptyList(), 350L, 12_000)
         assertEquals(0, noStarts.chapter)
         assertEquals(1, noStarts.size)
-        assertEquals("Mira returns.", noStarts.summarize(0, chat, CompanionDetail.NORMAL))
+        assertEquals("Mira returns.", noStarts.summarize(0, chat, RecapSize.LONG))
         assertEquals(
             CompanionPrompt.block("P1", ChapterRange(0, 0), "Intro.\nAt boundary."),
             sent.last(),
@@ -168,7 +167,7 @@ class ListeningRecapTest {
                 badReply
             }
             try {
-                recap.summarize(0, badChat, CompanionDetail.NORMAL)
+                recap.summarize(0, badChat, RecapSize.LONG)
                 fail("Expected CompanionError.Malformed for $badReply")
             } catch (e: CompanionError.Malformed) {
                 assertEquals("not_json", e.code)
@@ -189,7 +188,7 @@ class ListeningRecapTest {
             if (recoveredPrompts.size == 1) throw TranslationError.Truncated()
             """{"summary":"Short recap."}"""
         }
-        assertEquals("Short recap.", recap.summarize(0, recoverChat, CompanionDetail.NORMAL))
+        assertEquals("Short recap.", recap.summarize(0, recoverChat, RecapSize.LONG))
         assertEquals(2, recoveredPrompts.size)
         assertTrue(recoveredPrompts[1].contains(CompanionPrompt.TOO_LONG))
         assertTrue(recoveredPrompts[1].contains("much shorter"))
@@ -199,7 +198,7 @@ class ListeningRecapTest {
             throw TranslationError.Truncated()
         }
         try {
-            recap.summarize(0, alwaysTruncated, CompanionDetail.NORMAL)
+            recap.summarize(0, alwaysTruncated, RecapSize.LONG)
             fail("Expected CompanionError.Malformed(too_long)")
         } catch (e: CompanionError.Malformed) {
             assertEquals(CompanionPrompt.TOO_LONG, e.code)
@@ -214,7 +213,7 @@ class ListeningRecapTest {
             """{"summary":"Never reached."}"""
         }
         try {
-            recap.summarize(0, chatty, CompanionDetail.NORMAL)
+            recap.summarize(0, chatty, RecapSize.LONG)
             fail("Expected CompanionError.TooManyRequests")
         } catch (_: CompanionError.TooManyRequests) {
             // Expected.
@@ -233,7 +232,7 @@ class ListeningRecapTest {
         val job = launch {
             coroutineContext.cancel()
             try {
-                recap.summarize(0, unexpected, CompanionDetail.NORMAL)
+                recap.summarize(0, unexpected, RecapSize.LONG)
             } catch (e: CancellationException) {
                 caught = e
                 throw e
@@ -292,7 +291,7 @@ class ListeningRecapTest {
 
         val delivered = mutableListOf<String>()
         val job = async {
-            recap.summarize(0, listeningChat, CompanionDetail.NORMAL, aside = trackedAside) { delivered += it }
+            recap.summarize(0, listeningChat, RecapSize.LONG, aside = trackedAside) { delivered += it }
         }
         runCurrent()
         assertTrue("background request cancelled on aside entry", bgChat.cancelled)
@@ -346,7 +345,7 @@ class ListeningRecapTest {
             }
         }
         try {
-            recap.summarize(0, failingChat, CompanionDetail.NORMAL, aside = partialAside) { partialDelivered += it }
+            recap.summarize(0, failingChat, RecapSize.LONG, aside = partialAside) { partialDelivered += it }
             fail("Expected failure on part 1")
         } catch (e: IllegalStateException) {
             assertEquals("part 1 failed", e.message)
@@ -375,7 +374,7 @@ class ListeningRecapTest {
             resumedPrompts += messages.last().content
             """{"summary":"Resumed ${resumedPrompts.size}."}"""
         }
-        recap.summarize(partialDelivered.size, resumeChat, CompanionDetail.NORMAL, aside = resumeAside) { partialDelivered += it }
+        recap.summarize(partialDelivered.size, resumeChat, RecapSize.LONG, aside = resumeAside) { partialDelivered += it }
         assertEquals("aside entered once for the resumed run", 1, resumeAsideEntries)
         assertEquals(listOf("Partial 1.", "Resumed 1.", "Resumed 2."), partialDelivered)
         assertEquals(listOf(fullPrompts[1], fullPrompts[2]), resumedPrompts)
@@ -384,6 +383,28 @@ class ListeningRecapTest {
         assertTrue("resumed prompt 1 contains part 2", resumedPrompts[1].contains(part2Text))
 
         schedulerScope.cancel()
+    }
+
+    @Test
+    fun `each recap size asks for its own length and cuts a longer reply to it`() = runTest {
+        val recap = singlePartRecap()
+        val wordy = "Mira returns home at last. ".repeat(80).trim()
+        val kept = mutableMapOf<RecapSize, Int>()
+        for (size in RecapSize.entries) {
+            val systems = mutableListOf<String>()
+            val chat = CompanionChat { messages, before ->
+                before()
+                systems += messages.first { it.role == "system" }.content
+                JSONObject().put("summary", wordy).toString()
+            }
+            val summary = recap.summarize(0, chat, size)
+            assertTrue(systems.single().contains("In ${size.sentences},"))
+            assertTrue("${size.name} kept ${summary.length} characters", summary.length <= size.characters)
+            assertTrue(summary.endsWith("."))
+            kept[size] = summary.length
+        }
+        assertTrue(kept.getValue(RecapSize.SHORT) < kept.getValue(RecapSize.NORMAL))
+        assertTrue(kept.getValue(RecapSize.NORMAL) < kept.getValue(RecapSize.LONG))
     }
 
     private suspend fun singlePartRecap(): ListeningRecap {

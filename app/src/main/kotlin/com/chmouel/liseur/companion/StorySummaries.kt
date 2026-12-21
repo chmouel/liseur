@@ -296,10 +296,13 @@ object StorySummaries {
         "Your last reply could not be used ($code). Reply with exactly one JSON object as the instructions describe" +
             (if (code == CompanionPrompt.TOO_LONG) ", much shorter" else "") + "."
 
-    /** The summary in [reply], bounded; null when it is not the JSON asked for. */
     private fun limit(level: Int, detail: CompanionDetail) = if (level == TOP) topCharacters(detail) else WINDOW_CHARACTERS
 
-    fun parse(reply: String, level: Int, detail: CompanionDetail = CompanionDetail.NORMAL): String? {
+    fun parse(reply: String, level: Int, detail: CompanionDetail = CompanionDetail.NORMAL): String? =
+        summary(reply, limit(level, detail))
+
+    /** The summary in [reply], cut to [max] characters; null when it is not the JSON asked for. */
+    internal fun summary(reply: String, max: Int): String? {
         val start = reply.indexOf('{')
         val end = reply.lastIndexOf('}')
         if (start < 0 || end < start) return null
@@ -308,7 +311,7 @@ object StorySummaries {
         } catch (_: JSONException) {
             return null
         }
-        return text.takeIf { it.isNotEmpty() }?.let { bounded(it, limit(level, detail)) }
+        return text.takeIf { it.isNotEmpty() }?.let { bounded(it, max) }
     }
 }
 
