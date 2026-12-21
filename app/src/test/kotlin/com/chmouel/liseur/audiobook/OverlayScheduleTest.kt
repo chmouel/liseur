@@ -83,7 +83,7 @@ class OverlayScheduleTest {
                     firstDuration
                 } else 1_000_000L
             }))
-            return overlayKey("book", "edition", schedule.cues)
+            return overlayKey("book", "edition", overlayDigest(schedule.cues))
         }
         assertNotEquals(key(0), key(1000000))
         assertNotEquals(key(1000000), key(2000000))

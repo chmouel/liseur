@@ -7,7 +7,10 @@ import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.data.remote.RecordingSource
 import com.chmouel.liseur.reader.OpenBookHandle
 import com.chmouel.liseur.reader.ResourceAddress
+import java.io.BufferedOutputStream
 import java.io.IOException
+import java.io.OutputStream
+import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -38,21 +41,34 @@ private suspend fun Resource.xmlBytes(): ByteArray {
     return read(0 until size).getOrNull() ?: throw IOException("Cannot read document")
 }
 
-// A failed resource probe can remove a clip and shift every subsequent timestamp.
-internal fun overlayKey(bookUrl: String, edition: String, cues: List<OverlayCue>): String {
+internal fun overlayKey(bookUrl: String, edition: String, digest: String): String =
+    audioKey("epub-overlay-v3", bookUrl, edition, digest)
+
+/**
+ * A failed resource probe can remove a clip and shift every subsequent
+ * timestamp, so the key covers every cue. The fields are buffered, since
+ * each digest update is a call into native code.
+ */
+internal fun overlayDigest(cues: List<OverlayCue>): String {
     val digest = MessageDigest.getInstance("SHA-256")
-    fun field(value: String) {
-        digest.update(value.toByteArray())
-        digest.update(0)
+    val sink = object : OutputStream() {
+        override fun write(b: Int) = Unit
+        override fun write(b: ByteArray, off: Int, len: Int) = Unit
     }
-    for (cue in cues) {
-        field(cue.clip.path)
-        field(cue.clip.fromUs.toString())
-        field(cue.clip.untilUs.toString())
-        field(cue.target?.path.orEmpty())
-        field(cue.target?.fragment.orEmpty())
+    BufferedOutputStream(DigestOutputStream(sink, digest), 64 * 1024).use { out ->
+        fun field(value: String) {
+            out.write(value.toByteArray())
+            out.write(0)
+        }
+        for (cue in cues) {
+            field(cue.clip.path)
+            field(cue.clip.fromUs.toString())
+            field(cue.clip.untilUs.toString())
+            field(cue.target?.path.orEmpty())
+            field(cue.target?.fragment.orEmpty())
+        }
     }
-    return audioKey("epub-overlay-v3", bookUrl, edition, digest.digest().toHexString())
+    return digest.digest().toHexString()
 }
 
 /**
@@ -99,7 +115,9 @@ internal suspend fun overlayPassages(
 }
 
 /** An edition's compiled narration. It holds nothing from an open publication. */
-internal class CompiledNarration(val schedule: OverlaySchedule, val timeline: Timeline, val partial: Boolean)
+internal class CompiledNarration(val schedule: OverlaySchedule, val timeline: Timeline, val partial: Boolean) {
+    val digest = overlayDigest(schedule.cues)
+}
 
 /**
  * Compiling reads every overlay and narrated document, so the latest
@@ -163,7 +181,7 @@ internal suspend fun Publication.embeddedNarration(
         CompiledNarration(schedule, Timeline.overlay(passages, spine.values.map { it.url().toString() }), partial)
     }
     val schedule = narration.schedule
-    val key = overlayKey(book.url, edition, schedule.cues)
+    val key = overlayKey(book.url, edition, narration.digest)
     val valid = rows.map { it?.audioEdition() == generation }
     return Recording(
         title = book.title,
