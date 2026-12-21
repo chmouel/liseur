@@ -62,7 +62,9 @@ class CurrentListeningBookTest {
             assertEquals(book.url, moved?.book?.url)
             assertEquals(false, moved?.resume)
             db.bookDao().upsert(book.copy(url = "unheard", lastOpenedAt = 300))
-            assertNull(target.first())
+            // An unheard book on top does not hide the listened-to one below it.
+            assertEquals(book.url, target.first()?.book?.url)
+            assertEquals(false, target.first()?.resume)
             db.readingProgressDao().recordLocal(book.url, "back", 0.7, null, null, 400)
             assertEquals(book.url, target.first()?.book?.url)
             db.readingProgressDao().recordLocal(book.url, "end", 1.0, null, null, 500)
