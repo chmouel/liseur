@@ -251,10 +251,13 @@ class AppContainer(
                         }
                         urls.forEach { pausedListening.forget(it) }
                         // Queued behind any checkpoint save the stop made, so a late save cannot resurrect the book.
-                        val disarmed = readingPositions.afterQueuedWrites {
+                        try {
+                            readingPositions.inOrder { withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) } }
+                        } catch (e: Exception) {
+                            // The publisher went away, or the clear failed; nothing will run later, so clearing directly is the safest left.
+                            android.util.Log.e("launcher-shortcut", "Ordered cleanup failed, clearing directly", e)
                             withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) }
                         }
-                        if (!disarmed) withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) }
                     }
                 }
             },
