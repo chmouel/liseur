@@ -29,9 +29,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,17 +54,23 @@ import com.chmouel.liseur.ui.LiseurModalBottomSheet
 import java.util.Locale
 
 /** Catalog and active transfer shared by the welcome screen and the library menu. */
-internal class SamplePicker(
+internal data class SamplePicker(
     val entries: List<SampleEntry>,
     val progress: LibraryViewModel.SampleProgress?,
     val failure: LibraryViewModel.SampleFailure?,
     val onOpen: (SampleEntry) -> Unit,
     val onCancel: () -> Unit,
+    val opened: Int = 0,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SampleSheet(kind: SampleKind?, picker: SamplePicker, onDismiss: () -> Unit) {
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val openedAtStart = rememberSaveable { picker.opened }
+    LaunchedEffect(picker.opened) {
+        if (picker.opened != openedAtStart) currentOnDismiss()
+    }
     val locales = LocalConfiguration.current.locales
     val entries = remember(picker.entries, kind) {
         if (kind == null) picker.entries else picker.entries.filter { it.kind == kind }
@@ -73,6 +81,11 @@ internal fun SampleSheet(kind: SampleKind?, picker: SamplePicker, onDismiss: () 
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
     // A download still running when the sheet was dismissed brings its language back.
     val running = picker.progress?.let { p -> entries.firstOrNull { it.id == p.id } }
+    val runningElsewhere = if (running == null) {
+        picker.progress?.let { p -> picker.entries.firstOrNull { it.id == p.id } }
+    } else {
+        null
+    }
     val failed = picker.failure?.let { f -> entries.firstOrNull { it.id == f.id } }
     val language = running?.language ?: chosen?.takeIf { it in languages } ?: failed?.language ?: languages.firstOrNull()
 
@@ -100,6 +113,9 @@ internal fun SampleSheet(kind: SampleKind?, picker: SamplePicker, onDismiss: () 
                 ),
                 style = MaterialTheme.typography.titleLarge,
             )
+            if (runningElsewhere != null) {
+                SampleCard(runningElsewhere, picker, showKind = true)
+            }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

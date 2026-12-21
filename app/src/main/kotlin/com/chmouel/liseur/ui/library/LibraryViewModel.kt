@@ -2172,6 +2172,11 @@ class LibraryViewModel(
     /** The sample whose last attempt failed, so its card offers Retry. */
     internal val sampleFailed: StateFlow<SampleFailure?> = _sampleFailed.asStateFlow()
 
+    private val _sampleOpened = MutableStateFlow(0)
+
+    /** Incremented when a sample finishes importing and opens in the reader. */
+    internal val sampleOpened: StateFlow<Int> = _sampleOpened.asStateFlow()
+
     internal val sampleCatalog: StateFlow<List<SampleEntry>> = flow { emit(library.sampleCatalog()) }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
@@ -2179,7 +2184,7 @@ class LibraryViewModel(
 
     internal fun openSample(entry: SampleEntry) {
         if (sampleJob?.isActive == true) return
-        _sampleProgress.value = SampleProgress(entry.id, total = entry.bytes)
+        _sampleProgress.value = SampleProgress(entry.id, total = if (entry.bundled) 0L else entry.bytes)
         _sampleFailed.value = null
         sampleJob = viewModelScope.launch {
             try {
@@ -2197,6 +2202,7 @@ class LibraryViewModel(
                 }
                 val openable = book?.openableUri()
                 if (openable != null) {
+                    _sampleOpened.value++
                     _openImported.value = ImportedOpen(openable, book.url)
                 } else {
                     _sampleFailed.value = SampleFailure(entry.id)

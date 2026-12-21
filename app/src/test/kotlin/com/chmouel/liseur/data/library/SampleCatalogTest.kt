@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,6 +51,7 @@ class SampleCatalogTest {
     fun open() {
         context = ApplicationProvider.getApplicationContext()
         File(context.filesDir, "books").deleteRecursively()
+        File(context.cacheDir, "samples").deleteRecursively()
         db = Room.inMemoryDatabaseBuilder(context, LiseurDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -97,6 +99,7 @@ class SampleCatalogTest {
     fun close() {
         db.close()
         File(context.filesDir, "books").deleteRecursively()
+        File(context.cacheDir, "samples").deleteRecursively()
     }
 
     @Test
@@ -305,6 +308,46 @@ class SampleCatalogTest {
             assertEquals(ImportResult.Failed, library.importSample(missing))
             val books = File(context.filesDir, "books")
             assertEquals(emptyList<String>(), books.list()?.toList().orEmpty())
+        }
+    }
+
+    @Test
+    fun `terminal sample download failure deletes partial files while resumable failures keep them`() = runTest {
+        val bytes = context.assets.open("samples/en.epub").use { it.readBytes() }
+        val chunk = bytes.copyOf(bytes.size / 2)
+        MockWebServer().use { server ->
+            // Truncated 200 with ETag leaves resumable .part and .etag behind.
+            server.enqueue(
+                MockResponse.Builder()
+                    .code(200)
+                    .addHeader("ETag", "\"sample-v1\"")
+                    .body(Buffer().write(chunk))
+                    .setHeader("Content-Length", bytes.size.toLong())
+                    .onResponseEnd(SocketEffect.CloseSocket())
+                    .build(),
+            )
+            // Resumable network failure (503) keeps .part and .etag intact.
+            server.enqueue(MockResponse.Builder().code(503).build())
+            // Terminal failure (404 / Gone) cleans up both .part and .etag.
+            server.enqueue(MockResponse.Builder().code(404).build())
+            server.start()
+
+            val entry = remote(server.url("/sample.epub").toString(), bytes.size.toLong(), null)
+            val cacheDir = File(context.cacheDir, "samples")
+            val part = File(cacheDir, "${entry.fileName}.part")
+            val etag = File(cacheDir, "${entry.fileName}.etag")
+
+            assertEquals(ImportResult.Failed, library.importSample(entry))
+            assertTrue("Expected .part after truncated transfer", part.isFile && part.length() == chunk.size.toLong())
+            assertTrue("Expected .etag after truncated transfer", etag.isFile)
+
+            assertEquals(ImportResult.Failed, library.importSample(entry))
+            assertTrue("Expected .part to be preserved on resumable 503", part.isFile)
+            assertTrue("Expected .etag to be preserved on resumable 503", etag.isFile)
+
+            assertEquals(ImportResult.Failed, library.importSample(entry))
+            assertFalse("Expected .part to be deleted on terminal 404", part.exists())
+            assertFalse("Expected .etag to be deleted on terminal 404", etag.exists())
         }
     }
 

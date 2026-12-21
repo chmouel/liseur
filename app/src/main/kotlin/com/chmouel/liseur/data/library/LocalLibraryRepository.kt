@@ -15,6 +15,7 @@ import android.util.Log
 import android.provider.DocumentsContract
 import androidx.annotation.RequiresApi
 import com.chmouel.liseur.data.calibre.BookDownloader
+import com.chmouel.liseur.data.calibre.DownloadFailure
 import com.chmouel.liseur.data.calibre.DownloadOutcome
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.BookDao
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Request
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.services.cover
@@ -92,10 +94,12 @@ class LocalLibraryRepository(
     private val onAudiobookNetwork: suspend (suspend () -> DownloadOutcome) -> DownloadOutcome? = { null },
 ) {
     // A sample comes from an https address; a redirect to plain http is refused, not followed.
-    private val sampleDownloader = BookDownloader(
-        http = RemoteHttp(RemoteHttp.forDownloads().newBuilder().followSslRedirects(false).build()),
-        validateOpdsEpub = true,
-    )
+    private val sampleDownloader by lazy {
+        BookDownloader(
+            http = RemoteHttp(RemoteHttp.forDownloads().newBuilder().followSslRedirects(false).build()),
+            validateOpdsEpub = true,
+        )
+    }
 
     val books: Flow<List<Book>> =
         scope?.let { bookDao.observeAll().shareLatest(it) } ?: bookDao.observeAll()
@@ -333,6 +337,22 @@ class LocalLibraryRepository(
                 } else {
                     val outcome = downloadSample(entry, staged, onProgress) ?: return@withContext null
                     if (outcome !is DownloadOutcome.Done) {
+                        if (outcome is DownloadOutcome.Failed) {
+                            when (outcome.reason) {
+                                DownloadFailure.OutOfSpace,
+                                DownloadFailure.Gone,
+                                DownloadFailure.NotAllowed,
+                                DownloadFailure.Authentication,
+                                -> {
+                                    File(staged.parentFile, "${staged.name}.part").delete()
+                                    File(staged.parentFile, "${staged.name}.etag").delete()
+                                }
+                                is DownloadFailure.Network,
+                                DownloadFailure.InvalidEpub,
+                                is DownloadFailure.BrowserRequired,
+                                -> Unit
+                            }
+                        }
                         Log.w(TAG, "Sample ${entry.id} did not download: $outcome")
                         return@withContext ImportResult.Failed
                     }
@@ -382,7 +402,7 @@ class LocalLibraryRepository(
         staged: File,
         onProgress: (downloaded: Long, total: Long) -> Unit,
     ): DownloadOutcome? {
-        val request = RemoteHttp().request(entry.url!!, null)
+        val request = Request.Builder().url(entry.url!!)
         val transfer = suspend {
             sampleDownloader.download(request, staged) { done, total -> onProgress(done, total ?: entry.bytes) }
         }
