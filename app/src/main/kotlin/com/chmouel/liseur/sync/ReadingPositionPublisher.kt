@@ -113,7 +113,14 @@ class ReadingPositionPublisher(
                         is Event.Flush -> event.answer.complete(
                             outstanding[event.bookUrl].isNullOrEmpty(),
                         )
-                        is Event.Ordered -> event.answer.complete(ran(event.action))
+                        is Event.Ordered -> event.answer.complete(
+                            try {
+                                ran(event.action)
+                            } catch (e: CancellationException) {
+                                // ran lets cancellation stop the consumer; the caller must not wait for ever.
+                                Result.failure(e)
+                            },
+                        )
                     }
                 }
             } finally {
