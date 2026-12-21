@@ -2,11 +2,11 @@ package com.chmouel.liseur
 
 import android.content.Context
 import android.util.Log
-import androidx.core.net.toUri
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.chmouel.liseur.audiobook.CompiledNarrations
 import com.chmouel.liseur.audiobook.NarrationOptions
+import com.chmouel.liseur.audiobook.NarrationStore
 import com.chmouel.liseur.audiobook.OverlayCache
 import com.chmouel.liseur.audiobook.OverlayState
 import com.chmouel.liseur.audiobook.audioEdition
@@ -1303,9 +1303,7 @@ class AppContainer(
         )
 
     private val overlayCache by lazy { OverlayCache(File(appContext.cacheDir, "epub-audio")) }
-    private val compiledNarrations = CompiledNarrations { uri ->
-        bookOrbitSources.stamp(uri.toUri())?.takeIf { it.size != null && it.modifiedAt != null }
-    }
+    private val compiledNarrations = CompiledNarrations(NarrationStore(File(appContext.cacheDir, "epub-narration")))
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun recordings(bookId: String, playback: Boolean): Flow<NarrationOptions> {

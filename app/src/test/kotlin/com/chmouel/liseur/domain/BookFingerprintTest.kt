@@ -1,11 +1,17 @@
 package com.chmouel.liseur.domain
 
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.channels.FileChannel
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -97,6 +103,45 @@ class BookFingerprintTest {
             )
         }
     }
+
+    @Test
+    fun `a zip directory tells editions apart without reading the entries`() {
+        val first = directory(zip("chapter one"))
+        assertNotNull(first)
+        assertEquals(first, directory(zip("chapter one")))
+        assertNotEquals(first, directory(zip("chapter two")))
+        assertNotNull(directory(zip("chapter one", comment = "made by hand")))
+        // A comment may hold the end record's signature without being the end record.
+        assertNotNull(directory(zip("chapter one", comment = "PK\u0005\u0006 is not the end")))
+    }
+
+    @Test
+    fun `something that is not a whole zip has no directory`() {
+        val whole = zip("chapter one").readBytes()
+        assertNull(directory(file(whole.copyOf(whole.size - 10))))
+        assertNull(directory(file(bytes(5000))))
+        assertNull(directory(file(ByteArray(0))))
+    }
+
+    private fun zip(text: String, comment: String? = null): File {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            comment?.let(zip::setComment)
+            for ((name, content) in listOf("mimetype" to "application/epub+zip", "OEBPS/one.xhtml" to text)) {
+                zip.putNextEntry(ZipEntry(name).apply { time = 0 })
+                zip.write(content.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        return file(out.toByteArray())
+    }
+
+    private fun file(content: ByteArray) = File.createTempFile("fingerprint", ".zip").apply {
+        writeBytes(content)
+        deleteOnExit()
+    }
+
+    private fun directory(file: File) = FileChannel.open(file.toPath()).use(BookFingerprints::zipDirectory)
 
     /**
      * KOReader's own approach: seek to each offset, read up to 1024
