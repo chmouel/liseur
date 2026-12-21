@@ -10,7 +10,10 @@ import com.chmouel.liseur.LiseurApplication
 import com.chmouel.liseur.R
 import com.chmouel.liseur.audiobook.AudioStorage.ActiveRecording
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.db.ReadingProgress
+import com.chmouel.liseur.domain.isNextUp
+import com.chmouel.liseur.domain.readingStatusFor
 import com.chmouel.liseur.readaloud.PausedReadAloud
 import com.chmouel.liseur.ui.widget.WidgetLaunchActivity
 import kotlinx.coroutines.Dispatchers
@@ -23,8 +26,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 private const val LISTENING_ID = "resume_listening"
+
+data class ListeningBook(val book: Book, val resume: Boolean)
 
 internal data class ListeningTarget(
     val live: String?,
@@ -49,13 +55,29 @@ internal data class ListeningTarget(
 
 /** Resolve again on tap: even a pinned copy must never start an unrelated book. */
 @OptIn(ExperimentalCoroutinesApi::class)
-internal fun AppContainer.listeningBook(): Flow<Book?> {
-    return combine(listeningBookId, pausedListening.record, audioStorage.activeRecording, ::ListeningTarget)
+internal fun AppContainer.listeningBook(): Flow<ListeningBook?> {
+    val pauses = pausedListening.record.onEach { pause -> pause?.let { audioStorage.markListened(it.bookId) } }
+    return combine(listeningBookId, pauses, audioStorage.activeRecording, ::ListeningTarget)
         .flatMapLatest { target ->
             val id = target.bookId ?: return@flatMapLatest flowOf(null)
             combine(database.bookDao().observeByUrl(id), database.readingProgressDao().observe(id), target::eligible)
+        }.distinctUntilChanged().flatMapLatest { exact ->
+            if (exact != null) flowOf(ListeningBook(exact, resume = true))
+            else database.currentListeningBook(audioStorage::hasListened)
         }.flowOn(Dispatchers.IO)
 }
+
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun LiseurDatabase.currentListeningBook(hasListened: (String) -> Boolean): Flow<ListeningBook?> =
+    bookDao().observeMostRecent().distinctUntilChanged().flatMapLatest { book ->
+        if (book == null || book.finished || book.openableUrl == null || !hasListened(book.url)) {
+            return@flatMapLatest flowOf(null)
+        }
+        readingProgressDao().observe(book.url).map { progress ->
+            val status = progress?.let { readingStatusFor(it.totalProgression, it.override, it.partialCoverage) }
+            if (status == null || status.isNextUp()) ListeningBook(book, resume = false) else null
+        }
+    }
 
 internal suspend fun LiseurApplication.updateListeningShortcut() {
     val manager = getSystemService(ShortcutManager::class.java) ?: return

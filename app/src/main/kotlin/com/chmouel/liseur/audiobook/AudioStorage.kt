@@ -36,6 +36,27 @@ class AudioStorage(context: Context) {
 
     internal data class ActiveRecording(val bookId: String, val revision: Long?)
 
+    // Speech and recordings share this history even after their exact resume points expire.
+    private fun heardKey(bookId: String) = "heard_" + audioKey(bookId)
+
+    internal fun markListened(bookId: String) {
+        val key = heardKey(bookId)
+        if (!positions.contains(key)) positions.edit().putBoolean(key, true).apply()
+    }
+
+    internal fun hasListened(bookId: String): Boolean =
+        positions.contains(heardKey(bookId)) || positions.all.any { (key, value) ->
+            // Dismissing an audiobook leaves its saved time in place.
+            value is String && key != "active" && record(key)?.optString("book") == bookId
+        }
+
+    internal fun forgetBooks(urls: List<String>) {
+        val edit = positions.edit()
+        urls.forEach { edit.remove(heardKey(it)) }
+        edit.apply()
+        files.forgetBooks(urls)
+    }
+
     internal val activeRecording = callbackFlow {
         fun current(): ActiveRecording? {
             val key = positions.getString("active", null) ?: return null

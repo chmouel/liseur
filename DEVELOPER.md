@@ -1013,9 +1013,11 @@ targets `com.chmouel.liseur.dev` so it cannot open the production app.
   route elsewhere. Only the resumed activity handles a new request.
 - Resume listening is dynamic. It targets the live session first, then a
   saved speech pause or active audiobook checkpoint at the same reading
-  position. The private launcher activity requests playback without
-  putting book data in the shortcut. Resolve again on tap, since a pinned
-  shortcut can outlive the session.
+  position. Otherwise it offers Listen for the most recent book if it
+  can continue and has played on this device. A page turn invalidates
+  the exact pause but preserves listening history. The private launcher
+  activity requests playback without putting book data in the shortcut.
+  Resolve again on tap, since a pinned shortcut can outlive the session.
 - Continue ignores automatic resume and the last-screen flag. It picks
   the latest eligible local book by the later of opening and reading time
   (synced reading included). Hidden, archived, unavailable, finished, or

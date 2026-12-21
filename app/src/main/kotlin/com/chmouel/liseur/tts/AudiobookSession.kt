@@ -172,6 +172,7 @@ internal class AudiobookSession(
             verifiedTrack = i.takeIf { trackInStep(recording.source == RecordingSource.EMBEDDED, player.duration, expected) }
         }
         if (player.playWhenReady && generation == null) generation = handle.claimForListening()
+        if (player.isPlaying && !wasPlaying) container.audioStorage.markListened(handle.bookId)
         if (player.isPlaying) listeningMoves.moved()
         wasPlaying = player.isPlaying
         update()

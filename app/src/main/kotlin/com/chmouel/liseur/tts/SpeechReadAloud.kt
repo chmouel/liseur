@@ -219,6 +219,7 @@ internal class SpeechReadAloud(
             mutableCurrent.flatMapLatest { s ->
                 (s as? ReadAloudSession)?.played?.map { failedWhenPlayed -> s to failedWhenPlayed } ?: emptyFlow()
             }.collect { (session, failedWhenPlayed) ->
+                application.container.audioStorage.markListened(session.handle.bookId)
                 mutableProblem.value = ReadAloudProblems.playingNow(
                     mutableProblem.value,
                     session.handle.bookId,

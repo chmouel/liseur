@@ -6,6 +6,7 @@ import com.chmouel.liseur.R
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.domain.FinishedOverride
+import com.chmouel.liseur.reader.ListeningRequest
 import com.chmouel.liseur.sync.LatestPositionSync
 import com.chmouel.liseur.sync.PositionUpdate
 import com.chmouel.liseur.sync.ReadingPositionPublisher
@@ -61,10 +62,11 @@ class LaunchViewModelTest {
     private fun model(
         flush: suspend () -> Boolean = { true },
         candidate: suspend () -> Book? = { book },
-        listening: suspend () -> Book? = { error("Unexpected listening lookup") },
+        listening: suspend () -> ListeningBook? = { error("Unexpected listening lookup") },
+        listeningRequestFor: suspend (String) -> ListeningRequest = { error("Unexpected narration lookup") },
         errors: (Throwable) -> Unit = { throw AssertionError(it) },
     ): LaunchViewModel = LaunchViewModel(
-        saved, requests, flush, candidate, listening, openable = { it.openableUrl }, reportError = errors,
+        saved, requests, flush, candidate, listening, listeningRequestFor, openable = { it.openableUrl }, reportError = errors,
     ).also { models.put("launch", it) }
 
     @Test
@@ -106,7 +108,7 @@ class LaunchViewModelTest {
     fun `listening waits for pending saves and never falls back to the last book read`() = runTest {
         val held = CompletableDeferred<Boolean>()
         val playing = book.copy(url = "listening")
-        var target: Book? = playing
+        var target: ListeningBook? = ListeningBook(playing, resume = true)
         val model = model(flush = { held.await() }, candidate = { error("Unrelated book") }, listening = { target })
         val request = requests.shortcut(LaunchTarget.LISTEN)
         runCurrent()
@@ -115,11 +117,26 @@ class LaunchViewModelTest {
         held.complete(true)
         runCurrent()
         assertEquals(playing, model.ready.value?.book)
+        assertEquals(ListeningRequest.Resume, model.ready.value?.listening)
         model.handled(request)
         target = null
         requests.shortcut(LaunchTarget.LISTEN)
         runCurrent()
         assertNull(model.ready.value!!.fileUrl)
+    }
+
+    @Test
+    fun `listening without a pause resolves playback for the current book`() = runTest {
+        val model = model(
+            listening = { ListeningBook(book, resume = false) },
+            listeningRequestFor = { url ->
+                assertEquals(book.url, url)
+                ListeningRequest.Start
+            },
+        )
+        requests.shortcut(LaunchTarget.LISTEN)
+        runCurrent()
+        assertEquals(ListeningRequest.Start, model.ready.value?.listening)
     }
 
     @Test

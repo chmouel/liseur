@@ -240,7 +240,7 @@ class AppContainer(
             onBooksForgotten = { urls, committed ->
                 readingTracker.forgotBooks(urls, committed)
                 if (committed) {
-                    withContext(NonCancellable + Dispatchers.IO) { audioStorage.files.forgetBooks(urls) }
+                    withContext(NonCancellable + Dispatchers.IO) { audioStorage.forgetBooks(urls) }
                 }
             },
             trackerKeeps = { readingTracker.keeps(it) },
