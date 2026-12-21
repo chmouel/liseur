@@ -54,7 +54,7 @@ class CurrentListeningBookTest {
         val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), LiseurDatabase::class.java).build()
         try {
             val book = Book(0, "story", "Story", null, null, null, 0, 100)
-            val target = db.currentListeningBook({ if (it == book.url) 0L else null }, { emptySet() })
+            val target = db.currentListeningBook { if (it == book.url) 0L else null }
             db.bookDao().upsert(book)
             assertEquals(book.url, target.first()?.book?.url)
             db.readingProgressDao().recordLocal(book.url, "later", 0.6, null, null, 200)
@@ -79,7 +79,7 @@ class CurrentListeningBookTest {
         try {
             val story = Book(0, "story", "Story", null, null, null, 0, 100)
             val paused = Book(0, "paused", "Paused", null, null, null, 0, 200)
-            val target = db.currentListeningBook({ if (it == story.url || it == paused.url) 0L else null }, { emptySet() })
+            val target = db.currentListeningBook { if (it == story.url || it == paused.url) 0L else null }
             db.bookDao().upsert(story)
             db.bookDao().upsert(paused)
             db.readingProgressDao().recordLocal(story.url, "later", 0.6, null, null, 100)
@@ -97,7 +97,7 @@ class CurrentListeningBookTest {
             val old = Book(0, "old", "Old", null, null, null, 0, 300)
             val played = Book(0, "played", "Played", null, null, null, 0, 100)
             val listenedAt = mapOf(old.url to 100L, played.url to 200L)
-            val target = db.currentListeningBook({ listenedAt[it] }, { emptySet() })
+            val target = db.currentListeningBook { listenedAt[it] }
             db.bookDao().upsert(old)
             db.bookDao().upsert(played)
             db.readingProgressDao().recordLocal(old.url, "later", 0.5, null, null, 300)

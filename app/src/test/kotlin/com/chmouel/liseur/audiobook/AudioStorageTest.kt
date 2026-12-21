@@ -82,6 +82,7 @@ class AudioStorageTest {
     @Test fun activeRecordingIdentifiesOnlyTheCurrentBookAndRevision() = runBlocking {
         val audio = recording()
         storage.save(audio, 1000L, 3L, null, "story")
+        storage.markListened("story")
         val reopened = AudioStorage(RuntimeEnvironment.getApplication())
         assertEquals(AudioStorage.ActiveRecording("story", 3L), reopened.activeRecording.first())
         storage.captured(audio, 4L)
@@ -106,6 +107,7 @@ class AudioStorageTest {
     @Test fun forgetBooksClearsCheckpointsSoHistoryStaysForgotten() {
         val audio = recording()
         storage.save(audio, 1000L, 3L, null, "story")
+        storage.markListened("story")
         assertTrue(storage.hasListened("story"))
         storage.forgetBooks(listOf("story"))
         assertFalse(storage.hasListened("story"))
