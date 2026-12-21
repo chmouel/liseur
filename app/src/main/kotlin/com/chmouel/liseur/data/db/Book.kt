@@ -392,6 +392,9 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE url = :url")
     suspend fun getByUrl(url: String): Book?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM books WHERE url = :uri OR local_uri = :uri)")
+    suspend fun referencesFile(uri: String): Boolean
+
     @Query("SELECT * FROM books WHERE url = :url")
     fun observeByUrl(url: String): Flow<Book?>
 

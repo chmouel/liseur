@@ -72,6 +72,7 @@ import com.chmouel.liseur.domain.localeWeekStart
 import com.chmouel.liseur.ui.reading.FineTypographyActions
 import com.chmouel.liseur.ui.reading.orientationLockHonoured
 import com.chmouel.liseur.ui.library.LibraryNotesScreen
+import com.chmouel.liseur.ui.library.SamplePicker
 import com.chmouel.liseur.ui.library.listeningRequestFor
 import com.chmouel.liseur.ui.stats.BookReadingStatsScreen
 import com.chmouel.liseur.vocabulary.VocabularyScreen
@@ -1624,15 +1625,9 @@ private fun LibraryRoute(
 
     val snackbarHost = remember { SnackbarHostState() }
     val downloadFailed by rememberUpdatedState(stringResource(R.string.download_failed_open))
-    val sampleOpenFailed by rememberUpdatedState(stringResource(R.string.welcome_sample_failed))
     LaunchedEffect(viewModel, snackbarHost) {
         viewModel.failedOpens.collect { book ->
             snackbarHost.showSnackbar(downloadFailed.format(book.title))
-        }
-    }
-    LaunchedEffect(viewModel, snackbarHost) {
-        viewModel.sampleOpenFailed.collect {
-            snackbarHost.showSnackbar(sampleOpenFailed)
         }
     }
 
@@ -1918,7 +1913,9 @@ private fun LibraryRoute(
     val heroDetail by viewModel.heroDetail.collectAsStateWithLifecycle()
     val homeQuote by viewModel.homeQuote.collectAsStateWithLifecycle()
     val homeVocabulary by viewModel.homeVocabulary.collectAsStateWithLifecycle()
-    val openingSample by viewModel.openingSample.collectAsStateWithLifecycle()
+    val sampleEntries by viewModel.sampleCatalog.collectAsStateWithLifecycle()
+    val sampleProgress by viewModel.sampleProgress.collectAsStateWithLifecycle()
+    val sampleFailed by viewModel.sampleFailed.collectAsStateWithLifecycle()
     var editingVocabularyId by rememberSaveable { mutableStateOf<Long?>(null) }
     editingVocabularyId?.let { id ->
         VocabularyWordEditor(context.container.vocabulary, id) { editingVocabularyId = null }
@@ -2012,8 +2009,7 @@ private fun LibraryRoute(
         onOpenSyncSettings = onOpenSyncSettings,
         onBrowseLibraries = onBrowseLibraries,
         onStartWithFreeBooks = onStartWithFreeBooks,
-        onTrySampleBook = viewModel::openSampleBook,
-        openingSample = openingSample,
+        samples = SamplePicker(sampleEntries, sampleProgress, sampleFailed, viewModel::openSample, viewModel::cancelSample),
         onRestoreBackup = onRestoreBackup,
         onDownload = viewModel::download,
         onCancelDownload = viewModel::cancelDownload,

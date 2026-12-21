@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,6 +64,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.chmouel.liseur.R
+import com.chmouel.liseur.container
 import com.chmouel.liseur.audiobook.AudioPassage
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.AudioStart
@@ -273,6 +276,40 @@ internal fun AudioHighlights(
     }
 }
 
+internal enum class NarrationIntro { READ_ALONG, LISTEN_ONLY, JUST_READ }
+
+internal suspend fun ReaderReadAloud.openingAudio(
+    recordings: List<Recording>,
+    choice: NarrationIntro?,
+): AudioStart? {
+    val size = when (choice) {
+        NarrationIntro.JUST_READ -> return null
+        NarrationIntro.LISTEN_ONLY -> PlayerSize.FULL
+        NarrationIntro.READ_ALONG -> PlayerSize.EXPANDED
+        null -> feature.playerSize.filterNotNull().first()
+    }
+    val requested = listeningRequest as? ListeningRequest.Audiobook
+    val play = requested != null || listeningRequest == ListeningRequest.Resume || choice != null
+    suspend fun prepare(recording: Recording, time: Long): AudioStart? {
+        val timeline = recording.load()
+        if (choice == NarrationIntro.READ_ALONG && timeline.passages.isEmpty()) return null
+        return AudioStart(recording, timeline, time, play = play, size = size)
+    }
+
+    // Only the intro may start at zero, and only after checking every eligible checkpoint.
+    val fallback = mutableListOf<Recording>()
+    for (recording in recordings) {
+        if (choice == NarrationIntro.READ_ALONG && !recording.aligned) continue
+        val time = openingTime(recording, requested)
+        if (time != null) {
+            prepare(recording, time)?.let { return it }
+        } else if (choice != null) {
+            fallback += recording
+        }
+    }
+    return fallback.firstNotNullOfOrNull { prepare(it, 0L) }
+}
+
 private class NarrationRequest(
     val dismissSelection: (() -> Unit)?,
     val speak: () -> Unit,
@@ -298,6 +335,11 @@ internal fun audiobookAction(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val speakFromPage by rememberUpdatedState(onSpeak)
+    val appSettings = context.container.appSettings
+    // Null until the stored answer is read; a book with narration asks once, ever.
+    var introSeen by remember { mutableStateOf<Boolean?>(null) }
+    var introChoice by remember(reading) { mutableStateOf<NarrationIntro?>(null) }
+    LaunchedEffect(appSettings) { introSeen = appSettings.current().narrationIntroSeen }
     var discovery by remember(reading) { mutableStateOf(NarrationOptions(OverlayState.CHECKING)) }
     val available by rememberUpdatedState(discovery.recordings)
     val session by reading.feature.session.collectAsStateWithLifecycle()
@@ -327,8 +369,26 @@ internal fun audiobookAction(
     // Wait for discovery before deciding between the narration sheet and TTS.
     var request by remember(reading, document) { mutableStateOf<NarrationRequest?>(null) }
     val ready = opening == ListeningRequest.Start || recordings.isNotEmpty() || requested != null
-    if (!restoreTried && ready && !discovery.pending) {
-        LaunchedEffect(reading, document, recordings, translationResolved.value, lifecycle) {
+    // Opening a narrated book plainly waits for the one-time answer; a Listen request already is one.
+    val askIntro = opening == null && recordings.isNotEmpty() && introSeen != true
+    if (askIntro && introSeen == false && !discovery.pending && session == null && !restoreTried) {
+        NarrationIntroSheet(canReadAlong = recordings.any { it.aligned }) { choice ->
+            introChoice = choice
+            introSeen = true
+            // Just reading ends the opening decision; any saved listening place waits for an explicit Listen.
+            if (choice == NarrationIntro.JUST_READ) restoreTried = true
+            scope.launch {
+                if (choice != NarrationIntro.JUST_READ) {
+                    appSettings.setListeningPlayerSize(
+                        if (choice == NarrationIntro.LISTEN_ONLY) PlayerSize.FULL else PlayerSize.EXPANDED,
+                    )
+                }
+                appSettings.setNarrationIntroSeen()
+            }
+        }
+    }
+    if (!restoreTried && ready && !discovery.pending && !askIntro) {
+        LaunchedEffect(reading, document, recordings, translationResolved.value, lifecycle, introChoice) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 if (restoreTried) return@repeatOnLifecycle
                 reading.unblocked.first()
@@ -372,36 +432,35 @@ internal fun audiobookAction(
                         return@repeatOnLifecycle
                     }
                 }
-                try {
-                    var started = false
-                    val size = reading.feature.playerSize.filterNotNull().first()
-                    for (rec in effective) {
-                        val time = reading.openingTime(rec, requested) ?: continue
-                        val timeline = rec.load()
-                        val play = requested != null || opening == ListeningRequest.Resume
-                        val start = AudioStart(rec, timeline, time, play = play, size = size)
+                val choice = introChoice
+                val listening = choice == NarrationIntro.READ_ALONG || choice == NarrationIntro.LISTEN_ONLY
+                val explicit = requested != null || listening
+                val failure = try {
+                    val start = reading.openingAudio(effective, choice)
+                    if (start == null) {
+                        if (choice == NarrationIntro.READ_ALONG) R.string.audiobook_no_map else R.string.audiobook_unavailable
+                    } else {
                         if (start.presentation.fullScreen) settlePlace()
-                        if (time == reading.openingTime(rec, requested) && rec.valid.first() && !restoreTried &&
+                        val rec = start.recording
+                        val time = reading.openingTime(rec, requested) ?: 0L.takeIf { listening }
+                        if (start.time == time && rec.valid.first() && !restoreTried &&
                             reading.feature.session.value?.bookId == session?.bookId && reading.feature.starting.value == null
                         ) {
                             reading.startRecording(start)
-                            started = true
+                            restoreTried = true
+                            return@repeatOnLifecycle
                         }
                         restoreTried = true
-                        break
-                    }
-                    // An explicit request that matched nothing says so instead of opening silently.
-                    if (requested != null && !started) {
-                        restoreTried = true
-                        Toast.makeText(context, R.string.audiobook_unavailable, Toast.LENGTH_SHORT).show()
+                        R.string.audiobook_unavailable
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    if (requested != null) {
-                        restoreTried = true
-                        Toast.makeText(context, R.string.audiobook_unavailable, Toast.LENGTH_SHORT).show()
-                    }
+                    R.string.audiobook_unavailable
+                }
+                if (explicit) {
+                    restoreTried = true
+                    Toast.makeText(context, failure, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -637,6 +696,43 @@ private fun RecordingPicker(recording: Recording, recordings: List<Recording>, o
                     trailingIcon = if (option == recording) { { Icon(Icons.Filled.Check, null) } } else null,
                     onClick = { expanded = false; onPick(option) },
                 )
+            }
+        }
+    }
+}
+
+/** Asked once, the first time a book with narration opens. Dismissing it means just read. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NarrationIntroSheet(canReadAlong: Boolean, onChoose: (NarrationIntro) -> Unit) {
+    LiseurModalBottomSheet(
+        onDismissRequest = { onChoose(NarrationIntro.JUST_READ) },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.narration_intro_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.narration_intro_message), style = MaterialTheme.typography.bodyMedium)
+            if (canReadAlong) {
+                Button(onClick = { onChoose(NarrationIntro.READ_ALONG) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.narration_intro_read_along))
+                }
+                OutlinedButton(onClick = { onChoose(NarrationIntro.LISTEN_ONLY) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.narration_intro_listen_only))
+                }
+            } else {
+                Button(onClick = { onChoose(NarrationIntro.LISTEN_ONLY) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.narration_intro_listen_only))
+                }
+            }
+            TextButton(onClick = { onChoose(NarrationIntro.JUST_READ) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.narration_intro_read))
             }
         }
     }

@@ -2,6 +2,7 @@ package com.chmouel.liseur.reader
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import com.chmouel.liseur.audiobook.AudioPassage
 import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.audiobook.AudioTracks
@@ -420,20 +421,64 @@ class ReaderReadAloudTest {
         assertEquals(listOf(true), restoredWithResume)
     }
 
-    private fun recording() =
-        Recording(
-            title = "Audiobook",
-            sourceLabel = "Local",
-            tracks = AudioTracks(listOf(0L), 60_000L),
-            chapters = emptyList(),
-            checkpointKey = "key",
-            snapshot = "snap-1",
-            aligned = true,
-            load = { Timeline(emptyList()) },
-            media = { emptyList() },
-            valid = flowOf(true),
-            revalidate = { true },
+    private fun recording(
+        key: String = "key",
+        aligned: Boolean = true,
+        load: suspend () -> Timeline = { Timeline(emptyList()) },
+    ) = Recording(
+        title = "Audiobook",
+        sourceLabel = "Local",
+        tracks = AudioTracks(listOf(0L), 60_000L),
+        chapters = emptyList(),
+        checkpointKey = key,
+        snapshot = "snap-1",
+        aligned = aligned,
+        load = load,
+        media = { emptyList() },
+        valid = flowOf(true),
+        revalidate = { true },
+    )
+
+    @Test
+    fun `both listening choices resume a later recording before starting the first at zero`() = runTest {
+        val first = recording("embedded") { error("The active checkpoint belongs to another recording") }
+        val saved = recording("server") {
+            Timeline(listOf(AudioPassage("chapter.xhtml", "Read", 0, 4, 0, 30_000, 0.0)))
+        }
+        val reading = ReaderReadAloud(
+            ReadAloudFeature.None, "book", start = { _, _ -> }, awaitingCapture = { null },
+            restoreTime = { if (it == saved) 25_000L else null },
         )
+        val options = listOf(first, saved)
+        for (choice in listOf(NarrationIntro.LISTEN_ONLY, NarrationIntro.READ_ALONG)) {
+            val start = requireNotNull(reading.openingAudio(options, choice))
+            assertSame(saved, start.recording)
+            assertEquals(25_000L, start.time)
+            assertTrue(start.play)
+            assertEquals(choice == NarrationIntro.LISTEN_ONLY, start.presentation.fullScreen)
+        }
+        assertEquals(null, reading.openingAudio(options, NarrationIntro.JUST_READ))
+    }
+
+    @Test
+    fun `read along skips missing transcripts before falling back to zero`() = runTest {
+        val plain = recording("plain", aligned = false) { error("No transcript") }
+        val missing = recording("missing")
+        val mapped = recording("mapped") {
+            Timeline(listOf(AudioPassage("chapter.xhtml", "Read", 0, 4, 0, 30_000, 0.0)))
+        }
+        val reading = ReaderReadAloud(
+            ReadAloudFeature.None, "book", start = { _, _ -> }, awaitingCapture = { null },
+            restoreTime = { if (it == missing) 25_000L else null },
+        )
+        val options = listOf(plain, mapped, missing)
+        val start = requireNotNull(reading.openingAudio(options, NarrationIntro.READ_ALONG))
+        assertSame(mapped, start.recording)
+        assertEquals(0L, start.time)
+        assertTrue(start.presentation.followsText)
+        assertEquals(null, reading.openingAudio(listOf(plain, missing), NarrationIntro.READ_ALONG))
+        assertEquals(null, reading.openingAudio(listOf(mapped), null))
+    }
 
     @Test
     fun `details resumes only the requested recording while a normal opening requires a restorable position`() = runTest {
