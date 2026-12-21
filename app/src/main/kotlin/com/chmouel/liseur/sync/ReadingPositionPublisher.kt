@@ -5,8 +5,8 @@ import com.chmouel.liseur.data.bookorbit.BookOrbitLocalCandidate
 import com.chmouel.liseur.data.bookorbit.BookOrbitPullOffer
 import com.chmouel.liseur.data.remote.BookSyncMode
 import com.chmouel.liseur.data.remote.SyncOutcome
-import com.chmouel.liseur.domain.NarrativeCoverage
 import com.chmouel.liseur.domain.FinishedOverride
+import com.chmouel.liseur.domain.NarrativeCoverage
 import com.chmouel.liseur.domain.readingStatusFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred

@@ -3,6 +3,7 @@ package com.chmouel.liseur.reader
 import android.os.SystemClock
 import com.chmouel.liseur.audiobook.AudioEdition
 import com.chmouel.liseur.data.bookorbit.BookOrbitPullOffer
+import com.chmouel.liseur.domain.NarrativeCoverage
 import com.chmouel.liseur.reader.progress.BookPositions
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.translate.BookFacts
@@ -133,7 +134,7 @@ class OpenBookHandle internal constructor(
     var awaitingPageCapture: Boolean = false
 
     @Volatile
-    var listeningCoverage: com.chmouel.liseur.domain.NarrativeCoverage? = null
+    var listeningCoverage: NarrativeCoverage? = null
 
     /** The utterance the last listening checkpoint saved. */
     @Volatile

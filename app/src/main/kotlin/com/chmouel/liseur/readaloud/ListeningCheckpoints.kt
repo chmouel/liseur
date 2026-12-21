@@ -2,6 +2,7 @@ package com.chmouel.liseur.readaloud
 
 import android.os.SystemClock
 import com.chmouel.liseur.data.NetworkAvailability
+import com.chmouel.liseur.domain.NarrativeCoverage
 import com.chmouel.liseur.reader.OpenBookHandle
 import com.chmouel.liseur.sync.PositionUpdate
 import com.chmouel.liseur.sync.ReadingPositionPublisher
@@ -43,7 +44,7 @@ class ListeningCheckpoints(
         val elapsed = SystemClock.elapsedRealtime()
         val send = share || (elapsed - handle.lastListeningSyncAt >= SYNC_INTERVAL_MS && networkAvailability.isAvailable())
         val settles = handle.listeningSettles
-        val coverage = com.chmouel.liseur.domain.NarrativeCoverage.PARTIAL.takeIf { partial }
+        val coverage = NarrativeCoverage.PARTIAL.takeIf { partial }
         val accepted = publisher.publish(
             PositionUpdate(
                 bookUrl = handle.bookId,
