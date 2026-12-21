@@ -26,6 +26,7 @@ class AudioPlaybackTest {
         play: Boolean = true,
         aligned: Boolean = mapped,
         timeline: Timeline = Timeline(if (mapped) listOf(cue) else emptyList()),
+        word: AudioWord? = null,
     ): AudioPlayback {
         val recording = Recording(
             title = "Book", sourceLabel = "Local", tracks = AudioTracks(listOf(0L), 60_000),
@@ -35,7 +36,7 @@ class AudioPlaybackTest {
         )
         val start = AudioStart(recording, timeline, position.value, play)
         return AudioPlayback(
-            start, position, MutableStateFlow(timeline.at(position.value)), MutableStateFlow(null),
+            start, position, MutableStateFlow(timeline.at(position.value)), MutableStateFlow(word),
             MutableStateFlow(0L), seeks::add, {},
         )
     }
@@ -52,6 +53,31 @@ class AudioPlaybackTest {
         assertEquals(null, audio.pausedTarget)
         assertTrue(revision != audio.pausedMoveRevision)
         assertEquals(12000L, audio.position.value)
+    }
+
+    @Test
+    fun `a page still showing the paused sentence resumes where it stopped`() {
+        val next = cue.copy(href = "next", begin = 30000, finish = 40000, fragment = "next")
+        val audio = playback(mapped = true, play = false, timeline = Timeline.overlay(listOf(cue, next), listOf("chapter.xhtml", "next")))
+        audio.movedWhilePaused("next", 0, 3)
+        assertEquals(30000L, audio.pausedTarget)
+        audio.movedWhilePaused("chapter.xhtml", 2, 40)
+        assertEquals(null, audio.pausedTarget)
+        audio.movedWhilePaused("chapter.xhtml", 4, 40)
+        assertEquals(30000L, audio.pausedTarget)
+        audio.movedWhilePaused("chapter.xhtml", -1, -1)
+        assertEquals(10000L, audio.pausedTarget)
+    }
+
+    @Test
+    fun `a page still showing the paused word resumes where it stopped`() {
+        val words = listOf(AudioWord(0, 4, 10_000, 11_000), AudioWord(5, 9, 11_000, 30_000))
+        val sentence = cue.copy(quote = "Text more", end = 9, words = words)
+        val audio = playback(mapped = true, play = false, timeline = Timeline.overlay(listOf(sentence), listOf("chapter.xhtml")), word = words[1])
+        audio.movedWhilePaused("chapter.xhtml", 5, 40)
+        assertEquals(null, audio.pausedTarget)
+        audio.movedWhilePaused("chapter.xhtml", 0, 4)
+        assertEquals(10_000L, audio.pausedTarget)
     }
 
     @Test
