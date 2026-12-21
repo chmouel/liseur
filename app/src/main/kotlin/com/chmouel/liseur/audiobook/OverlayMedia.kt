@@ -1,11 +1,13 @@
-@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@file:OptIn(UnstableApi::class)
 
 package com.chmouel.liseur.audiobook
 
 import android.media.MediaDataSource
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
@@ -17,6 +19,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.mp3.Mp3Extractor
 import java.io.IOException
+import java.io.InterruptedIOException
 import kotlinx.coroutines.runBlocking
 import org.readium.r2.shared.util.resource.Resource
 import org.readium.r2.shared.util.use
@@ -117,7 +120,7 @@ private class OverlayFile(
             return Uri.fromFile(copy.file)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
-            throw java.io.InterruptedIOException()
+            throw InterruptedIOException()
         } catch (e: Exception) {
             throw IOException("Cannot open embedded narration", e)
         }
