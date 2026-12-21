@@ -58,6 +58,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Delete
@@ -5386,9 +5387,18 @@ internal fun ReaderScreen(
         ) {
             Column {
                 // Back, six actions and edge padding take 344 dp before the title.
-                val separateRow = chooseNarration != null && windowWidth() < 440.dp
-                val headphones: @Composable () -> Unit = {
-                    if (chooseNarration != null) {
+                val separateRow = (audio != null || chooseNarration != null) && windowWidth() < 440.dp
+                val narrationButton: @Composable () -> Unit = {
+                    if (audio != null) {
+                        IconButton(
+                            onClick = {
+                                chromeVisible = false
+                                readAloudFeature.stop()
+                            },
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.MenuBook, stringResource(R.string.audiobook_stop))
+                        }
+                    } else if (chooseNarration != null) {
                         IconButton(onClick = chooseNarration) {
                             Icon(Icons.Outlined.Headphones, stringResource(R.string.audiobook_choose))
                         }
@@ -5415,7 +5425,7 @@ internal fun ReaderScreen(
                         }
                     },
                     actions = {
-                        if (!separateRow) headphones()
+                        if (!separateRow) narrationButton()
                         IconButton(onClick = { searchFor = "" }) {
                             Icon(
                                 Icons.Outlined.Search,
@@ -5489,7 +5499,7 @@ internal fun ReaderScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             bookTitle(Modifier.weight(1f))
-                            headphones()
+                            narrationButton()
                         }
                     }
                 }
