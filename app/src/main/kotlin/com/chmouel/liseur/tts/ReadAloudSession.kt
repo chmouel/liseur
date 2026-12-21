@@ -618,7 +618,12 @@ internal class ReadAloudSession(
         if (save) {
             settle()
         } else {
-            generation?.let(handle::handBack)
+            generation?.let { held ->
+                // No save is coming; nothing may capture the old sentence either.
+                handle.awaitingPageCapture = false
+                handle.lastHeard = null
+                handle.handBack(held)
+            }
             generation = null
         }
         checkpointJob?.cancel()
