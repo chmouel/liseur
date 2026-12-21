@@ -88,6 +88,19 @@ class AudioStorageTest {
         assertEquals(AudioStorage.ActiveRecording("story", 4L), reopened.activeRecording.first())
         storage.dismiss()
         assertNull(reopened.activeRecording.first())
+        assertTrue(reopened.hasListened("story"))
+    }
+
+    @Test fun listeningHistorySurvivesClosingThePlayerAndReopeningStorage() {
+        storage.markListened("first")
+        storage.markListened("second")
+        storage.dismiss()
+        val reopened = AudioStorage(RuntimeEnvironment.getApplication())
+        assertTrue(reopened.hasListened("first"))
+        assertFalse(reopened.hasListened("unheard"))
+        reopened.forgetBooks(listOf("first"))
+        assertFalse(reopened.hasListened("first"))
+        assertTrue(reopened.hasListened("second"))
     }
 
     @Test fun resumesOnlyAnUnambiguousRecording() {

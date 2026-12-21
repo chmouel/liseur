@@ -561,8 +561,7 @@ private fun LiseurApp(
             android.widget.Toast.makeText(context, resolved.error, android.widget.Toast.LENGTH_LONG).show()
         }
         if (resolved.fileUrl != null && resolved.book != null) {
-            val listening = ListeningRequest.Resume.takeIf { request.target == LaunchTarget.LISTEN }
-            context.startActivity(ReaderActivity.intent(context, resolved.fileUrl, resolved.book.url, listening = listening))
+            context.startActivity(ReaderActivity.intent(context, resolved.fileUrl, resolved.book.url, listening = resolved.listening))
         }
         if (request.bookUrl == null) onLaunchHandled(request)
     }

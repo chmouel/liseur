@@ -1,13 +1,23 @@
 package com.chmouel.liseur.ui.launch
 
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
 import com.chmouel.liseur.audiobook.AudioStorage.ActiveRecording
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.DownloadState
+import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.db.ReadingProgress
+import com.chmouel.liseur.data.db.recordLocal
 import com.chmouel.liseur.readaloud.PausedReadAloud
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 class ListeningTargetTest {
     private val book = Book(0, "story", "Story", null, null, null, 0, null)
@@ -22,7 +32,7 @@ class ListeningTargetTest {
         assertNull(ListeningTarget(null, null, null).bookId)
     }
 
-    @Test fun movingThePageInvalidatesSavedListening() {
+    @Test fun movingThePageInvalidatesExactResume() {
         val speech = ListeningTarget(null, paused, null)
         val audio = ListeningTarget(null, null, ActiveRecording("story", 2))
         for (target in listOf(speech, audio)) {
@@ -34,5 +44,31 @@ class ListeningTargetTest {
             assertNull(target.eligible(book.copy(downloadState = DownloadState.REMOTE), progress))
         }
         assertNull(speech.eligible(book, progress.copy(locatorJson = "elsewhere")))
+    }
+}
+
+@Config(sdk = [35], application = Application::class)
+@RunWith(RobolectricTestRunner::class)
+class CurrentListeningBookTest {
+    @Test fun historyFollowsTheCurrentBookAcrossPageTurnsAndBookSwitches() = runTest {
+        val db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), LiseurDatabase::class.java).build()
+        try {
+            val book = Book(0, "story", "Story", null, null, null, 0, 100)
+            val target = db.currentListeningBook { it == book.url }
+            db.bookDao().upsert(book)
+            assertEquals(book.url, target.first()?.book?.url)
+            db.readingProgressDao().recordLocal(book.url, "later", 0.6, null, null, 200)
+            val moved = target.first()
+            assertEquals(book.url, moved?.book?.url)
+            assertEquals(false, moved?.resume)
+            db.bookDao().upsert(book.copy(url = "unheard", lastOpenedAt = 300))
+            assertNull(target.first())
+            db.readingProgressDao().recordLocal(book.url, "back", 0.7, null, null, 400)
+            assertEquals(book.url, target.first()?.book?.url)
+            db.readingProgressDao().recordLocal(book.url, "end", 1.0, null, null, 500)
+            assertNull(target.first())
+        } finally {
+            db.close()
+        }
     }
 }
