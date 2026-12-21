@@ -38,6 +38,9 @@ interface PausedReadAloudStore {
 
     suspend fun read(): PausedReadAloud?
     suspend fun write(record: PausedReadAloud?)
+
+    /** Clears the pause only if it belongs to [bookId]; returns whether one was stored and cleared. */
+    suspend fun clearIf(bookId: String): Boolean
 }
 
 /**
@@ -83,8 +86,7 @@ class PausedListening(
      * Only clears; it never queues behind anything, so ordering against queued writes is the caller's concern.
      */
     suspend fun forgetNow(bookId: String) {
-        val record = store.read() ?: return
-        if (record.bookId == bookId) store.write(null)
+        store.clearIf(bookId)
     }
 
     /**
@@ -165,6 +167,17 @@ class DataStorePausedReadAloudStore(private val context: Context) : PausedReadAl
     }
 
     override suspend fun read(): PausedReadAloud? = record.first()
+
+    override suspend fun clearIf(bookId: String): Boolean {
+        var cleared = false
+        context.pausedReadAloudStore.edit { p ->
+            if (p[Keys.BOOK] == bookId) {
+                p.clear()
+                cleared = true
+            }
+        }
+        return cleared
+    }
 
     override suspend fun write(record: PausedReadAloud?) {
         context.pausedReadAloudStore.edit { p ->

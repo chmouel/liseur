@@ -19,6 +19,12 @@ class PausedListeningTest {
             stored = record
             written.value = record
         }
+        override suspend fun clearIf(bookId: String): Boolean {
+            if (stored?.bookId != bookId) return false
+            stored = null
+            written.value = null
+            return true
+        }
     }
     private val listening = PausedListening(
         store,
@@ -84,5 +90,29 @@ class PausedListeningTest {
         assertEquals("book", listening.record.first()?.bookId)
         listening.forget()
         assertNull(listening.record.first())
+    }
+}
+
+class PausedListeningClearIfTest {
+    @Test
+    fun `forgetNow clears only the matching pause`() = runBlocking {
+        var stored: PausedReadAloud? = PausedReadAloud("a", "heard", "voice", "en", 1, "page")
+        val store = object : PausedReadAloudStore {
+            override val record: Flow<PausedReadAloud?> = MutableStateFlow(stored)
+            override suspend fun read() = stored
+            override suspend fun write(record: PausedReadAloud?) {
+                stored = record
+            }
+            override suspend fun clearIf(bookId: String): Boolean {
+                if (stored?.bookId != bookId) return false
+                stored = null
+                return true
+            }
+        }
+        val listening = PausedListening(store, queue = { _ -> true }, saved = { null })
+        listening.forgetNow("b")
+        assertEquals("a", stored?.bookId)
+        listening.forgetNow("a")
+        assertNull(stored)
     }
 }
