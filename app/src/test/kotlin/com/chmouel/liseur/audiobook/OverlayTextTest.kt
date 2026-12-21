@@ -19,7 +19,7 @@ class OverlayTextTest {
         }.joinToString("", "<body>", "</body>")
         val schedule = requireNotNull(compileOverlays(mapOf("book" to "mo"), { xml.toByteArray() }, { 50_000_000L }))
         val mapped = schedule.cues.map { requireNotNull(text.passage(it, "book")) }
-        assertFalse(text.hasGaps(mapped))
+        assertEquals(0, text.unspoken(mapped))
         val timeline = Timeline.overlay(text.groupWords(mapped), listOf("book"))
         assertEquals(2, timeline.passages.size)
         val sentence = timeline.passages.first()
@@ -92,9 +92,19 @@ class OverlayTextTest {
         assertEquals(AudioTarget(0), timeline.target("one", 3, 5))
         assertEquals(AudioTarget(300), timeline.target("one", 3, 5, 210))
         assertNull(timeline.at(410))
-        assertTrue(text.hasGaps(timeline.passages))
+        assertEquals(5, text.unspoken(timeline.passages))
         val full = OverlayText("""<body><p id="a">עִבְרִית</p></body>""".toByteArray())
         val cue = OverlayCue(0, OverlayTarget("one", "a"), OverlayClip("audio", 0, 100000), 0, 100)
-        assertFalse(full.hasGaps(listOfNotNull(full.passage(cue, "one"))))
+        assertEquals(0, full.unspoken(listOfNotNull(full.passage(cue, "one"))))
+    }
+
+    @Test fun notesNeverCountAsUnspoken() {
+        val text = OverlayText("""
+            <body><p id="a">Call me Ishmael.<a epub:type="noteref">1</a></p><p>Unspoken.</p>
+            <aside epub:type="footnote"><p>A whale of a note.</p></aside><div role="doc-endnotes">Later.</div></body>
+        """.trimIndent().toByteArray())
+        val cue = OverlayCue(0, OverlayTarget("book", "a"), OverlayClip("audio", 0, 100000), 0, 100)
+        assertEquals(22, text.letters())
+        assertEquals(8, text.unspoken(listOfNotNull(text.passage(cue, "book"))))
     }
 }

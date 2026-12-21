@@ -9,6 +9,7 @@ import com.chmouel.liseur.reader.OpenBookHandle
 import com.chmouel.liseur.reader.ResourceAddress
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -52,6 +53,49 @@ internal fun overlayKey(bookUrl: String, edition: String, cues: List<OverlayCue>
     return audioKey("epub-overlay-v2", bookUrl, edition, digest.digest().toHexString())
 }
 
+/**
+ * Maps [cues] onto the text of the spine documents in [overlays]. Narration
+ * is partial when more than a tenth of the letters from the first to the
+ * last narrated document go unspoken. Front and back matter, notes and
+ * unreadable documents stay out of that count.
+ */
+internal suspend fun overlayPassages(
+    overlays: Map<String, String?>,
+    cues: List<OverlayCue>,
+    language: Locale,
+    href: (String) -> String,
+    read: suspend (String) -> ByteArray,
+): Pair<List<AudioPassage>, Boolean> {
+    val targeted = cues.groupBy { it.target?.path }
+    val budget = OverlayQuoteBudget()
+    var letters = 0L
+    var unspoken = 0L
+    val span = overlays.keys.dropWhile { overlays[it] == null }.dropLastWhile { overlays[it] == null }
+    val passages = span.flatMap { path ->
+        val documentCues = targeted[path].orEmpty()
+        try {
+            val text = OverlayText(read(path), budget, language)
+            val link = href(path)
+            val mapped = documentCues.mapNotNull { text.passage(it, link) }
+            val total = text.letters()
+            letters += total
+            unspoken += when {
+                documentCues.isEmpty() -> total
+                // Cues that match no text (whole-document or image targets, a spent
+                // quote budget) still narrate the document.
+                mapped.isEmpty() || budget.spent -> 0
+                else -> text.unspoken(mapped)
+            }
+            text.groupWords(mapped)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }.sortedBy { it.begin }
+    return passages to (unspoken * 10 > letters)
+}
+
 internal suspend fun Publication.embeddedNarration(
     book: Book,
     rows: Flow<Book?>,
@@ -83,24 +127,10 @@ internal suspend fun Publication.embeddedNarration(
         read = { resource(it).use { xml -> xml.xmlBytes() } },
         durationUs = { resource(it).use { audio -> audio.audioDurationUs() } },
     ) ?: throw IOException("No playable narration")
-    var partial = schedule.partial
-    val budget = OverlayQuoteBudget()
-    val passages = schedule.cues.groupBy { it.target?.path }.flatMap { (path, cues) ->
-        val link = spine[path] ?: return@flatMap emptyList()
-        try {
-            val text = OverlayText(resource(link.archivePath()!!).use { it.xmlBytes() }, budget,
-                metadata.language?.locale ?: java.util.Locale.ROOT)
-            val href = link.url().toString()
-            val mapped = cues.mapNotNull { text.passage(it, href) }
-            if (mapped.size != cues.size || text.hasGaps(mapped)) partial = true
-            text.groupWords(mapped)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            partial = true
-            emptyList()
-        }
-    }.sortedBy { it.begin }
+    val (passages, partial) = overlayPassages(overlays, schedule.cues, metadata.language?.locale ?: Locale.ROOT,
+        href = { spine.getValue(it).url().toString() },
+        read = { resource(it).use { xml -> xml.xmlBytes() } },
+    )
     val timeline = Timeline.overlay(passages, spine.values.map { it.url().toString() })
     val key = overlayKey(book.url, edition, schedule.cues)
     val valid = rows.map { it?.audioEdition() == generation }
