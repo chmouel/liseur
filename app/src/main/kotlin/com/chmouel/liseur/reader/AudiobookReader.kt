@@ -194,7 +194,9 @@ internal class AudioDocument(private val nav: EpubNavigatorFragment) {
         return webMarksAt(root, event, passage.path) { _, fx, fy -> hitScript(fx, fy) }
     }
 
-    fun currentHref() = nav.currentLocator.value.href.toString()
+    // A page without text, an illustration say, places itself only as its chapter's first page.
+    fun textlessChapterStart() = nav.currentLocator.value.takeIf { it.locations.progression == 0.0 }
+        ?.let { AudioViewport(it.href.toString(), -1, -1, -1, -1) }
 
     suspend fun viewport(selected: Boolean): AudioViewport? {
         val href = nav.currentLocator.value.href.toString()
@@ -469,9 +471,7 @@ private fun NarrationSheet(
     var captured by remember(request) { mutableStateOf(false) }
     LaunchedEffect(request) {
         viewport = withTimeoutOrNull(2000) { document.viewport(request.dismissSelection != null) }
-        if (viewport == null && request.dismissSelection == null) {
-            viewport = AudioViewport(document.currentHref(), -1, -1, -1, -1)
-        }
+        if (viewport == null && request.dismissSelection == null) viewport = document.textlessChapterStart()
         captured = true
         request.dismissSelection?.invoke()
     }
