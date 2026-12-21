@@ -61,24 +61,19 @@ internal fun AppContainer.listeningBook(): Flow<ListeningBook?> {
             combine(database.bookDao().observeByUrl(id), database.readingProgressDao().observe(id), target::eligible)
         }.distinctUntilChanged().flatMapLatest { exact ->
             if (exact != null) flowOf(ListeningBook(exact, resume = true))
-            else database.currentListeningBook(audioStorage::markerTime, audioStorage::checkpointBooks)
+            else database.currentListeningBook(audioStorage::markerTime)
         }.flowOn(Dispatchers.IO)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal fun LiseurDatabase.currentListeningBook(
     markerTime: (String) -> Long?,
-    checkpointBooks: () -> Set<String>,
 ): Flow<ListeningBook?> =
     combine(bookDao().observeRecentBooks(), readingProgressDao().observeProgressions()) { books, progressions ->
         val statusByUrl = progressions.associateBy { it.bookUrl }
-        val checkpoints = checkpointBooks()
         books.asSequence()
             // Most recently played book that can still continue, not just the newest book.
-            .mapNotNull { book ->
-                val playedAt = markerTime(book.url) ?: (book.url in checkpoints).takeIf { it }?.let { 0L }
-                playedAt?.let { book to it }
-            }
+            .mapNotNull { book -> markerTime(book.url)?.let { book to it } }
             .filter { (book, _) -> !book.finished && book.openableUrl != null }
             // Stable sort: books with unknown playback time keep the library's recency order.
             .sortedByDescending { it.second }

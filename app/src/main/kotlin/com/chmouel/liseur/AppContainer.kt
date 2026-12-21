@@ -242,11 +242,14 @@ class AppContainer(
                 if (committed) {
                     // Non-cancellable: the database commit already happened, so splitting the cleanup risks resurrecting the book.
                     withContext(NonCancellable) {
+                        // Each step is isolated: one failure must not strand the others, and the commit already happened.
                         // Anyone mid-listen on a forgotten book goes with it, so no late playback callback can re-mark it.
-                        // Stops happen on the main thread: the audio session talks to ExoPlayer there, and the place heard is not saved.
-                        openedReadAloud.value?.let { feature ->
-                            withContext(Dispatchers.Main.immediate) { feature.stopWithoutSavingIfReading(urls) }
-                        }
+                        runCatching {
+                            // Stops happen on the main thread: the audio session talks to ExoPlayer there, and the place heard is not saved.
+                            openedReadAloud.value?.let { feature ->
+                                withContext(Dispatchers.Main.immediate) { feature.stopWithoutSavingIfReading(urls) }
+                            }
+                        }.onFailure { android.util.Log.e("book-removal", "Could not stop listening session", it) }
                         // Queued behind any checkpoint save the stop made, so a late save cannot resurrect the book.
                         try {
                             readingPositions.inOrder {
@@ -256,9 +259,13 @@ class AppContainer(
                             }
                         } catch (e: Exception) {
                             // The publisher went away, or the clear failed; nothing will run later, so clearing directly is the safest left.
-                            android.util.Log.e("launcher-shortcut", "Ordered cleanup failed, clearing directly", e)
-                            withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) }
-                            urls.forEach { pausedListening.forgetNow(it) }
+                            android.util.Log.e("book-removal", "Ordered cleanup failed, clearing directly", e)
+                            runCatching { withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) } }
+                                .onFailure { android.util.Log.e("book-removal", "Could not forget the audio history", it) }
+                            urls.forEach { url ->
+                                runCatching { pausedListening.forgetNow(url) }
+                                    .onFailure { android.util.Log.e("book-removal", "Could not forget the paused read-aloud", it) }
+                            }
                         }
                     }
                 }
