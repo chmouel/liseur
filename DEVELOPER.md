@@ -989,10 +989,12 @@ host; only the `url` fields change.
   `embeddedNarration` and the reader skip fixed-layout books, so Bloom Library's
   talking books (CC BY, many languages, 1 to 6 MB) do not play. They would be the
   best free source if fixed-layout narration were ever supported.
-- ReadBeyond audiobooks are CC BY-NC-SA: link to them, never bundle them, because
-  the NonCommercial term must not reach the F-Droid APK. The IDPF Moby-Dick
-  (CC BY-SA, English, first two chapters narrated) is the one freely
-  redistributable reflowable sample found so far.
+- Link to ReadBeyond EPUBs. Check each colophon before bundling a thumbnail
+  and credit CC BY-NC-SA covers in `assets/licences/readbeyond.txt`.
+  [F-Droid allows noncommercial artwork](https://f-droid.org/docs/Inclusion_Policy/)
+  where redistribution is permitted. La Volpe uses original artwork because
+  the publisher's rights notice differs from the catalog licence.
+- The IDPF Moby-Dick sample (CC BY-SA) includes narration for the first two chapters.
 - Ebooks from Project Gutenberg use `https://www.gutenberg.org/ebooks/<id>.epub3.images`.
   Their bytes change when Gutenberg rebuilds a file, so they carry no `sha256`.
 - The first time a book with narration opens, `audiobookAction` asks once whether

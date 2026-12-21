@@ -172,7 +172,8 @@
     "bytes": 19764025,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/a4cc3ccd.epub",
-    "sha256": "a427edf0df57db3e295eba6316f3607ff56e2dc2b46ec38491dcc0b5e148370d"
+    "sha256": "a427edf0df57db3e295eba6316f3607ff56e2dc2b46ec38491dcc0b5e148370d",
+    "cover": "samples/covers/audio-ru.webp"
   },
   {
     "id": "audio-es",
@@ -183,7 +184,8 @@
     "bytes": 63057950,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/c7b5a56a.epub",
-    "sha256": "9ab5728d8e7c47e41c70f0f7d1788e5947a1fd40eaf0e2a0b2a5389cc67895e2"
+    "sha256": "9ab5728d8e7c47e41c70f0f7d1788e5947a1fd40eaf0e2a0b2a5389cc67895e2",
+    "cover": "samples/covers/audio-es.webp"
   },
   {
     "id": "audio-fr",
@@ -194,7 +196,8 @@
     "bytes": 191253904,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/1c8af696.epub",
-    "sha256": "513fad4e7f911794effa9d4b65fb2c5d2e068aef309b65e2dbc47b627c807a42"
+    "sha256": "513fad4e7f911794effa9d4b65fb2c5d2e068aef309b65e2dbc47b627c807a42",
+    "cover": "samples/covers/audio-fr.webp"
   },
   {
     "id": "audio-de",
@@ -205,7 +208,8 @@
     "bytes": 346309672,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/47cec0ea.epub",
-    "sha256": "e683554e2de30e5ace7ff42f449a7c7834737627fc2630f62393f521816e6c4f"
+    "sha256": "e683554e2de30e5ace7ff42f449a7c7834737627fc2630f62393f521816e6c4f",
+    "cover": "samples/covers/audio-de.webp"
   },
   {
     "id": "audio-pt",
@@ -216,7 +220,8 @@
     "bytes": 122264884,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/8394b611.epub",
-    "sha256": "dc6ba54571b6043484c3d2e1d8bb9641bcba12ee50a037d4c0c976cf8e0d8637"
+    "sha256": "dc6ba54571b6043484c3d2e1d8bb9641bcba12ee50a037d4c0c976cf8e0d8637",
+    "cover": "samples/covers/audio-pt.webp"
   },
   {
     "id": "audio-it",
@@ -227,7 +232,8 @@
     "bytes": 27662415,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/dd9c4901.epub",
-    "sha256": "fd000f7f33cfbfc2e7169a6d4bda96cb0e684bedee2a631decebe8ce17254e00"
+    "sha256": "fd000f7f33cfbfc2e7169a6d4bda96cb0e684bedee2a631decebe8ce17254e00",
+    "cover": "samples/covers/audio-it.webp"
   },
   {
     "id": "audio-pl",
@@ -238,7 +244,8 @@
     "bytes": 18236451,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/0a1507f2.epub",
-    "sha256": "7f9b96d4d72b9dc1093c7b0435670512e5c709f88d94e772569427ee472c4db4"
+    "sha256": "7f9b96d4d72b9dc1093c7b0435670512e5c709f88d94e772569427ee472c4db4",
+    "cover": "samples/covers/audio-pl.webp"
   },
   {
     "id": "audio-da",
@@ -249,7 +256,8 @@
     "bytes": 75898834,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/b07c4336.epub",
-    "sha256": "d1faf23898981de58f4dc129978162e7db381a67dd7c36e821c99b09955c98fc"
+    "sha256": "d1faf23898981de58f4dc129978162e7db381a67dd7c36e821c99b09955c98fc",
+    "cover": "samples/covers/audio-da.webp"
   },
   {
     "id": "audio-sv",
@@ -260,7 +268,8 @@
     "bytes": 69543450,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/381705e1.epub",
-    "sha256": "c5a51f7fb08a0a48f70a822e5e93b9d6ef5e7d650f44a5889493f59eea72ad58"
+    "sha256": "c5a51f7fb08a0a48f70a822e5e93b9d6ef5e7d650f44a5889493f59eea72ad58",
+    "cover": "samples/covers/audio-sv.webp"
   },
   {
     "id": "audio-nl",
@@ -271,6 +280,7 @@
     "bytes": 200070202,
     "licence": "CC BY-NC-SA 3.0",
     "url": "https://www.readbeyond.it/samples/008a9c16.epub",
-    "sha256": "304ea79641b58d8a676b0ec013de8942c446fdfeba2ff1081140ece14b6425a2"
+    "sha256": "304ea79641b58d8a676b0ec013de8942c446fdfeba2ff1081140ece14b6425a2",
+    "cover": "samples/covers/audio-nl.webp"
   }
 ]
