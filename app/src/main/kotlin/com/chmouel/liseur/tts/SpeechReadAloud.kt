@@ -596,12 +596,21 @@ internal class SpeechReadAloud(
 
     override fun stopWithoutSavingIfReading(bookUrls: List<String>) {
         // Called on the main thread, right as the forget lands; the session object is the authority here, not the derived UI state.
-        val current = mutableCurrent.value ?: return
-        if (current.handle.bookId !in bookUrls) return
-        startingJob?.cancel()
-        setSleepTimer(null)
-        mutableStarting.value = null
-        current.stopWithoutSaving()
+        val current = mutableCurrent.value
+        val sessionBookId = current?.handle?.bookId
+        if (sessionBookId != null && sessionBookId in bookUrls) {
+            startingJob?.cancel()
+            setSleepTimer(null)
+            mutableStarting.value = null
+            current.stopWithoutSaving()
+            return
+        }
+        // A book that is still starting has no session yet; cancel the start, or it begins playing after the forget.
+        if (startingBookId != null && startingBookId in bookUrls) {
+            startingJob?.cancel()
+            setSleepTimer(null)
+            mutableStarting.value = null
+        }
     }
 
     /** [stop], because a setting changed what reading needs. */
