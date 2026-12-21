@@ -224,6 +224,8 @@ internal class AudiobookSession(
 
     override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
         if (ended || reason != Player.DISCONTINUITY_REASON_SEEK) return
+        // Lock screen and notification seeks reach the player directly and outrank a paused page move.
+        playback.clearPausedTarget()
         listeningMoves.moved()
         clearCapture()
         update()
