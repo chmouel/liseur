@@ -11,7 +11,6 @@ import com.chmouel.liseur.R
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.reader.ListeningRequest
-import com.chmouel.liseur.ui.library.listeningRequestFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,7 +32,6 @@ class LaunchViewModel(
     private val flushReader: suspend () -> Boolean,
     private val continuation: suspend () -> Book?,
     private val listening: suspend () -> ListeningBook?,
-    private val listeningRequestFor: suspend (String) -> ListeningRequest,
     private val openable: (Book) -> String? = { it.openableUri() },
     private val reportError: (Throwable) -> Unit,
 ) : ViewModel() {
@@ -61,8 +59,9 @@ class LaunchViewModel(
                             if (!requests.owns(request)) return@collectLatest
                             val target = if (listen) listening() else null
                             val book = if (listen) target?.book else continuation()
+                            // Without an exact resume point, narration starts from the current page.
                             val playback = target?.let {
-                                if (it.resume) ListeningRequest.Resume else listeningRequestFor(it.book.url)
+                                if (it.resume) ListeningRequest.Resume else ListeningRequest.Start
                             }
                             LaunchResolution(request, book, book?.let(openable), listening = playback)
                         }
@@ -100,7 +99,6 @@ class LaunchViewModel(
                 flushReader = container.readingPositions::flushLastReader,
                 continuation = { container.database.bookDao().continuationBook() },
                 listening = { container.listeningBook().first() },
-                listeningRequestFor = container::listeningRequestFor,
                 reportError = { android.util.Log.e("launcher-shortcut", "Could not open shortcut", it) },
             ) as T
         }

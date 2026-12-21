@@ -103,6 +103,16 @@ class AudioStorageTest {
         assertTrue(reopened.hasListened("second"))
     }
 
+    @Test fun forgetBooksClearsCheckpointsSoHistoryStaysForgotten() {
+        val audio = recording()
+        storage.save(audio, 1000L, 3L, null, "story")
+        assertTrue(storage.hasListened("story"))
+        storage.forgetBooks(listOf("story"))
+        assertFalse(storage.hasListened("story"))
+        assertNull(storage.resume(audio))
+        assertNull(storage.restore(audio, 3L))
+    }
+
     @Test fun resumesOnlyAnUnambiguousRecording() {
         val first = recording()
         val second = recording(revision = "second")

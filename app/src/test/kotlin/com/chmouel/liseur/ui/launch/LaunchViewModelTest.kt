@@ -63,10 +63,9 @@ class LaunchViewModelTest {
         flush: suspend () -> Boolean = { true },
         candidate: suspend () -> Book? = { book },
         listening: suspend () -> ListeningBook? = { error("Unexpected listening lookup") },
-        listeningRequestFor: suspend (String) -> ListeningRequest = { error("Unexpected narration lookup") },
         errors: (Throwable) -> Unit = { throw AssertionError(it) },
     ): LaunchViewModel = LaunchViewModel(
-        saved, requests, flush, candidate, listening, listeningRequestFor, openable = { it.openableUrl }, reportError = errors,
+        saved, requests, flush, candidate, listening, openable = { it.openableUrl }, reportError = errors,
     ).also { models.put("launch", it) }
 
     @Test
@@ -126,14 +125,8 @@ class LaunchViewModelTest {
     }
 
     @Test
-    fun `listening without a pause resolves playback for the current book`() = runTest {
-        val model = model(
-            listening = { ListeningBook(book, resume = false) },
-            listeningRequestFor = { url ->
-                assertEquals(book.url, url)
-                ListeningRequest.Start
-            },
-        )
+    fun `listening without a pause starts from the current page`() = runTest {
+        val model = model(listening = { ListeningBook(book, resume = false) })
         requests.shortcut(LaunchTarget.LISTEN)
         runCurrent()
         assertEquals(ListeningRequest.Start, model.ready.value?.listening)

@@ -240,6 +240,7 @@ class AppContainer(
             onBooksForgotten = { urls, committed ->
                 readingTracker.forgotBooks(urls, committed)
                 if (committed) {
+                    urls.forEach { pausedListening.forget(it) }
                     withContext(NonCancellable + Dispatchers.IO) { audioStorage.forgetBooks(urls) }
                 }
             },
@@ -1235,7 +1236,7 @@ class AppContainer(
             onError = { message, error -> Log.e("position-sync", message, error) },
         )
 
-    fun requestBookSync(bookId: String) = latestPositionSync.signal(bookId)
+    fun requestBookSync(bookId: String): Unit = latestPositionSync.signal(bookId)
 
     /** A full sync, for work that is not one book's: an account-wide clear, a book that has left the shelf. */
     suspend fun requestFullSync() {
