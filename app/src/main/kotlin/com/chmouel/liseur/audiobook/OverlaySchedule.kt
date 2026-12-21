@@ -27,6 +27,7 @@ internal data class OverlaySchedule(
 // Limit both object count and variable-length metadata across all SMIL documents.
 private const val MAX_CUES = 150_000
 private const val MAX_REFERENCE_CHARS = 16 * 1024 * 1024
+private const val MAX_JOINED_GAP_US = 500_000L
 
 private val clock = Regex("""(\d+(?:\.\d+)?)(h|min|s|ms)?""")
 
@@ -118,10 +119,17 @@ internal suspend fun compileOverlays(
             if (clip == null || clip.untilUs - clip.fromUs < 1000) continue
             referenceChars += path.length + (target?.path?.length ?: 0) + (target?.fragment?.length ?: 0)
             if (cues.size >= MAX_CUES || referenceChars > MAX_REFERENCE_CHARS) return null
+            // A short pause between clips of one file plays through instead of starting another
+            // source, which scans the file again. The cue before the pause holds until the next.
+            val previous = sources.lastOrNull()
+                ?.takeIf { it.path == path && clip.fromUs - it.untilUs in 0..MAX_JOINED_GAP_US }
+            if (previous != null && clip.fromUs > previous.untilUs) {
+                elapsedUs = Math.addExact(elapsedUs, clip.fromUs - previous.untilUs)
+                cues[cues.lastIndex] = cues.last().copy(finish = millis())
+            }
             val begin = millis()
             elapsedUs = Math.addExact(elapsedUs, clip.untilUs - clip.fromUs)
-            val previous = sources.lastOrNull()
-            if (previous != null && previous.path == path && previous.untilUs == clip.fromUs) {
+            if (previous != null) {
                 sources[sources.lastIndex] = previous.copy(untilUs = clip.untilUs)
             } else {
                 starts += begin
