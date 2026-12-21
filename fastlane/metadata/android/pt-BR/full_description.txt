@@ -1,4 +1,10 @@
-Leia EPUBs do seu jeito: acompanhe o texto enquanto ouve a narração, traduza as páginas durante a leitura ou pergunte sobre personagens e acontecimentos. O Liseur reúne em uma só biblioteca os livros do celular, de catálogos OPDS e de servidores calibre-web, Komga, BookOrbit e liseur-sync.
+Ouça um audiolivro com a tela apagada ou acompanhe o texto destacado no EPUB. Alterne entre ler e ouvir sem perder o ponto em que parou.
+
+Audiolivros
+
+Ouça a narração incluída em um EPUB 3 ou associe o EPUB no liseur-sync a um audiolivro da sua biblioteca ou do Audiobookshelf. Ouça por streaming ou baixe a gravação para ouvir offline. Com uma transcrição sincronizada, você pode acompanhar o texto do audiolivro associado.
+
+Pule para outro capítulo, ajuste a velocidade ou programe o temporizador para parar no fim do capítulo. Minimize o player para dar mais espaço ao texto.
 
 Leitura em voz alta
 
@@ -20,7 +26,7 @@ Escolha entre virar páginas ou rolar o texto, ajuste fonte, margens e brilho e 
 
 Sua biblioteca e sincronização
 
-Explore pastas locais e cartões SD, agrupe livros em séries ou encontre livros gratuitos no catálogo integrado do Projeto Gutenberg. Os widgets da tela inicial mostram o livro atual ou uma prateleira de capas. Faça backup de configurações, fontes, posições de leitura e anotações em um arquivo ZIP.
+O Liseur reúne em uma só biblioteca os livros do celular, de catálogos OPDS e de servidores calibre-web, Komga, BookOrbit e liseur-sync. Explore pastas locais e cartões SD, agrupe livros em séries ou encontre livros gratuitos no catálogo integrado do Projeto Gutenberg. Os widgets da tela inicial mostram o livro atual ou uma prateleira de capas. Faça backup de configurações, fontes, posições de leitura e anotações em um arquivo ZIP.
 
 Sincronize posições de leitura com calibre-web, Komga, BookOrbit ou liseur-sync. Conecte qualquer catálogo OPDS a um servidor KOReader sync. Com o liseur-sync, você também pode salvar configurações de cada dispositivo e consultar estatísticas de leitura entre dispositivos.
 

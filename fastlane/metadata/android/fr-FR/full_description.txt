@@ -1,4 +1,10 @@
-Lisez vos EPUB à votre façon : suivez le texte pendant la lecture à voix haute, traduisez au fil des pages ou posez des questions sur les personnages et événements. Liseur réunit les livres de votre téléphone, des catalogues OPDS, calibre-web, Komga, BookOrbit et liseur-sync dans une bibliothèque.
+Écoutez un livre audio écran éteint ou suivez le texte surligné dans votre EPUB. Passez de la lecture à l’écoute sans perdre le fil.
+
+Livres audio
+
+Écoutez la narration intégrée à un EPUB 3 ou associez un EPUB à un livre audio sur liseur-sync, y compris depuis Audiobookshelf. Écoutez-le en streaming ou téléchargez-le pour en profiter hors ligne. Une transcription horodatée permet de suivre le texte du livre audio associé.
+
+Changez de chapitre, réglez la vitesse ou programmez l’arrêt à la fin du chapitre. Réduisez le lecteur pour laisser plus de place au texte.
 
 Lecture à voix haute
 
@@ -20,7 +26,7 @@ Choisissez l’affichage paginé ou le défilement continu, réglez la typograph
 
 Votre bibliothèque et la synchronisation
 
-Parcourez les dossiers locaux et les cartes SD, regroupez les livres en séries ou trouvez des livres gratuits dans le catalogue Project Gutenberg intégré. Les widgets affichent le livre en cours ou une étagère de couvertures. Sauvegardez réglages, polices, positions de lecture et annotations dans un fichier ZIP.
+Liseur réunit les livres de votre téléphone, des catalogues OPDS, calibre-web, Komga, BookOrbit et liseur-sync dans une bibliothèque. Parcourez les dossiers locaux et les cartes SD, regroupez les livres en séries ou trouvez des livres gratuits dans le catalogue Project Gutenberg intégré. Les widgets affichent le livre en cours ou une étagère de couvertures. Sauvegardez réglages, polices, positions de lecture et annotations dans un fichier ZIP.
 
 Synchronisez les positions de lecture avec calibre-web, Komga, BookOrbit ou liseur-sync. Associez un catalogue OPDS à un serveur KOReader. Avec liseur-sync, sauvegardez les réglages par appareil et consultez les statistiques de lecture sur plusieurs appareils.
 

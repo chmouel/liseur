@@ -1,4 +1,10 @@
-Lies EPUBs auf deine Art: Folge dem Text, während er vorgelesen wird, übersetze beim Lesen eine Seite oder frage nach Figuren und Ereignissen. Liseur vereint Bücher vom Handy, aus OPDS-Katalogen, calibre-web, Komga, BookOrbit und liseur-sync in einer Bibliothek.
+Höre dein Hörbuch bei ausgeschaltetem Bildschirm oder lies den hervorgehobenen Text im EPUB mit. Wechsle zwischen Lesen und Hören, ohne die Stelle zu verlieren.
+
+Hörbücher
+
+Spiele die in einem EPUB 3 enthaltene Aufnahme ab oder verknüpfe dein EPUB über liseur-sync mit einem Hörbuch aus deiner Bibliothek oder aus Audiobookshelf. Streame die Aufnahme oder lade sie zum Offlinehören herunter. Mit einem Transkript mit Zeitmarken kannst du beim verknüpften Hörbuch mitlesen.
+
+Springe zu einem Kapitel, ändere das Tempo oder stelle den Einschlaftimer auf das Kapitelende. Klappe den Player für mehr Platz zum Lesen ein.
 
 Vorlesen
 
@@ -20,7 +26,7 @@ Wähle paginierte Seiten oder fortlaufendes Scrollen, passe Schrift, Ränder und
 
 Bibliothek und Synchronisierung
 
-Durchsuche lokale Ordner und SD-Karten, gruppiere Bücher in Reihen oder finde kostenlose Bücher im integrierten Project-Gutenberg-Katalog. Startbildschirm-Widgets zeigen dein aktuelles Buch oder ein Regal mit Buchcovern. Sichere Einstellungen, Schriften, Lesepositionen und Anmerkungen in einer ZIP-Datei.
+Liseur vereint Bücher vom Handy, aus OPDS-Katalogen, calibre-web, Komga, BookOrbit und liseur-sync in einer Bibliothek. Durchsuche lokale Ordner und SD-Karten, gruppiere Bücher in Reihen oder finde kostenlose Bücher im integrierten Project-Gutenberg-Katalog. Startbildschirm-Widgets zeigen dein aktuelles Buch oder ein Regal mit Buchcovern. Sichere Einstellungen, Schriften, Lesepositionen und Anmerkungen in einer ZIP-Datei.
 
 Synchronisiere Lesepositionen mit calibre-web, Komga, BookOrbit oder liseur-sync. Verbinde jeden OPDS-Katalog mit einem KOReader-Sync-Server. Mit liseur-sync kannst du Einstellungen pro Gerät sichern und Lesestatistiken auf mehreren Geräten ansehen.
 

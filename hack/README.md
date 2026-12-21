@@ -5,12 +5,14 @@ target wrapping them. Run `make help` for the short list. See
 `DEVELOPER.md` for the full release workflow.
 
 - `screenshots`: Captures the screenshots used by the README,
-  `docs/SCREENSHOTS.md` and the F-Droid listing. `--setup` builds a demo
+  `docs/SCREENSHOTS.md`, Google Play and F-Droid. `--setup` builds a demo
   shelf first (downloads a set of Standard Ebooks EPUBs, pushes them to
   the device, grants the library folder, seeds a highlight/note/bookmark
   and writes six weeks of reading sessions for the stats screens) before
   capturing; without it, captures from a device already set up.
   `--setup-only` builds the shelf and stops, to check it.
+  `--store-only` rebuilds both galleries from saved captures, including
+  the [audiobook screenshots](../DEVELOPER.md#store-assets).
   `--no-dictionary` skips the definition card, which is the one capture
   that needs the device to reach a site. `hack/screenshots --help` for
   the rest of the flags.

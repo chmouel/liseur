@@ -1,4 +1,10 @@
-按你的方式阅读 EPUB：边听朗读边跟随文字，随读随译，或询问人物和事件。Liseur 将手机、OPDS 目录、calibre-web、Komga、BookOrbit 和 liseur-sync 中的图书汇集到同一书库。
+关屏听有声书，或跟着 EPUB 中高亮的文字一起读。阅读和收听随时切换，进度自动保存。
+
+有声书
+
+播放 EPUB 3 自带的录音，或通过 liseur-sync 将 EPUB 与书库或 Audiobookshelf 中的有声书配对。可以在线播放，也可以下载后离线收听。配对的有声书有带时间戳的转写文本时，即可同步跟读。
+
+跳转章节、调节播放速度，或设置睡眠定时器，让播放在本章结束时停止。收起播放器，为正文留出更多空间。
 
 朗读
 
@@ -20,7 +26,7 @@
 
 书库与同步
 
-浏览本地文件夹和 SD 卡，将图书整理成系列，或在内置的 Project Gutenberg 目录中查找免费图书。桌面小组件可显示正在阅读的书或封面书架。可将设置、字体、阅读位置和批注备份为 ZIP 文件。
+Liseur 将手机、OPDS 目录、calibre-web、Komga、BookOrbit 和 liseur-sync 中的图书汇集到同一书库。 浏览本地文件夹和 SD 卡，将图书整理成系列，或在内置的 Project Gutenberg 目录中查找免费图书。桌面小组件可显示正在阅读的书或封面书架。可将设置、字体、阅读位置和批注备份为 ZIP 文件。
 
 通过 calibre-web、Komga、BookOrbit 或 liseur-sync 同步阅读位置。任何 OPDS 目录都可以连接到 KOReader 同步服务器。使用 liseur-sync 还可按设备备份设置，并在多台设备间查看阅读统计。
 

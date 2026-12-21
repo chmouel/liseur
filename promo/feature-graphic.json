@@ -1,92 +1,52 @@
 {
   "en-US": {
     "lang": "en",
-    "headline": "Your books,<br><mark>spoken</mark> &amp;<br>understood.",
-    "chips": [
-      "Read aloud",
-      "Translate",
-      "Who's who"
-    ]
+    "headline": "Read and<br><mark>listen</mark><br>in sync.",
+    "chips": ["EPUB", "Audiobooks", "Read aloud"]
   },
   "en-GB": {
     "lang": "en",
-    "headline": "Your books,<br><mark>spoken</mark> &amp;<br>understood.",
-    "chips": [
-      "Read aloud",
-      "Translate",
-      "Who's who"
-    ]
+    "headline": "Read and<br><mark>listen</mark><br>in sync.",
+    "chips": ["EPUB", "Audiobooks", "Read aloud"]
   },
   "cs-CZ": {
     "lang": "cs",
-    "headline": "Tvoje knihy,<br><mark>předčítané</mark><br>i pochopené.",
-    "chips": [
-      "Předčítání",
-      "Překlady",
-      "Kdo je kdo"
-    ]
+    "headline": "Čti a<br><mark>poslouchej</mark><br>zároveň.",
+    "chips": ["EPUB", "Audioknihy", "Předčítání"]
   },
   "fr-FR": {
     "lang": "fr",
-    "headline": "Vos livres,<br><mark>écoutés</mark><br>et compris.",
-    "chips": [
-      "À voix haute",
-      "Traduction",
-      "Qui est qui"
-    ]
+    "headline": "Lisez et<br><mark>écoutez</mark><br>à la fois.",
+    "chips": ["EPUB", "Livres audio", "À voix haute"]
   },
   "de-DE": {
     "lang": "de",
-    "headline": "Deine Bücher,<br><mark>vorgelesen</mark><br>&amp; verstanden.",
-    "chips": [
-      "Vorlesen",
-      "Übersetzen",
-      "Figuren"
-    ]
+    "headline": "Gleichzeitig<br>lesen und<br><mark>hören.</mark>",
+    "chips": ["EPUB", "Hörbücher", "Vorlesen"]
   },
   "es-ES": {
     "lang": "es",
-    "headline": "Tus libros,<br><mark>narrados</mark><br>y entendidos.",
-    "chips": [
-      "En voz alta",
-      "Traducción",
-      "Personajes"
-    ]
+    "headline": "Lee y<br><mark>escucha</mark><br>a la vez.",
+    "chips": ["EPUB", "Audiolibros", "En voz alta"]
   },
   "it-IT": {
     "lang": "it",
-    "headline": "I tuoi libri,<br><mark>narrati</mark><br>e capiti.",
-    "chips": [
-      "Ad alta voce",
-      "Traduzione",
-      "Chi è chi"
-    ]
+    "headline": "Leggi e<br><mark>ascolta</mark><br>insieme.",
+    "chips": ["EPUB", "Audiolibri", "Ad alta voce"]
   },
   "ru-RU": {
     "lang": "ru",
-    "headline": "Ваши книги:<br><mark>слушайте</mark><br>и понимайте.",
-    "chips": [
-      "Чтение вслух",
-      "Перевод",
-      "Кто есть кто"
-    ]
+    "headline": "Читайте и<br><mark>слушайте</mark><br>синхронно.",
+    "chips": ["EPUB", "Аудиокниги", "Чтение вслух"]
   },
   "zh-CN": {
     "lang": "zh-Hans",
-    "headline": "每一本书，<br><mark>听得见</mark><br>也读得懂。",
-    "chips": [
-      "朗读",
-      "翻译",
-      "人物关系"
-    ]
+    "headline": "边读边<mark>听</mark><br>文字与声音<br>同步。",
+    "chips": ["EPUB", "有声书", "朗读"]
   },
   "pt-BR": {
     "lang": "pt-BR",
-    "headline": "Seus livros,<br><mark>para ouvir</mark><br>e entender.",
-    "chips": [
-      "Em voz alta",
-      "Tradução",
-      "Quem é quem"
-    ]
+    "headline": "Leia<br>enquanto<br><mark>ouve.</mark>",
+    "chips": ["EPUB", "Audiolivros", "Em voz alta"]
   }
 }

@@ -1,1 +1,1 @@
-A modern, open-source EPUB reader with powerful reading features.
+Read EPUBs, play audiobooks offline and follow the highlighted text

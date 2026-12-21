@@ -1,1 +1,1 @@
-Ein moderner Open-Source-EPUB-Reader mit starken Lesefunktionen.
+EPUBs lesen und Hörbücher offline hören mit einem Open-Source-Reader

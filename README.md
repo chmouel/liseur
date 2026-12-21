@@ -17,7 +17,7 @@
   </picture>
 </p>
 
-An open-source ebook reader for Android. It opens local EPUBs and connects to [calibre-web](https://github.com/janeczku/calibre-web), [Komga](https://komga.org), [BookOrbit](https://bookorbit.app), [liseur-sync](https://github.com/chmouel/liseur-sync) and any [OPDS](https://specs.opds.io/opds-1.2) catalog.
+Liseur is an open-source EPUB reader and audiobook player for Android. Listen with the screen off or follow the highlighted text as the narrator reads. Switch between the two without losing your place.
 
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=com.chmouel.liseur">
@@ -32,6 +32,7 @@ An open-source ebook reader for Android. It opens local EPUBs and connects to [c
   </a>
 </p>
 
+- [Audiobooks](#audiobooks) embedded in EPUBs or paired through liseur-sync, with offline playback, speed controls and a sleep timer.
 - EPUBs from local folders, calibre-web, Komga, BookOrbit, liseur-sync or any OPDS catalog, with positions synced to the sentence.
 - Reading companion, vocabulary builder with spaced repetition, dictionary, translation and read aloud.
 - Focus Reading shows one sentence at a time; tap left or right to move, or turn on timed advance.
@@ -40,41 +41,35 @@ An open-source ebook reader for Android. It opens local EPUBs and connects to [c
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/screenshots/30-home-dark.png" alt="Home screen with the book in progress, shelves and a reading quote"></td>
-    <td width="33%"><img src="docs/screenshots/01-library.png" alt="Library: books in the default cover grid"></td>
-    <td width="33%"><img src="docs/screenshots/32-reading-light.png" alt="Reading, light theme"></td>
+    <td width="33%"><img src="docs/screenshots/33-audiobook-player.png" alt="Treasure Island in the full-screen player at 1.25× speed"></td>
+    <td width="33%"><img src="docs/screenshots/34-read-along.png" alt="A passage highlighted in time with the audiobook above the playback controls"></td>
+    <td width="33%"><img src="docs/screenshots/35-audiobook-home.png" alt="Home with Continue and Listen buttons and the Audiobooks shelf"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Home, with the current book and a quote.</sub></td>
-    <td align="center"><sub>The library grid.</sub></td>
-    <td align="center"><sub>A page in the light theme.</sub></td>
+    <td align="center"><sub>Listen at your own pace.</sub></td>
+    <td align="center"><sub>Follow the narrator on the page.</sub></td>
+    <td align="center"><sub>Resume reading or listening from Home.</sub></td>
   </tr>
   <tr>
-    <td width="33%"><img src="docs/screenshots/24-read-aloud.png" alt="Read aloud"></td>
-    <td width="33%"><img src="docs/screenshots/25-companion-profile.png" alt="Reading companion character profile with source passages"></td>
-    <td width="33%"><img src="docs/screenshots/26-codex-relationships.png" alt="Companion map of character relationships across chapters"></td>
+    <td><img src="docs/screenshots/01-library.png" alt="Library with book covers and reading progress"></td>
+    <td><img src="docs/screenshots/36-mini-player.png" alt="Treasure Island in the light theme with the mini-player below the text"></td>
+    <td><img src="docs/screenshots/25-companion-profile.png" alt="Reading companion character profile with source passages"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Read aloud.</sub></td>
+    <td align="center"><sub>Your library, sorted by recent reads.</sub></td>
+    <td align="center"><sub>Collapse the player for more room to read.</sub></td>
     <td align="center"><sub>A character profile, with the passages it came from.</sub></td>
-    <td align="center"><sub>Who appears together, chapter by chapter.</sub></td>
   </tr>
 </table>
 
 <sub><a href="docs/SCREENSHOTS.md">More screenshots</a></sub>
 
-## About Liseur
+## Audiobooks
 
-Liseur renders EPUBs with open typefaces or the publisher's own, in light,
-dark or a warm low-light theme. Fonts, margins, spacing, brightness and
-scrolling are set per book or library-wide, and auto-scroll carries on across
-chapters.
-
-A footer shows the page and time left in the chapter. Highlights, margin notes,
-bookmarks and dictionary lookups are inline, book notes live in the notebook,
-and footnotes open over the page instead of at the back of the book. Translate a
-passage with Android's translator or a server you add, or the whole page
-sentence by sentence.
+Choose **Listen only** for the full-screen player or **Read along** to
+see the page. Tap the down arrow to keep a mini-player below the text.
+You can change playback speed, skip back 15 seconds or set the sleep timer
+to stop at the end of the chapter.
 
 If your EPUB 3 includes recorded narration (Media Overlays), open
 **Read aloud** and choose **Included in EPUB**. It works offline without
@@ -85,10 +80,10 @@ span several pages between cues. For partially
 narrated books, playback skips unrecorded sections. You can choose
 text-to-speech separately.
 
-You can also pair an EPUB with an audiobook on liseur-sync.
-Download the EPUB, open it
-and choose **Read aloud**. The audiobook appears above text-to-speech.
-Liseur streams the recording from your Sync library or Audiobookshelf.
+You can also pair an EPUB with an audiobook on [liseur-sync](https://github.com/chmouel/liseur-sync).
+Download the EPUB, open it and choose **Read aloud**. The audiobook appears
+above text-to-speech. Liseur streams the recording from your Sync library
+or Audiobookshelf. Tap **Listen** on Home to resume a paired audiobook.
 
 For offline listening, tap **Download** beside the audiobook in **Book
 details**. Wait for **On this device** before going offline. You can
@@ -114,6 +109,19 @@ Tap the bookmark in the player to save the spoken passage. Find it under
 opening the bookmark seeks to its saved time if the same recording is
 active. Spoken bookmarks use Liseur’s bookmark list and liseur-sync.
 They are separate from page bookmarks and are not sent to BookOrbit.
+
+## About Liseur
+
+Liseur renders EPUBs with open typefaces or the publisher's own, in light,
+dark or a warm low-light theme. Fonts, margins, spacing, brightness and
+scrolling are set per book or library-wide, and auto-scroll carries on across
+chapters.
+
+A footer shows the page and time left in the chapter. Highlights, margin notes,
+bookmarks and dictionary lookups are inline, book notes live in the notebook,
+and footnotes open over the page instead of at the back of the book. Translate a
+passage with Android's translator or a server you add, or the whole page
+sentence by sentence.
 
 Vocabulary Builder keeps words from the dictionary with the passage they came
 from and drills them offline with spaced repetition, and exports to Anki.

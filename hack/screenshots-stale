@@ -19,7 +19,8 @@ set -euo pipefail
 # Pictures no script takes: a stale date on one of these is a picture to
 # retake by hand, not a run to repeat. See the hand-captured list in
 # DEVELOPER.md.
-readonly -a HAND_CAPTURED=(15-upload-offer 22-widgets-light 23-widgets-dark)
+readonly -a HAND_CAPTURED=(15-upload-offer 22-widgets-light 23-widgets-dark
+    33-audiobook-player 34-read-along 35-audiobook-home 36-mini-player)
 # Pictures hack/promo-clips renders.
 readonly -a PROMO_CLIPS=(27-translation-original 27-translation 28-reading-sepia)
 readonly SHOT_DIR="docs/screenshots"

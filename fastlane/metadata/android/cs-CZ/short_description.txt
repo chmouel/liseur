@@ -1,1 +1,1 @@
-Moderní open-source čtečka knih EPUB s bohatými funkcemi pro čtení.
+Čti EPUB a poslouchej audioknihy offline v open-source čtečce

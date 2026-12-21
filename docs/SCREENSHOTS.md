@@ -4,6 +4,25 @@ Screenshots captured on an emulator with a shelf of [Standard Ebooks](https://st
 editions (public domain, cover art included). The README shows a few; the rest
 are here.
 
+## Audiobooks
+
+<table>
+  <tr>
+    <td width="33%"><img src="screenshots/33-audiobook-player.png" alt="Full-screen audiobook player showing the cover of Treasure Island"></td>
+    <td width="33%"><img src="screenshots/34-read-along.png" alt="Highlighted narration and playback controls in the dark theme"></td>
+    <td width="33%"><img src="screenshots/36-mini-player.png" alt="Highlighted narration with the mini-player in the light theme"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Change speed, jump chapters or set a sleep timer.</sub></td>
+    <td align="center"><sub>Read along with timed narration.</sub></td>
+    <td align="center"><sub>Collapse the player to show more of the page.</sub></td>
+  </tr>
+</table>
+
+Tap [Listen on Home](screenshots/35-audiobook-home.png) to resume a paired
+audiobook. The player screenshots use a demo copy of *Treasure Island*
+with timed narration added for the emulator.
+
 ## Reading
 
 <table>
@@ -29,12 +48,12 @@ are here.
   </tr>
   <tr>
     <td><img src="screenshots/24-read-aloud.png" alt="Read aloud"></td>
-    <td></td>
+    <td><img src="screenshots/32-reading-light.png" alt="Moby Dick in the light theme"></td>
     <td></td>
   </tr>
   <tr>
-    <td align="center"><sub>Read aloud, following the sentence on the page.</sub></td>
-    <td></td>
+    <td align="center"><sub>Text-to-speech with a device voice.</sub></td>
+    <td align="center"><sub>Reading in the light theme.</sub></td>
     <td></td>
   </tr>
 </table>
@@ -165,6 +184,17 @@ library covers. The combined-cover and reading stats widgets were removed.
 | ![Widgets in light mode](screenshots/22-widgets-light.png) | ![Widgets in dark mode](screenshots/23-widgets-dark.png) |
 
 ## On a tablet
+
+<table>
+  <tr>
+    <td width="50%"><img src="screenshots/tablet/04-audiobook-player.png" alt="Landscape player with cover art beside the controls"></td>
+    <td width="50%"><img src="screenshots/tablet/05-read-along.png" alt="Narration highlighted in the second column of Treasure Island"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Listen with a 30-minute sleep timer.</sub></td>
+    <td align="center"><sub>Follow the narration across two columns.</sub></td>
+  </tr>
+</table>
 
 <table>
   <tr>

@@ -1,4 +1,10 @@
-Čti knihy EPUB po svém: poslouchej předčítání se zvýrazňováním textu, překládej stránky během čtení nebo se ptej na postavy a události. Liseur propojí knihy v telefonu, katalogy OPDS a knihovní servery calibre-web, Komga, BookOrbit a liseur-sync do jedné knihovny.
+Poslouchej audioknihu se zhasnutou obrazovkou nebo sleduj zvýrazněný text v knize EPUB. Mezi čtením a poslechem můžeš přepínat, aniž ztratíš místo v knize.
+
+Audioknihy
+
+Přehraj si nahrávku přímo z knihy EPUB 3 nebo v liseur-sync propoj EPUB s audioknihou ze své knihovny či z Audiobookshelf. Nahrávku můžeš streamovat nebo stáhnout pro poslech offline. Díky přepisu s časovými značkami můžeš při poslechu propojené audioknihy sledovat text.
+
+Přejdi na jinou kapitolu, uprav rychlost nebo nastav vypnutí na konci kapitoly. Zmenši přehrávač a získej víc místa pro text.
 
 Předčítání
 
@@ -20,7 +26,7 @@ Vyber si listování po stránkách nebo souvislé posouvání, uprav písmo, ok
 
 Knihovna a synchronizace
 
-Procházej místní složky a karty SD, seskupuj knihy do sérií nebo objevuj knihy zdarma v integrovaném katalogu projektu Gutenberg. Widgety na domovské obrazovce ukazují právě čtenou knihu nebo polici obálek. Nastavení, písma, pozice čtení a poznámky můžeš zálohovat do souboru ZIP.
+Liseur propojí knihy v telefonu, katalogy OPDS a knihovní servery calibre-web, Komga, BookOrbit a liseur-sync do jedné knihovny. Procházej místní složky a karty SD, seskupuj knihy do sérií nebo objevuj knihy zdarma v integrovaném katalogu projektu Gutenberg. Widgety na domovské obrazovce ukazují právě čtenou knihu nebo polici obálek. Nastavení, písma, pozice čtení a poznámky můžeš zálohovat do souboru ZIP.
 
 Synchronizuj pozice čtení se servery calibre-web, Komga, BookOrbit nebo liseur-sync. Libovolný katalog OPDS můžeš propojit se synchronizačním serverem KOReader. S liseur-sync navíc získáš zálohování nastavení pro jednotlivá zařízení a statistiky čtení napříč zařízeními.
 

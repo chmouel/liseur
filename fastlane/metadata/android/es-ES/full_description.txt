@@ -1,4 +1,10 @@
-Lee EPUB a tu manera: sigue el texto mientras se lee en voz alta, traduce páginas o pregunta por personajes y acontecimientos. Liseur reúne libros del teléfono y de catálogos OPDS, calibre-web, Komga, BookOrbit y liseur-sync en una biblioteca.
+Escucha un audiolibro con la pantalla apagada o sigue el texto resaltado en tu EPUB. Pasa de leer a escuchar sin perder el hilo.
+
+Audiolibros
+
+Reproduce la narración incluida en un EPUB 3 o vincula tu EPUB en liseur-sync con un audiolibro de tu biblioteca o de Audiobookshelf. Escúchalo en línea o descárgalo para escucharlo sin conexión. Con una transcripción sincronizada puedes seguir el texto del audiolibro vinculado.
+
+Salta a otro capítulo, ajusta la velocidad o programa el apagado al final del capítulo. Minimiza el reproductor para dejar más espacio al texto.
 
 Lectura en voz alta
 
@@ -20,7 +26,7 @@ Elige páginas paginadas o desplazamiento continuo, ajusta la tipografía, los m
 
 Tu biblioteca y sincronización
 
-Explora carpetas locales y tarjetas SD, agrupa libros en series o encuentra libros gratuitos en el catálogo integrado de Project Gutenberg. Los widgets de la pantalla de inicio muestran el libro actual o una estantería de portadas. Guarda una copia ZIP de los ajustes, las fuentes, las posiciones de lectura y las anotaciones.
+Liseur reúne libros del teléfono y de catálogos OPDS, calibre-web, Komga, BookOrbit y liseur-sync en una biblioteca. Explora carpetas locales y tarjetas SD, agrupa libros en series o encuentra libros gratuitos en el catálogo integrado de Project Gutenberg. Los widgets de la pantalla de inicio muestran el libro actual o una estantería de portadas. Guarda una copia ZIP de los ajustes, las fuentes, las posiciones de lectura y las anotaciones.
 
 Sincroniza las posiciones de lectura con calibre-web, Komga, BookOrbit o liseur-sync. Conecta cualquier catálogo OPDS a un servidor de sincronización KOReader. Con liseur-sync, guarda los ajustes de cada dispositivo y consulta las estadísticas de lectura entre dispositivos.
 

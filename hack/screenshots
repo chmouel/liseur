@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 #
-# Capture the screenshots used by the README and by F-Droid.
+# Capture the screenshots used by the README, Google Play and F-Droid.
 #
 #   hack/screenshots --setup      # build a demo shelf first, then capture
 #   hack/screenshots              # capture from a device already set up
 #   hack/screenshots --setup-only # build the shelf and stop, to check it
+#   hack/screenshots --store-only # rebuild both store sets from docs/screenshots
 #   hack/screenshots --empty      # capture the empty library, and nothing else
 #   hack/screenshots --hero       # retake the dark Home and Library pictures only
 #   hack/screenshots -s SERIAL    # pick a device when several are attached
@@ -103,6 +104,7 @@ setup=0
 setup_only=0
 empty_only=0
 hero_only=0
+store_only=0
 want_dictionary=1
 serial=""
 shot_class=""
@@ -119,6 +121,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         --empty) empty_only=1 ;;
         --hero) hero_only=1 ;;
+        --store-only) store_only=1 ;;
         -s | --serial)
             serial=${2:-}
             shift
@@ -141,6 +144,36 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
+
+# The audiobook shots come from a narrated edition outside the regular tour.
+# Both the device tour and --store-only use this order.
+store_set() {
+    local source=docs/screenshots target=fastlane/metadata/android/en-US/images
+    local name i=1
+    local -a shots
+    if [[ $1 == tablet ]]; then
+        source+=/tablet
+        target+=/tenInchScreenshots
+        shots=(04-audiobook-player 05-read-along 01-two-columns 02-columns-control 03-library)
+    else
+        target+=/phoneScreenshots
+        shots=(33-audiobook-player 34-read-along 35-audiobook-home 01-library
+               14-series-detail 18-stats 06-highlights 36-mini-player)
+    fi
+    mkdir -p "$target"
+    for name in "${shots[@]}"; do
+        cp "$source/$name.png" "$target/$i.png"
+        "$STORE_IMAGES" "$target/$i.png" >/dev/null
+        note "$target/$i.png"
+        i=$((i + 1))
+    done
+}
+
+if ((store_only)); then
+    store_set phone
+    store_set tablet
+    exit 0
+fi
 
 command -v adb >/dev/null || die "adb is not installed"
 command -v python3 >/dev/null || die "python3 is not installed"
@@ -201,11 +234,6 @@ density=$(adb shell wm density | sed -nE 's/.*density: ([0-9]+).*/\1/p' | tail -
 # one directory means a run against a tablet silently replaces the images
 # the README shows.
 #
-# The phone set is the full tour. The tablet set is three pictures of
-# what a phone cannot show -- two columns, the control that chooses them,
-# and a shelf with room on it. A tablet listing does not need its own
-# picture of the settings screen.
-#
 # The class is guessed from the width so that no flag is needed to stay
 # out of trouble; --class overrides it, for a device whose shape does not
 # match how its pictures should be filed.
@@ -230,12 +258,8 @@ readonly shot_class
 
 if [[ $shot_class == phone ]]; then
     readonly OUT_DIR="docs/screenshots"
-    # F-Droid's directory names are fixed, so the tablet set goes in the
-    # one it reads even though nothing here is measured in inches.
-    readonly FASTLANE_DIR="fastlane/metadata/android/en-US/images/phoneScreenshots"
 else
     readonly OUT_DIR="docs/screenshots/tablet"
-    readonly FASTLANE_DIR="fastlane/metadata/android/en-US/images/tenInchScreenshots"
 fi
 
 # How much of the lower half of the page is ink, in tenths of a percent.
@@ -958,7 +982,7 @@ point_companion_at_the_stub() {
 
 # ------------------------------------------------------------- capture
 
-mkdir -p "$OUT_DIR" "$FASTLANE_DIR"
+mkdir -p "$OUT_DIR"
 
 printf 'Capturing from %s (%sx%s)\n' "$serial" "$width" "$height"
 
@@ -1052,9 +1076,7 @@ set_switch "Colours from your wallpaper" off
 adb shell cmd uimode night yes >/dev/null
 sleep 3
 
-# The README opens on these two: the Home and Library tabs, in the dark
-# theme, which is the one the app looks best in. Taken on their own so a
-# change to either tab does not cost a whole tour.
+# Retake the dark Home and Library tabs for the gallery without a full tour.
 take_hero() {
     adb shell cmd uimode night yes >/dev/null
     sleep 3
@@ -1129,14 +1151,8 @@ if [[ $shot_class == tablet ]]; then
     shot 02-columns-control
     dismiss_sheet "Line spacing"
 
-    step "The F-Droid set"
-    i=1
-    for name in 01-two-columns 02-columns-control 03-library; do
-        cp "$OUT_DIR/$name.png" "$FASTLANE_DIR/$i.png"
-        "$STORE_IMAGES" "$FASTLANE_DIR/$i.png" >/dev/null
-        note "$FASTLANE_DIR/$i.png"
-        i=$((i + 1))
-    done
+    step "Google Play and F-Droid"
+    store_set tablet
 
     printf '\nDone. Look at the images before committing: a screen can be found\n'
     printf 'and still be showing the wrong thing.\n'
@@ -1559,25 +1575,8 @@ if [[ -n $voice_before && $voice_before != "$DEVICE_VOICES" ]]; then
     back
 fi
 
-step "The F-Droid set"
-i=1
-# Mostly dark, with the reading view again in light: the dark theme is the
-# one the app looks best in, and a light picture shows it has both.
-# Start on the Home tab (the default landing screen), then the library.
-#
-# All eight come from this one run, and eight is as many as Play
-# takes. An empty shelf used to be among them, which meant the set could only be completed by a second command
-# with a different flag -- and it was the weakest of the lot anyway:
-# nothing sells a reader like the hours somebody has already put into it.
-for name in 30-home-dark 01-library 02-reading 24-read-aloud 14-series-detail 18-stats 06-highlights 32-reading-light; do
-    [[ -f "$OUT_DIR/$name.png" ]] ||
-        die "no $OUT_DIR/$name.png: the step that takes it did not run"
-    cp "$OUT_DIR/$name.png" "$FASTLANE_DIR/$i.png"
-    # Play takes no alpha and nothing over 2:1; see hack/store-images.
-    "$STORE_IMAGES" "$FASTLANE_DIR/$i.png" >/dev/null
-    note "$FASTLANE_DIR/$i.png"
-    i=$((i + 1))
-done
+step "Google Play and F-Droid"
+store_set phone
 
 printf '\nDone. Look at the images before committing: a screen can be found\n'
 printf 'and still be showing the wrong thing.\n'

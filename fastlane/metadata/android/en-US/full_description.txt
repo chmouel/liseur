@@ -1,4 +1,10 @@
-Read EPUBs your way: follow the text as it reads aloud, translate a page as you go, or ask about characters and events. Liseur brings books from your phone, OPDS catalogs, calibre-web, Komga, BookOrbit and liseur-sync into one library.
+Listen to an audiobook with the screen off or follow the highlighted text in your EPUB. Switch between reading and listening without losing your place.
+
+Audiobooks
+
+Play the narration included in an EPUB 3 book offline. With liseur-sync, you can also pair an EPUB with an audiobook from your library or Audiobookshelf. Stream it or download it for later. Add a timed transcript to follow the recording on the page.
+
+Jump to a chapter, change playback speed or set the sleep timer to stop at the end of a chapter. Collapse the player to leave more room for the text.
 
 Read aloud
 
@@ -20,7 +26,7 @@ Choose paginated pages or continuous scroll, adjust type, margins and brightness
 
 Your library and sync
 
-Browse local folders and SD cards, group books into series, or find free books in the built-in Project Gutenberg catalog. Home-screen widgets show your current book or a shelf of covers. Back up settings, fonts, reading positions and annotations in a ZIP file.
+Liseur brings books from your phone, OPDS catalogs, calibre-web, Komga, BookOrbit and liseur-sync into one library. Browse local folders and SD cards, group books into series, or find free books in the built-in Project Gutenberg catalog. Home-screen widgets show your current book or a shelf of covers. Back up settings, fonts, reading positions and annotations in a ZIP file.
 
 Sync reading positions with calibre-web, Komga, BookOrbit or liseur-sync. Connect any OPDS catalog to a KOReader sync server. With liseur-sync, back up settings per device and see reading statistics across devices.
 

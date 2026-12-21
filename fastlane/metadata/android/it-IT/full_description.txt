@@ -1,4 +1,10 @@
-Leggi gli EPUB come preferisci: segui il testo mentre viene letto ad alta voce, traduci una pagina alla volta o chiedi informazioni su personaggi ed eventi. Liseur riunisce in un’unica libreria i libri sul telefono, nei cataloghi OPDS e su calibre-web, Komga, BookOrbit e liseur-sync.
+Ascolta un audiolibro a schermo spento o segui il testo evidenziato nel tuo EPUB. Passa dalla lettura all’ascolto senza perdere il segno.
+
+Audiolibri
+
+Riproduci la narrazione inclusa in un EPUB 3 o abbina il tuo EPUB su liseur-sync a un audiolibro della tua libreria o di Audiobookshelf. Ascoltalo in streaming o scaricalo per ascoltarlo offline. Con una trascrizione sincronizzata puoi seguire il testo dell’audiolibro abbinato.
+
+Passa a un altro capitolo, regola la velocità o imposta il timer per fermarti a fine capitolo. Riduci il lettore per lasciare più spazio al testo.
 
 Lettura ad alta voce
 
@@ -20,7 +26,7 @@ Scegli la visualizzazione a pagine o lo scorrimento continuo, regola caratteri, 
 
 La tua libreria e la sincronizzazione
 
-Sfoglia cartelle locali e schede SD, raggruppa i libri in serie o trova libri gratuiti nel catalogo integrato di Project Gutenberg. I widget della schermata Home mostrano il libro in corso o uno scaffale di copertine. Crea un backup ZIP di impostazioni, caratteri, posizioni di lettura e annotazioni.
+Liseur riunisce in un’unica libreria i libri sul telefono, nei cataloghi OPDS e su calibre-web, Komga, BookOrbit e liseur-sync. Sfoglia cartelle locali e schede SD, raggruppa i libri in serie o trova libri gratuiti nel catalogo integrato di Project Gutenberg. I widget della schermata Home mostrano il libro in corso o uno scaffale di copertine. Crea un backup ZIP di impostazioni, caratteri, posizioni di lettura e annotazioni.
 
 Sincronizza le posizioni di lettura con calibre-web, Komga, BookOrbit o liseur-sync. Collega qualsiasi catalogo OPDS a un server di sincronizzazione KOReader. Con liseur-sync puoi salvare le impostazioni per dispositivo e vedere le statistiche di lettura su più dispositivi.
 

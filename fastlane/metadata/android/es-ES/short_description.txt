@@ -1,1 +1,1 @@
-Un lector de EPUB moderno y de código abierto con funciones potentes.
+Lee EPUB y escucha audiolibros sin conexión con un lector de código abierto
