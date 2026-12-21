@@ -79,6 +79,15 @@ class PausedListening(
     }
 
     /**
+     * [forget] without the position queue, for when the queue is closed and would drop the clear.
+     * Only clears; it never queues behind anything, so ordering against queued writes is the caller's concern.
+     */
+    suspend fun forgetNow(bookId: String) {
+        val record = store.read() ?: return
+        if (record.bookId == bookId) store.write(null)
+    }
+
+    /**
      * The reader saved the page showing the heard sentence as [locatorJson]:
      * the same place, measured again, so the record moves its baseline to it.
      */
