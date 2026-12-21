@@ -17,7 +17,7 @@
   </picture>
 </p>
 
-Liseur is an open-source EPUB reader and audiobook player for Android. Listen with the screen off or follow the highlighted text as the narrator reads. Switch between the two without losing your place.
+Liseur is an open-source ebook reader and audiobook player for Android. Read a book, listen to it, or do both with the text highlighted as the narrator goes, and switch whenever you like without losing your place.
 
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=com.chmouel.liseur">
@@ -32,12 +32,12 @@ Liseur is an open-source EPUB reader and audiobook player for Android. Listen wi
   </a>
 </p>
 
-- [Audiobooks](#audiobooks) embedded in EPUBs or paired through liseur-sync, with offline playback, speed controls and a sleep timer.
-- EPUBs from local folders, calibre-web, Komga, BookOrbit, liseur-sync or any OPDS catalog, with positions synced to the sentence.
-- Reading companion, vocabulary builder with spaced repetition, dictionary, translation and read aloud.
-- Focus Reading shows one sentence at a time; tap left or right to move, or turn on timed advance.
-- The Play build also syncs through Google Drive and can report reading to Hardcover.
-- No ads or Liseur account. F-Droid and GitHub builds send no usage reports and share a crash report only when you choose to. Google Play enables reporting by default and lets you turn it off in Settings.
+- Audiobooks, built into the EPUB or paired through liseur-sync, streamed or downloaded.
+- Books from your phone, calibre-web, Komga, BookOrbit, liseur-sync or any OPDS catalog, with your place synced down to the sentence.
+- A reading companion, dictionary, vocabulary flashcards, translation and read aloud.
+- Focus Reading, one sentence at a time.
+- Google Drive sync and Hardcover on the Play build.
+- No ads and no account.
 
 <table>
   <tr>
@@ -46,9 +46,9 @@ Liseur is an open-source EPUB reader and audiobook player for Android. Listen wi
     <td width="33%"><img src="docs/screenshots/35-audiobook-home.png" alt="Home with Continue and Listen buttons and the Audiobooks shelf"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Listen at your own pace.</sub></td>
-    <td align="center"><sub>Follow the narrator on the page.</sub></td>
-    <td align="center"><sub>Resume reading or listening from Home.</sub></td>
+    <td align="center"><sub>Listening.</sub></td>
+    <td align="center"><sub>Reading along.</sub></td>
+    <td align="center"><sub>Home, ready to read or listen.</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/01-library.png" alt="Library with book covers and reading progress"></td>
@@ -56,97 +56,44 @@ Liseur is an open-source EPUB reader and audiobook player for Android. Listen wi
     <td><img src="docs/screenshots/25-companion-profile.png" alt="Reading companion character profile with source passages"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Your library, sorted by recent reads.</sub></td>
-    <td align="center"><sub>Collapse the player for more room to read.</sub></td>
-    <td align="center"><sub>A character profile, with the passages it came from.</sub></td>
+    <td align="center"><sub>Your library.</sub></td>
+    <td align="center"><sub>The player tucked under the text.</sub></td>
+    <td align="center"><sub>A character profile from the companion.</sub></td>
   </tr>
 </table>
 
 <sub><a href="docs/SCREENSHOTS.md">More screenshots</a></sub>
 
-## Audiobooks
-
-Choose **Listen only** for the full-screen player or **Read along** to
-see the page. Tap the down arrow to keep a mini-player below the text.
-You can change playback speed, skip back 15 seconds or set the sleep timer
-to stop at the end of the chapter.
-
-If your EPUB 3 includes recorded narration (Media Overlays), open
-**Read aloud** and choose **Included in EPUB**. It works offline without
-an account. When the publisher times individual words, Liseur highlights
-the current word against a lighter sentence highlight. For sentence or
-paragraph timings, it highlights the whole passage. Long passages may
-span several pages between cues. For partially
-narrated books, playback skips unrecorded sections. You can choose
-text-to-speech separately.
-
-You can also pair an EPUB with an audiobook on [liseur-sync](https://github.com/chmouel/liseur-sync).
-Download the EPUB, open it and choose **Read aloud**. The audiobook appears
-above text-to-speech. Liseur streams the recording from your Sync library
-or Audiobookshelf. Tap **Listen** on Home to resume a paired audiobook.
-
-For offline listening, tap **Download** beside the audiobook in **Book
-details**. Wait for **On this device** before going offline. You can
-remove the recording later and keep the EPUB and your listening position.
-
-Generate a transcript on the Sync book page to
-follow the text and start playback from a selection. The current playback
-position is saved on this device.
-
-Tap the section or chapter in the player to jump. With a recording, tap
-**Chapter** under the slider to seek across the whole book. **Undo** takes
-you back after a jump. After a pause of at least a minute, playback backs
-up one sentence or five seconds unless you moved while paused.
-
-With a Companion service set up, tap **Recap** in the expanded player
-to pause and catch up on the current chapter. Pick **Long**, **Normal**
-or **Short** to send the text up to your listening position and get a
-recap of that length. Audiobooks need a timed transcript.
-For text-to-speech, the recap stops before the paragraph being read.
-
-Tap the bookmark in the player to save the spoken passage. Find it under
-**Bookmarks**, where you can also remove it. With an aligned audiobook,
-opening the bookmark seeks to its saved time if the same recording is
-active. Spoken bookmarks use Liseur’s bookmark list and liseur-sync.
-They are separate from page bookmarks and are not sent to BookOrbit.
-
 ## About Liseur
 
-Liseur renders EPUBs with open typefaces or the publisher's own, in light,
-dark or a warm low-light theme. Fonts, margins, spacing, brightness and
-scrolling are set per book or library-wide, and auto-scroll carries on across
-chapters.
+Pick your font, theme, margins and spacing, for one book or the whole
+library. Highlight, take notes and look up words without leaving the page,
+and footnotes open right where you are. When a book isn't in your language,
+translate a passage or the whole page.
 
-A footer shows the page and time left in the chapter. Highlights, margin notes,
-bookmarks and dictionary lookups are inline, book notes live in the notebook,
-and footnotes open over the page instead of at the back of the book. Translate a
-passage with Android's translator or a server you add, or the whole page
-sentence by sentence.
+Liseur is also an audiobook player. Some EPUBs come with the narration
+built in, and liseur-sync can pair a book with its audiobook. Listen with
+the screen off, or read along while the text lights up as it's spoken. The
+player has speed control and a sleep timer, can recap the chapter so far if
+you lost the thread, and lets you bookmark what was just said.
 
-Vocabulary Builder keeps words from the dictionary with the passage they came
-from and drills them offline with spaced repetition, and exports to Anki.
+Words you look up can go into a list with the sentence they came from, and
+Liseur quizzes you on them later or sends them to Anki. The reading
+companion answers questions like "who is this again?" using only what
+you've already read, so it won't spoil anything.
 
-The reading companion answers questions about characters and events from the
-passages before the selection.
-
-Books come from local folders, [calibre-web](https://github.com/janeczku/calibre-web),
+Your books can live on the phone, on [calibre-web](https://github.com/janeczku/calibre-web),
 [Komga](https://komga.org), [BookOrbit](https://bookorbit.app), [liseur-sync](https://chmouel.github.io/liseur-sync/)
-or any [OPDS](https://specs.opds.io/opds-1.2) catalog. Series stack with
-reading order, progress and missing volumes, and positions sync through those
-servers, most of them to the exact sentence. A custom connection can be a
-catalog, a sync server or both. An empty library offers four free catalogs
-(Project Gutenberg, textos.info, ManyBooks, Gallica), none of which need an
-account. Two home-screen widgets show the current cover or a grid of library
-covers.
+or any [OPDS](https://specs.opds.io/opds-1.2) catalog, and your place
+follows you between devices. Starting from nothing? Liseur points you to
+free catalogs like Project Gutenberg. The [Google Play](https://play.google.com/store/apps/details?id=com.chmouel.liseur)
+build can also sync through Google Drive and log your reading on
+[Hardcover](https://hardcover.app/).
 
-On the [Google Play](https://play.google.com/store/apps/details?id=com.chmouel.liseur) build, 
-Google Drive or [Hardcover](https://hardcover.app/) can be used for your book server. allows you to sync your book positions your epubs catalogs 
-your reading progress, notes etc. 
-
-Liseur has no ads and no accounts. Only the Google Play build includes
-automatic usage and JVM crash reporting. Turn it off in Settings > Advanced.
-The [privacy policy](https://chmouel.github.io/liseur/PRIVACY) explains what
-reports contain and which services the app contacts.
+No ads and no accounts. The Google Play build sends usage and crash reports
+unless you turn them off in Settings; the F-Droid and GitHub builds only
+send a crash report when you ask them to. The
+[privacy policy](https://chmouel.github.io/liseur/PRIVACY) has the details.
 
 ## Related Projects
 
