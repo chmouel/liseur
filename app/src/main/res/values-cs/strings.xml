@@ -139,6 +139,7 @@
     <string name="welcome_try_audiobook">Vyzkoušet audioknihu</string>
     <string name="welcome_try_audiobook_hint">Vyber jazyk, pak poslouchej nebo čti s textem.</string>
     <string name="sample_included">V aplikaci</string>
+    <string name="sample_public_domain">Volné dílo</string>
     <string name="sample_details">%1$s · %2$s · %3$s</string>
     <string name="sample_failed">Ukázku se nepodařilo získat.</string>
     <string name="sample_wifi_only">Pro stažení se připoj k Wi-Fi nebo povol mobilní data.</string>

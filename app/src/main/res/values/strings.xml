@@ -136,6 +136,7 @@
     <string name="welcome_try_audiobook">Try an audiobook</string>
     <string name="welcome_try_audiobook_hint">Pick a language, then listen or read along.</string>
     <string name="sample_included">Included</string>
+    <string name="sample_public_domain">Public domain</string>
     <string name="sample_details">%1$s · %2$s · %3$s</string>
     <string name="sample_failed">Could not get the sample.</string>
     <string name="sample_wifi_only">Connect to Wi-Fi to download this, or allow mobile data for downloads.</string>

@@ -137,6 +137,7 @@
     <string name="welcome_try_audiobook">Открыть аудиокнигу</string>
     <string name="welcome_try_audiobook_hint">Выберите язык, затем слушайте или читайте вместе с текстом.</string>
     <string name="sample_included">Входит в приложение</string>
+    <string name="sample_public_domain">Общественное достояние</string>
     <string name="sample_details">%1$s · %2$s · %3$s</string>
     <string name="sample_failed">Не удалось получить образец.</string>
     <string name="sample_wifi_only">Подключитесь к Wi-Fi, чтобы скачать, или разрешите мобильные данные.</string>

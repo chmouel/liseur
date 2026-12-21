@@ -294,6 +294,7 @@
     <string name="welcome_try_audiobook">试用有声书</string>
     <string name="welcome_try_audiobook_hint">选择语言，然后收听或跟读。</string>
     <string name="sample_included">已内置</string>
+    <string name="sample_public_domain">公有领域</string>
     <string name="sample_details">%1$s · %2$s · %3$s</string>
     <string name="sample_failed">无法获取样本。</string>
     <string name="sample_wifi_only">请连接 Wi-Fi 后下载，或允许使用移动数据。</string>
