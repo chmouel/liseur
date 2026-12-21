@@ -205,7 +205,7 @@ in several languages. Some ebooks are inside the app and open without any reques
 The others are downloaded only when you tap Download: ebooks from
 [Project Gutenberg](https://www.gutenberg.org) (`www.gutenberg.org`), and audiobooks
 (EPUBs with built-in narration) from [ReadBeyond](https://www.readbeyond.it/ebooks.html)
-(`www.readbeyond.it`) or from the Readium samples on GitHub (`github.com`, which
+(`www.readbeyond.it`) or from the IDPF EPUB 3 samples on GitHub (`github.com`, which
 redirects to GitHub's own download hosts). Each is one ordinary HTTPS download.
 Those sites see your address and which file you asked for, like any other visitor,
 and Liseur adds nothing else: no account, no identifier, nothing about your

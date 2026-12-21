@@ -1916,6 +1916,7 @@ private fun LibraryRoute(
     val sampleEntries by viewModel.sampleCatalog.collectAsStateWithLifecycle()
     val sampleProgress by viewModel.sampleProgress.collectAsStateWithLifecycle()
     val sampleFailed by viewModel.sampleFailed.collectAsStateWithLifecycle()
+    val sampleOpened by viewModel.sampleOpened.collectAsStateWithLifecycle()
     var editingVocabularyId by rememberSaveable { mutableStateOf<Long?>(null) }
     editingVocabularyId?.let { id ->
         VocabularyWordEditor(context.container.vocabulary, id) { editingVocabularyId = null }
@@ -2009,7 +2010,14 @@ private fun LibraryRoute(
         onOpenSyncSettings = onOpenSyncSettings,
         onBrowseLibraries = onBrowseLibraries,
         onStartWithFreeBooks = onStartWithFreeBooks,
-        samples = SamplePicker(sampleEntries, sampleProgress, sampleFailed, viewModel::openSample, viewModel::cancelSample),
+        samples = SamplePicker(
+            sampleEntries,
+            sampleProgress,
+            sampleFailed,
+            viewModel::openSample,
+            viewModel::cancelSample,
+            sampleOpened,
+        ),
         onRestoreBackup = onRestoreBackup,
         onDownload = viewModel::download,
         onCancelDownload = viewModel::cancelDownload,

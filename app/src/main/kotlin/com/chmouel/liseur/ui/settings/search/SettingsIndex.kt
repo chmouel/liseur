@@ -91,10 +91,6 @@ object SettingsEntries {
         "server_account", Route.Settings, R.string.server_account, R.string.settings_account_search_summary,
         R.string.settings_library,
     )
-    val MobileDownloads = entry(
-        "mobile_downloads", Route.Settings, R.string.mobile_downloads, R.string.mobile_downloads_detail,
-        R.string.settings_advanced,
-    )
     val Translation = entry(
         "translation", Route.Settings, R.string.translation_settings_title, section = R.string.settings_intelligence,
     )
@@ -110,6 +106,9 @@ object SettingsEntries {
         shown = { it.dynamicColorAvailable },
     )
     val AppLanguage = advanced("app_language", Route.Settings, R.string.app_language)
+    val MobileDownloads = advanced(
+        "mobile_downloads", Route.Settings, R.string.mobile_downloads, R.string.mobile_downloads_detail,
+    )
     val HiddenBooks = advanced(
         "hidden_books", Route.Settings, R.string.hidden_books, R.string.hidden_books_summary,
     )

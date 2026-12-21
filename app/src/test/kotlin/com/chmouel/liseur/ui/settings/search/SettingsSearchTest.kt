@@ -1,5 +1,6 @@
 package com.chmouel.liseur.ui.settings.search
 
+import com.chmouel.liseur.R
 import com.chmouel.liseur.ui.navigation.Route
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -117,5 +118,31 @@ class SettingsSearchTest {
         assertEquals("Book server", names[Route.ServerAccount.settingsTitle])
         assertEquals("Google Drive", names[Route.GoogleDrive.settingsTitle])
         assertEquals("Hardcover", names[Route.Hardcover.settingsTitle])
+    }
+
+    @Test
+    fun mobileDownloadsExpandsSettingsAdvancedInPageOrder() {
+        assertEquals(Route.Settings, SettingsEntries.MobileDownloads.page)
+        assertEquals(R.string.settings_advanced, SettingsEntries.MobileDownloads.section)
+        assertTrue(SettingsEntries.MobileDownloads.advanced)
+
+        val settingsAdvanced = SettingsEntries.all()
+            .filter { it.page == Route.Settings && it.advanced }
+            .map { it.key }
+        assertEquals(
+            listOf(
+                SettingsEntries.DynamicColor.key,
+                SettingsEntries.AppLanguage.key,
+                SettingsEntries.MobileDownloads.key,
+                SettingsEntries.HiddenBooks.key,
+                SettingsEntries.Backup.key,
+            ),
+            settingsAdvanced,
+        )
+
+        val missingAdvancedFlag = SettingsEntries.all()
+            .filter { it.section == R.string.settings_advanced && !it.advanced }
+            .map { it.key }
+        assertEquals(emptyList<String>(), missingAdvancedFlag)
     }
 }
