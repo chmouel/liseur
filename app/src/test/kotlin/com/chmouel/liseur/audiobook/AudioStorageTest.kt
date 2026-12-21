@@ -32,7 +32,7 @@ class AudioStorageTest {
         )
 
     private fun embedded(edition: String): Recording {
-        val key = overlayKey("book", edition, emptyList())
+        val key = overlayKey("book", edition, overlayDigest(emptyList()))
         return Recording("Book", "EPUB", AudioTracks(listOf(0L), 300000L), emptyList(),
             key, key, true, load = { Timeline(emptyList()) }, media = { emptyList() },
             valid = flowOf(true), revalidate = { true },

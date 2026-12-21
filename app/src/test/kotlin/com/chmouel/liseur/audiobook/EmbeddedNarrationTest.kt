@@ -1,6 +1,7 @@
 package com.chmouel.liseur.audiobook
 
 import com.chmouel.liseur.data.db.Book
+import java.security.MessageDigest
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -11,7 +12,23 @@ class EmbeddedNarrationTest {
         val book = Book(1, "file:///test.epub", "Book", null, null, null, 0, null)
         assertEquals(book.audioEdition(), book.copy(sizeBytes = 10, linkGeneration = 2).audioEdition())
         assertNotEquals(book.audioEdition(), book.copy(fileModifiedAt = 3).audioEdition())
-        assertNotEquals(overlayKey(book.url, "a", emptyList()), overlayKey(book.url, "b", emptyList()))
+        assertNotEquals(overlayKey(book.url, "a", ""), overlayKey(book.url, "b", ""))
+    }
+
+    @Test fun batchedDigestHashesEveryFieldInOrder() {
+        val cues = List(5_000) { i ->
+            val target = if (i % 9 == 0) null else OverlayTarget("text/$i.html", if (i == 7) "x".repeat(70_000) else "w$i")
+            OverlayCue(i, target, OverlayClip("audio/$i.mp3", i * 10L, i * 10L + 5), 0, 0)
+        }
+        val expected = MessageDigest.getInstance("SHA-256")
+        for (cue in cues) {
+            for (field in listOf(cue.clip.path, "${cue.clip.fromUs}", "${cue.clip.untilUs}",
+                cue.target?.path.orEmpty(), cue.target?.fragment.orEmpty())) {
+                expected.update(field.toByteArray())
+                expected.update(0)
+            }
+        }
+        assertEquals(expected.digest().toHexString(), overlayDigest(cues))
     }
 
     @Test fun anEditionCompilesOnceUntilAnotherReplacesIt() = runBlocking {
