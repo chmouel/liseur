@@ -8,7 +8,7 @@ import org.junit.Test
 
 class ListeningPresentationTest {
     @Test
-    fun `collapse keeps read along following and restores either presentation`() = runTest {
+    fun `collapse from full returns read-along sessions to mini following text and expands to expanded`() = runTest {
         val player = ListeningPlayerState()
         val reading = player.presentation
         player.collapse()
@@ -23,43 +23,62 @@ class ListeningPresentationTest {
             captures++
         }
         player.presentation = player.presentation.copy(wholeBook = true)
-        val listening = player.presentation
-        assertTrue(listening.fullScreen)
+        assertTrue(player.presentation.fullScreen)
         player.collapse()
+        assertFalse(player.presentation.fullScreen)
+        assertTrue(player.presentation.collapsed)
+        assertTrue(player.presentation.followsText)
+        player.expand { error("Expanding to the middle player keeps the page") }
+        assertEquals(1, captures)
+        assertEquals(reading.copy(wholeBook = true), player.presentation)
+        assertEquals(PlayerSize.EXPANDED, player.presentation.size)
+        assertTrue(player.presentation.followsText)
+    }
+
+    @Test
+    fun `forced listen-only keeps listen only across collapse and expands back to full screen`() = runTest {
+        var captures = 0
+        val player = ListeningPlayerState(
+            initial = ListeningPresentation(listenOnly = true, collapsed = false),
+            forceListenOnly = { true },
+        )
+        assertTrue(player.presentation.fullScreen)
+        player.presentation = player.presentation.copy(wholeBook = true)
+        val listening = player.presentation
+        player.collapse()
+        assertTrue(player.presentation.collapsed)
         assertFalse(player.presentation.fullScreen)
         assertFalse(player.presentation.followsText)
         player.expand {
             assertTrue(player.presentation.collapsed)
             captures++
         }
-        assertEquals(2, captures)
+        assertEquals(1, captures)
         assertEquals(listening, player.presentation)
+        assertTrue(player.presentation.fullScreen)
         player.expand(listenOnly = false) { error("No page to capture") }
-        assertTrue(player.presentation.followsText)
+        assertFalse(player.presentation.fullScreen)
+        player.collapse()
+        assertFalse(player.presentation.followsText)
+        player.expand { captures++ }
+        assertEquals(2, captures)
+        assertTrue(player.presentation.fullScreen)
     }
 
     @Test
-    fun `listen only opens full screen when playing and leaves the reader visible on paused restore`() = runTest {
-        assertTrue(ListeningPlayerState(ListeningPresentation(listenOnly = true, collapsed = false)).presentation.fullScreen)
-        val restored = ListeningPlayerState(ListeningPresentation(listenOnly = true, collapsed = true))
-        assertTrue(restored.presentation.collapsed)
-        assertFalse(restored.presentation.fullScreen)
-        restored.expand {}
-        assertTrue(restored.presentation.fullScreen)
-        restored.expand(listenOnly = false) {}
-        assertFalse(restored.presentation.fullScreen)
-    }
-
-    @Test
-    fun `a remembered size opens a playing session in it and a paused one as a read along mini player`() {
+    fun `a remembered size opens in that size and listen-only forces listen only`() {
         for (size in PlayerSize.entries) {
-            assertEquals(size, size.opening(play = true).size)
-            val paused = size.opening(play = false)
-            assertTrue(paused.collapsed)
-            assertTrue(paused.followsText)
+            assertEquals(size, size.opening().size)
         }
-        assertTrue(PlayerSize.EXPANDED.opening(play = true, listenOnly = true).fullScreen)
-        val mini = PlayerSize.MINI.opening(play = true, listenOnly = true)
+        assertTrue(PlayerSize.MINI.opening().collapsed)
+        assertTrue(PlayerSize.MINI.opening().followsText)
+        assertFalse(PlayerSize.EXPANDED.opening().collapsed)
+        assertTrue(PlayerSize.EXPANDED.opening().followsText)
+        assertTrue(PlayerSize.FULL.opening().fullScreen)
+
+        assertTrue(PlayerSize.EXPANDED.opening(listenOnly = true).fullScreen)
+        assertTrue(PlayerSize.FULL.opening(listenOnly = true).fullScreen)
+        val mini = PlayerSize.MINI.opening(listenOnly = true)
         assertTrue(mini.collapsed)
         assertFalse(mini.followsText)
     }
@@ -76,7 +95,7 @@ class ListeningPresentationTest {
         player.expand(listenOnly = true) {}
         player.collapse()
         player.expand {}
-        assertEquals(listOf(PlayerSize.EXPANDED, PlayerSize.FULL, PlayerSize.MINI, PlayerSize.FULL), sizes)
+        assertEquals(listOf(PlayerSize.EXPANDED, PlayerSize.FULL, PlayerSize.MINI, PlayerSize.EXPANDED), sizes)
     }
 
     @Test

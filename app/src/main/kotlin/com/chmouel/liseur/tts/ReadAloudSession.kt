@@ -118,7 +118,7 @@ internal class ReadAloudSession(
     onResized: (PlayerSize) -> Unit = {},
     private val contextConfiguration: () -> SpeechContext.Configuration = { SpeechContext.Configuration.OFF },
 ) : NarrationSession {
-    val player = ListeningPlayerState(presentation, onResized)
+    val player = ListeningPlayerState(presentation, onResized = onResized)
     override val players get() = playback.navigator.map { it?.asMedia3Player() }
     override fun stopAtChapterEnd(enabled: Boolean) = playback.stopAtChapterEnd(enabled)
 

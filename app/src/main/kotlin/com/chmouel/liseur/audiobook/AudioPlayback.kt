@@ -17,7 +17,7 @@ class AudioStart(
 ) {
     var timeline = timeline
         internal set
-    val presentation = size.opening(play, listenOnly = timeline.passages.isEmpty())
+    val presentation = size.opening(listenOnly = timeline.passages.isEmpty())
 }
 
 class AudioPlayback(
@@ -78,7 +78,10 @@ class AudioPlayback(
 
     // Belongs to the live recording, including when its reader is recreated
     // Without a transcript it can only be full page, which says nothing about the size the listener wants.
-    val player = ListeningPlayerState(start.presentation) { if (start.timeline.passages.isNotEmpty()) onResized(it) }
+    val player = ListeningPlayerState(
+        initial = start.presentation,
+        forceListenOnly = { start.timeline.passages.isEmpty() },
+    ) { if (start.timeline.passages.isNotEmpty()) onResized(it) }
 
     // The same snapshot may have opened without its transcript after a failed download.
     fun canReuse(start: AudioStart): Boolean =

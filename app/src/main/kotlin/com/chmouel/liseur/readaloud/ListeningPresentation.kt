@@ -56,27 +56,26 @@ val ListeningPresentation.size: PlayerSize
     }
 
 /**
- * How a session opens in this size. A paused one stays a read-along mini
- * player whatever the size; [listenOnly] forces listen only, as a
- * recording without a transcript does.
+ * How a session opens in this size, playing or paused. [listenOnly] forces
+ * listen only, as a recording without a transcript does.
  */
-fun PlayerSize.opening(play: Boolean, listenOnly: Boolean = false): ListeningPresentation =
-    if (!play) ListeningPresentation(listenOnly = listenOnly, collapsed = true)
-    else ListeningPresentation(listenOnly = listenOnly || this == PlayerSize.FULL, collapsed = this == PlayerSize.MINI)
+fun PlayerSize.opening(listenOnly: Boolean = false): ListeningPresentation =
+    ListeningPresentation(listenOnly = listenOnly || this == PlayerSize.FULL, collapsed = this == PlayerSize.MINI)
 
 /** [onResized] hears the listener's own collapse and expand, never a size set by code. */
 class ListeningPlayerState(
     initial: ListeningPresentation = ListeningPresentation(),
+    private val forceListenOnly: () -> Boolean = { false },
     private val onResized: (PlayerSize) -> Unit = {},
 ) {
     var presentation by mutableStateOf(initial)
 
     fun collapse() {
-        presentation = presentation.copy(collapsed = true)
+        presentation = presentation.copy(collapsed = true, listenOnly = forceListenOnly())
         onResized(PlayerSize.MINI)
     }
 
-    suspend fun expand(listenOnly: Boolean = presentation.listenOnly, settlePlace: suspend () -> Unit) {
+    suspend fun expand(listenOnly: Boolean = forceListenOnly(), settlePlace: suspend () -> Unit) {
         // Entering Listen only disposes the navigator and its pending scroll capture
         if (listenOnly) settlePlace()
         presentation = presentation.copy(listenOnly = listenOnly, collapsed = false)
