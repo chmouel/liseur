@@ -13,7 +13,7 @@ internal object ReadAloudSpeed {
     const val SLIDER_STEPS = MAX_UNITS - MIN_UNITS - 1
 
     val PRESETS = listOf(0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f)
-    val AUDIOBOOK_PRESETS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
+    val SHEET_PRESETS = listOf(0.75f, 1f, 1.25f, 1.5f, 2f)
 
     /** Round once to integer twentieths so repeated adjustments never drift. */
     fun of(stored: Float): Float = adjust(stored, 0)

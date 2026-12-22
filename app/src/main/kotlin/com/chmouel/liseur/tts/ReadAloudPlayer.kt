@@ -743,19 +743,7 @@ internal fun SpeedButton(feature: SpeechReadAloud, audio: AudioPlayback?) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (audio != null) {
-            if (open) AudiobookSpeedSheet(speed, feature::setSpeed, onDismiss = { open = false })
-        } else DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            ReadAloudSpeed.PRESETS.forEach { step ->
-                MenuItem(
-                    stringResource(R.string.read_aloud_speed_value, ReadAloudSpeed.number(step, locale, preset = true)),
-                    step == speed,
-                ) {
-                    open = false
-                    feature.setSpeed(step)
-                }
-            }
-        }
+        if (open) ReadAloudSpeedSheet(speed, description, feature::setSpeed, onDismiss = { open = false })
     }
 }
 
