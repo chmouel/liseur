@@ -52,13 +52,13 @@ import com.chmouel.liseur.ui.windowWidth
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AudiobookSpeedSheet(
+internal fun ReadAloudSpeedSheet(
     speed: Float,
+    title: String,
     onSpeedChange: (Float) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
-    val title = stringResource(R.string.audiobook_speed)
     val value = stringResource(R.string.read_aloud_speed_value, ReadAloudSpeed.number(speed, locale))
     LiseurModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -119,7 +119,7 @@ internal fun AudiobookSpeedSheet(
                     Icon(Icons.Filled.Add, stringResource(R.string.audiobook_speed_increase))
                 }
             }
-            val presets = ReadAloudSpeed.AUDIOBOOK_PRESETS
+            val presets = ReadAloudSpeed.SHEET_PRESETS
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 // Keep all five in view until the longest label needs more room.
                 val segmentWidth = with(LocalDensity.current) { (32.sp.toDp() + 8.dp).coerceAtLeast(48.dp) }
