@@ -72,6 +72,8 @@ import com.chmouel.liseur.audiobook.AudioWord
 import com.chmouel.liseur.audiobook.NarrationOptions
 import com.chmouel.liseur.audiobook.OverlayState
 import com.chmouel.liseur.audiobook.Timeline
+import com.chmouel.liseur.audiobook.syncedTime
+import com.chmouel.liseur.readaloud.size
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.reader.chrome.visibleWebView
@@ -82,7 +84,9 @@ import com.chmouel.liseur.ui.contentWidthCap
 import com.chmouel.liseur.ui.windowWidth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -317,6 +321,41 @@ private class NarrationRequest(
     var picked by mutableStateOf<String?>(null)
 }
 
+internal class SyncedAudioOpening(
+    target: Locator,
+    private val live: AudioPlayback?,
+    private val readerMoves: Int,
+) {
+    var target by mutableStateOf(target)
+
+    fun accepts(playback: AudioPlayback?, moves: Int): Boolean = moves == readerMoves && playback === live
+}
+
+@Composable
+internal fun rememberSyncedAudioOpening(target: Locator?, live: AudioPlayback?, readerMoves: Int) =
+    remember { mutableStateOf(target?.let { SyncedAudioOpening(it, live, readerMoves) }) }
+
+internal class OpeningAudio(
+    val start: AudioStart,
+    val stillValid: () -> Boolean = { true },
+)
+
+internal suspend fun AudioStart.resolveOpening(
+    requested: ListeningRequest.Audiobook?,
+    alignOpening: suspend (AudioStart) -> OpeningAudio?,
+): OpeningAudio? {
+    // An explicitly selected recording without a transcript can only resume by time.
+    if (requested?.downloadKey == recording.downloadKey && timeline.passages.isEmpty()) return OpeningAudio(this)
+    return alignOpening(this)
+}
+
+internal fun AudioStart.alignedTo(page: AudioViewport): AudioStart? {
+    val first = if (timeline.embedded) page.rawFirst else page.first
+    val last = if (timeline.embedded) page.rawLast else page.last
+    val time = timeline.syncedTime(page.href, first, last, first == -1 && last == -1) ?: return null
+    return AudioStart(recording, timeline, time, play, presentation.size)
+}
+
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun audiobookAction(
@@ -324,6 +363,8 @@ internal fun audiobookAction(
     document: AudioDocument?,
     enabled: Boolean,
     gated: () -> Boolean,
+    openingReady: Boolean,
+    alignOpening: suspend (AudioStart) -> OpeningAudio?,
     translationResolved: State<Boolean>,
     settlePlace: suspend () -> Unit,
     onSpeak: suspend () -> Unit,
@@ -387,7 +428,7 @@ internal fun audiobookAction(
             }
         }
     }
-    if (!restoreTried && ready && !discovery.pending && !askIntro) {
+    if (openingReady && !restoreTried && ready && !discovery.pending && !askIntro) {
         LaunchedEffect(reading, document, recordings, translationResolved.value, lifecycle, introChoice) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 if (restoreTried) return@repeatOnLifecycle
@@ -441,12 +482,15 @@ internal fun audiobookAction(
                         if (choice == NarrationIntro.READ_ALONG) R.string.audiobook_no_map else R.string.audiobook_unavailable
                     } else {
                         if (start.presentation.fullScreen) settlePlace()
+                        // Full-screen playback disposes the navigator, so resolve the page before starting.
+                        val aligned = start.resolveOpening(requested, alignOpening)
                         val rec = start.recording
                         val time = reading.openingTime(rec, requested) ?: 0L.takeIf { listening }
-                        if (start.time == time && rec.valid.first() && !restoreTried &&
-                            reading.feature.session.value?.bookId == session?.bookId && reading.feature.starting.value == null
+                        if (aligned != null && start.time == time && rec.valid.first() && aligned.stillValid() &&
+                            !restoreTried && reading.feature.session.value?.bookId == session?.bookId &&
+                            reading.feature.starting.value == null
                         ) {
-                            reading.startRecording(start)
+                            reading.startRecording(aligned.start)
                             restoreTried = true
                             return@repeatOnLifecycle
                         }
@@ -736,4 +780,77 @@ private fun NarrationIntroSheet(canReadAlong: Boolean, onChoose: (NarrationIntro
             }
         }
     }
+}
+
+// A drag while listening detaches follow without advancing the navigation generation.
+internal fun IssuedMoves.syncedLocator(lastDragAt: () -> Long, locator: () -> Locator?): () -> Locator? {
+    val issued = generation()
+    val drag = lastDragAt()
+    return { if (generation() == issued && lastDragAt() == drag) locator() else null }
+}
+
+// The visible document and Readium's locator can reach a destination in either order.
+internal suspend fun awaitSyncedLocator(
+    target: Locator,
+    currentLocator: () -> Locator?,
+    showsTarget: suspend () -> Boolean,
+): Locator? = withTimeoutOrNull(IssuedMoves.SETTLE_TIMEOUT_MS) {
+    var landed: Locator? = null
+    while (landed == null) {
+        val native = currentLocator() ?: return@withTimeoutOrNull null
+        if (ResourceAddress.shows(native.href.toString(), target.href.toString()) &&
+            showsTarget() && currentLocator() == native
+        ) {
+            landed = native
+        } else {
+            delay(75L)
+        }
+    }
+    landed
+}
+
+internal suspend fun syncedViewport(
+    target: Locator,
+    current: () -> Locator?,
+    pageTranslated: () -> Boolean,
+    showsTarget: suspend () -> Boolean,
+    measure: suspend () -> AudioViewport?,
+): AudioViewport? {
+    var native = awaitSyncedLocator(target, current, showsTarget) ?: return null
+
+    var misses = 0
+    var changes = 0
+    while (misses < 4) {
+        // A debounced locator invalidates the measurement without spending a viewport retry.
+        if (current() != native) {
+            if (++changes > 3) return null
+            native = awaitSyncedLocator(target, current, showsTarget) ?: return null
+        }
+        val viewport = if (pageTranslated()) null else measure()
+        currentCoroutineContext().ensureActive()
+        if (current() != native) continue
+        if (pageTranslated()) return null
+        if (viewport != null) return viewport
+        if (++misses < 4) delay(200L)
+    }
+    if (current() != native) return null
+    return if (!ExactLocatorAnchor.isExact(target) && target.locations.progression == 0.0 && native.locations.progression == 0.0) {
+        AudioViewport(native.href.toString(), -1, -1)
+    } else null
+}
+
+internal suspend fun AudioPlayback.followSyncedViewport(
+    target: Locator,
+    currentLocator: () -> Locator?,
+    pageTranslated: () -> Boolean,
+    currentAudio: () -> AudioPlayback?,
+    showsTarget: suspend () -> Boolean,
+    measure: suspend () -> AudioViewport?,
+) {
+    val revision = pausedMoveRevision
+    fun current() = currentLocator()?.takeIf { pausedMoveRevision == revision && currentAudio() === this }
+    val page = syncedViewport(target, ::current, pageTranslated, showsTarget, measure)
+    if (current() == null) return
+    if (page == null) clearPausedTarget()
+    else followSyncedPage(page.href, page.first, page.last, page.rawFirst, page.rawLast)
 }

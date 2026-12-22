@@ -2,6 +2,11 @@ package com.chmouel.liseur.reader
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.chmouel.liseur.audiobook.AudioStorage
+import com.chmouel.liseur.data.db.LiseurDatabase
+import com.chmouel.liseur.data.db.recordLocal
 import com.chmouel.liseur.audiobook.AudioPassage
 import com.chmouel.liseur.audiobook.AudioStart
 import com.chmouel.liseur.audiobook.AudioPlayback
@@ -10,6 +15,7 @@ import com.chmouel.liseur.audiobook.Timeline
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.readaloud.ListeningPlayerState
 import com.chmouel.liseur.readaloud.ListeningPresentation
+import com.chmouel.liseur.readaloud.PlayerSize
 import com.chmouel.liseur.readaloud.ReadAloudFeature
 import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.readaloud.spokenBookmark
@@ -439,6 +445,335 @@ class ReaderReadAloudTest {
         revalidate = { true },
     )
 
+    private val chapterStart = Locator(
+        href = Url("chapter.xhtml")!!,
+        mediaType = MediaType.XHTML,
+        locations = Locator.Locations(progression = 0.0),
+    )
+
+    private fun syncedStart(): AudioStart {
+        val cue = AudioPassage("chapter.xhtml", "Text", 10, 14, 20_000, 30_000, 0.1)
+        val timeline = Timeline.overlay(listOf(cue), listOf("chapter.xhtml"))
+        return AudioStart(recording(), timeline, 0L, play = false)
+    }
+
+    private fun syncedPlayback(start: AudioStart = syncedStart(), seek: (Long) -> Unit): AudioPlayback {
+        return AudioPlayback(
+            start,
+            MutableStateFlow(0L), MutableStateFlow(null), MutableStateFlow(null),
+            MutableStateFlow(0L), seek, {},
+        )
+    }
+
+    @Test
+    fun `a cold pull restores the previously active recording and seeks to the adopted page only`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val storage = AudioStorage(context)
+        val active = recording("recording-1") { syncedStart().timeline }
+        val destination = chapterStart.copy(locations = Locator.Locations(progression = 0.6))
+        val db = Room.inMemoryDatabaseBuilder(context, LiseurDatabase::class.java).build()
+        try {
+            val dao = db.readingProgressDao()
+            suspend fun turn(at: Double, time: Long) = dao.recordLocal(
+                "book", chapterStart.toJSON().toString(), at, readingSpeed = null, status = "Reading", updatedAt = time,
+            )
+            turn(0.0, 1000L)
+            val before = requireNotNull(dao.get("book"))
+            storage.save(active, 1000L, before.positionRevision, null, "book")
+            assertTrue(dao.applyPull("book", before.localRevision, 0.6, "Reading", "account", 1500L, 2000L,
+                destination.toJSON().toString()))
+            val after = requireNotNull(dao.get("book"))
+            val pull = requireNotNull(after.openingAudioPull(before, adoptedConflict = false))
+            assertEquals(null, storage.restore(active, after.positionRevision))
+            val reading = ReaderReadAloud(
+                ReadAloudFeature.None, "book", start = { _, _ -> }, awaitingCapture = { null },
+                restoreTime = { storage.restore(it, dao.get("book")?.positionRevision, pull) },
+            )
+            val start = requireNotNull(reading.openingAudio(listOf(recording("other"), active), null))
+            assertSame(active, start.recording)
+            val full = AudioStart(active, start.timeline, start.time, play = true, size = PlayerSize.FULL)
+            val page = requireNotNull(syncedViewport(destination, { destination }, { false }, { true }) {
+                AudioViewport("chapter.xhtml", 10, 20)
+            })
+            val aligned = requireNotNull(full.alignedTo(page))
+            assertTrue(aligned.presentation.fullScreen && aligned.play)
+            assertEquals(20_000L, aligned.time)
+            assertEquals(null, full.alignedTo(AudioViewport("chapter.xhtml", 1, 4)))
+            turn(0.2, 3000L)
+            assertEquals(null, reading.openingAudio(listOf(active), null))
+            assertEquals(null, dao.get("book")?.openingAudioPull(after, adoptedConflict = false))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `remote pull provenance survives multiple pulls, acks, and BookOrbit adoption, and clears on local turns`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val storage = AudioStorage(context)
+        val active = recording("recording-bg") { syncedStart().timeline }
+        val first = chapterStart.copy(locations = Locator.Locations(progression = 0.4))
+        val second = chapterStart.copy(locations = Locator.Locations(progression = 0.6))
+        val third = chapterStart.copy(locations = Locator.Locations(progression = 0.8))
+        val db = Room.inMemoryDatabaseBuilder(context, LiseurDatabase::class.java).build()
+        try {
+            val dao = db.readingProgressDao()
+            dao.remotePullObserver = object : com.chmouel.liseur.data.db.ReadingProgressDao.RemotePullObserver {
+                override fun onRemotePull(bookUrl: String, beforeRevision: Long?, adoptedRevision: Long) {
+                    storage.recordRemotePull(bookUrl, beforeRevision, adoptedRevision)
+                }
+
+                override fun onLocalMove(bookUrl: String) {
+                    storage.clearRemotePull(bookUrl)
+                }
+            }
+            suspend fun turn(at: Double, time: Long) = dao.recordLocal(
+                "book-bg", chapterStart.toJSON().toString(), at, readingSpeed = null, status = "Reading", updatedAt = time,
+            )
+            turn(0.0, 1000L)
+            val before = requireNotNull(dao.get("book-bg"))
+            storage.save(active, 1000L, before.positionRevision, null, "book-bg")
+            assertEquals(null, storage.pendingRemotePull("book-bg", before.positionRevision))
+
+            // Two consecutive remote pulls followed by an ack keep the original checkpoint baseline.
+            assertTrue(dao.applyPull("book-bg", before.localRevision, 0.4, "Reading", "account", 1500L, 2000L,
+                first.toJSON().toString()))
+            val mid = requireNotNull(dao.get("book-bg"))
+            assertTrue(dao.applyPeerPull("book-bg", mid.localRevision, 0.6, "Reading", 2500L,
+                second.toJSON().toString(), remoteUpdatedAt = 2400L))
+            val pulled = requireNotNull(dao.get("book-bg"))
+            dao.ackPush("book-bg", pulled.localRevision, 0.6, "Reading", "account", 2600L, second.toJSON().toString())
+            val acked = requireNotNull(dao.get("book-bg"))
+            val pull = requireNotNull(storage.pendingRemotePull("book-bg", acked.positionRevision))
+            assertEquals(before.positionRevision, pull.before)
+            assertEquals(acked.positionRevision, pull.adopted)
+            assertEquals(1000L, storage.restore(active, acked.positionRevision, pull))
+            // Provenance survives until the checkpoint is rewritten at the adopted revision.
+            assertEquals(pull, storage.pendingRemotePull("book-bg", acked.positionRevision))
+
+            // BookOrbit adoption records provenance even though it does not set syncedAt.
+            storage.save(active, 2000L, acked.positionRevision, null, "book-bg")
+            assertEquals(null, storage.pendingRemotePull("book-bg", acked.positionRevision))
+            assertEquals(
+                1,
+                dao.adoptBookOrbitPosition(
+                    "book-bg", acked.positionRevision, acked.locatorJson,
+                    third.toJSON().toString(), 0.8, 3000L,
+                ),
+            )
+            val bookOrbit = requireNotNull(dao.get("book-bg"))
+            val boPull = requireNotNull(storage.pendingRemotePull("book-bg", bookOrbit.positionRevision))
+            assertEquals(2000L, storage.restore(active, bookOrbit.positionRevision, boPull))
+
+            // An intervening local turn invalidates the checkpoint before a later background pull.
+            storage.save(active, 3000L, bookOrbit.positionRevision, null, "book-bg")
+            turn(0.85, 3500L)
+            val localTurn = requireNotNull(dao.get("book-bg"))
+            assertEquals(null, storage.pendingRemotePull("book-bg", localTurn.positionRevision))
+            assertTrue(dao.applyPull("book-bg", localTurn.localRevision, 0.9, "Reading", "account", 3800L, 4000L,
+                third.toJSON().toString()))
+            val laterPulled = requireNotNull(dao.get("book-bg"))
+            val laterPull = requireNotNull(storage.pendingRemotePull("book-bg", laterPulled.positionRevision))
+            assertEquals(null, storage.restore(active, laterPulled.positionRevision, laterPull))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `a superseded BookOrbit move reports failure even while the old passage is visible`() = runTest {
+        val move = ReaderViewModel.PositionMove.BookOrbitCatchUp(chapterStart)
+        val moves = IssuedMoves()
+        val generation = moves.issue()
+        moves.issue()
+        assertFalse(move.reportArrival(true) { moves.generation() == generation })
+        assertFalse(move.arrival.await())
+    }
+
+    @Test
+    fun `BookOrbit verification waits for adoption before allowing audio to follow`() = runTest {
+        val move = ReaderViewModel.PositionMove.BookOrbitCatchUp(chapterStart)
+        assertEquals(NavigatorPositionEvent.BOOKORBIT_RELOCATION, move.event)
+        val follow = async { move.reportArrival(verified = true) { true } }
+        assertTrue(move.arrival.await())
+        assertFalse(follow.isCompleted)
+        move.adopted.complete(true)
+        assertTrue(follow.await())
+
+        val rejected = ReaderViewModel.PositionMove.BookOrbitCatchUp(chapterStart)
+        rejected.adopted.complete(false)
+        assertFalse(rejected.reportArrival(verified = true) { true })
+        assertEquals(NavigatorPositionEvent.BOOKORBIT_RELOCATION, ReaderViewModel.PositionMove.Restore(chapterStart).event)
+    }
+
+    @Test
+    fun `opening a source overrides a pulled position without moving the audiobook`() {
+        val quote = chapterStart.copy(text = Locator.Text(highlight = "Quote"))
+        assertEquals(null, syncedOpeningTarget(quote, null, null, chapterStart))
+        assertEquals(null, syncedOpeningTarget(quote, null, chapterStart, null))
+        assertSame(chapterStart, syncedOpeningTarget(null, null, null, chapterStart))
+        assertSame(chapterStart, syncedOpeningTarget(null, null, chapterStart, null))
+    }
+
+    @Test
+    fun `a chapter loading at the top is not the adopted passage`() = runTest {
+        val target = chapterStart.copy(locations = Locator.Locations(progression = 0.6))
+        var current = chapterStart
+        launch {
+            delay(180)
+            current = target
+        }
+        val landed = awaitSyncedLocator(target, { current }) { current == target }
+        assertEquals(target, landed)
+    }
+
+    @Test
+    fun `a verified BookOrbit passage waits for the navigator to publish its chapter`() = runTest {
+        val move = ReaderViewModel.PositionMove.BookOrbitCatchUp(chapterStart)
+        var current = chapterStart.copy(href = Url("previous.xhtml")!!)
+        launch {
+            move.arrival.await()
+            move.adopted.complete(true)
+            delay(180)
+            current = chapterStart
+        }
+        assertTrue(move.reportArrival(verified = true) { true })
+        assertEquals(chapterStart, awaitSyncedLocator(move.locator, { current }) { true })
+    }
+
+    @Test
+    fun `dragging during measurement cancels a seek before the native locator changes`() = runTest {
+        val audio = syncedPlayback { error("Dragged page sought to $it") }
+        var drag = 0L
+        val current = IssuedMoves().syncedLocator({ drag }) { chapterStart }
+        audio.followSyncedViewport(chapterStart, current, { false }, { audio }, { true }) {
+            drag++
+            AudioViewport("chapter.xhtml", 10, 20)
+        }
+        assertEquals(null, current())
+    }
+
+    @Test
+    fun `a superseded move cannot follow a late verification`() = runTest {
+        val audio = syncedPlayback {}
+        var current: Locator? = chapterStart
+        audio.followSyncedViewport(chapterStart, { current }, { false }, { audio }, {
+            audio.movedWhilePaused("chapter.xhtml", 10, 13)
+            delay(50)
+            current = null
+            true
+        }) { error("Superseded") }
+        assertEquals(20_000L, audio.pausedTarget)
+    }
+
+    @Test
+    fun `timing out while verifying the adopted page discards a paused move`() = runTest {
+        val audio = syncedPlayback { error("Unverified page sought to $it") }
+        audio.movedWhilePaused("chapter.xhtml", 10, 13)
+        assertEquals(20_000L, audio.pausedTarget)
+        audio.followSyncedViewport(chapterStart, { chapterStart }, { false }, { audio }, { false }) { error("Unverified") }
+        assertEquals(null, audio.pausedTarget)
+    }
+
+    @Test
+    fun `an unmeasurable adopted page clears the previous paused target`() = runTest {
+        val audio = syncedPlayback { error("Unmeasured page sought to $it") }
+        audio.movedWhilePaused("chapter.xhtml", 10, 13)
+        assertEquals(20_000L, audio.pausedTarget)
+        val destination = chapterStart.copy(locations = Locator.Locations(progression = 0.6))
+        audio.followSyncedViewport(destination, { destination }, { false }, { audio }, { true }) { null }
+        assertEquals(null, audio.pausedTarget)
+    }
+
+    @Test
+    fun `a pending opening follows only the original live player before a reader move`() {
+        val live = syncedPlayback {}
+        val opening = SyncedAudioOpening(chapterStart, live, readerMoves = 0)
+        assertTrue(opening.accepts(live, 0))
+        assertFalse(opening.accepts(syncedPlayback {}, 0))
+        assertFalse(opening.accepts(live, 1))
+    }
+
+    @Test
+    fun `a debounced locator during capture rechecks the passage and measures again`() = runTest {
+        val sought = mutableListOf<Long>()
+        val audio = syncedPlayback(seek = sought::add)
+        val target = chapterStart.copy(locations = Locator.Locations(progression = 0.6))
+        var current = chapterStart
+        var checks = 0
+        audio.followSyncedViewport(target, { current }, { false }, { audio }, {
+            checks++
+            true
+        }) {
+            if (current == chapterStart) {
+                current = target
+                AudioViewport("chapter.xhtml", 0, 3)
+            } else AudioViewport("chapter.xhtml", 10, 20)
+        }
+        assertEquals(2, checks)
+        assertEquals(listOf(20_000L), sought)
+    }
+
+    @Test
+    fun `a locator change during the last query still allows a fresh measurement`() = runTest {
+        val sought = mutableListOf<Long>()
+        val audio = syncedPlayback(seek = sought::add)
+        val target = chapterStart.copy(locations = Locator.Locations(progression = 0.6))
+        var current = chapterStart
+        var queries = 0
+        audio.followSyncedViewport(target, { current }, { false }, { audio }, { true }) {
+            when (++queries) {
+                1, 2, 3 -> null
+                4 -> {
+                    current = target
+                    null
+                }
+                else -> AudioViewport("chapter.xhtml", 10, 20)
+            }
+        }
+        assertEquals(listOf(20_000L), sought)
+    }
+
+    @Test
+    fun `sync retries a missing viewport and stops at the first successful measurement`() = runTest {
+        val sought = mutableListOf<Long>()
+        val audio = syncedPlayback(seek = sought::add)
+        var queries = 0
+        audio.followSyncedViewport(chapterStart, { chapterStart }, { false }, { audio }, { true }) {
+            delay(50)
+            if (++queries == 2) AudioViewport("chapter.xhtml", 10, 20) else null
+        }
+        assertEquals(2, queries)
+        assertEquals(listOf(20_000L), sought)
+    }
+
+    @Test
+    fun `leaving during the viewport query discards its answer`() = runTest {
+        val audio = syncedPlayback { error("Stale viewport sought to $it") }
+        var current = chapterStart
+        audio.followSyncedViewport(chapterStart, { current }, { false }, { audio }, { current == chapterStart }) {
+            delay(50)
+            current = chapterStart.copy(locations = Locator.Locations(progression = 0.5))
+            AudioViewport("chapter.xhtml", 10, 20)
+        }
+    }
+
+    @Test
+    fun `leaving during a retry cancels the textless chapter fallback`() = runTest {
+        val audio = syncedPlayback { error("Stale chapter start sought to $it") }
+        var current: Locator? = chapterStart
+        var queries = 0
+        launch {
+            delay(50)
+            current = null
+        }
+        audio.followSyncedViewport(chapterStart, { current }, { false }, { audio }, { true }) {
+            queries++
+            null
+        }
+        assertEquals(1, queries)
+    }
+
     @Test
     fun `both listening choices resume a later recording before starting the first at zero`() = runTest {
         val first = recording("embedded") { error("The active checkpoint belongs to another recording") }
@@ -479,6 +814,22 @@ class ReaderReadAloudTest {
         assertTrue(start.presentation.followsText)
         assertEquals(null, reading.openingAudio(listOf(plain, missing), NarrationIntro.READ_ALONG))
         assertEquals(null, reading.openingAudio(listOf(mapped), null))
+    }
+
+    @Test
+    fun `an explicit unmapped recording keeps its checkpoint when the synced page has no cue`() = runTest {
+        val audio = recording(aligned = false)
+        val request = ListeningRequest.Audiobook(audio.downloadKey)
+        val reading = ReaderReadAloud(
+            ReadAloudFeature.None, "book", start = { _, _ -> }, awaitingCapture = { null },
+            listeningRequest = request, resumeTime = { 25_000L },
+        )
+        val start = requireNotNull(reading.openingAudio(listOf(audio), null))
+        val resumed = requireNotNull(start.resolveOpening(request) { error("No transcript to align") })
+        assertEquals(25_000L, resumed.start.time)
+        assertTrue(resumed.start.play && resumed.start.presentation.listenOnly && resumed.stillValid())
+        assertEquals(null, start.resolveOpening(null) { it.alignedTo(AudioViewport("chapter.xhtml", 10, 20))?.let(::OpeningAudio) })
+        assertEquals(null, start.resolveOpening(ListeningRequest.Audiobook("other")) { null })
     }
 
     @Test

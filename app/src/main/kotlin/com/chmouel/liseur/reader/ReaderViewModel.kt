@@ -13,6 +13,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.chmouel.liseur.companion.CompanionNotes
 import com.chmouel.liseur.companion.NoteTarget
 import com.chmouel.liseur.R
+import com.chmouel.liseur.audiobook.AudioPull
 import com.chmouel.liseur.container
 import com.chmouel.liseur.readaloud.PausedListening
 import com.chmouel.liseur.readaloud.ReadAloudFeature
@@ -173,6 +174,21 @@ import java.util.UUID
 import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
+// A source peek or an unverified BookOrbit proposal takes precedence over the stored sync position.
+internal fun syncedOpeningTarget(
+    lookTarget: Locator?,
+    incoming: Locator?,
+    approximateTarget: Locator?,
+    syncedStoredTarget: Locator?,
+): Locator? = if (lookTarget != null || incoming != null) null else approximateTarget ?: syncedStoredTarget
+
+internal fun ReadingProgress.openingAudioPull(before: ReadingProgress?, adoptedConflict: Boolean): AudioPull? {
+    // Both catalog and peer pulls stamp syncedAt in the position write. Local turns do not.
+    if (!adoptedConflict && syncedAt != updatedAt) return null
+    if (positionRevision != (before?.positionRevision ?: 0L) + 1) return null
+    return AudioPull(bookUrl, before?.positionRevision, positionRevision)
+}
+
 class ReaderViewModel(
     private val bookUrl: AbsoluteUrl,
     /**
@@ -214,6 +230,7 @@ class ReaderViewModel(
     val readAloud: ReadAloudFeature = ReadAloudFeature.None,
     private val pausedListening: PausedListening? = null,
     private val listening: ListeningRequest? = null,
+    private val pendingRemotePull: (String, Long) -> AudioPull? = { _, _ -> null },
 ) : ViewModel() {
 
     /**
@@ -238,6 +255,8 @@ class ReaderViewModel(
     /** Whether [open] got far enough to declare this book being read. */
     @Volatile
     private var readingDeclared = false
+    internal var openingAudioPull: AudioPull? = null
+        private set
     private val bookOrbitOpening = BookOrbitOpening()
     private var verifiedOpeningSettlementPending = false
 
@@ -262,7 +281,7 @@ class ReaderViewModel(
         if (bookOrbitOpening.verifiedPull != null) {
             verifiedOpeningSettlementPending = true
             if (ready != null && ready.bookOrbitFallback != null && bookOrbitOpening.choice == null) {
-                _state.value = ready.copy(bookOrbitFallback = null)
+                _state.value = ready.copy(bookOrbitFallback = null, syncedOpening = locator)
             }
         }
     }
@@ -386,6 +405,7 @@ class ReaderViewModel(
             val displayAuthors: List<String>,
             val navigatorFactory: EpubNavigatorFactory,
             val initialLocator: Locator?,
+            val syncedOpening: Locator? = null,
             val openedBookOrbit: BookOrbitOpenedEpub? = null,
             val bookOrbitFallback: Locator? = null,
             val bookOrbitChoicePending: Boolean = false,
@@ -670,9 +690,30 @@ class ReaderViewModel(
         bookOrbitOpening.choice != null || bookOrbitCatchUpApplying != null
     }.distinctUntilChanged().filter { !it }.map { }
 
-    /** Raised when a choice moves the reader somewhere else in the book. */
-    private val _goTo = MutableSharedFlow<Locator>(extraBufferCapacity = 1)
-    val goTo: SharedFlow<Locator> = _goTo.asSharedFlow()
+    internal sealed class PositionMove(val locator: Locator) {
+        val event get() = when (this) {
+            is Adopt -> NavigatorPositionEvent.REMOTE_ADOPTION
+            is Restore, is BookOrbitCatchUp -> NavigatorPositionEvent.BOOKORBIT_RELOCATION
+        }
+
+        class Adopt(locator: Locator) : PositionMove(locator)
+        class Restore(locator: Locator) : PositionMove(locator)
+
+        // Verification and adoption belong to this particular move, even if a later offer names the same page.
+        class BookOrbitCatchUp(locator: Locator) : PositionMove(locator) {
+            val arrival = CompletableDeferred<Boolean>()
+            val adopted = CompletableDeferred<Boolean>()
+
+            suspend fun reportArrival(verified: Boolean, stillCurrent: () -> Boolean): Boolean {
+                val landed = verified && stillCurrent()
+                arrival.complete(landed)
+                return landed && adopted.await() && stillCurrent()
+            }
+        }
+    }
+
+    private val _goTo = MutableSharedFlow<PositionMove>(extraBufferCapacity = 1)
+    internal val goTo: SharedFlow<PositionMove> = _goTo.asSharedFlow()
 
     /**
      * A note to show over the page, its captured source, and the link to
@@ -1026,8 +1067,12 @@ class ReaderViewModel(
                 Log.w("bookorbit-position", "The position choice was not applied")
                 if (takeRemote) returnToLocalPlace(preview)
             } else if (takeRemote && offer != null) {
-                runCatching { Locator.fromJSON(JSONObject(offer.locatorJson)) }.getOrNull()
-                    ?.let { updatePositionSaveBaseline(prepareLocator(it)) }
+                runCatching { Locator.fromJSON(JSONObject(offer.locatorJson)) }.getOrNull()?.let { locator ->
+                    updatePositionSaveBaseline(prepareLocator(locator))
+                    openingAudioPull = AudioPull(bookId, offer.expectedRevision, offer.expectedRevision + 1)
+                    val ready = _state.value as? UiState.Ready
+                    if (ready != null) _state.value = ready.copy(syncedOpening = locator)
+                }
             }
             finishBookOrbitChoice(
                 if (saved) R.string.reader_bookorbit_choice_saved else R.string.reader_bookorbit_choice_failed,
@@ -1062,7 +1107,7 @@ class ReaderViewModel(
         lastLocator = target
         updatePositionSaveBaseline(target)
         _progress.value = progressAt(target)
-        _goTo.tryEmit(target)
+        _goTo.tryEmit(PositionMove.Restore(target))
     }
 
     /**
@@ -1127,9 +1172,9 @@ class ReaderViewModel(
     private suspend fun settlePreservedConflict(
         publication: Publication,
         abandonedRun: Boolean,
-    ) {
-        val preview = positionSync.preservedConflict(bookId, abandonedRun) ?: return
-        val there = preview.remote ?: return
+    ): Boolean {
+        val preview = positionSync.preservedConflict(bookId, abandonedRun) ?: return false
+        val there = preview.remote ?: return false
         val here = preview.local ?: 0.0
         val takeRemote = there > here
         val localLocator = progressDao.get(bookId)?.locatorJson
@@ -1143,10 +1188,11 @@ class ReaderViewModel(
         )
         // On failure the disagreement stays preserved and will be
         // settled on the next open; the book still opens now.
-        if (outcome != ResolveOutcome.Done || !takeRemote) return
+        if (outcome != ResolveOutcome.Done || !takeRemote) return false
         positionsFor(publication)
         this@ReaderViewModel.publication = publication
         offerWayBack(localLocator, here, preview)
+        return true
     }
 
     /**
@@ -1239,7 +1285,7 @@ class ReaderViewModel(
         lastLocator = prepareLocator(target)
         updatePositionSaveBaseline(lastLocator)
         _progress.value = progressAt(target)
-        _goTo.emit(lastLocator ?: target)
+        _goTo.emit(PositionMove.Adopt(lastLocator ?: target))
     }
 
     private var publication: Publication? = null
@@ -1275,11 +1321,6 @@ class ReaderViewModel(
      * place, as dismissing the pill would have.
      */
     private var approximateCatchUp: BookOrbitPullOffer? = null
-    private var bookOrbitCatchUpArrival: CompletableDeferred<Boolean>? = null
-    private val _bookOrbitGoTo = MutableSharedFlow<Locator>(extraBufferCapacity = 1)
-
-    /** A BookOrbit place to go to and verify, reported to [onBookOrbitCatchUpArrived]. */
-    val bookOrbitGoTo: SharedFlow<Locator> = _bookOrbitGoTo.asSharedFlow()
     private var readerActive = false
     private var pendingPositionEvent: NavigatorPositionEvent? = null
 
@@ -1603,7 +1644,7 @@ class ReaderViewModel(
             // A sync that finished is waited for; one this already gave
             // up on above is not waited for a second time, or the bound
             // over it would mean nothing.
-            settlePreservedConflict(publication, abandonedRun = !syncFinished)
+            val adoptedConflict = settlePreservedConflict(publication, abandonedRun = !syncFinished)
 
             val stored = progressDao.get(bookId)
             speed = ReadingSpeedEstimator(
@@ -1803,11 +1844,27 @@ class ReaderViewModel(
             val primaryAuthors = primaryEpubAuthors(publication)
             if (primaryAuthors != null) library.refreshAuthor(bookId, primaryAuthors, publication)
             library.markOpened(bookId)
+            val adoptsStored = stillCurrent && lookTarget == null && incoming == null &&
+                approximateTarget == null && storedTarget != null
+            val recordedPull = if (adoptsStored && stored != null) {
+                pendingRemotePull(bookId, stored.positionRevision)
+            } else {
+                null
+            }
+            val openPull = stored?.takeIf {
+                stillCurrent && (adoptedConflict || pulledAutomatically != null && stored == afterSync)
+            }?.openingAudioPull(beforeSync, adoptedConflict)
+            val pull = recordedPull ?: openPull
+            val syncedOpening = syncedOpeningTarget(
+                lookTarget, incoming, approximateTarget, storedTarget?.takeIf { pull != null },
+            )
+            openingAudioPull = pull?.takeIf { syncedOpening != null }
             _state.value = UiState.Ready(
                 publication = publication,
                 displayAuthors = primaryAuthors ?: publication.metadata.authors.map { it.name },
                 navigatorFactory = EpubNavigatorFactory(publication),
                 initialLocator = initialLocator,
+                syncedOpening = syncedOpening,
                 openedBookOrbit = openedBookOrbit,
                 bookOrbitFallback = safeFallback.takeIf { lookTarget == null && incoming != null && stillCurrent },
                 bookOrbitChoicePending = bookOrbitOpening.choice?.second != null,
@@ -2574,7 +2631,7 @@ class ReaderViewModel(
         approximateCatchUp = pull
         lastLocator = target
         _progress.value = progressAt(target)
-        _goTo.tryEmit(target)
+        _goTo.tryEmit(PositionMove.Adopt(target))
     }
 
     /**
@@ -2593,7 +2650,7 @@ class ReaderViewModel(
         _bookOrbitApplyCount.update { it + 1 }
         viewModelScope.launch {
             var adopted = false
-            var moved = false
+            var move: PositionMove.BookOrbitCatchUp? = null
             try {
                 if (!positionPublisher.flush(bookId)) return@launch
                 val local = progressDao.get(bookId) ?: return@launch
@@ -2603,14 +2660,13 @@ class ReaderViewModel(
                 bookOrbitCatchUpApplying = offer
                 val target = runCatching { Locator.fromJSON(JSONObject(offer.locatorJson)) }.getOrNull()
                     ?: return@launch
-                val arrival = CompletableDeferred<Boolean>()
-                bookOrbitCatchUpArrival = arrival
+                val request = PositionMove.BookOrbitCatchUp(target)
                 onJump(from)
-                moved = true
+                move = request
                 lastLocator = target
                 _progress.value = progressAt(target)
-                _bookOrbitGoTo.emit(target)
-                val verified = withTimeoutOrNull(CHOICE_SYNC_TIMEOUT_MS) { arrival.await() } == true
+                _goTo.emit(request)
+                val verified = withTimeoutOrNull(CHOICE_SYNC_TIMEOUT_MS) { request.arrival.await() } == true
                 if (!verified) return@launch
                 adopted = withContext(Dispatchers.IO) {
                     withTimeoutOrNull(CHOICE_SYNC_TIMEOUT_MS) {
@@ -2626,27 +2682,20 @@ class ReaderViewModel(
             } catch (error: BookOrbitEpubPackage.ParseException) {
                 Log.w("bookorbit-position", "The original EPUB changed before catching up", error)
             } finally {
-                bookOrbitCatchUpArrival = null
                 bookOrbitCatchUpApplying = null
                 _bookOrbitApplyCount.update { it + 1 }
+                move?.adopted?.complete(adopted)
                 if (!adopted) {
-                    if (moved) {
+                    if (move != null) {
                         dismissJumpBack()
                         lastLocator = from
                         _progress.value = progressAt(from)
-                        _goTo.tryEmit(from)
+                        _goTo.tryEmit(PositionMove.Restore(from))
                     }
                     _bookSync.value = BookSync.Note(R.string.reader_bookorbit_choice_failed)
                 }
             }
         }
-    }
-
-    /** Reports whether the passage a BookOrbit catch-up went to is the one on screen. */
-    fun onBookOrbitCatchUpArrived(locator: Locator, verified: Boolean) {
-        val applying = bookOrbitCatchUpApplying ?: return
-        if (locator.toJSON().toString() != applying.locatorJson) return
-        bookOrbitCatchUpArrival?.complete(verified)
     }
 
     /** Keeps this device's place; its next move goes over the server's. */
@@ -3827,6 +3876,7 @@ class ReaderViewModel(
                     readAloud = container.readAloud,
                     pausedListening = container.pausedListening,
                     listening = listening,
+                    pendingRemotePull = container.audioStorage::pendingRemotePull,
                 )
             }
         }

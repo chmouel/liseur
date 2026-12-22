@@ -50,6 +50,31 @@ class AudioPlayback(
         }
     }
 
+    internal fun followSyncedPage(
+        href: String,
+        first: Int,
+        last: Int,
+        rawFirst: Int = first,
+        rawLast: Int = last,
+    ): Boolean {
+        val timeline = start.timeline
+        if (timeline.passages.isEmpty()) return false
+        val textlessStart = rawFirst == -1 && rawLast == -1
+        val startOffset = if (timeline.embedded) rawFirst else first
+        val endOffset = if (timeline.embedded) rawLast else last
+        if (!textlessStart && (startOffset < 0 || endOffset < startOffset)) return false
+
+        clearPausedTarget()
+        val cue = passage.value?.takeIf { it.path == ResourceAddress.canonicalPath(href) }
+        val spoken = word.value
+        if (cue != null && !textlessStart &&
+            (spoken?.start ?: cue.start) <= endOffset && (spoken?.end ?: cue.end) > startOffset
+        ) return false
+
+        seek(timeline.syncedTime(href, startOffset, endOffset, textlessStart) ?: return false)
+        return true
+    }
+
     internal fun clearPausedTarget() {
         // A viewport lookup started before an exact seek or return must not undo it.
         pausedMoveRevision++
@@ -101,4 +126,11 @@ class AudioPlayback(
     companion object {
         const val DEFAULT_SKIP_SECONDS = 15
     }
+}
+
+
+// A textless opening may use the first cue anywhere in this chapter, never a later chapter.
+internal fun Timeline.syncedTime(href: String, first: Int, last: Int, textlessStart: Boolean): Long? {
+    val target = if (textlessStart) target(href, 0, Int.MAX_VALUE) else target(href, first, last)
+    return target?.takeUnless { it.nextOnly }?.time
 }

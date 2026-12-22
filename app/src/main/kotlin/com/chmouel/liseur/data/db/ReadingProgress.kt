@@ -231,6 +231,17 @@ abstract class ReadingProgressDao {
      */
     val openBooks = OpenBooks()
 
+    interface RemotePullObserver {
+        fun onRemotePull(bookUrl: String, beforeRevision: Long?, adoptedRevision: Long)
+        fun onLocalMove(bookUrl: String)
+    }
+
+    @Volatile
+    var remotePullObserver: RemotePullObserver? = null
+
+    @Query("SELECT position_revision FROM reading_progress WHERE book_url = :bookUrl")
+    protected abstract suspend fun positionRevision(bookUrl: String): Long?
+
     /**
      * Throws away everything remembered about a book: where you were, the
      * baseline both sides agreed on, and anything the server reported.
@@ -287,7 +298,7 @@ abstract class ReadingProgressDao {
             AND locator_json = :expectedLocator
         """,
     )
-    abstract suspend fun adoptBookOrbitPosition(
+    protected abstract suspend fun adoptBookOrbitPositionIfUnchanged(
         bookUrl: String,
         expectedRevision: Long,
         expectedLocator: String,
@@ -296,6 +307,28 @@ abstract class ReadingProgressDao {
         now: Long,
         comparisonLocator: String = matchingLocator(expectedLocator, locatorJson),
     ): Int
+
+    open suspend fun adoptBookOrbitPosition(
+        bookUrl: String,
+        expectedRevision: Long,
+        expectedLocator: String,
+        locatorJson: String,
+        progression: Double,
+        now: Long,
+        comparisonLocator: String = matchingLocator(expectedLocator, locatorJson),
+    ): Int {
+        val changed = adoptBookOrbitPositionIfUnchanged(
+            bookUrl = bookUrl,
+            expectedRevision = expectedRevision,
+            expectedLocator = expectedLocator,
+            locatorJson = locatorJson,
+            progression = progression,
+            now = now,
+            comparisonLocator = comparisonLocator,
+        )
+        if (changed > 0) remotePullObserver?.onRemotePull(bookUrl, expectedRevision, expectedRevision + 1L)
+        return changed
+    }
 
     @Query("SELECT * FROM reading_progress WHERE book_url = :bookUrl")
     abstract fun observe(bookUrl: String): kotlinx.coroutines.flow.Flow<ReadingProgress?>
@@ -585,6 +618,7 @@ abstract class ReadingProgressDao {
                 peakCoverage = peakCoverage,
             )
         }
+        remotePullObserver?.onLocalMove(bookUrl)
     }
 
     // -- The pending remote state, and the feed's durability ---------------
@@ -719,6 +753,7 @@ abstract class ReadingProgressDao {
         now: Long,
         locatorJson: String? = null,
     ): Boolean {
+        val before = positionRevision(bookUrl)
         val applied =
             applyPullIfUnchanged(
                 bookUrl = bookUrl,
@@ -732,7 +767,10 @@ abstract class ReadingProgressDao {
                 readAt = readAtFor(remoteUpdatedAt, now),
                 locatorJson = locatorJson,
             )
-        if (applied > 0) clearPending(bookUrl)
+        if (applied > 0) {
+            clearPending(bookUrl)
+            remotePullObserver?.onRemotePull(bookUrl, before, (before ?: 0L) + 1L)
+        }
         return applied > 0
     }
 
@@ -1043,8 +1081,9 @@ abstract class ReadingProgressDao {
         // to update. A fresh row starts at revision zero, which is what
         // the caller compares against, so the conditional write below
         // still decides whether it applies.
+        val before = positionRevision(bookUrl)
         startIfMissing(bookUrl, now)
-        return applyPeerPullIfUnchanged(
+        val applied = applyPeerPullIfUnchanged(
             bookUrl = bookUrl,
             comparisonLocator = comparisonLocator(bookUrl, locatorJson, progression),
             expectedRevision = expectedRevision,
@@ -1055,7 +1094,9 @@ abstract class ReadingProgressDao {
             locatorJson = locatorJson,
             remoteUpdatedAt = remoteUpdatedAt,
             coverage = coverage,
-        ) > 0
+        )
+        if (applied > 0) remotePullObserver?.onRemotePull(bookUrl, before, (before ?: 0L) + 1L)
+        return applied > 0
     }
 
     @Query(
