@@ -229,6 +229,38 @@ class FileMetadataIndexTest {
     }
 
     @Test
+    fun `missing mime type column marks the scan incomplete so existing books are not pruned`() = runTest {
+        BookRemovalTest.FakeDocs.returnedColumns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        )
+        val tree = "content://$DOCS_AUTHORITY/tree/primary%3ABooks"
+        val rootBookId = "primary:Books/root.epub"
+        val nestedUrl = "$tree/document/primary%3ABooks%2FSub%2Fnested.epub"
+        BookRemovalTest.FakeDocs.children = mapOf(
+            "primary:Books" to listOf(
+                listOf<Any?>(rootBookId, "root.epub", "application/epub+zip", 1_700L),
+            ),
+        )
+        BookRemovalTest.FakeDocs.files = mapOf(
+            rootBookId to folder.newFile("root.epub").also { writeEpub(it, RICH_METADATA) },
+        )
+        db.libraryFolderDao().upsert(LibraryFolder(tree, 1))
+        db.bookDao().upsert(book(nestedUrl).copy(source = tree))
+
+        library.rescanAll()
+
+        val books = db.bookDao().allOnce().map { it.url }.toSet()
+        assertEquals(
+            setOf(
+                "$tree/document/primary%3ABooks%2Froot.epub",
+                nestedUrl,
+            ),
+            books,
+        )
+    }
+
+    @Test
     fun `a file read that finishes after its download was removed stores nothing`() = runTest {
         val url = "calibre:1"
         db.bookDao().upsert(book(url))
