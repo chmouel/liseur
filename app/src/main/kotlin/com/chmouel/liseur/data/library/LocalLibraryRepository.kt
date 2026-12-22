@@ -1177,6 +1177,10 @@ class LocalLibraryRepository(
                 }
                 val nameCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 val mimeCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                if (nameCol < 0 || mimeCol < 0) {
+                    Log.w(TAG, "Folder cursor missing display_name or mime_type column for $children")
+                    complete = false
+                }
                 val modifiedCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
                 val sizeCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                 while (it.moveToNext()) {
