@@ -267,4 +267,83 @@ class AudioPlaybackTest {
         runCurrent()
         assertEquals(listOf(true, false, true, false), suspended)
     }
+
+    @Test
+    fun `following a synced page seeks aligned external audiobooks and skips already visible passages`() {
+        val second = cue.copy(href = "chapter2.xhtml", start = 10, end = 14, begin = 35_000, finish = 45_000)
+        val audio = playback(mapped = true, play = true, timeline = Timeline(listOf(cue, second)))
+
+        // Already showing the current passage on screen: no seek.
+        assertFalse(audio.followSyncedPage("chapter.xhtml", first = 0, last = 20))
+        assertEquals(emptyList<Long>(), seeks)
+
+        // Synced to another chapter: seeks immediately.
+        assertTrue(audio.followSyncedPage("chapter2.xhtml", first = 10, last = 40))
+        assertEquals(listOf(35_000L), seeks)
+
+        // Textless chapter start falls back to the chapter's first passage.
+        assertTrue(audio.followSyncedPage("chapter2.xhtml", first = -1, last = -1))
+        assertEquals(listOf(35_000L, 35_000L), seeks)
+
+        // Un-narrated chapter does nothing.
+        assertFalse(audio.followSyncedPage("appendix.xhtml", first = 0, last = 100))
+        assertEquals(listOf(35_000L, 35_000L), seeks)
+    }
+
+    @Test
+    fun `following a synced page seeks embedded narration using raw offsets and clears paused target when visible`() {
+        val next = cue.copy(href = "next.xhtml", start = 20, end = 24, begin = 30_000, finish = 40_000, fragment = "p2")
+        val timeline = Timeline.overlay(listOf(cue, next), listOf("chapter.xhtml", "next.xhtml"))
+        val audio = playback(mapped = true, play = false, timeline = timeline)
+
+        audio.movedWhilePaused("next.xhtml", 20, 40)
+        assertEquals(30_000L, audio.pausedTarget)
+
+        // Already showing the current passage: clears stale pausedTarget without seeking.
+        assertFalse(audio.followSyncedPage("chapter.xhtml", first = 0, last = 10, rawFirst = 0, rawLast = 10))
+        assertEquals(null, audio.pausedTarget)
+        assertEquals(emptyList<Long>(), seeks)
+
+        // Synced to another chapter uses raw offsets.
+        assertTrue(audio.followSyncedPage("next.xhtml", first = 0, last = 4, rawFirst = 20, rawLast = 40))
+        assertEquals(listOf(30_000L), seeks)
+
+        // Textless chapter start (-1, -1) seeks to the chapter's first cue.
+        assertTrue(audio.followSyncedPage("next.xhtml", first = 0, last = 0, rawFirst = -1, rawLast = -1))
+        assertEquals(listOf(30_000L, 30_000L), seeks)
+    }
+
+    @Test
+    fun `a measured page before the first passage does not seek ahead`() {
+        val later = cue.copy(href = "next.xhtml", start = 20, end = 24, begin = 30_000, finish = 40_000)
+        val audio = playback(mapped = true, timeline = Timeline(listOf(cue, later)))
+
+        assertFalse(audio.followSyncedPage("next.xhtml", first = 0, last = 10))
+        assertTrue(seeks.isEmpty())
+    }
+
+    @Test
+    fun `synced pages without narration discard a paused move and never follow a later chapter`() {
+        val next = cue.copy(href = "next.xhtml", begin = 30_000, finish = 40_000, fragment = "p2")
+        val timeline = Timeline.overlay(listOf(cue, next), listOf("chapter.xhtml", "plate.xhtml", "next.xhtml"))
+        val audio = playback(mapped = true, play = false, timeline = timeline)
+
+        audio.movedWhilePaused("next.xhtml", 0, 3)
+        assertFalse(audio.followSyncedPage("plate.xhtml", first = 0, last = 10))
+        assertEquals(null, audio.pausedTarget)
+        assertFalse(audio.followSyncedPage("plate.xhtml", first = -1, last = -1))
+
+        audio.movedWhilePaused("next.xhtml", 0, 3)
+        assertEquals(30_000L, audio.pausedTarget)
+        assertFalse(audio.followSyncedPage("next.xhtml", first = 10, last = 20))
+        assertEquals(null, audio.pausedTarget)
+        assertTrue(seeks.isEmpty())
+    }
+
+    @Test
+    fun `following a synced page does nothing for unmapped recordings`() {
+        val audio = playback(mapped = false)
+        assertFalse(audio.followSyncedPage("chapter.xhtml", first = 0, last = 20))
+        assertEquals(emptyList<Long>(), seeks)
+    }
 }

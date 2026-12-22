@@ -789,11 +789,10 @@ class ReaderActivity : FragmentActivity() {
                                     onEnableDictionary = viewModel::enableDictionary,
                                     footnoteFlow = viewModel.footnote,
                                     onDismissFootnote = viewModel::dismissFootnote,
-                                    goTo = viewModel.goTo,
-                                    bookOrbitGoTo = viewModel.bookOrbitGoTo,
-                                    onBookOrbitCatchUpArrived = viewModel::onBookOrbitCatchUpArrived,
-                                    onBookSyncAction = remember(trackerPush != null) {
+                                    onBookSyncAction = remember(trackerPush != null, s.syncedOpening) {
                                         ReaderBookSyncActions(
+                                            goTo = viewModel.goTo,
+                                            syncedOpening = s.syncedOpening,
                                             start = {
                                                 if (latestTrackerPush != null) {
                                                     pendingTrackerPush = true
@@ -845,7 +844,7 @@ class ReaderActivity : FragmentActivity() {
                                             unblocked = viewModel.readAloudUnblocked,
                                             listeningRequest = open.listening,
                                             recordings = { container.recordings(open.id, playback = true) },
-                                            restoreTime = { container.restoreRecording(open.id, it) },
+                                            restoreTime = { container.restoreRecording(open.id, it, viewModel.openingAudioPull) },
                                             resumeTime = container.audioStorage::resume,
                                             startRecording = { start ->
                                                 viewModel.startRecording(start, intent(this@ReaderActivity, open.url.toString(), open.id))

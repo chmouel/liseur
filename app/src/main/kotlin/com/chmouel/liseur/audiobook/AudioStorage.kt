@@ -17,6 +17,9 @@ internal fun audioKey(vararg parts: String): String =
     MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\u0000").toByteArray())
         .toHexString()
 
+// Valid only for the reader opening that observed this remote move.
+data class AudioPull(val bookId: String, val before: Long?, val adopted: Long)
+
 class AudioStorage(context: Context) {
     internal val files = AudioFiles(context)
     private val cache = File(context.cacheDir, "recordings")
@@ -38,6 +41,38 @@ class AudioStorage(context: Context) {
 
     // Speech and recordings share this history even after their exact resume points expire.
     private fun heardKey(bookId: String) = "heard_" + audioKey(bookId)
+
+    private val pullLock = Any()
+
+    private fun remotePullKey(bookId: String) = "remote_pull_" + audioKey(bookId)
+
+    internal fun recordRemotePull(bookId: String, before: Long?, adopted: Long) = synchronized(pullLock) {
+        val key = remotePullKey(bookId)
+        val existing = record(key)
+        val chainedBefore = if (existing != null && existing.optLong("adopted", -1L) == before) {
+            if (existing.isNull("before")) null else existing.optLong("before")
+        } else {
+            before
+        }
+        val entry = JSONObject().put("adopted", adopted)
+        if (chainedBefore != null) entry.put("before", chainedBefore)
+        positions.edit().putString(key, entry.toString()).apply()
+    }
+
+    internal fun clearRemotePull(bookId: String) = synchronized(pullLock) {
+        positions.edit().remove(remotePullKey(bookId)).apply()
+    }
+
+    internal fun pendingRemotePull(bookId: String, currentRevision: Long): AudioPull? = synchronized(pullLock) {
+        val key = remotePullKey(bookId)
+        val entry = record(key) ?: return null
+        if (entry.optLong("adopted", -1L) != currentRevision) {
+            positions.edit().remove(key).apply()
+            return null
+        }
+        val before = if (entry.isNull("before")) null else entry.optLong("before")
+        AudioPull(bookId, before, currentRevision)
+    }
 
     internal fun markListened(bookId: String) {
         positions.edit().putLong(heardKey(bookId), System.currentTimeMillis()).apply()
@@ -63,7 +98,10 @@ class AudioStorage(context: Context) {
         val forgotten = urls.toSet()
         val active = positions.getString("active", null)
         val edit = positions.edit()
-        urls.forEach { edit.remove(heardKey(it)) }
+        urls.forEach {
+            edit.remove(heardKey(it))
+            edit.remove(remotePullKey(it))
+        }
         positions.all.forEach { (key, value) ->
             if (value is String && key != "active" && record(key)?.optString("book") in forgotten) {
                 edit.remove(key)
@@ -98,29 +136,45 @@ class AudioStorage(context: Context) {
         return saved.firstOrNull { it.checkpointKey == active }
     }
 
-    fun restore(recording: Recording, revision: Long?): Long? {
+    internal fun restore(recording: Recording, revision: Long?, pull: AudioPull? = null): Long? {
         if (positions.getString("active", null) != recording.checkpointKey) return null
         val last = record(recording.checkpointKey) ?: return null
-        if (last.optLong("revision", -1) != (revision ?: -1L) || last.optString("snapshot") != recording.snapshot) return null
+        if (last.optString("snapshot") != recording.snapshot) return null
+        val saved = last.optLong("revision", -1)
+        if (saved != (revision ?: -1L)) {
+            if (pull == null || !recording.aligned || last.optString("book") != pull.bookId ||
+                revision != pull.adopted || saved != (pull.before ?: -1L)
+            ) return null
+        }
         return resume(recording)
     }
 
-    fun dismiss() {
-        positions.edit().remove("active").apply()
+    fun dismiss() = synchronized(pullLock) {
+        val activeBook = positions.getString("active", null)?.let(::record)?.optString("book")?.takeIf { it.isNotBlank() }
+        val edit = positions.edit().remove("active")
+        if (activeBook != null) edit.remove(remotePullKey(activeBook))
+        edit.apply()
     }
 
     fun captured(recording: Recording, revision: Long) {
-        val key = recording.checkpointKey
-        if (positions.getString("active", null) != key) return
-        val last = record(key) ?: return
-        positions.edit().putString(key, last.put("revision", revision).toString()).apply()
+        synchronized(pullLock) {
+            val key = recording.checkpointKey
+            if (positions.getString("active", null) != key) return
+            val last = record(key) ?: return
+            val book = last.optString("book").takeIf { it.isNotBlank() }
+            val edit = positions.edit().putString(key, last.put("revision", revision).toString())
+            if (book != null) edit.remove(remotePullKey(book))
+            edit.apply()
+        }
     }
 
-    fun save(recording: Recording, time: Long, revision: Long?, locator: String?, bookId: String) {
+    fun save(recording: Recording, time: Long, revision: Long?, locator: String?, bookId: String) = synchronized(pullLock) {
         val record = JSONObject().put("time", time).put("revision", revision)
             .put("locator", locator).put("snapshot", recording.snapshot).put("book", bookId)
         positions.edit().putString(recording.checkpointKey, record.toString())
-            .putString("active", recording.checkpointKey).apply()
+            .putString("active", recording.checkpointKey)
+            .remove(remotePullKey(bookId))
+            .apply()
     }
 
     suspend fun forget(account: String) {

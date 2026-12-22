@@ -26,17 +26,31 @@ import kotlin.coroutines.cancellation.CancellationException
 object ScrollProgression {
 
     /** The fraction of the open resource above the top of the screen, or null. */
+    suspend fun of(navigator: EpubNavigatorFragment, vertical: Boolean): Double? =
+        parse(measure(navigator, vertical))
+
+    suspend fun reached(navigator: EpubNavigatorFragment, vertical: Boolean, wanted: Double): Boolean =
+        reached(measure(navigator, vertical, includeLimit = true), wanted)
+
+    // The browser stops at the last full viewport even when Readium asks for the end of the document.
+    internal fun reached(result: String?, wanted: Double): Boolean {
+        val parts = result?.trim()?.removeSurrounding("\"")?.split(" ") ?: return false
+        if (parts.size != 2) return false
+        val at = parse(parts[0]) ?: return false
+        val limit = parse(parts[1]) ?: return false
+        val viewport = 1.0 - limit
+        return viewport > 0 && kotlin.math.abs(at - minOf(wanted, limit)) <= 0.01 * viewport
+    }
+
     @OptIn(ExperimentalReadiumApi::class)
-    suspend fun of(navigator: EpubNavigatorFragment, vertical: Boolean): Double? {
-        val answer = try {
-            navigator.evaluateJavascript(script(vertical))
+    private suspend fun measure(navigator: EpubNavigatorFragment, vertical: Boolean, includeLimit: Boolean = false): String? =
+        try {
+            navigator.evaluateJavascript(script(vertical, includeLimit))
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
-        return parse(answer)
-    }
 
     /**
      * [vertical] is a book set in vertical lines, which Readium scrolls
@@ -44,15 +58,17 @@ object ScrollProgression {
      * negative and grows more negative further into the chapter. Only
      * the axis changes, the same way it does in `scrollScreenfulScript`.
      */
-    internal fun script(vertical: Boolean): String {
+    internal fun script(vertical: Boolean, includeLimit: Boolean = false): String {
         val span = if (vertical) "e.scrollWidth" else "e.scrollHeight"
         val at = if (vertical) "Math.abs(e.scrollLeft)" else "e.scrollTop"
+        val viewport = if (vertical) "e.clientWidth" else "e.clientHeight"
+        val limit = if (includeLimit) """ + " " + (span - $viewport) / span""" else ""
         return """
             (function() {
               var e = document.scrollingElement || document.documentElement;
               var span = $span;
               if (!(span > 0)) { return null; }
-              return $at / span;
+              return $at / span$limit;
             })();
         """.trimIndent()
     }

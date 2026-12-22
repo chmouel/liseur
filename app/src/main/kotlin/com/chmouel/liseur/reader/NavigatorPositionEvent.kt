@@ -11,6 +11,8 @@ enum class NavigatorPositionEvent(
     AUDIO_BOOKMARK(persists = true, teachesPace = false, recordsReadingTime = false),
     LOCAL_JUMP(persists = true, teachesPace = false, recordsReadingTime = false),
     REMOTE_ADOPTION(persists = false, teachesPace = false, recordsReadingTime = false),
+    /** Showing an uncommitted BookOrbit offer or returning to the local place. */
+    BOOKORBIT_RELOCATION(persists = false, teachesPace = false, recordsReadingTime = false),
     PREFERENCE_REFLOW(persists = false, teachesPace = false, recordsReadingTime = false),
     FRAGMENT_RECREATION(persists = false, teachesPace = false, recordsReadingTime = false),
     LIFECYCLE_REPLAY(persists = false, teachesPace = false, recordsReadingTime = false),
@@ -25,6 +27,7 @@ enum class NavigatorPositionEvent(
     OPENING_RESTORATION(persists = false, teachesPace = false, recordsReadingTime = false),
     ;
 
+    internal val remoteMove get() = this == REMOTE_ADOPTION || this == BOOKORBIT_RELOCATION
     internal val localJump get() = this == LOCAL_JUMP || this == AUDIO_BOOKMARK
     internal val retargetsNarration get() = this == READER_MOVEMENT || this == LOCAL_JUMP
 }
