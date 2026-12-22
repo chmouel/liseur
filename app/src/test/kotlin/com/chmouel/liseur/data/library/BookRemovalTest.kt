@@ -120,6 +120,7 @@ class BookRemovalTest {
         FakeDocs.loading = emptySet()
         FakeDocs.answersIsChild = false
         FakeDocs.files = emptyMap()
+        FakeDocs.returnedColumns = null
         db.close()
     }
 
@@ -1087,7 +1088,7 @@ class BookRemovalTest {
             if (segments.lastOrNull() != "children") return null
             val parent = segments.getOrNull(segments.size - 2) ?: return null
             val rows = children[parent] ?: return null
-            val columns = projection ?: COLUMNS
+            val columns = returnedColumns ?: projection ?: COLUMNS
             return MatrixCursor(columns).apply {
                 rows.forEach { row -> addRow(columns.map { row.getOrNull(COLUMNS.indexOf(it)) }) }
                 if (parent in loading) {
@@ -1129,6 +1130,9 @@ class BookRemovalTest {
 
             /** File contents by document id, for scans that open what they find. */
             var files: Map<String, java.io.File> = emptyMap()
+
+            /** When non-null, returned instead of the caller's requested projection. */
+            var returnedColumns: Array<String>? = null
 
             private val COLUMNS = arrayOf(
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,

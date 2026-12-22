@@ -2,6 +2,7 @@ package com.chmouel.liseur.data.library
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
@@ -94,6 +95,7 @@ class FileMetadataIndexTest {
     fun close() {
         BookRemovalTest.FakeDocs.children = emptyMap()
         BookRemovalTest.FakeDocs.files = emptyMap()
+        BookRemovalTest.FakeDocs.returnedColumns = null
         db.close()
     }
 
@@ -185,6 +187,45 @@ class FileMetadataIndexTest {
 
         assertTrue(db.bookDao().getByUrl(aliasUrl)!!.fileMetadataChecked)
         assertEquals("The subtitle", fileRow(aliasUrl)?.subtitle)
+    }
+
+    @Test
+    fun `scanning a folder finds books when the provider ignores projection column order`() = runTest {
+        BookRemovalTest.FakeDocs.returnedColumns = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            DocumentsContract.Document.COLUMN_FLAGS,
+            DocumentsContract.Document.COLUMN_SIZE,
+        )
+        val rootBookId = "primary:Books/root.epub"
+        val subDirId = "primary:Books/Sub"
+        val nestedBookId = "primary:Books/Sub/nested.epub"
+        BookRemovalTest.FakeDocs.children = mapOf(
+            "primary:Books" to listOf(
+                listOf<Any?>(rootBookId, "root.epub", "application/octet-stream", 1_700L),
+                listOf<Any?>(subDirId, "Sub", DocumentsContract.Document.MIME_TYPE_DIR, 1_700L),
+            ),
+            subDirId to listOf(
+                listOf<Any?>(nestedBookId, "nested.epub", "application/epub+zip", 1_800L),
+            ),
+        )
+        BookRemovalTest.FakeDocs.files = mapOf(
+            rootBookId to folder.newFile("root.epub").also { writeEpub(it, RICH_METADATA) },
+            nestedBookId to folder.newFile("nested.epub").also { writeEpub(it, RICH_METADATA) },
+        )
+
+        library.addFolder(Uri.parse("content://$DOCS_AUTHORITY/tree/primary%3ABooks"))
+
+        val books = db.bookDao().allOnce().map { it.url }.toSet()
+        assertEquals(
+            setOf(
+                "content://$DOCS_AUTHORITY/tree/primary%3ABooks/document/primary%3ABooks%2Froot.epub",
+                "content://$DOCS_AUTHORITY/tree/primary%3ABooks/document/primary%3ABooks%2FSub%2Fnested.epub",
+            ),
+            books,
+        )
     }
 
     @Test
