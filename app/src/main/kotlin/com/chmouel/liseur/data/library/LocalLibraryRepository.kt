@@ -147,6 +147,8 @@ class LocalLibraryRepository(
                         treeUri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION,
                     )
+                }.onFailure { readErr ->
+                    Log.w(TAG, "Could not persist read permission for $treeUri", readErr)
                 }
             }
             folderDao.upsert(
@@ -965,7 +967,11 @@ class LocalLibraryRepository(
         val duplicates = mutableListOf<String>()
 
         for (file in found) {
-            val url = file.uri.toAbsoluteUrl() ?: continue
+            val url = file.uri.toAbsoluteUrl()
+            if (url == null) {
+                Log.w(TAG, "Skipping EPUB with unparseable URI: ${file.uri}")
+                continue
+            }
             val urlText = url.toString()
             val identity = documentIdentity(urlText)
             foundUrls += urlText
@@ -1138,8 +1144,11 @@ class LocalLibraryRepository(
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
             val cursor = runCatching {
                 context.contentResolver.query(children, projection, null, null, null)
+            }.onFailure {
+                Log.w(TAG, "Could not query folder children $children", it)
             }.getOrNull()
             if (cursor == null) {
+                Log.w(TAG, "Null cursor querying folder children $children")
                 // A directory that would not answer is not an empty one.
                 // Saying so here is what stops the walk's shortfall being
                 // read as books that are no longer on disk.
@@ -1160,20 +1169,33 @@ class LocalLibraryRepository(
                 ) {
                     complete = false
                 }
+                val idCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                if (idCol < 0) {
+                    Log.w(TAG, "Folder cursor missing document_id column for $children")
+                    complete = false
+                    return
+                }
+                val nameCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val modifiedCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                val sizeCol = it.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
                 while (it.moveToNext()) {
-                    val id = it.getString(0) ?: continue
-                    val name = it.getString(1).orEmpty()
-                    val mime = it.getString(2)
+                    val id = it.getString(idCol) ?: continue
+                    val name = if (nameCol >= 0) it.getString(nameCol).orEmpty() else ""
+                    val mime = if (mimeCol >= 0) it.getString(mimeCol) else null
                     when {
                         mime == DocumentsContract.Document.MIME_TYPE_DIR -> walk(id)
                         mime == "application/epub+zip" ||
                             name.endsWith(".epub", ignoreCase = true) -> {
-                            val modifiedAt = (if (it.isNull(3)) 0L else it.getLong(3))
-                                .takeIf { at -> at > 0 }
+                            val modifiedAt = (
+                                if (modifiedCol < 0 || it.isNull(modifiedCol)) 0L else it.getLong(modifiedCol)
+                                ).takeIf { at -> at > 0 }
+                            val sizeBytes =
+                                if (sizeCol < 0 || it.isNull(sizeCol)) null else it.getLong(sizeCol)
                             found += ScannedEpub(
                                 DocumentsContract.buildDocumentUriUsingTree(treeUri, id),
                                 modifiedAt,
-                                if (it.isNull(4)) null else it.getLong(4),
+                                sizeBytes,
                             )
                         }
                     }
@@ -1182,8 +1204,10 @@ class LocalLibraryRepository(
         }
 
         val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }
+            .onFailure { Log.w(TAG, "Could not resolve tree document id for $treeUri", it) }
             .getOrNull() ?: return null
         walk(rootId)
+        Log.i(TAG, "Scanned folder $treeUri: ${found.size} EPUBs (complete=$complete)")
         // Nothing came back and something refused: the folder did not
         // open, which is not the same as it being empty.
         if (!complete && found.isEmpty()) return null
@@ -1317,9 +1341,13 @@ class LocalLibraryRepository(
         modifiedAt: Long? = null,
         sizeBytes: Long? = null,
     ): Book? {
-        val asset = assetRetriever.retrieve(url).getOrElse { return null }
+        val asset = assetRetriever.retrieve(url).getOrElse {
+            Log.w(TAG, "Could not retrieve book asset $url: ${it.message}")
+            return null
+        }
         val publication = publicationOpener.open(asset, allowUserInteraction = false)
             .getOrElse {
+                Log.w(TAG, "Could not open book publication $url: ${it.message}")
                 asset.close()
                 return null
             }
