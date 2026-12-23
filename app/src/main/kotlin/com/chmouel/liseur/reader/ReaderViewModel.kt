@@ -182,13 +182,6 @@ internal fun syncedOpeningTarget(
     syncedStoredTarget: Locator?,
 ): Locator? = if (lookTarget != null || incoming != null) null else approximateTarget ?: syncedStoredTarget
 
-internal fun ReadingProgress.openingAudioPull(before: ReadingProgress?, adoptedConflict: Boolean): AudioPull? {
-    // Both catalog and peer pulls stamp syncedAt in the position write. Local turns do not.
-    if (!adoptedConflict && syncedAt != updatedAt) return null
-    if (positionRevision != (before?.positionRevision ?: 0L) + 1) return null
-    return AudioPull(bookUrl, before?.positionRevision, positionRevision)
-}
-
 class ReaderViewModel(
     private val bookUrl: AbsoluteUrl,
     /**
@@ -230,7 +223,7 @@ class ReaderViewModel(
     val readAloud: ReadAloudFeature = ReadAloudFeature.None,
     private val pausedListening: PausedListening? = null,
     private val listening: ListeningRequest? = null,
-    private val pendingRemotePull: (String, Long) -> AudioPull? = { _, _ -> null },
+    private val pendingRemotePull: (ReadingProgress) -> AudioPull? = { null },
 ) : ViewModel() {
 
     /**
@@ -1069,7 +1062,9 @@ class ReaderViewModel(
             } else if (takeRemote && offer != null) {
                 runCatching { Locator.fromJSON(JSONObject(offer.locatorJson)) }.getOrNull()?.let { locator ->
                     updatePositionSaveBaseline(prepareLocator(locator))
-                    openingAudioPull = AudioPull(bookId, offer.expectedRevision, offer.expectedRevision + 1)
+                    openingAudioPull = progressDao.get(bookId)
+                        ?.takeIf { it.positionRevision == offer.expectedRevision + 1 }
+                        ?.let(pendingRemotePull)
                     val ready = _state.value as? UiState.Ready
                     if (ready != null) _state.value = ready.copy(syncedOpening = locator)
                 }
@@ -1172,9 +1167,9 @@ class ReaderViewModel(
     private suspend fun settlePreservedConflict(
         publication: Publication,
         abandonedRun: Boolean,
-    ): Boolean {
-        val preview = positionSync.preservedConflict(bookId, abandonedRun) ?: return false
-        val there = preview.remote ?: return false
+    ) {
+        val preview = positionSync.preservedConflict(bookId, abandonedRun) ?: return
+        val there = preview.remote ?: return
         val here = preview.local ?: 0.0
         val takeRemote = there > here
         val localLocator = progressDao.get(bookId)?.locatorJson
@@ -1188,11 +1183,10 @@ class ReaderViewModel(
         )
         // On failure the disagreement stays preserved and will be
         // settled on the next open; the book still opens now.
-        if (outcome != ResolveOutcome.Done || !takeRemote) return false
+        if (outcome != ResolveOutcome.Done || !takeRemote) return
         positionsFor(publication)
         this@ReaderViewModel.publication = publication
         offerWayBack(localLocator, here, preview)
-        return true
     }
 
     /**
@@ -1644,7 +1638,7 @@ class ReaderViewModel(
             // A sync that finished is waited for; one this already gave
             // up on above is not waited for a second time, or the bound
             // over it would mean nothing.
-            val adoptedConflict = settlePreservedConflict(publication, abandonedRun = !syncFinished)
+            settlePreservedConflict(publication, abandonedRun = !syncFinished)
 
             val stored = progressDao.get(bookId)
             speed = ReadingSpeedEstimator(
@@ -1813,8 +1807,9 @@ class ReaderViewModel(
             val unverifiedRemoteOpening = freshBook && stillCurrent && remoteHadSavedPlace &&
                 lookTarget == null && incoming == null && approximateTarget == null
             val unverifiedStart = safeFallback?.takeIf { unverifiedRemoteOpening }?.let(::prepareLocator)
+            val incomingTarget = incoming?.takeIf { stillCurrent }?.let(::prepareLocator)
             val initialLocator = lookTarget
-                ?: incoming?.takeIf { stillCurrent }?.let(::prepareLocator)
+                ?: incomingTarget
                 ?: approximateTarget
                 ?: storedTarget
                 ?: unverifiedStart
@@ -1844,21 +1839,11 @@ class ReaderViewModel(
             val primaryAuthors = primaryEpubAuthors(publication)
             if (primaryAuthors != null) library.refreshAuthor(bookId, primaryAuthors, publication)
             library.markOpened(bookId)
-            val adoptsStored = stillCurrent && lookTarget == null && incoming == null &&
-                approximateTarget == null && storedTarget != null
-            val recordedPull = if (adoptsStored && stored != null) {
-                pendingRemotePull(bookId, stored.positionRevision)
-            } else {
-                null
-            }
-            val openPull = stored?.takeIf {
-                stillCurrent && (adoptedConflict || pulledAutomatically != null && stored == afterSync)
-            }?.openingAudioPull(beforeSync, adoptedConflict)
-            val pull = recordedPull ?: openPull
+            val pull = latestStored?.let(pendingRemotePull)
             val syncedOpening = syncedOpeningTarget(
-                lookTarget, incoming, approximateTarget, storedTarget?.takeIf { pull != null },
+                lookTarget, incomingTarget, approximateTarget, storedTarget?.takeIf { pull != null },
             )
-            openingAudioPull = pull?.takeIf { syncedOpening != null }
+            openingAudioPull = pull?.takeIf { syncedOpening != null && approximateTarget == null }
             _state.value = UiState.Ready(
                 publication = publication,
                 displayAuthors = primaryAuthors ?: publication.metadata.authors.map { it.name },

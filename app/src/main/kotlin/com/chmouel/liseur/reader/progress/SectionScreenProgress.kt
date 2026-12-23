@@ -58,10 +58,8 @@ object SectionScreenProgress {
     /**
      * Runs in the book's own document and touches nothing in it.
      *
-     * `clientWidth` on the root element is the viewport, by a special
-     * case in CSSOM View that ignores the margins Readium CSS puts
-     * around the text — which is what makes it the same width Readium
-     * turns by, rather than the width of the column the text sits in.
+     * Readium turns by the exact viewport width in CSS pixels. Without
+     * its bridge, the root element reports that width rounded to an integer.
      *
      * The scroll mode and writing mode are asked as Readium asks them,
      * because a caller that has got the book wrong should be answered
@@ -78,7 +76,9 @@ object SectionScreenProgress {
           if (view === "readium-scroll-on" || scroll === "readium-scroll-on") { return null; }
           var writing = window.getComputedStyle(doc).getPropertyValue("writing-mode") || "";
           if (writing.indexOf("vertical") === 0) { return null; }
-          var width = e.clientWidth || window.innerWidth;
+          var width = window.Android && typeof Android.getViewportWidth === "function"
+              ? Android.getViewportWidth() / window.devicePixelRatio
+              : e.clientWidth || window.innerWidth;
           var span = e.scrollWidth;
           var at = typeof window.scrollX === "number" ? window.scrollX : e.scrollLeft;
           if (!(width > 0) || !(span > 0)) { return null; }
@@ -130,6 +130,19 @@ object SectionScreenProgress {
         val index = (offset / width).roundToInt().coerceIn(0, screens - 1)
         return SectionScreens(screen = index + 1, screens = screens)
     }
+
+    internal fun reached(geometry: Geometry, progression: Double): Boolean {
+        val page = screens(geometry) ?: return false
+        if (progression !in 0.0..1.0) return false
+        // Readium adds one CSS pixel in the reading direction before snapping the offset.
+        val offset = geometry.span * progression + 1.0
+        val snapped = offset - offset % geometry.screenWidth
+        val index = (snapped / geometry.screenWidth).roundToInt().coerceAtMost(page.screens - 1)
+        return page.screen == index + 1
+    }
+
+    internal suspend fun reached(web: WebView, progression: Double): Boolean =
+        parse(evaluate(web))?.let { reached(it, progression) } == true
 
     /** What [web] is showing, or null when it cannot say. */
     suspend fun of(web: WebView): SectionScreens? =

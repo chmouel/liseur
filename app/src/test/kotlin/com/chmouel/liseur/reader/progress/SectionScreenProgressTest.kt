@@ -32,6 +32,29 @@ class SectionScreenProgressTest {
     }
 
     @Test
+    fun `arrival snaps to the next page within one CSS pixel of the boundary`() {
+        val page = Geometry(400.0, 40_000.0, 11_600.0)
+        assertTrue(SectionScreenProgress.reached(page, 0.29))
+        assertTrue(SectionScreenProgress.reached(page, 11_599.5 / page.span))
+        assertTrue(!SectionScreenProgress.reached(page, 11_598.5 / page.span))
+        assertTrue(!SectionScreenProgress.reached(page.copy(offset = 11_200.0), 0.29))
+        assertTrue(SectionScreenProgress.reached(page.copy(offset = 39_600.0), 1.0))
+    }
+
+    @Test
+    fun `arrival uses the fractional viewport and rejects invalid progressions`() {
+        val width = 1080.0 / 2.625
+        val page = Geometry(width, 41_143.0, width * 29)
+        assertTrue(SectionScreenProgress.reached(page, 0.29))
+        assertTrue(!SectionScreenProgress.reached(page, (width * 29 - 1.5) / page.span))
+        val first = page.copy(offset = 0.0)
+        assertTrue(SectionScreenProgress.reached(first, 0.0))
+        for (invalid in listOf(-0.1, 1.1, Double.NaN)) {
+            assertTrue(!SectionScreenProgress.reached(first, invalid))
+        }
+    }
+
+    @Test
     fun `counts one screen per turn through a resource`() {
         val width = 400.0
         val span = width * 6
@@ -155,6 +178,7 @@ class SectionScreenProgressTest {
     @Test
     fun `asks the document only what it can answer without being moved`() {
         val script = SectionScreenProgress.SCRIPT
+        assertTrue(script.contains("Android.getViewportWidth() / window.devicePixelRatio"))
         assertTrue(script.contains("e.clientWidth"))
         assertTrue(script.contains("e.scrollWidth"))
         assertTrue(script.contains("window.scrollX"))

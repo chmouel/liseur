@@ -9,6 +9,7 @@ import com.chmouel.liseur.AppContainer
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.bookorbit.BookOrbitLocalPositionWriter
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.BookAnnotationDao
 import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.domain.FinishedOverride
 import com.chmouel.liseur.sync.LatestPositionSync
@@ -108,11 +109,12 @@ class ReaderPositionPersistenceTest {
                 refreshFinished = {}, markFinished = {}, scheduleClose = {}, onError = { _, _ -> },
                 latestSync = LatestPositionSync(scope, { SyncOutcome.NotApplicable }, {}, { _, _ -> }),
             )
-            fun model() = ReaderViewModel(
+            val annotations = container.database.annotationDao()
+            fun model(marks: BookAnnotationDao = annotations) = ReaderViewModel(
                 bookUrl = requireNotNull(AbsoluteUrl(url)), bookId = url,
                 assetRetriever = container.assetRetriever, publicationOpener = container.publicationOpener,
                 progressDao = dao, bookDao = container.database.bookDao(),
-                annotationDao = container.database.annotationDao(), typographyDao = container.database.typographyDao(),
+                annotationDao = marks, typographyDao = container.database.typographyDao(),
                 bookScreenDao = container.database.bookScreenDao(), readingModeDao = container.database.bookReadingModeDao(),
                 library = container.libraryRepository, prefsRepo = container.readerPreferences,
                 readingPace = container.readingPace, positionSync = container.positionSync,
@@ -120,6 +122,7 @@ class ReaderPositionPersistenceTest {
                 downloads = container.bookDownloads, seriesExtras = container.seriesExtras,
                 remoteAccount = container.remoteAccount, userFonts = container.userFonts,
                 sessionManager = container.readingSessions,
+                pendingRemotePull = container.audioStorage::pendingRemotePull,
             ).also { models.put("reader", it) }
             suspend fun ReaderViewModel.ready() = withTimeout(15_000) {
                 state.filterIsInstance<ReaderViewModel.UiState.Ready>().first()
@@ -221,6 +224,23 @@ class ReaderPositionPersistenceTest {
             assertEquals(5, writes)
 
             models.clear()
+            // Bookmark repair runs between reading the opening proposal and entering OpenBooks.
+            val beforePull = requireNotNull(dao.get(url))
+            val latePull = model(object : BookAnnotationDao by annotations {
+                override suspend fun forBook(bookId: String) = annotations.forBook(bookId).also {
+                    check(dao.applyUnattendedPeerPull(
+                        bookId, beforePull.localRevision, 0.8, "Reading", 6_000,
+                        place(0.8).toJSON().toString(),
+                    ))
+                }
+            })
+            val opened = latePull.ready()
+            assertEquals(0.8, opened.initialLocator!!.locations.progression!!, 0.000001)
+            assertEquals(opened.initialLocator, opened.syncedOpening)
+            assertEquals(beforePull.positionRevision, latePull.openingAudioPull?.before)
+            assertEquals(dao.get(url)!!.positionRevision, latePull.openingAudioPull?.adopted)
+            models.clear()
+
             val emptyUrl = emptySpineBook(context).toURI().toString()
             val emptyReader = ReaderViewModel(
                 bookUrl = requireNotNull(AbsoluteUrl(emptyUrl)), bookId = emptyUrl,

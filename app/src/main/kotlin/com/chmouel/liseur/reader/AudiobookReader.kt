@@ -76,6 +76,7 @@ import com.chmouel.liseur.audiobook.syncedTime
 import com.chmouel.liseur.readaloud.size
 import com.chmouel.liseur.data.remote.Recording
 import com.chmouel.liseur.readaloud.PlayerSize
+import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.reader.chrome.visibleWebView
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
@@ -328,12 +329,39 @@ internal class SyncedAudioOpening(
 ) {
     var target by mutableStateOf(target)
 
+    fun waitsForLivePlayback(playback: AudioPlayback?, request: ListeningRequest?): Boolean =
+        live != null && playback === live && request !is ListeningRequest.Audiobook
+
     fun accepts(playback: AudioPlayback?, moves: Int): Boolean = moves == readerMoves && playback === live
 }
 
 @Composable
 internal fun rememberSyncedAudioOpening(target: Locator?, live: AudioPlayback?, readerMoves: Int) =
     remember { mutableStateOf(target?.let { SyncedAudioOpening(it, live, readerMoves) }) }
+
+@Composable
+internal fun ListeningAfterOpening(
+    reading: ReaderReadAloud,
+    listening: ReadAloudUi?,
+    pending: SyncedAudioOpening?,
+    capturePausedPage: @Composable () -> Unit,
+    restore: @Composable () -> Unit,
+) {
+    // The synced seek needs a stable page. Resume can rewind playback and
+    // capture can navigate to the checkpoint that the seek will invalidate.
+    if (pending != null) return
+    if (reading.listeningRequest == ListeningRequest.Resume && listening != null) {
+        LaunchedEffect(reading) {
+            reading.unblocked.first()
+            reading.continueListening()
+        }
+    } else {
+        restore()
+    }
+    if (listening?.playing != true && listening?.player?.presentation?.listenOnly != true) {
+        capturePausedPage()
+    }
+}
 
 internal class OpeningAudio(
     val start: AudioStart,
@@ -342,10 +370,12 @@ internal class OpeningAudio(
 
 internal suspend fun AudioStart.resolveOpening(
     requested: ListeningRequest.Audiobook?,
+    choice: NarrationIntro? = null,
     alignOpening: suspend (AudioStart) -> OpeningAudio?,
 ): OpeningAudio? {
     // An explicitly selected recording without a transcript can only resume by time.
-    if (requested?.downloadKey == recording.downloadKey && timeline.passages.isEmpty()) return OpeningAudio(this)
+    val explicit = choice == NarrationIntro.LISTEN_ONLY || requested?.downloadKey == recording.downloadKey
+    if (explicit && timeline.passages.isEmpty()) return OpeningAudio(this)
     return alignOpening(this)
 }
 
@@ -483,7 +513,7 @@ internal fun audiobookAction(
                     } else {
                         if (start.presentation.fullScreen) settlePlace()
                         // Full-screen playback disposes the navigator, so resolve the page before starting.
-                        val aligned = start.resolveOpening(requested, alignOpening)
+                        val aligned = start.resolveOpening(requested, choice, alignOpening)
                         val rec = start.recording
                         val time = reading.openingTime(rec, requested) ?: 0L.takeIf { listening }
                         if (aligned != null && start.time == time && rec.valid.first() && aligned.stillValid() &&
