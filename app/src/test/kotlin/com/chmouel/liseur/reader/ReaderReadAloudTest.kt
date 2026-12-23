@@ -1,5 +1,9 @@
 package com.chmouel.liseur.reader
 
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.room.Room
@@ -46,7 +50,9 @@ import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.mediatype.MediaType
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalReadiumApi::class)
@@ -483,7 +489,7 @@ class ReaderReadAloudTest {
             assertTrue(dao.applyPull("book", before.localRevision, 0.6, "Reading", "account", 1500L, 2000L,
                 destination.toJSON().toString()))
             val after = requireNotNull(dao.get("book"))
-            val pull = requireNotNull(after.openingAudioPull(before, adoptedConflict = false))
+            val pull = requireNotNull(storage.pendingRemotePull(after))
             assertEquals(null, storage.restore(active, after.positionRevision))
             val reading = ReaderReadAloud(
                 ReadAloudFeature.None, "book", start = { _, _ -> }, awaitingCapture = { null },
@@ -501,7 +507,33 @@ class ReaderReadAloudTest {
             assertEquals(null, full.alignedTo(AudioViewport("chapter.xhtml", 1, 4)))
             turn(0.2, 3000L)
             assertEquals(null, reading.openingAudio(listOf(active), null))
-            assertEquals(null, dao.get("book")?.openingAudioPull(after, adoptedConflict = false))
+            assertEquals(null, dao.get("book")?.let(storage::pendingRemotePull))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `a BookOrbit choice extends a background pull back to the active recording`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val storage = AudioStorage(context)
+        val active = recording("recording-choice") { syncedStart().timeline }
+        val db = Room.inMemoryDatabaseBuilder(context, LiseurDatabase::class.java).build()
+        try {
+            val dao = db.readingProgressDao()
+            dao.recordLocal("choice", chapterStart.toJSON().toString(), 0.0, null, "Reading", 1000L)
+            val original = requireNotNull(dao.get("choice"))
+            storage.save(active, 1000L, original.positionRevision, null, "choice")
+            assertTrue(dao.applyPeerPull("choice", original.localRevision, 0.4, "Reading", 2000L))
+            val offer = requireNotNull(dao.get("choice"))
+            val target = chapterStart.copy(locations = Locator.Locations(progression = 0.8))
+            assertEquals(1, dao.adoptBookOrbitPosition(
+                "choice", offer.positionRevision, offer.locatorJson, target.toJSON().toString(), 0.8, 3000L,
+            ))
+            val adopted = requireNotNull(dao.get("choice"))
+            val pull = requireNotNull(storage.pendingRemotePull(adopted))
+            assertEquals(original.positionRevision, pull.before)
+            assertEquals(1000L, storage.restore(active, adopted.positionRevision, pull))
         } finally {
             db.close()
         }
@@ -518,22 +550,13 @@ class ReaderReadAloudTest {
         val db = Room.inMemoryDatabaseBuilder(context, LiseurDatabase::class.java).build()
         try {
             val dao = db.readingProgressDao()
-            dao.remotePullObserver = object : com.chmouel.liseur.data.db.ReadingProgressDao.RemotePullObserver {
-                override fun onRemotePull(bookUrl: String, beforeRevision: Long?, adoptedRevision: Long) {
-                    storage.recordRemotePull(bookUrl, beforeRevision, adoptedRevision)
-                }
-
-                override fun onLocalMove(bookUrl: String) {
-                    storage.clearRemotePull(bookUrl)
-                }
-            }
             suspend fun turn(at: Double, time: Long) = dao.recordLocal(
                 "book-bg", chapterStart.toJSON().toString(), at, readingSpeed = null, status = "Reading", updatedAt = time,
             )
             turn(0.0, 1000L)
             val before = requireNotNull(dao.get("book-bg"))
             storage.save(active, 1000L, before.positionRevision, null, "book-bg")
-            assertEquals(null, storage.pendingRemotePull("book-bg", before.positionRevision))
+            assertEquals(null, storage.pendingRemotePull(before))
 
             // Two consecutive remote pulls followed by an ack keep the original checkpoint baseline.
             assertTrue(dao.applyPull("book-bg", before.localRevision, 0.4, "Reading", "account", 1500L, 2000L,
@@ -544,16 +567,16 @@ class ReaderReadAloudTest {
             val pulled = requireNotNull(dao.get("book-bg"))
             dao.ackPush("book-bg", pulled.localRevision, 0.6, "Reading", "account", 2600L, second.toJSON().toString())
             val acked = requireNotNull(dao.get("book-bg"))
-            val pull = requireNotNull(storage.pendingRemotePull("book-bg", acked.positionRevision))
+            val pull = requireNotNull(storage.pendingRemotePull(acked))
             assertEquals(before.positionRevision, pull.before)
             assertEquals(acked.positionRevision, pull.adopted)
             assertEquals(1000L, storage.restore(active, acked.positionRevision, pull))
             // Provenance survives until the checkpoint is rewritten at the adopted revision.
-            assertEquals(pull, storage.pendingRemotePull("book-bg", acked.positionRevision))
+            assertEquals(pull, storage.pendingRemotePull(acked))
 
-            // BookOrbit adoption records provenance even though it does not set syncedAt.
+            // A new checkpoint midway through the chain becomes the next baseline.
             storage.save(active, 2000L, acked.positionRevision, null, "book-bg")
-            assertEquals(null, storage.pendingRemotePull("book-bg", acked.positionRevision))
+            assertEquals(null, storage.pendingRemotePull(acked))
             assertEquals(
                 1,
                 dao.adoptBookOrbitPosition(
@@ -562,18 +585,19 @@ class ReaderReadAloudTest {
                 ),
             )
             val bookOrbit = requireNotNull(dao.get("book-bg"))
-            val boPull = requireNotNull(storage.pendingRemotePull("book-bg", bookOrbit.positionRevision))
+            val boPull = requireNotNull(storage.pendingRemotePull(bookOrbit))
+            assertEquals(acked.positionRevision, boPull.before)
             assertEquals(2000L, storage.restore(active, bookOrbit.positionRevision, boPull))
 
             // An intervening local turn invalidates the checkpoint before a later background pull.
             storage.save(active, 3000L, bookOrbit.positionRevision, null, "book-bg")
             turn(0.85, 3500L)
             val localTurn = requireNotNull(dao.get("book-bg"))
-            assertEquals(null, storage.pendingRemotePull("book-bg", localTurn.positionRevision))
+            assertEquals(null, storage.pendingRemotePull(localTurn))
             assertTrue(dao.applyPull("book-bg", localTurn.localRevision, 0.9, "Reading", "account", 3800L, 4000L,
                 third.toJSON().toString()))
             val laterPulled = requireNotNull(dao.get("book-bg"))
-            val laterPull = requireNotNull(storage.pendingRemotePull("book-bg", laterPulled.positionRevision))
+            val laterPull = requireNotNull(storage.pendingRemotePull(laterPulled))
             assertEquals(null, storage.restore(active, laterPulled.positionRevision, laterPull))
         } finally {
             db.close()
@@ -683,6 +707,66 @@ class ReaderReadAloudTest {
         val destination = chapterStart.copy(locations = Locator.Locations(progression = 0.6))
         audio.followSyncedViewport(destination, { destination }, { false }, { audio }, { true }) { null }
         assertEquals(null, audio.pausedTarget)
+    }
+
+    @Test
+    fun `a synced seek precedes live resume and paused page capture in both player views`() = runTest {
+        checkLiveResume(PlayerSize.FULL)
+        checkLiveResume(PlayerSize.EXPANDED)
+    }
+
+    private suspend fun checkLiveResume(size: PlayerSize) {
+        val start = syncedStart()
+        val paused = AudioStart(start.recording, start.timeline, 0L, play = false, size = size)
+        val events = mutableListOf<String>()
+        val old = chapterStart.copy(href = Url("previous.xhtml")!!)
+        var checkpoint: Locator? = old
+        var shown = chapterStart
+        val captureChecks = mutableListOf<Locator?>()
+        val live = syncedPlayback(paused) {
+            events += "seek $it"
+            checkpoint = null
+        }
+        val listening = ReadAloudUi("book", playing = false, utterance = old, audiobook = live, player = live.player)
+        val reading = ReaderReadAloud(
+            ReadAloudFeature.None, "book", start = { _, _ -> }, awaitingCapture = { checkpoint },
+            listeningRequest = ListeningRequest.Resume,
+            continueListening = {
+                live.clearPausedTarget()
+                events += "resume"
+            },
+        )
+        val opening = SyncedAudioOpening(chapterStart, live, readerMoves = 0)
+        val pending = mutableStateOf<SyncedAudioOpening?>(opening)
+        assertEquals(size == PlayerSize.FULL, live.player.presentation.fullScreen)
+        assertFalse(opening.waitsForLivePlayback(live, ListeningRequest.Audiobook(start.recording.downloadKey)))
+        assertFalse(opening.waitsForLivePlayback(syncedPlayback {}, ListeningRequest.Resume))
+        Robolectric.buildActivity(ComponentActivity::class.java).setup().use { controller ->
+            controller.get().setContent {
+                ListeningAfterOpening(
+                    reading, listening, pending.value?.takeIf { it.waitsForLivePlayback(live, reading.listeningRequest) },
+                    capturePausedPage = {
+                        LaunchedEffect(Unit) {
+                            captureChecks += reading.awaitingCapture()?.also { shown = it }
+                        }
+                    },
+                    restore = { error("Live playback should resume directly") },
+                )
+            }
+            controller.visible()
+            val main = shadowOf(Looper.getMainLooper())
+            live.followSyncedViewport(chapterStart, { shown }, { false }, { live }, { true }) {
+                main.idleFor(java.time.Duration.ofMillis(100))
+                assertTrue(events.isEmpty())
+                assertTrue(captureChecks.isEmpty())
+                AudioViewport("chapter.xhtml", 10, 20)
+            }
+            pending.value = null
+            main.idleFor(java.time.Duration.ofMillis(100))
+            assertEquals(listOf("seek 20000", "resume"), events)
+            assertEquals(if (size == PlayerSize.FULL) emptyList() else listOf(null), captureChecks)
+            assertSame(chapterStart, shown)
+        }
     }
 
     @Test
@@ -814,6 +898,21 @@ class ReaderReadAloudTest {
         assertTrue(start.presentation.followsText)
         assertEquals(null, reading.openingAudio(listOf(plain, missing), NarrationIntro.READ_ALONG))
         assertEquals(null, reading.openingAudio(listOf(mapped), null))
+    }
+
+    @Test
+    fun `Listen only from the intro plays an unmapped recording without a synced cue`() = runTest {
+        val audio = recording(aligned = false)
+        val reading = ReaderReadAloud(
+            ReadAloudFeature.None, "book", start = { _, _ -> }, awaitingCapture = { null },
+            resumeTime = { 25_000L },
+        )
+        val choice = NarrationIntro.LISTEN_ONLY
+        val start = requireNotNull(reading.openingAudio(listOf(audio), choice))
+        val resolved = requireNotNull(start.resolveOpening(null, choice) { error("No transcript to align") })
+        assertEquals(0L, resolved.start.time)
+        assertTrue(resolved.start.play && resolved.start.presentation.listenOnly)
+        assertEquals(null, start.resolveOpening(null) { null })
     }
 
     @Test

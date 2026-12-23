@@ -2,6 +2,7 @@ package com.chmouel.liseur.audiobook
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.chmouel.liseur.data.db.ReadingProgress
 import com.chmouel.liseur.data.remote.Recording
 import java.io.File
 import java.security.MessageDigest
@@ -44,34 +45,15 @@ class AudioStorage(context: Context) {
 
     private val pullLock = Any()
 
-    private fun remotePullKey(bookId: String) = "remote_pull_" + audioKey(bookId)
+    private fun checkpointRevisionKey(bookId: String) = "checkpoint_revision_" + audioKey(bookId)
 
-    internal fun recordRemotePull(bookId: String, before: Long?, adopted: Long) = synchronized(pullLock) {
-        val key = remotePullKey(bookId)
-        val existing = record(key)
-        val chainedBefore = if (existing != null && existing.optLong("adopted", -1L) == before) {
-            if (existing.isNull("before")) null else existing.optLong("before")
-        } else {
-            before
-        }
-        val entry = JSONObject().put("adopted", adopted)
-        if (chainedBefore != null) entry.put("before", chainedBefore)
-        positions.edit().putString(key, entry.toString()).apply()
-    }
-
-    internal fun clearRemotePull(bookId: String) = synchronized(pullLock) {
-        positions.edit().remove(remotePullKey(bookId)).apply()
-    }
-
-    internal fun pendingRemotePull(bookId: String, currentRevision: Long): AudioPull? = synchronized(pullLock) {
-        val key = remotePullKey(bookId)
-        val entry = record(key) ?: return null
-        if (entry.optLong("adopted", -1L) != currentRevision) {
-            positions.edit().remove(key).apply()
-            return null
-        }
-        val before = if (entry.isNull("before")) null else entry.optLong("before")
-        AudioPull(bookId, before, currentRevision)
+    internal fun pendingRemotePull(progress: ReadingProgress): AudioPull? = synchronized(pullLock) {
+        val from = progress.remotePullFrom ?: return null
+        // Saving audio partway through a chain consumes only the pulls up to that checkpoint.
+        val checkpoint = positions.getLong(checkpointRevisionKey(progress.bookUrl), -1L)
+        val before = maxOf(from, checkpoint)
+        if (before >= progress.positionRevision) return null
+        AudioPull(progress.bookUrl, before.takeIf { it >= 0 }, progress.positionRevision)
     }
 
     internal fun markListened(bookId: String) {
@@ -100,7 +82,7 @@ class AudioStorage(context: Context) {
         val edit = positions.edit()
         urls.forEach {
             edit.remove(heardKey(it))
-            edit.remove(remotePullKey(it))
+            edit.remove(checkpointRevisionKey(it))
         }
         positions.all.forEach { (key, value) ->
             if (value is String && key != "active" && record(key)?.optString("book") in forgotten) {
@@ -150,10 +132,7 @@ class AudioStorage(context: Context) {
     }
 
     fun dismiss() = synchronized(pullLock) {
-        val activeBook = positions.getString("active", null)?.let(::record)?.optString("book")?.takeIf { it.isNotBlank() }
-        val edit = positions.edit().remove("active")
-        if (activeBook != null) edit.remove(remotePullKey(activeBook))
-        edit.apply()
+        positions.edit().remove("active").apply()
     }
 
     fun captured(recording: Recording, revision: Long) {
@@ -163,7 +142,7 @@ class AudioStorage(context: Context) {
             val last = record(key) ?: return
             val book = last.optString("book").takeIf { it.isNotBlank() }
             val edit = positions.edit().putString(key, last.put("revision", revision).toString())
-            if (book != null) edit.remove(remotePullKey(book))
+            if (book != null) edit.putLong(checkpointRevisionKey(book), revision)
             edit.apply()
         }
     }
@@ -173,7 +152,7 @@ class AudioStorage(context: Context) {
             .put("locator", locator).put("snapshot", recording.snapshot).put("book", bookId)
         positions.edit().putString(recording.checkpointKey, record.toString())
             .putString("active", recording.checkpointKey)
-            .remove(remotePullKey(bookId))
+            .putLong(checkpointRevisionKey(bookId), revision ?: -1L)
             .apply()
     }
 

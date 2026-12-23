@@ -109,6 +109,8 @@ data class ReadingProgress(
     /** Changes only when the saved passage changes, not when status changes. */
     @ColumnInfo(name = "position_revision", defaultValue = "0")
     val positionRevision: Long = 0,
+    /** Position revision before consecutive remote moves, or -1 if the first pull created the row. */
+    @ColumnInfo(name = "remote_pull_from") val remotePullFrom: Long? = null,
     /** Revision of the last move when subsequent checkpoints saved the same position. */
     @ColumnInfo(name = "last_move_revision") val lastMoveRevision: Long? = null,
     @ColumnInfo(name = "peak_progression") val peakProgression: Double? = null,
@@ -231,14 +233,6 @@ abstract class ReadingProgressDao {
      */
     val openBooks = OpenBooks()
 
-    interface RemotePullObserver {
-        fun onRemotePull(bookUrl: String, beforeRevision: Long?, adoptedRevision: Long)
-        fun onLocalMove(bookUrl: String)
-    }
-
-    @Volatile
-    var remotePullObserver: RemotePullObserver? = null
-
     @Query("SELECT position_revision FROM reading_progress WHERE book_url = :bookUrl")
     protected abstract suspend fun positionRevision(bookUrl: String): Long?
 
@@ -293,12 +287,13 @@ abstract class ReadingProgressDao {
             last_move_revision = CASE
                 WHEN locator_json = :comparisonLocator AND total_progression IS :progression
                 THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
+            remote_pull_from = COALESCE(remote_pull_from, position_revision),
             position_revision = position_revision + 1
         WHERE book_url = :bookUrl AND position_revision = :expectedRevision
             AND locator_json = :expectedLocator
         """,
     )
-    protected abstract suspend fun adoptBookOrbitPositionIfUnchanged(
+    abstract suspend fun adoptBookOrbitPosition(
         bookUrl: String,
         expectedRevision: Long,
         expectedLocator: String,
@@ -307,28 +302,6 @@ abstract class ReadingProgressDao {
         now: Long,
         comparisonLocator: String = matchingLocator(expectedLocator, locatorJson),
     ): Int
-
-    open suspend fun adoptBookOrbitPosition(
-        bookUrl: String,
-        expectedRevision: Long,
-        expectedLocator: String,
-        locatorJson: String,
-        progression: Double,
-        now: Long,
-        comparisonLocator: String = matchingLocator(expectedLocator, locatorJson),
-    ): Int {
-        val changed = adoptBookOrbitPositionIfUnchanged(
-            bookUrl = bookUrl,
-            expectedRevision = expectedRevision,
-            expectedLocator = expectedLocator,
-            locatorJson = locatorJson,
-            progression = progression,
-            now = now,
-            comparisonLocator = comparisonLocator,
-        )
-        if (changed > 0) remotePullObserver?.onRemotePull(bookUrl, expectedRevision, expectedRevision + 1L)
-        return changed
-    }
 
     @Query("SELECT * FROM reading_progress WHERE book_url = :bookUrl")
     abstract fun observe(bookUrl: String): kotlinx.coroutines.flow.Flow<ReadingProgress?>
@@ -497,6 +470,7 @@ abstract class ReadingProgressDao {
             last_move_revision = CASE
                 WHEN locator_json = :comparisonLocator AND total_progression IS :progression
                 THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
+            remote_pull_from = NULL,
             position_revision = position_revision + 1
         WHERE book_url = :bookUrl
         """,
@@ -618,7 +592,6 @@ abstract class ReadingProgressDao {
                 peakCoverage = peakCoverage,
             )
         }
-        remotePullObserver?.onLocalMove(bookUrl)
     }
 
     // -- The pending remote state, and the feed's durability ---------------
@@ -753,7 +726,6 @@ abstract class ReadingProgressDao {
         now: Long,
         locatorJson: String? = null,
     ): Boolean {
-        val before = positionRevision(bookUrl)
         val applied =
             applyPullIfUnchanged(
                 bookUrl = bookUrl,
@@ -767,10 +739,7 @@ abstract class ReadingProgressDao {
                 readAt = readAtFor(remoteUpdatedAt, now),
                 locatorJson = locatorJson,
             )
-        if (applied > 0) {
-            clearPending(bookUrl)
-            remotePullObserver?.onRemotePull(bookUrl, before, (before ?: 0L) + 1L)
-        }
+        if (applied > 0) clearPending(bookUrl)
         return applied > 0
     }
 
@@ -794,6 +763,7 @@ abstract class ReadingProgressDao {
             last_move_revision = CASE
                 WHEN locator_json = :comparisonLocator AND total_progression IS :progression
                 THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
+            remote_pull_from = COALESCE(remote_pull_from, position_revision),
             position_revision = position_revision + 1,
             acked_revision = local_revision + 1
         WHERE book_url = :bookUrl AND local_revision = :expectedRevision
@@ -1084,6 +1054,7 @@ abstract class ReadingProgressDao {
         val before = positionRevision(bookUrl)
         startIfMissing(bookUrl, now)
         val applied = applyPeerPullIfUnchanged(
+            before = before ?: -1L,
             bookUrl = bookUrl,
             comparisonLocator = comparisonLocator(bookUrl, locatorJson, progression),
             expectedRevision = expectedRevision,
@@ -1095,7 +1066,6 @@ abstract class ReadingProgressDao {
             remoteUpdatedAt = remoteUpdatedAt,
             coverage = coverage,
         )
-        if (applied > 0) remotePullObserver?.onRemotePull(bookUrl, before, (before ?: 0L) + 1L)
         return applied > 0
     }
 
@@ -1128,11 +1098,13 @@ abstract class ReadingProgressDao {
             last_move_revision = CASE
                 WHEN locator_json = :comparisonLocator AND total_progression IS :progression
                 THEN COALESCE(last_move_revision, position_revision) ELSE NULL END,
+            remote_pull_from = COALESCE(remote_pull_from, :before),
             position_revision = position_revision + 1
         WHERE book_url = :bookUrl AND local_revision = :expectedRevision
         """,
     )
     protected abstract suspend fun applyPeerPullIfUnchanged(
+        before: Long,
         bookUrl: String,
         expectedRevision: Long,
         progression: Double,
@@ -1198,6 +1170,7 @@ abstract class ReadingProgressDao {
                 WHEN NOT :resetPosition THEN last_move_revision
                 WHEN locator_json = :comparisonLocator AND total_progression IS 0.0 THEN COALESCE(last_move_revision, position_revision)
                 ELSE NULL END,
+            remote_pull_from = CASE WHEN :resetPosition THEN NULL ELSE remote_pull_from END,
             position_revision = position_revision + CASE WHEN :resetPosition THEN 1 ELSE 0 END,
             unread_reset_revision = CASE
                 WHEN :resetPosition THEN local_revision + 1

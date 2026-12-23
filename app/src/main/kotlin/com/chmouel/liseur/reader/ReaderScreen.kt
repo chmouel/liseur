@@ -807,6 +807,12 @@ internal fun ReaderScreen(
         restoreTarget?.takeIf { it == onBookSyncAction.syncedOpening || bookOrbitFallback != null },
         audio, moves.generation() - appMoves,
     )
+    // A live full-screen player normally replaces the navigator. Keep the page until
+    // the opening (including any BookOrbit decision) has had a chance to seek.
+    val liveOpening = openingAudioPending?.takeIf {
+        (onBookSyncAction.syncedOpening != null || bookOrbitFallback != null) &&
+            it.waitsForLivePlayback(audio, readAloud?.listeningRequest)
+    }
     val catchUp by catchUpFlow.collectAsStateWithLifecycle()
     val continuation by continuationFlow.collectAsStateWithLifecycle()
     val annotations by annotationsFlow.collectAsStateWithLifecycle()
@@ -2682,7 +2688,7 @@ internal fun ReaderScreen(
     // is on screen. A reader selecting text, or a page being rebuilt,
     // is left alone until they are done, and a reader who moved away
     // until the voice reaches the page they are on.
-    val followBlocked = selection != null || tappedSelection != null
+    val followBlocked = liveOpening != null || selection != null || tappedSelection != null
 
     // Away from the voice, playing or paused: the player then offers the
     // way back to it, and reading on from the page in front.
@@ -3055,9 +3061,7 @@ internal fun ReaderScreen(
     // lands near it but not on it, and it carries no BookOrbit CFI. Once
     // the voice has stopped and that page is in front of the reader, it
     // is shown and saved again as an exact anchor.
-    LaunchedEffect(navigator, listeningPlaying, listening == null, lifecycle, pageTranslated, presentation?.listenOnly) {
-        val nav = navigator ?: return@LaunchedEffect
-        if (listeningPlaying || readAloud == null || presentation?.listenOnly == true) return@LaunchedEffect
+    suspend fun capturePausedPage(nav: EpubNavigatorFragment, reading: ReaderReadAloud) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // A move still in the air lands first: the reader's own is
             // saved over the place heard, and showing the heard page
@@ -3076,8 +3080,8 @@ internal fun ReaderScreen(
             // the place stays the sentence listening saved (ADR 45) until
             // the book's words are back, when this runs again.
             if (pageTranslated) return@repeatOnLifecycle
-            val heard = readAloud.awaitingCapture() ?: return@repeatOnLifecycle
-            fun stillPending(mark: Int) = readAloud.awaitingCapture() === heard &&
+            val heard = reading.awaitingCapture() ?: return@repeatOnLifecycle
+            fun stillPending(mark: Int) = reading.awaitingCapture() === heard &&
                 moves.unchangedSince(mark) && playerReserveApplied() && !reflow.active
             if (!spokenShowing(nav, heard)) {
                 val target = spokenTarget(heard) ?: return@repeatOnLifecycle
@@ -3105,7 +3109,7 @@ internal fun ReaderScreen(
                 expectedNative = native.takeUnless { effectiveScrollingNow },
                 stillWanted = { stillPending(since) },
             )
-            if (saved) readAloud.captured(captured)
+            if (saved) reading.captured(captured)
         }
     }
 
@@ -3437,13 +3441,15 @@ internal fun ReaderScreen(
     }
 
     val listeningAndTranslationEffects: @Composable () -> Unit = {
-        val pending = openingAudioPending?.takeIf {
-            onBookSyncAction.syncedOpening != null && readAloud?.listeningRequest !is ListeningRequest.Audiobook
-        }
-        LaunchedEffect(navigator, pending?.target, audio) {
+        LaunchedEffect(navigator, liveOpening?.target, onBookSyncAction.syncedOpening, audio) {
+            val pending = liveOpening ?: return@LaunchedEffect
+            if (onBookSyncAction.syncedOpening == null) return@LaunchedEffect
             val nav = navigator ?: return@LaunchedEffect
             val playback = audio ?: return@LaunchedEffect
-            if (pending == null || !pending.accepts(playback, moves.generation() - appMoves)) return@LaunchedEffect
+            if (!pending.accepts(playback, moves.generation() - appMoves)) {
+                openingAudioPending = null
+                return@LaunchedEffect
+            }
             prepareSyncedMove()
             val revision = playback.pausedMoveRevision
             val drag = lastDragAt
@@ -3467,25 +3473,28 @@ internal fun ReaderScreen(
             }
         }
 
-        LaunchedEffect(navigator, readAloudConfigured, listening != null, audio) {
-            val reading = readAloud ?: return@LaunchedEffect
-            // A live session already has its place. Listen only never creates a navigator.
-            if (reading.listeningRequest == ListeningRequest.Resume && listening != null) {
-                reading.unblocked.first()
-                reading.continueListening()
-                return@LaunchedEffect
-            }
-            navigator ?: return@LaunchedEffect
-            if (reading.listeningRequest != null && reading.listeningRequest != ListeningRequest.Resume) return@LaunchedEffect
-            if (!readAloudFeature.isAvailable || (!readAloudConfigured && listening?.audiobook == null)) return@LaunchedEffect
-            reading.unblocked.collect {
-                while (gate.isGated) delay(READ_ALOUD_CAPTURE_WAIT_MS)
-                if (!pageTranslated || (reading.listeningRequest == ListeningRequest.Resume && listeningTranslatedNow)) {
-                    // A restored voice opens in the remembered size, full page disposing the navigator.
-                    if (readAloudFeature.playerSize.filterNotNull().first() == PlayerSize.FULL) {
-                        holdReaderScrolledPlace()
+        if (readAloud != null) ListeningAfterOpening(
+            readAloud, listening, liveOpening,
+            capturePausedPage = {
+                LaunchedEffect(navigator, listening == null, lifecycle, pageTranslated) {
+                    capturePausedPage(navigator ?: return@LaunchedEffect, readAloud)
+                }
+            },
+        ) {
+            LaunchedEffect(navigator, readAloudConfigured, listening != null, audio) {
+                val reading = readAloud
+                navigator ?: return@LaunchedEffect
+                if (reading.listeningRequest != null && reading.listeningRequest != ListeningRequest.Resume) return@LaunchedEffect
+                if (!readAloudFeature.isAvailable || (!readAloudConfigured && listening?.audiobook == null)) return@LaunchedEffect
+                reading.unblocked.collect {
+                    while (gate.isGated) delay(READ_ALOUD_CAPTURE_WAIT_MS)
+                    if (!pageTranslated || (reading.listeningRequest == ListeningRequest.Resume && listeningTranslatedNow)) {
+                        // A restored voice opens in the remembered size, full page disposing the navigator.
+                        if (readAloudFeature.playerSize.filterNotNull().first() == PlayerSize.FULL) {
+                            holdReaderScrolledPlace()
+                        }
+                        reading.continueListening()
                     }
-                    reading.continueListening()
                 }
             }
         }
@@ -4523,7 +4532,7 @@ internal fun ReaderScreen(
             }
         }
     }
-    if (audioOnly) {
+    if (audioOnly && liveOpening == null) {
         BackHandler { listening?.player?.collapse() }
         player(Modifier.fillMaxSize(), Modifier)
         return
@@ -5215,7 +5224,7 @@ internal fun ReaderScreen(
                     }
                 }
             }
-            if (!focusReadingActive && (!showingEnd || listening != null)) {
+            if (!audioOnly && !focusReadingActive && (!showingEnd || listening != null)) {
                 player(
                     Modifier
                         .align(Alignment.CenterHorizontally)
@@ -7922,8 +7931,7 @@ private suspend fun showsSyncedPlace(nav: EpubNavigatorFragment, target: Locator
     val shown = if (scrolling) {
         ScrollProgression.reached(nav, nav.settings.value.verticalText, wanted)
     } else {
-        val page = SectionScreenProgress.of(web) ?: return false
-        page.screen == (1 + (wanted * page.screens).toInt()).coerceAtMost(page.screens)
+        SectionScreenProgress.reached(web, wanted)
     }
     return shown && current()
 }

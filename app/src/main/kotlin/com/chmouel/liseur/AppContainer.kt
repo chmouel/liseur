@@ -772,16 +772,6 @@ class AppContainer(
     private val librarySyncSwitchCoordinator = LibrarySyncSwitchCoordinator()
 
     val audioStorage = com.chmouel.liseur.audiobook.AudioStorage(context.applicationContext).also { storage ->
-        database.readingProgressDao().remotePullObserver =
-            object : com.chmouel.liseur.data.db.ReadingProgressDao.RemotePullObserver {
-                override fun onRemotePull(bookUrl: String, beforeRevision: Long?, adoptedRevision: Long) {
-                    storage.recordRemotePull(bookUrl, beforeRevision, adoptedRevision)
-                }
-
-                override fun onLocalMove(bookUrl: String) {
-                    storage.clearRemotePull(bookUrl)
-                }
-            }
         launchAppWide {
             storage.files.pruneAbandonedDownloads { key ->
                 com.chmouel.liseur.audiobook.AudiobookDownloadWorker.observe(context.applicationContext, key)
