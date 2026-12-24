@@ -450,7 +450,7 @@
     <string name="library_sync_failed">Pozice čtení se nepodařilo synchronizovat. Zkontroluj nastavení serveru a zkus to znovu.</string>
     <string name="server_sync_offline">Server je nedostupný; pozice se synchronizují později.</string>
     <string name="reader_sync_book">Synchronizovat tuto knihu</string>
-    <string name="reader_sync_book_in_step">Pozice této knihy už odpovídá serveru.</string>
+    <string name="reader_sync_book_in_step">Synchronizace proběhla úspěšně. Pozice čtení je aktuální.</string>
     <string name="reader_sync_book_no_remote">Server zatím nemá uloženou pozici čtení této knihy.</string>
     <string name="reader_sync_book_not_synced">Server tuto knihu nezná, takže není co synchronizovat.</string>
     <string name="reader_sync_book_moved">Během zobrazení se pozice změnila, takže se nic neupravilo. Zkus knihu synchronizovat znovu.</string>
