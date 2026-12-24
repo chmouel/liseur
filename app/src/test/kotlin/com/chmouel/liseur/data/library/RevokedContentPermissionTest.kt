@@ -16,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +28,7 @@ import org.readium.r2.streamer.parser.DefaultPublicationParser
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * A shelved book whose content:// permission is gone, as after a
@@ -81,6 +83,13 @@ class RevokedContentPermissionTest {
     @Test
     fun `retrieving a book we may no longer read is a failure`() = runTest {
         assertNotNull(retriever.retrieve(AbsoluteUrl(BOOK_URL)!!).failureOrNull())
+    }
+
+    @Test
+    fun `failed import logs the provider's reason for denying access`() = runTest {
+        assertEquals(ImportResult.Failed, library.importBook(Uri.parse(BOOK_URL)))
+
+        assertTrue(ShadowLog.getLogsForTag("local-library").any { "Permission Denial" in it.msg })
     }
 
     @Test

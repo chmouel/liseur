@@ -57,6 +57,7 @@ import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.mediatype.MediaType
 import org.readium.r2.shared.util.toAbsoluteUrl
+import org.readium.r2.shared.util.toDebugDescription
 import org.readium.r2.streamer.PublicationOpener
 
 /**
@@ -1346,12 +1347,12 @@ class LocalLibraryRepository(
         sizeBytes: Long? = null,
     ): Book? {
         val asset = assetRetriever.retrieve(url).getOrElse {
-            Log.w(TAG, "Could not retrieve book asset $url: ${it.message}")
+            Log.w(TAG, "Could not retrieve book asset $url: ${it.toDebugDescription()}")
             return null
         }
         val publication = publicationOpener.open(asset, allowUserInteraction = false)
             .getOrElse {
-                Log.w(TAG, "Could not open book publication $url: ${it.message}")
+                Log.w(TAG, "Could not open book publication $url: ${it.toDebugDescription()}")
                 asset.close()
                 return null
             }
