@@ -405,7 +405,7 @@
     <string name="library_sync_failed">Impossibile sincronizzare le posizioni di lettura. Controlla le impostazioni del server e riprova.</string>
     <string name="server_sync_offline">Impossibile raggiungere il server; le posizioni si sincronizzeranno dopo.</string>
     <string name="reader_sync_book">Sincronizza questo libro</string>
-    <string name="reader_sync_book_in_step">Questo libro è già sincronizzato con il server.</string>
+    <string name="reader_sync_book_in_step">Sincronizzazione riuscita. La tua posizione di lettura è aggiornata.</string>
     <string name="reader_sync_book_no_remote">Il server non ha ancora una posizione di lettura per questo libro.</string>
     <string name="reader_sync_book_not_synced">Questo libro non è uno di quelli che il server conosce, quindi non c\'è nulla da sincronizzare.</string>
     <string name="reader_sync_book_moved">Qualcosa è cambiato mentre era aperto, quindi non è stato modificato nulla. Prova a sincronizzare di nuovo questo libro.</string>

@@ -439,7 +439,7 @@
     <string name="library_sync_failed">Не удалось синхронизировать позиции чтения. Проверьте настройки сервера и повторите попытку.</string>
     <string name="server_sync_offline">Не удалось связаться с сервером; позиции синхронизируются позже.</string>
     <string name="reader_sync_book">Синхронизировать эту книгу</string>
-    <string name="reader_sync_book_in_step">Эта книга уже синхронизирована с сервером.</string>
+    <string name="reader_sync_book_in_step">Синхронизация прошла успешно. Позиция чтения актуальна.</string>
     <string name="reader_sync_book_no_remote">На сервере ещё нет позиции чтения для этой книги.</string>
     <string name="reader_sync_book_not_synced">Сервер не знает эту книгу, поэтому синхронизировать нечего.</string>
     <string name="reader_sync_book_moved">Пока это было открыто, что-то изменилось, поэтому ничего не изменено. Попробуйте синхронизировать книгу снова.</string>

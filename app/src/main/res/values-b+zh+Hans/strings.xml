@@ -512,7 +512,7 @@
     <string name="library_sync_failed">无法同步阅读位置。请检查服务器设置后重试。</string>
     <string name="server_sync_offline">无法连接服务器，阅读进度将在稍后同步。</string>
     <string name="reader_sync_book">同步这本书</string>
-    <string name="reader_sync_book_in_step">这本书已与服务器同步。</string>
+    <string name="reader_sync_book_in_step">同步成功。您的阅读进度已是最新。</string>
     <string name="reader_sync_book_no_remote">服务器上还没有这本书的阅读进度。</string>
     <string name="reader_sync_book_not_synced">服务器不认识这本书，因此没有可同步的内容。</string>
     <string name="reader_sync_book_moved">打开期间进度发生了变化，因此未做任何更改。请再次同步这本书。</string>
