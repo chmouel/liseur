@@ -34,7 +34,6 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.readium.r2.shared.util.AbsoluteUrl
-import org.readium.r2.shared.util.asset.AssetRetriever
 import org.readium.r2.shared.util.http.DefaultHttpClient
 import org.readium.r2.streamer.PublicationOpener
 import org.readium.r2.streamer.parser.DefaultPublicationParser
@@ -77,7 +76,7 @@ class FileMetadataIndexTest {
             metadataDao = db.bookMetadataDao(),
         )
         val httpClient = DefaultHttpClient()
-        val retriever = AssetRetriever(context.contentResolver, httpClient)
+        val retriever = permissionSafeAssetRetriever(context.contentResolver, httpClient)
         library = LocalLibraryRepository(
             context = context,
             assetRetriever = retriever,
@@ -200,15 +199,15 @@ class FileMetadataIndexTest {
             DocumentsContract.Document.COLUMN_SIZE,
         )
         val rootBookId = "primary:Books/root.epub"
-        val subDirId = "primary:Books/Sub"
-        val nestedBookId = "primary:Books/Sub/nested.epub"
+        val subDirId = "primary:Books/Sub Folder"
+        val nestedBookId = "primary:Books/Sub Folder/Book, The.epub"
         BookRemovalTest.FakeDocs.children = mapOf(
             "primary:Books" to listOf(
                 listOf<Any?>(rootBookId, "root.epub", "application/octet-stream", 1_700L),
-                listOf<Any?>(subDirId, "Sub", DocumentsContract.Document.MIME_TYPE_DIR, 1_700L),
+                listOf<Any?>(subDirId, "Sub Folder", DocumentsContract.Document.MIME_TYPE_DIR, 1_700L),
             ),
             subDirId to listOf(
-                listOf<Any?>(nestedBookId, "nested.epub", "application/epub+zip", 1_800L),
+                listOf<Any?>(nestedBookId, "Book, The.epub", "application/epub+zip", 1_800L),
             ),
         )
         BookRemovalTest.FakeDocs.files = mapOf(
@@ -222,7 +221,7 @@ class FileMetadataIndexTest {
         assertEquals(
             setOf(
                 "content://$DOCS_AUTHORITY/tree/primary%3ABooks/document/primary%3ABooks%2Froot.epub",
-                "content://$DOCS_AUTHORITY/tree/primary%3ABooks/document/primary%3ABooks%2FSub%2Fnested.epub",
+                "content://$DOCS_AUTHORITY/tree/primary%3ABooks/document/primary%3ABooks%2FSub%20Folder%2FBook%2C%20The.epub",
             ),
             books,
         )
