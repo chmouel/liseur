@@ -53,8 +53,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.R
+import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.reader.EditionSheet
 import com.chmouel.liseur.reader.ReaderNarrateEntry
 import com.chmouel.liseur.reader.ReaderTranslateEntry
+import com.chmouel.liseur.reader.rememberEditionMenu
 import com.chmouel.liseur.translate.PageTranslationModes
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
 import com.chmouel.liseur.ui.LocalEInk
@@ -72,7 +75,7 @@ private class MoreToolItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReaderMoreSheet(
-    book: com.chmouel.liseur.data.db.Book?,
+    book: Book?,
     scrollMode: Boolean,
     scrollModeEnabled: Boolean,
     onScrollModeChanged: (Boolean) -> Unit,
@@ -102,6 +105,20 @@ internal fun ReaderMoreSheet(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val editions = rememberEditionMenu(book)
+    fun translatePage(entry: ReaderTranslateEntry) {
+        onDismiss()
+        when (entry) {
+            is ReaderTranslateEntry.Into -> onTranslateFromHere(entry.languages)
+            ReaderTranslateEntry.SetUp -> onOpenTranslationSettings()
+            ReaderTranslateEntry.Stop -> onStopTranslatingBook()
+        }
+    }
+    if (editions?.open == true) {
+        EditionSheet(editions, translateEntry, ::translatePage, onDismiss)
+        return
+    }
+
     val eInk = LocalEInk.current
     val canSync = syncable || trackerOnlySync != null
     val toolItems = buildList {
@@ -118,7 +135,18 @@ internal fun ReaderMoreSheet(
                 ),
             )
         }
-        translateEntry?.let { entry ->
+        if (editions != null) {
+            add(
+                MoreToolItem(
+                    label = stringResource(R.string.reader_menu_translate),
+                    subtitle = stringResource(
+                        if (translateEntry == null) R.string.edition_languages else R.string.edition_menu_detail,
+                    ),
+                    icon = Icons.Outlined.Translate,
+                    onClick = { editions.open = true },
+                ),
+            )
+        } else translateEntry?.let { entry ->
             val label = when (entry) {
                 is ReaderTranslateEntry.Into -> {
                     val target = entry.languages.target
@@ -144,14 +172,7 @@ internal fun ReaderMoreSheet(
                     label = label,
                     subtitle = subtitle,
                     icon = icon,
-                    onClick = {
-                        onDismiss()
-                        when (entry) {
-                            is ReaderTranslateEntry.Into -> onTranslateFromHere(entry.languages)
-                            ReaderTranslateEntry.SetUp -> onOpenTranslationSettings()
-                            ReaderTranslateEntry.Stop -> onStopTranslatingBook()
-                        }
-                    },
+                    onClick = { translatePage(entry) },
                 ),
             )
         }
@@ -250,7 +271,6 @@ internal fun ReaderMoreSheet(
                 }
             }
 
-            book?.let { com.chmouel.liseur.reader.EditionMenu(it, !listening && translateEntry != ReaderTranslateEntry.Stop) }
             if (toolItems.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),

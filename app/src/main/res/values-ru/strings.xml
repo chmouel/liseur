@@ -2743,6 +2743,11 @@
     <string name="spotify_playing">Воспроизведение запущено на активном устройстве %1$s.</string>
     <string name="spotify_aligned">Позиции сопоставлены.</string>
     <string name="spotify_align_confirm">Связать позицию %1$d %% в EPUB с отметкой %3$s в разделе «%2$s» в %4$s?</string>
+    <string name="edition_menu_detail">Языки книги или эта страница</string>
+    <string name="edition_languages">Языки книги</string>
+    <string name="edition_included">Включены в книгу</string>
+    <string name="edition_stop_audio">Чтобы сменить язык, остановите воспроизведение.</string>
+    <string name="edition_stop_page">Чтобы сменить язык, остановите перевод страниц.</string>
     <string name="edition_language">Язык чтения</string>
     <string name="edition_add">Добавить язык</string>
     <string name="edition_paid">Narrate отправит текст книги в OpenAI для перевода. Оплата будет списана со счёта сервера. Перевод смогут прочитать все, у кого есть доступ к этой книге.</string>
