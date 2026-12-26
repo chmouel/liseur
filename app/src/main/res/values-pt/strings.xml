@@ -2639,6 +2639,11 @@
     <string name="spotify_playing">A reprodução foi iniciada no seu dispositivo ativo do %1$s.</string>
     <string name="spotify_aligned">Posições alinhadas.</string>
     <string name="spotify_align_confirm">Associar %1$d%% do EPUB a %2$s em %3$s no %4$s?</string>
+    <string name="edition_menu_detail">Idiomas do livro ou esta página</string>
+    <string name="edition_languages">Idiomas do livro</string>
+    <string name="edition_included">Incluídos neste livro</string>
+    <string name="edition_stop_audio">Pare a reprodução para mudar de idioma.</string>
+    <string name="edition_stop_page">Pare a tradução de páginas para mudar de idioma.</string>
     <string name="edition_language">Idioma de leitura</string>
     <string name="edition_add">Adicionar idioma</string>
     <string name="edition_paid">O Narrate enviará o texto do livro à OpenAI para tradução. A cobrança será feita na conta do servidor. Quem tiver acesso a este livro poderá ler a tradução.</string>
