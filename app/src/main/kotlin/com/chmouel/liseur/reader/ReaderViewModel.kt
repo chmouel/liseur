@@ -182,6 +182,36 @@ internal fun syncedOpeningTarget(
     syncedStoredTarget: Locator?,
 ): Locator? = if (lookTarget != null || incoming != null) null else approximateTarget ?: syncedStoredTarget
 
+// Opening, catching up and going back use the same place. Only navigation
+// uses a bare fragment. Progress calculations still need the fractions.
+internal data class ReaderResume(val place: Locator, val paragraph: Locator?)
+
+internal fun readerResume(
+    saved: Locator?,
+    progression: Double?,
+    readingOrder: Collection<String>,
+    alternate: Boolean,
+    paragraphs: Map<String, Set<String>>,
+    remote: Boolean,
+    byProgression: (Double) -> Locator?,
+): ReaderResume? {
+    if (!alternate) ResourceAnchor.exactIn(saved, readingOrder)?.let { return ReaderResume(it, null) }
+    if (paragraphs.isNotEmpty()) {
+        val local = ResourceAnchor.passageIn(saved, readingOrder)
+        val paragraph = local?.let { editionParagraph(it, paragraphs) }
+        if (paragraph != null) {
+            val place = ResourceAnchor.sanitize(local) ?: paragraph
+            return ReaderResume(place, paragraph)
+        }
+    }
+    val fallback = if (remote || alternate) {
+        ResourceAnchor.approximateTarget(saved, progression, readingOrder, byProgression)
+    } else {
+        ResourceAnchor.resumeTarget(saved, progression, readingOrder, byProgression)
+    }
+    return fallback?.let { ReaderResume(it, null) }
+}
+
 class ReaderViewModel(
     private val bookUrl: AbsoluteUrl,
     /**
@@ -1202,21 +1232,16 @@ class ReaderViewModel(
         preview: SyncPreview,
     ) {
         val positions = bookPositions?.takeIf { it.isUsable } ?: return
-        val locator = ResourceAnchor.resumeTarget(
-            saved = exactLocal,
-            totalProgression = progression,
-            readingOrder = readingOrderPaths(),
-            byProgression = positions::locatorAtOrBeforeProgression,
-        ) ?: return
-        val prepared = prepareLocator(locator)
+        val resume = resumeAt(exactLocal, progression, positions) ?: return
+        val prepared = prepareLocator(resume.place)
         val position = positions.resolve(prepared)?.position
         _jumpBack.value = JumpBack(
-            locator = prepared,
+            locator = resume.paragraph ?: prepared,
             position = position,
             fromSync = true,
-            excerpt = preview.excerpt,
+            excerpt = preview.excerpt.takeUnless { alternateLanguage },
             remoteAt = preview.remoteAt,
-            confidence = preview.confidence,
+            confidence = if (alternateLanguage) ResumeConfidence.APPROXIMATE else preview.confidence,
             resumePosition = preview.remote?.let {
                 positions.locatorAtOrBeforeProgression(it)
                     ?.let(positions::resolve)
@@ -1250,26 +1275,25 @@ class ReaderViewModel(
         }
     }
 
+    private fun resumeAt(saved: Locator?, progression: Double?, positions: BookPositions, remote: Boolean = false) =
+        readerResume(
+            saved, progression, readingOrderPaths(), alternateLanguage, bookHandle?.paragraphs.orEmpty(),
+            remote, positions::locatorAtOrBeforeProgression,
+        )
+
     /** Navigates to the position that was offered, not a later database snapshot. */
     private suspend fun goToRemotePosition(preview: SyncPreview, fromSync: Boolean = true) {
         val positions = positionsFor(publication ?: return)
         val remoteLocator = preview.remoteLocatorJson
             ?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
-        val exact = ResourceAnchor.exactIn(remoteLocator, readingOrderPaths())
-        val target = exact
-            ?: ResourceAnchor.approximateTarget(
-                saved = remoteLocator,
-                totalProgression = preview.remote,
-                readingOrder = readingOrderPaths(),
-                byProgression = positions::locatorAtOrBeforeProgression,
-            )
-            ?: return
+        val resume = resumeAt(remoteLocator, preview.remote, positions, remote = true) ?: return
+        val target = resume.place
         onJump()
         _jumpBack.value = _jumpBack.value?.copy(
             fromSync = fromSync,
-            excerpt = preview.excerpt,
+            excerpt = preview.excerpt.takeUnless { alternateLanguage },
             remoteAt = preview.remoteAt,
-            confidence = if (exact != null) {
+            confidence = if (ExactLocatorAnchor.isExact(target)) {
                 preview.confidence
             } else {
                 ResumeConfidence.APPROXIMATE
@@ -1280,7 +1304,7 @@ class ReaderViewModel(
         lastLocator = prepareLocator(target)
         updatePositionSaveBaseline(lastLocator)
         _progress.value = progressAt(target)
-        _goTo.emit(PositionMove.Adopt(lastLocator ?: target))
+        _goTo.emit(PositionMove.Adopt(resume.paragraph ?: lastLocator ?: target))
     }
 
     private var publication: Publication? = null
@@ -1529,10 +1553,10 @@ class ReaderViewModel(
             // A book still being read aloud is already open; reading it
             // again shares that publication rather than opening a second.
             var alternate = false
-            var multilingual = false
+            var paragraphs = emptyMap<String, Set<String>>()
             val opened = openBookHandles.open(bookId, keep = ::holdOpened, onCreated = {
                 it.alternateLanguage = alternate
-                it.multilingual = multilingual
+                it.paragraphs = paragraphs
             }) {
                 val editions = editionContext?.let { context ->
                     bookDao.getByUrl(bookId)?.let { BookEditions.forBook(context, it) }
@@ -1545,8 +1569,7 @@ class ReaderViewModel(
                 val asset = try {
                     withContext(Dispatchers.IO) {
                         val tags = editions?.languages(retrieved).orEmpty()
-                        multilingual = tags.size > 1
-                        editions?.select(retrieved, tags) ?: retrieved
+                        editions?.select(retrieved, tags)?.also { paragraphs = editions.paragraphs } ?: retrieved
                     }
                 } catch (e: CancellationException) {
                     retrieved.close()
@@ -1693,16 +1716,8 @@ class ReaderViewModel(
             fun localTargetFor(progress: ReadingProgress?): Locator? {
                 val saved = progress?.locatorJson
                     ?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
-                if (opened.multilingual && (alternateLanguage || !ExactLocatorAnchor.isExact(saved))) {
-                    val local = ResourceAnchor.passageIn(saved, readingOrderPaths())
-                    if (local != null) editionParagraph(local)?.let { return it }
-                }
-                return ResourceAnchor.resumeTarget(
-                    saved = saved,
-                    totalProgression = progress?.totalProgression,
-                    readingOrder = readingOrderPaths(),
-                    byProgression = positions::locatorAtOrBeforeProgression,
-                )?.let(::prepareLocator)
+                val resume = resumeAt(saved, progress?.totalProgression, positions) ?: return null
+                return resume.paragraph ?: prepareLocator(resume.place)
             }
             val localTarget = localTargetFor(stored)
             val safeFallback = localTarget ?: positions.locatorAtOrBeforeProgression(0.0)
@@ -2368,9 +2383,9 @@ class ReaderViewModel(
                 _catchUp.value = CatchUp(
                     progression = there,
                     position = positions?.positionAtProgression(there.toFloat()),
-                    excerpt = preview.excerpt,
+                    excerpt = preview.excerpt.takeUnless { alternateLanguage },
                     remoteAt = preview.remoteAt,
-                    confidence = preview.confidence,
+                    confidence = if (alternateLanguage) ResumeConfidence.APPROXIMATE else preview.confidence,
                     preview = preview,
                 )
             } finally {

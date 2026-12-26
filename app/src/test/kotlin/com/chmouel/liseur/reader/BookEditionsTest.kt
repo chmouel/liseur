@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.library.BookRemovalTest
+import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
+import com.chmouel.liseur.reader.progress.ResourceAnchor
 import java.io.IOException
 import java.io.File
 import java.util.zip.ZipEntry
@@ -43,7 +45,9 @@ class BookEditionsTest {
             ),
             text = Locator.Text(highlight = "Bonjour"),
         )
-        val target = requireNotNull(editionParagraph(place))
+        assertEquals(null, editionParagraph(place, mapOf("other.xhtml" to setOf("part33"))))
+        assertEquals(null, editionParagraph(place, mapOf("one.xhtml" to setOf("other"))))
+        val target = requireNotNull(editionParagraph(place, mapOf("one.xhtml" to setOf("part33"))))
         assertEquals(listOf("part33"), target.locations.fragments)
         assertEquals(null, target.locations.progression)
         assertEquals(null, target.text.highlight)
@@ -51,7 +55,7 @@ class BookEditionsTest {
 
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
-    private fun multilingualBook(): File {
+    private fun multilingualBook(chapterOnly: Boolean = true): File {
         val file = File(context.cacheDir, "languages.epub")
         ZipOutputStream(file.outputStream()).use { zip ->
             fun add(path: String, text: String) {
@@ -65,10 +69,13 @@ class BookEditionsTest {
                 <rootfile full-path="liseur-fr-book.opf" r:language="fr"/></rootfiles></container>""")
             add("book.opf", "<package/>")
             add("liseur-fr-book.opf", """<item href="liseur-fr-one.xhtml"/>""")
-            add("one.xhtml", """<p id="one">Hello</p>""")
+            add("one.xhtml", """<p id="one"><span id="two">Hello</span></p>""")
             add("liseur-fr-one.xhtml", """<p id="one"><a href="liseur-fr-one.xhtml#one">Bonjour</a></p>""")
+            val fragments = if (chapterOnly) "" else """
+                <ul><li><a href="one.xhtml#one"/></li><li><a href="liseur-fr-one.xhtml#one"/></li></ul>
+                <ul><li><a href="one.xhtml#two"/></li><li><a href="liseur-fr-one.xhtml#three"/></li></ul>"""
             add("liseur-renditions.xhtml", """<html><body><nav><ul><li><a href="one.xhtml"/></li>
-                <li><a href="liseur-fr-one.xhtml"/></li></ul></nav></body></html>""")
+                <li><a href="liseur-fr-one.xhtml"/></li></ul>$fragments</nav></body></html>""")
         }
         return file
     }
@@ -104,6 +111,85 @@ class BookEditionsTest {
         BookEditions.forget(context, listOf(copy.url))
         assertFalse(offline.file.exists())
         assertEquals(null, offline.chosen)
+    }
+
+    @Test
+    fun bothLanguagesRestoreOnlySharedParagraphs() = runBlocking {
+        verifySharedParagraphs(chapterOnly = false)
+    }
+
+    @Test
+    fun chapterOnlyMapsUseIdsPresentInBothChapters() = runBlocking {
+        verifySharedParagraphs(chapterOnly = true)
+    }
+
+    private suspend fun verifySharedParagraphs(chapterOnly: Boolean) {
+        val book = book(multilingualBook(chapterOnly).toURI().toString())
+        val editions = BookEditions.forBook(context, book)
+        val retriever = AssetRetriever(context.contentResolver, DefaultHttpClient())
+        val original = Locator(
+            href = Url("/one.xhtml")!!,
+            mediaType = MediaType.XHTML,
+            locations = Locator.Locations(
+                progression = 0.6, totalProgression = 0.35, position = 812,
+                fragments = listOf("foreign"),
+                otherLocations = mapOf("cssSelector" to "#one", "liseurAnchor" to 1),
+            ),
+            text = Locator.Text(highlight = "Hello"),
+        )
+        val translated = ResourceAnchor.fromSync(
+            ExactLocatorAnchor.coarse(original).toJSON().toString(),
+        )
+        for ((language, saved) in listOf("fr" to original, "en" to translated)) {
+            editions.choose(language)
+            val asset = retriever.retrieve(requireNotNull(AbsoluteUrl(book.url))).getOrElse { error(it.toString()) }
+            editions.select(asset, editions.languages(asset)).use {
+                assertEquals(mapOf("one.xhtml" to setOf("one")), editions.paragraphs)
+                for (remote in listOf(false, true)) {
+                    val resume = requireNotNull(readerResume(
+                        saved, 0.35, listOf("one.xhtml"), language == "fr", editions.paragraphs, remote,
+                    ) { error("The chapter exists") })
+                    val target = requireNotNull(resume.paragraph)
+                    assertEquals("one.xhtml", target.href.toString())
+                    assertEquals(listOf("one"), target.locations.fragments)
+                    assertEquals(null, target.text.highlight)
+                    assertEquals(null, target.locations.progression)
+                    assertEquals(0.6, resume.place.locations.progression!!, 0.0)
+                    assertEquals(null, resume.place.locations.position)
+                    assertTrue(resume.place.locations.fragments.isEmpty())
+                    assertFalse(ExactLocatorAnchor.isExact(resume.place))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resumeFallsBackToChapterThenBookWithoutUsingTheOtherLanguagesQuote() {
+        val saved = Locator(
+            href = Url("one.xhtml")!!,
+            mediaType = MediaType.XHTML,
+            locations = Locator.Locations(
+                progression = 0.45,
+                otherLocations = mapOf("cssSelector" to "#absent", "liseurAnchor" to 1),
+            ),
+            text = Locator.Text(highlight = "Hello"),
+        )
+        val paragraphs = mapOf("one.xhtml" to setOf("one"))
+        val order = listOf("one.xhtml")
+        for (remote in listOf(false, true)) {
+            val original = readerResume(saved, 0.2, order, false, paragraphs, remote) { null }
+            assertEquals(saved, original?.place)
+            val chapter = readerResume(saved, 0.2, order, true, paragraphs, remote) { null }
+            assertEquals(null, chapter?.paragraph)
+            assertEquals(ResourceAnchor.sanitize(saved), chapter?.place)
+            val next = saved.copy(href = Url("next.xhtml")!!, text = Locator.Text())
+            val fraction = readerResume(saved, 0.2, listOf("next.xhtml"), true, paragraphs, remote) {
+                assertEquals(0.2, it, 0.0)
+                next
+            }
+            assertEquals(next, fraction?.place)
+            assertEquals(null, fraction?.paragraph)
+        }
     }
 
     @Test

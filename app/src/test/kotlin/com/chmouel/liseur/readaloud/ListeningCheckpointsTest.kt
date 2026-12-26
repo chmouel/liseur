@@ -128,7 +128,7 @@ class ListeningCheckpointsTest {
         val saved = requireNotNull(Locator.fromJSON(JSONObject(written.single().locatorJson)))
         assertEquals(Locator.Text(), saved.text)
         assertFalse(saved.locations.otherLocations.containsKey(ExactLocatorAnchor.MARKER))
-        assertEquals(listOf("p3"), editionParagraph(saved)?.locations?.fragments)
+        assertEquals(listOf("p3"), editionParagraph(saved, mapOf("one.xhtml" to setOf("p3")))?.locations?.fragments)
         assertEquals(listOf("book"), synced)
         assertSame(heard, handle.lastHeard)
     }

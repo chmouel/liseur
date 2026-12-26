@@ -30,7 +30,7 @@ class OpenBookHandle internal constructor(
     private val onClosed: (OpenBookHandle) -> Unit,
 ) {
     internal var alternateLanguage = false
-    internal var multilingual = false
+    internal var paragraphs: Map<String, Set<String>> = emptyMap()
     private val lock = Any()
     private var holders = 1
     private var closed = false

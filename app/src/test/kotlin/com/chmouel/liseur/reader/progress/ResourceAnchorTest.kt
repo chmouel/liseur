@@ -64,6 +64,16 @@ class ResourceAnchorTest {
     }
 
     @Test
+    fun `a synced paragraph cannot carry arbitrary CSS or an oversized id`() {
+        for (selector in listOf("body > p", "#p1, #p2", "#p1:focus", "#", "#" + "x".repeat(257))) {
+            val source = locator().toJSON()
+            source.getJSONObject("locations").put("cssSelector", selector)
+            val saved = requireNotNull(ResourceAnchor.fromSync(source.toString()))
+            assertTrue(saved.locations.otherLocations.isEmpty())
+        }
+    }
+
+    @Test
     fun `the top of a chapter is a place, not a missing one`() {
         val top = ResourceAnchor.sanitize(
             locator(progression = 0.0, totalProgression = 0.0).toJSON().toString(),

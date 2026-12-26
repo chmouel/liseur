@@ -8,7 +8,7 @@ import android.util.Xml
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import com.chmouel.liseur.container
-import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
+import com.chmouel.liseur.reader.progress.ResourceAnchor
 import org.readium.r2.shared.publication.Locator
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.library.openableUri
@@ -125,15 +125,35 @@ internal class BookEditions private constructor(
 
     fun url(original: AbsoluteUrl) = if (file.exists()) Uri.fromFile(file).toAbsoluteUrl() ?: original else original
 
+    private suspend fun Container<Resource>.elementIds(url: Url): MutableSet<String> {
+        val ids = mutableSetOf<String>()
+        val data = readEntry(url.toString(), 4194304) ?: return ids
+        val xml = Xml.newPullParser()
+        try {
+            xml.setInput(data.inputStream(), "UTF-8")
+            while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                if (xml.eventType == XmlPullParser.START_TAG) xml.getAttributeValue(null, "id")?.let(ids::add)
+            }
+        } catch (_: org.xmlpull.v1.XmlPullParserException) {
+            ids.clear()
+        }
+        return ids
+    }
+
+    var paragraphs: Map<String, Set<String>> = emptyMap()
+        private set
+
     suspend fun select(asset: Asset, tags: List<String>): Asset {
-        val language = chosen ?: return asset
-        if (asset !is ContainerAsset || language !in tags.drop(1)) return asset
-        val prefix = "liseur-$language-"
+        paragraphs = emptyMap()
+        if (asset !is ContainerAsset || tags.size < 2) return asset
+        val language = chosen?.takeIf { it in tags.drop(1) }
+        val prefixes = (language?.let(::listOf) ?: tags.drop(1)).map { "liseur-$it-" }
+        val mapped = mutableMapOf<String, MutableSet<String>>()
         val container = asset.container
         // Narrate maps sibling chapters one to one and gives each pair identical
         // fragment IDs. Expose them at the original URLs so stored locators stay valid.
         val aliases = mutableMapOf<Url, Url>()
-        val link = Regex("""(\s(?:href|src|xlink:href)\s*=\s*["'](?:[^"'?#]*/)?)$prefix""")
+        var chapterOnly = true
         val mapping = requireNotNull(container.readEntry(MAPPING, 33554432))
         mapping.inputStream().use { input ->
             val xml = Xml.newPullParser()
@@ -144,15 +164,41 @@ internal class BookEditions private constructor(
                 if (xml.name == "ul") original = null
                 if (xml.name != "a") continue
                 val href = xml.getAttributeValue(null, "href") ?: continue
-                if ('#' in href) continue
+                if ('#' in href) chapterOnly = false
                 val base = original
-                if (base == null) original = href
-                else if (href.substringAfterLast('/') == prefix + base.substringAfterLast('/')) {
-                    aliases[requireNotNull(Url(base))] = requireNotNull(Url(href))
+                if (base == null) {
+                    original = href
+                    continue
+                }
+                val name = base.substringAfterLast('/')
+                if (prefixes.none { href == base.dropLast(name.length) + it + name }) continue
+                if ('#' in base) {
+                    val path = ResourceAddress.canonicalPath(base) ?: continue
+                    mapped.getOrPut(path) { mutableSetOf() }.add(base.substringAfter('#'))
+                } else {
+                    val source = Url(base) ?: continue
+                    val sibling = Url(href) ?: continue
+                    if (source in container.entries && sibling in container.entries) aliases[source] = sibling
                 }
             }
         }
+        // Some books list only chapter pairs. Verify their shared IDs in
+        // the XHTML rather than accepting an arbitrary fragment from a peer.
+        if (chapterOnly) {
+            for ((source, sibling) in aliases) {
+                val path = ResourceAddress.canonicalPath(source.toString()) ?: continue
+                val ids = container.elementIds(source)
+                if (ids.isNotEmpty()) {
+                    ids.retainAll(container.elementIds(sibling))
+                    mapped[path] = ids
+                }
+            }
+        }
+        paragraphs = mapped
+        if (language == null) return asset
         require(aliases.isNotEmpty())
+        val prefix = "liseur-$language-"
+        val link = Regex("""(\s(?:href|src|xlink:href)\s*=\s*["'](?:[^"'?#]*/)?)$prefix""")
         for (url in container.entries) {
             val name = url.toString()
             if (!name.substringAfterLast('/').startsWith(prefix)) continue
@@ -201,15 +247,17 @@ internal class BookEditions private constructor(
     }
 }
 
-// A translated quote cannot verify the same paragraph in another language.
-// Readium navigates by fragment before it falls back to the chapter fraction.
-internal fun editionParagraph(locator: Locator): Locator? {
-    val selector = locator.locations.otherLocations[ExactLocatorAnchor.CSS_SELECTOR] as? String ?: return null
-    if (!selector.matches(Regex("#[a-zA-Z_][a-zA-Z0-9_-]*"))) return null
-    val place = ExactLocatorAnchor.coarse(locator)
-    return place.copy(locations = place.locations.copy(
-        fragments = listOf(selector.drop(1)),
-        progression = null,
-        position = null,
-    ))
+// Keep both fractions on the saved place. Only Readium's navigation target
+// needs them cleared so the fragment takes precedence over pagination.
+internal fun editionParagraph(
+    locator: Locator,
+    paragraphs: Map<String, Set<String>>,
+): Locator? {
+    val id = ResourceAnchor.paragraph(locator) ?: return null
+    val path = ResourceAddress.canonicalPath(locator.href.toString()) ?: return null
+    if (id !in paragraphs[path].orEmpty()) return null
+    return locator.copy(
+        locations = Locator.Locations(fragments = listOf(id), totalProgression = locator.locations.totalProgression),
+        text = Locator.Text(),
+    )
 }
