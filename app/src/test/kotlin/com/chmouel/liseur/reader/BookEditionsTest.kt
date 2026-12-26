@@ -3,11 +3,16 @@ package com.chmouel.liseur.reader
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.library.BookRemovalTest
+import java.io.IOException
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +25,7 @@ import org.readium.r2.shared.util.asset.ContainerAsset
 import org.readium.r2.shared.util.getOrElse
 import org.readium.r2.shared.util.http.DefaultHttpClient
 import org.readium.r2.shared.util.use
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -43,9 +49,9 @@ class BookEditionsTest {
         assertEquals(null, target.text.highlight)
     }
 
-    @Test
-    fun translatedChaptersKeepOriginalAddressesAndLinks() = runBlocking {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    private val context get() = ApplicationProvider.getApplicationContext<Context>()
+
+    private fun multilingualBook(): File {
         val file = File(context.cacheDir, "languages.epub")
         ZipOutputStream(file.outputStream()).use { zip ->
             fun add(path: String, text: String) {
@@ -64,14 +70,69 @@ class BookEditionsTest {
             add("liseur-renditions.xhtml", """<html><body><nav><ul><li><a href="one.xhtml"/></li>
                 <li><a href="liseur-fr-one.xhtml"/></li></ul></nav></body></html>""")
         }
-        val url = file.toURI().toString()
-        val book = Book(url = url, title = "Book", author = null, coverPath = null, source = null, addedAt = 0, lastOpenedAt = null)
+        return file
+    }
+
+    private fun book(url: String, source: String? = null) =
+        Book(url = url, title = "Book", author = null, coverPath = null, source = source, addedAt = 0, lastOpenedAt = null)
+
+    @Test
+    fun excludesDeclaredSourceFromFirstTranslation() {
+        val targets = editionTargets(listOf("en-GB"))
+        assertFalse("en" in targets)
+        assertTrue("fr" in targets)
+    }
+
+    @Test
+    fun offlineEditionBelongsToTheDownloadedCopyAcrossDisconnect() = runBlocking {
+        val copy = book("remote:book").copy(localUri = "file:///copy.epub", downloadedAt = 7)
+        val linked = copy.copy(remoteUuid = "linked")
+        val detached = copy.copy(linkGeneration = 1)
+        assertEquals(BookEditions.editionKey(linked), BookEditions.editionKey(detached))
+        val editions = BookEditions.forBook(context, copy)
+        editions.file.parentFile!!.mkdirs()
+        val temp = multilingualBook()
+        val revision = temp.inputStream().editionDigest()
+        assertThrows(IOException::class.java) { editions.install(temp, "outdated") }
+        editions.install(temp, revision)
+        editions.choose("fr")
+        val offline = BookEditions.forBook(context, detached)
+        assertEquals(revision, offline.revision)
+        assertEquals("fr", offline.chosen)
+        assertNotEquals(editions.workKey, offline.workKey)
+        assertNotEquals(offline.key, BookEditions.editionKey(copy.copy(downloadedAt = 8)))
+        BookEditions.forget(context, listOf(copy.url))
+        assertFalse(offline.file.exists())
+        assertEquals(null, offline.chosen)
+    }
+
+    @Test
+    fun translatedChaptersKeepOriginalAddressesAndLinks() = runBlocking {
+        verifyFrench(book(multilingualBook().toURI().toString()))
+    }
+
+    @Test
+    fun pickedDocumentsAndWatchedFoldersCanSwitchLanguages() = runBlocking {
+        val authority = "com.chmouel.liseur.test.editions"
+        Robolectric.buildContentProvider(BookRemovalTest.FakeDocs::class.java).create(authority)
+        BookRemovalTest.FakeDocs.files = mapOf("book.epub" to multilingualBook())
+        try {
+            verifyFrench(book("content://$authority/document/book.epub"))
+            val tree = "content://$authority/tree/books"
+            verifyFrench(book("$tree/document/book.epub", tree))
+        } finally {
+            BookRemovalTest.FakeDocs.files = emptyMap()
+        }
+    }
+
+    private suspend fun verifyFrench(book: Book) {
+        val url = book.url
         val editions = BookEditions.forBook(context, book)
-        assertEquals(listOf("en", "fr"), editions.languages())
         editions.choose("fr")
         val retriever = AssetRetriever(context.contentResolver, DefaultHttpClient())
+        assertEquals(listOf("en", "fr"), editions.languages(retriever))
         val original = retriever.retrieve(requireNotNull(AbsoluteUrl(url))).getOrElse { error(it.toString()) }
-        val selected = editions.select(original) as ContainerAsset
+        val selected = editions.select(original, editions.languages(original)) as ContainerAsset
         try {
             suspend fun read(path: String): String =
                 selected.container[Url(path)!!]!!.use { it.read().getOrElse { error(it.toString()) }.decodeToString() }

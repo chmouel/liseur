@@ -11,7 +11,15 @@ data class EditionStatus(
     val target: String?,
     val state: String?,
     val progress: Int?,
-)
+    val languages: List<String> = emptyList(),
+    val queued: List<String> = emptyList(),
+) {
+    val active: Boolean get() = job != null || state == "submitting"
+
+    fun includes(language: String): Boolean =
+        (active && language.equals(target, ignoreCase = true)) ||
+            (languages + queued).any { it.equals(language, ignoreCase = true) }
+}
 
 interface EditionSource {
     suspend fun edition(server: RemoteServer, id: String): EditionStatus

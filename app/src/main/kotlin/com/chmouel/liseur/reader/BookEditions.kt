@@ -15,6 +15,7 @@ import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.remote.EditionSource
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.ZipFile
@@ -23,6 +24,8 @@ import kotlinx.coroutines.withContext
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
 import org.readium.r2.shared.util.asset.Asset
+import org.readium.r2.shared.util.asset.AssetRetriever
+import org.readium.r2.shared.util.use
 import org.readium.r2.shared.util.asset.ContainerAsset
 import org.readium.r2.shared.util.data.Container
 import org.readium.r2.shared.util.data.ReadError
@@ -48,8 +51,12 @@ internal class BookEditions private constructor(
     val book: Book,
     val server: RemoteServer?,
     val source: EditionSource?,
-    val key: String,
 ) {
+    // The local copy survives disconnect. Work in flight belongs to the connection that started it.
+    val key = editionKey(book)
+    val workKey = listOf(key, server?.accountKey, book.remoteUuid, book.linkGeneration)
+        .joinToString("\u0000").byteInputStream().editionDigest()
+    val workName = "edition-$workKey"
     val id = book.remoteUuid.orEmpty()
     private val preferences = context.getSharedPreferences("editions", Context.MODE_PRIVATE)
     val file = File(context.noBackupFilesDir, "editions/$key.epub")
@@ -59,13 +66,10 @@ internal class BookEditions private constructor(
         preferences.edit { putString(key, language).putString("$key-owner", book.url) }
     }
 
-    fun remove() {
-        file.delete()
-        preferences.edit { remove(key).remove("$key-revision").remove("$key-owner") }
-    }
-
     fun install(temp: File, revision: String) {
-        require(temp.inputStream().editionDigest() == revision && languages(temp).size > 1)
+        // The download endpoint may have advanced since the status check.
+        if (temp.inputStream().editionDigest() != revision) throw IOException("Edition revision changed")
+        require(languages(temp).size > 1)
         check(temp.renameTo(file))
         preferences.edit { putString("$key-revision", revision).putString("$key-owner", book.url) }
         forget(context, listOf(book.url), except = key)
@@ -76,63 +80,75 @@ internal class BookEditions private constructor(
         return context.contentResolver.openInputStream(uri.toUri())?.editionDigest() == digest
     }
 
-    fun localFile(): File? {
-        if (file.exists()) return file
-        val uri = book.openableUri()?.toUri() ?: return null
-        return uri.path?.takeIf { uri.scheme == "file" }?.let(::File)
+    suspend fun languages(retriever: AssetRetriever): List<String> {
+        if (file.exists()) return languages(file)
+        val uri = book.openableUri()?.toUri() ?: return emptyList()
+        if (uri.scheme == "file") return languages(File(uri.path ?: return emptyList()))
+        if (uri.scheme != "content") return emptyList()
+        val asset = retriever.retrieve(uri.toAbsoluteUrl() ?: return emptyList()).getOrNull() ?: return emptyList()
+        return asset.use { languages(it) }
     }
 
-    fun languages(epub: File? = localFile()): List<String> {
-        if (epub == null || !epub.isFile) return emptyList()
-        return ZipFile(epub).use { zip ->
-            val control = zip.getEntry("META-INF/container.xml") ?: return emptyList()
-            if (control.size !in 1..1048576 || zip.getEntry("liseur-renditions.xhtml") == null) return emptyList()
-            val tags = mutableListOf<String>()
-            zip.getInputStream(control).use { stream ->
-                val xml = Xml.newPullParser()
-                xml.setInput(stream, "UTF-8")
-                while (xml.next() != XmlPullParser.END_DOCUMENT) {
-                    if (xml.eventType != XmlPullParser.START_TAG || xml.name != "rootfile") continue
-                    val lang = xml.getAttributeValue("http://www.idpf.org/2013/rendition", "language") ?: return emptyList()
-                    if (!lang.matches(Regex("[a-zA-Z0-9-]{1,63}")) ||
-                        zip.getEntry(xml.getAttributeValue(null, "full-path") ?: return emptyList()) == null
-                    ) return emptyList()
-                    tags.add(lang)
-                }
-            }
-            tags
+    private fun languages(epub: File): List<String> = ZipFile(epub).use { zip ->
+        val control = zip.getEntry("META-INF/container.xml") ?: return emptyList()
+        if (control.size !in 1..1048576 || zip.getEntry(MAPPING) == null) return emptyList()
+        zip.getInputStream(control).use { input -> parseLanguages(input) { zip.getEntry(it) != null } }
+    }
+
+    private suspend fun Container<Resource>.readEntry(path: String, limit: Long): ByteArray? =
+        get(requireNotNull(Url(path)))?.use { resource ->
+            val length = resource.length().getOrNull() ?: return@use null
+            if (length !in 1..limit) return@use null
+            resource.read().getOrNull()
         }
+
+    suspend fun languages(asset: Asset): List<String> {
+        if (asset !is ContainerAsset || Url(MAPPING) !in asset.container.entries) return emptyList()
+        val control = asset.container.readEntry("META-INF/container.xml", 1048576) ?: return emptyList()
+        return parseLanguages(control.inputStream()) { Url(it) in asset.container.entries }
+    }
+
+    private fun parseLanguages(stream: InputStream, exists: (String) -> Boolean): List<String> {
+        val tags = mutableListOf<String>()
+        val xml = Xml.newPullParser()
+        xml.setInput(stream, "UTF-8")
+        while (xml.next() != XmlPullParser.END_DOCUMENT) {
+            if (xml.eventType != XmlPullParser.START_TAG || xml.name != "rootfile") continue
+            val lang = xml.getAttributeValue("http://www.idpf.org/2013/rendition", "language") ?: return emptyList()
+            if (!lang.matches(Regex("[a-zA-Z0-9-]{1,63}")) ||
+                !exists(xml.getAttributeValue(null, "full-path") ?: return emptyList())
+            ) return emptyList()
+            tags.add(lang)
+        }
+        return tags
     }
 
     fun url(original: AbsoluteUrl) = if (file.exists()) Uri.fromFile(file).toAbsoluteUrl() ?: original else original
 
-    fun select(asset: Asset): Asset {
+    suspend fun select(asset: Asset, tags: List<String>): Asset {
         val language = chosen ?: return asset
-        if (asset !is ContainerAsset || language !in languages().drop(1)) return asset
+        if (asset !is ContainerAsset || language !in tags.drop(1)) return asset
         val prefix = "liseur-$language-"
         val container = asset.container
         // Narrate maps sibling chapters one to one and gives each pair identical
         // fragment IDs. Expose them at the original URLs so stored locators stay valid.
         val aliases = mutableMapOf<Url, Url>()
         val link = Regex("""(\s(?:href|src|xlink:href)\s*=\s*["'](?:[^"'?#]*/)?)$prefix""")
-        ZipFile(requireNotNull(localFile())).use { zip ->
-            val mapping = requireNotNull(zip.getEntry("liseur-renditions.xhtml"))
-            require(mapping.size in 1..33554432)
-            zip.getInputStream(mapping).use { input ->
-                val xml = Xml.newPullParser()
-                xml.setInput(input, "UTF-8")
-                var original: String? = null
-                while (xml.next() != XmlPullParser.END_DOCUMENT) {
-                    if (xml.eventType != XmlPullParser.START_TAG) continue
-                    if (xml.name == "ul") original = null
-                    if (xml.name != "a") continue
-                    val href = xml.getAttributeValue(null, "href") ?: continue
-                    if ('#' in href) continue
-                    val base = original
-                    if (base == null) original = href
-                    else if (href.substringAfterLast('/') == prefix + base.substringAfterLast('/')) {
-                        aliases[requireNotNull(Url(base))] = requireNotNull(Url(href))
-                    }
+        val mapping = requireNotNull(container.readEntry(MAPPING, 33554432))
+        mapping.inputStream().use { input ->
+            val xml = Xml.newPullParser()
+            xml.setInput(input, "UTF-8")
+            var original: String? = null
+            while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                if (xml.eventType != XmlPullParser.START_TAG) continue
+                if (xml.name == "ul") original = null
+                if (xml.name != "a") continue
+                val href = xml.getAttributeValue(null, "href") ?: continue
+                if ('#' in href) continue
+                val base = original
+                if (base == null) original = href
+                else if (href.substringAfterLast('/') == prefix + base.substringAfterLast('/')) {
+                    aliases[requireNotNull(Url(base))] = requireNotNull(Url(href))
                 }
             }
         }
@@ -157,6 +173,12 @@ internal class BookEditions private constructor(
     }
 
     companion object {
+        private const val MAPPING = "liseur-renditions.xhtml"
+
+        internal fun editionKey(book: Book) =
+            listOf(book.url, book.localUri, book.downloadedAt, book.fileModifiedAt)
+                .joinToString("\u0000").byteInputStream().editionDigest()
+
         fun forget(context: Context, urls: List<String>, except: String? = null) {
             val prefs = context.getSharedPreferences("editions", Context.MODE_PRIVATE)
             for ((owner, value) in prefs.all) {
@@ -174,9 +196,7 @@ internal class BookEditions private constructor(
                 app.container.database.remoteServerDao().get(book.browseServerId ?: RemoteServer.SINGLE_ID)
             }
             val source = server?.let { app.container.remoteRouter.catalogFor(it.kind) as? EditionSource }
-            val key = listOf(server?.accountKey, book.remoteUuid, book.url, book.linkGeneration, book.downloadedAt, book.fileModifiedAt)
-                .joinToString("\u0000").byteInputStream().editionDigest()
-            BookEditions(app, book, server, source, key)
+            BookEditions(app, book, server, source)
         }
     }
 }

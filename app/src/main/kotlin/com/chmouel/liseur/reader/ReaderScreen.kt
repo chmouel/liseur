@@ -4272,7 +4272,7 @@ internal fun ReaderScreen(
      * caller guards on the same flag.
      */
     fun toggleBookmarkHere() {
-        if (pageTranslated) {
+        if (pageTranslated || alternateLanguage) {
             Toast.makeText(context, R.string.translation_page_bookmarks_off, Toast.LENGTH_SHORT).show()
             return
         }

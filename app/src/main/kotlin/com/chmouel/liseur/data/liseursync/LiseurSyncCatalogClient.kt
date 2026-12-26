@@ -41,6 +41,7 @@ import org.json.JSONObject
 class LiseurSyncCatalogClient(
     private val http: LiseurSyncHttp = LiseurSyncHttp(),
 ) : CatalogSource, SpotifySource, EditionSource {
+    private val submissions by lazy { http.forSubmission(120_000L) }
     private val downloads by lazy { RemoteHttp(RemoteHttp.forDownloads()) }
 
     private fun editions(server: RemoteServer, id: String) =
@@ -49,15 +50,25 @@ class LiseurSyncCatalogClient(
     override suspend fun edition(server: RemoteServer, id: String): EditionStatus {
         val json = http.get(editions(server, id), server.credentials)
         fun field(name: String) = json.optString(name).takeIf { !json.isNull(name) && it.isNotBlank() }
+        val languages = json.optJSONArray("languages") ?: JSONArray()
+        val queue = json.optJSONArray("queue") ?: JSONArray()
         return EditionStatus(
             json.optBoolean("available"), json.getString("source"), field("revision"),
             field("job"), field("target"), field("state"), json.optInt("progress", -1).takeIf { it >= 0 },
+            List(languages.length()) { languages.getString(it) },
+            List(queue.length()) { queue.getJSONObject(it).getString("language") },
         )
     }
 
     override suspend fun translate(server: RemoteServer, id: String, source: String, language: String, quality: String) {
         val body = JSONObject().put("source", source).put("language", language).put("quality", quality)
-        http.post(editions(server, id), server.credentials, body, timeoutMillis = 120_000L)
+        try {
+            submissions.post(editions(server, id), server.credentials, body)
+        } catch (failure: IOException) {
+            coroutineContext.ensureActive()
+            val status = edition(server, id)
+            if (status.source != source || !status.includes(language)) throw failure
+        }
     }
 
     override suspend fun cancelEdition(server: RemoteServer, id: String, job: String) {

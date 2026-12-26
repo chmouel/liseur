@@ -1544,8 +1544,9 @@ class ReaderViewModel(
                 }
                 val asset = try {
                     withContext(Dispatchers.IO) {
-                        multilingual = editions?.chosen != null
-                        editions?.select(retrieved) ?: retrieved
+                        val tags = editions?.languages(retrieved).orEmpty()
+                        multilingual = tags.size > 1
+                        editions?.select(retrieved, tags) ?: retrieved
                     }
                 } catch (e: CancellationException) {
                     retrieved.close()
@@ -2058,10 +2059,7 @@ class ReaderViewModel(
         ?.lastHeard
 
     /** Adds the layout-independent whole-book progression to a captured locator. */
-    fun prepareLocator(locator: Locator): Locator {
-        val place = if (alternateLanguage) ExactLocatorAnchor.coarse(locator) else locator
-        return bookHandle?.prepareLocator(place) ?: place
-    }
+    fun prepareLocator(locator: Locator): Locator = bookHandle?.prepareLocator(locator) ?: locator
 
     /**
      * Where a BookOrbit CFI points in this book, checked against the
