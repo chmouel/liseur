@@ -69,7 +69,8 @@ Liseur is an open-source ebook reader and audiobook player for Android. Read a b
 Pick your font, theme, margins and spacing, for one book or the whole
 library. Highlight, take notes and look up words without leaving the page,
 and footnotes open right where you are. When a book isn't in your language,
-translate a passage or the whole page.
+translate a passage or the whole page. With liseur-sync and [Liseur Narrate](https://github.com/chmouel/liseur-narrate),
+you can translate a book and switch languages in one multi-rendition EPUB 3 file.
 
 Liseur is also an audiobook player. Some EPUBs come with the narration
 built in, and liseur-sync can pair a book with its audiobook. Listen with
