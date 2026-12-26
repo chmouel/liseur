@@ -629,7 +629,23 @@ private fun MiniPlayer(
             onLongClick = { choosingChapter = true },
         ) else Modifier
         Column(Modifier.weight(1f).then(chapterPress), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.reader_menu_book_info),
+                    onClick = onOpenBookInfo,
+                    onLongClickLabel = if (here.chapters) stringResource(R.string.go_to_chapters) else null,
+                    onLongClick = if (here.chapters) {
+                        { choosingChapter = true }
+                    } else {
+                        null
+                    },
+                ),
+            )
             val subtitleModifier = if (cycleTime != null && subtitleA11y != null) {
                 Modifier
                     .fillMaxWidth()

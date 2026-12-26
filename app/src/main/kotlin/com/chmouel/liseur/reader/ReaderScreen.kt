@@ -114,6 +114,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
@@ -5478,7 +5479,11 @@ internal fun ReaderScreen(
                 val bookTitle: @Composable (Modifier) -> Unit = { modifier ->
                     Text(
                         text = publication.metadata.title.orEmpty(),
-                        modifier = modifier,
+                        modifier = modifier.clickable(
+                            role = Role.Button,
+                            onClickLabel = stringResource(R.string.reader_menu_book_info),
+                            onClick = { sheet = ReaderSheet.BOOK_INFO },
+                        ),
                         color = readingTheme.chromeForeground,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
