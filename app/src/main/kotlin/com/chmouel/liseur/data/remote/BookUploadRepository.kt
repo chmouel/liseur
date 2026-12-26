@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.map
 /** Starts and watches uploads of local books to the connected server. */
 class BookUploadRepository(private val context: Context) {
 
+    internal val spools by lazy { UploadSpools(context.cacheDir) }
     private val workManager get() = WorkManager.getInstance(context)
 
     /**

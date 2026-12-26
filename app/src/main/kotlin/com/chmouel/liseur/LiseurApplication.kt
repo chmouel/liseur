@@ -47,6 +47,7 @@ class LiseurApplication : Application(), SingletonImageLoader.Factory {
         AppLocales.adoptLegacyChoice(this)
         AppLocales.applyProcessDefault(this)
         container = AppContainer(this)
+        appScope.launch { container.bookUploads.spools.sweepOnce() }
         appScope.launch { updateListeningShortcut() }
         // A restored backup brings the account with it but not the key
         // that unlocks it, so check before anything tries to use it.
