@@ -2423,6 +2423,7 @@
     <string name="home_shelf_actions">Ações da estante</string>
     <string name="home_quote_text">“%1$s”</string>
     <string name="home_quote_source">— %1$s</string>
+    <string name="home_pulse_setting">Tempo de leitura e sequência no Início</string>
     <string name="home_quote_setting">Citação das suas leituras</string>
     <string name="home_quote_setting_detail">Mostra uma frase de um livro lido, tirada só das páginas que você já leu</string>
     <string name="home_vocabulary_title">Palavras para revisar</string>

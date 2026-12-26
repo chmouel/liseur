@@ -638,6 +638,7 @@ class AppSettingsRepository(
         val LIBRARY_SCOPE = stringPreferencesKey("library_scope")
         val LEGACY_LIBRARY_BOTTOM_BAR = booleanPreferencesKey("library_bottom_bar")
         val LIBRARY_START_HOME = booleanPreferencesKey("library_start_home")
+        val LIBRARY_HOME_PULSE = booleanPreferencesKey("library_home_pulse")
         val LIBRARY_HOME_QUOTE = booleanPreferencesKey("library_home_quote")
         val LIBRARY_HOME_VOCABULARY = booleanPreferencesKey("library_home_vocabulary")
         val EINK_MODE = stringPreferencesKey("eink_mode")
@@ -770,6 +771,7 @@ class AppSettingsRepository(
                 compactGrid = p[Keys.LIBRARY_GRID_COMPACT] ?: false,
                 scope = p.libraryScope(),
                 startOnHome = p[Keys.LIBRARY_START_HOME] ?: true,
+                homePulse = p[Keys.LIBRARY_HOME_PULSE] ?: true,
                 homeQuote = p[Keys.LIBRARY_HOME_QUOTE] ?: true,
                 homeVocabulary = p[Keys.LIBRARY_HOME_VOCABULARY] ?: true,
             ),
@@ -1024,6 +1026,7 @@ class AppSettingsRepository(
             it[Keys.LIBRARY_SCOPE] = layout.scope.id
             it.remove(Keys.LEGACY_LIBRARY_BOTTOM_BAR)
             it[Keys.LIBRARY_START_HOME] = layout.startOnHome
+            it[Keys.LIBRARY_HOME_PULSE] = layout.homePulse
             it[Keys.LIBRARY_HOME_QUOTE] = layout.homeQuote
             it[Keys.LIBRARY_HOME_VOCABULARY] = layout.homeVocabulary
         }
@@ -1609,6 +1612,7 @@ internal val APP_BACKUP_TYPES = mapOf(
     "library_compact_list" to BackupValueType.BOOLEAN,
     "library_grid_compact" to BackupValueType.BOOLEAN,
     "library_start_home" to BackupValueType.BOOLEAN,
+    "library_home_pulse" to BackupValueType.BOOLEAN,
     "library_home_quote" to BackupValueType.BOOLEAN,
     "library_home_vocabulary" to BackupValueType.BOOLEAN,
     "library_scope" to BackupValueType.STRING,

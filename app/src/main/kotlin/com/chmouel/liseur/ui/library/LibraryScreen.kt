@@ -3429,7 +3429,7 @@ private fun shelfCountLine(state: LibraryUiState): String {
     }
 }
 
-/** Today's minutes and the streak under the Home title; opens the reading stats. */
+/** Today's minutes and the streak under the Home title. */
 @Composable
 private fun PulseLine(pulse: ReadingPulse, onOpenStats: () -> Unit) {
     val parts = listOfNotNull(
@@ -3443,6 +3443,9 @@ private fun PulseLine(pulse: ReadingPulse, onOpenStats: () -> Unit) {
         style = MaterialTheme.typography.labelSmall,
         letterSpacing = 0.2.sp,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.clickable(onClickLabel = stringResource(R.string.reading_stats), onClick = onOpenStats),
+        modifier = Modifier.clickable(
+            onClickLabel = stringResource(R.string.reading_stats),
+            onClick = onOpenStats,
+        ),
     )
 }

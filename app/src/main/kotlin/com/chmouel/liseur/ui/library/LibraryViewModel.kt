@@ -684,8 +684,11 @@ class LibraryViewModel(
 
     /** Today's minutes and the day streak for the Home header; null when there is nothing to show. */
     val pulse: StateFlow<ReadingPulse?> =
-        sessions
-            .map { all ->
+        appSettings.settings
+            .map { it.libraryLayout.homePulse }
+            .distinctUntilChanged()
+            .combine(sessions) { enabled, all ->
+                if (!enabled) return@combine null
                 val zone = ZoneId.systemDefault()
                 readingPulseOf(all, LocalDate.now(zone), zone)
             }.flowOn(Dispatchers.Default)

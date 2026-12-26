@@ -199,6 +199,12 @@ internal fun LibraryStyleSheet(
             if (tabs) {
                 Column(Modifier.padding(horizontal = 8.dp)) {
                     SwitchRow(
+                        title = stringResource(R.string.home_pulse_setting),
+                        subtitle = null,
+                        checked = layout.homePulse,
+                        onCheckedChange = { onChange(layout.copy(homePulse = it)) },
+                    )
+                    SwitchRow(
                         title = stringResource(R.string.home_quote_setting),
                         subtitle = stringResource(R.string.home_quote_setting_detail),
                         checked = layout.homeQuote,
