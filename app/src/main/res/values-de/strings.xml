@@ -2581,4 +2581,12 @@
     <string name="spotify_playing">Die Wiedergabe wurde auf deinem aktiven %1$s-Gerät gestartet.</string>
     <string name="spotify_aligned">Positionen abgeglichen.</string>
     <string name="spotify_align_confirm">Die EPUB-Position bei %1$d %% mit %2$s bei %3$s in %4$s verknüpfen?</string>
+    <string name="edition_language">Lesesprache</string>
+    <string name="edition_add">Sprache hinzufügen</string>
+    <string name="edition_paid">Narrate sendet den Buchtext zur Übersetzung an OpenAI. Die Kosten werden dem Serverkonto berechnet.</string>
+    <string name="edition_fast">Schnell</string>
+    <string name="edition_standard">Standard</string>
+    <string name="edition_literary">Literarisch</string>
+    <string name="edition_ready">Übersetzung offline verfügbar</string>
+    <string name="edition_failed">Das Buch konnte nicht übersetzt werden.</string>
 </resources>

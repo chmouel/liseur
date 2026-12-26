@@ -29,6 +29,8 @@ class OpenBookHandle internal constructor(
     positions: BookPositions? = null,
     private val onClosed: (OpenBookHandle) -> Unit,
 ) {
+    internal var alternateLanguage = false
+    internal var multilingual = false
     private val lock = Any()
     private var holders = 1
     private var closed = false
@@ -185,7 +187,9 @@ class OpenBookHandles {
     private val lock = Mutex()
     private val open = mutableMapOf<String, OpenBookHandle>()
 
-    /** The live handle for [bookId], held once more, or null. */
+    // The outgoing reader still owns its publication until it closes.
+    internal fun detach(bookId: String) { synchronized(open) { open.remove(bookId) } }
+
     fun acquire(bookId: String): OpenBookHandle? = synchronized(open) {
         open[bookId]?.takeIf { it.acquire() }
     }
@@ -200,12 +204,13 @@ class OpenBookHandles {
     suspend fun open(
         bookId: String,
         keep: (OpenBookHandle) -> Boolean,
+        onCreated: (OpenBookHandle) -> Unit = {},
         openBook: suspend () -> Publication?,
     ): OpenBookHandle? = lock.withLock {
         val handle = acquire(bookId) ?: openBook()?.let { publication ->
             OpenBookHandle(bookId, publication) { closed ->
                 synchronized(open) { if (open[bookId] === closed) open.remove(bookId) }
-            }.also { synchronized(open) { open[bookId] = it } }
+            }.also(onCreated).also { synchronized(open) { open[bookId] = it } }
         } ?: return@withLock null
         if (keep(handle)) handle else null.also { handle.release() }
     }

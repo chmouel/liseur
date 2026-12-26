@@ -1812,6 +1812,7 @@ internal fun BookActionsSheet(
                 .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
         ) {
             if (showManage) {
+                com.chmouel.liseur.reader.EditionMenu(book)
                 ManageBookSheetContent(
                     book = book,
                     sections = layout.manageSections,

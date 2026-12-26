@@ -91,7 +91,9 @@ class BookExportRepository(private val context: Context, private val bookDao: Bo
             var destination: Uri? = null
             var complete = false
             try {
-                val source = book.openableUri()?.let(Uri::parse) ?: throw IOException("Book has no local file")
+                val edition = com.chmouel.liseur.reader.BookEditions.forBook(context, book)
+                val source = edition.file.takeIf { it.isFile }?.let(Uri::fromFile)
+                    ?: book.openableUri()?.let(Uri::parse) ?: throw IOException("Book has no local file")
                 context.contentResolver.openInputStream(source)?.use { input ->
                     currentCoroutineContext().ensureActive()
                     val created = DocumentsContract.createDocument(context.contentResolver, folder, "application/epub+zip", name)

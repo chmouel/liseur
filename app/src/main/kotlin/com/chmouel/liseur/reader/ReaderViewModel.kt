@@ -219,6 +219,7 @@ class ReaderViewModel(
     private val requestBookSync: (String) -> Unit = {},
     private val refreshSpotifyOnOpen: suspend (String) -> Unit = {},
     private val openBookHandles: OpenBookHandles = OpenBookHandles(),
+    private val editionContext: android.content.Context? = null,
     val usageReporting: com.chmouel.liseur.insights.UsageReporting? = null,
     val readAloud: ReadAloudFeature = ReadAloudFeature.None,
     private val pausedListening: PausedListening? = null,
@@ -1510,6 +1511,8 @@ class ReaderViewModel(
         open()
     }
 
+    internal val alternateLanguage: Boolean get() = bookHandle?.alternateLanguage == true
+
     private fun open() {
         viewModelScope.launch {
             if (!positionPublisher.flush(bookId)) {
@@ -1525,11 +1528,33 @@ class ReaderViewModel(
             userFonts.awaitReady()
             // A book still being read aloud is already open; reading it
             // again shares that publication rather than opening a second.
-            val opened = openBookHandles.open(bookId, keep = ::holdOpened) {
-                val asset = assetRetriever.retrieve(bookUrl).getOrElse {
+            var alternate = false
+            var multilingual = false
+            val opened = openBookHandles.open(bookId, keep = ::holdOpened, onCreated = {
+                it.alternateLanguage = alternate
+                it.multilingual = multilingual
+            }) {
+                val editions = editionContext?.let { context ->
+                    bookDao.getByUrl(bookId)?.let { BookEditions.forBook(context, it) }
+                }
+                if (editions?.source != null) EditionWorker.schedule(checkNotNull(editionContext), editions)
+                val retrieved = assetRetriever.retrieve(editions?.url(bookUrl) ?: bookUrl).getOrElse {
                     _state.value = UiState.Failure(it.message)
                     return@open null
                 }
+                val asset = try {
+                    withContext(Dispatchers.IO) {
+                        multilingual = editions?.chosen != null
+                        editions?.select(retrieved) ?: retrieved
+                    }
+                } catch (e: CancellationException) {
+                    retrieved.close()
+                    throw e
+                } catch (_: Exception) {
+                    editions?.choose(null)
+                    retrieved
+                }
+                alternate = asset !== retrieved
                 // Off the main thread: a book whose own table of contents is
                 // too small has its chapter files read here, before it opens.
                 val openJob = coroutineContext[Job]
@@ -1667,6 +1692,10 @@ class ReaderViewModel(
             fun localTargetFor(progress: ReadingProgress?): Locator? {
                 val saved = progress?.locatorJson
                     ?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
+                if (opened.multilingual && (alternateLanguage || !ExactLocatorAnchor.isExact(saved))) {
+                    val local = ResourceAnchor.passageIn(saved, readingOrderPaths())
+                    if (local != null) editionParagraph(local)?.let { return it }
+                }
                 return ResourceAnchor.resumeTarget(
                     saved = saved,
                     totalProgression = progress?.totalProgression,
@@ -1808,11 +1837,11 @@ class ReaderViewModel(
                 lookTarget == null && incoming == null && approximateTarget == null
             val unverifiedStart = safeFallback?.takeIf { unverifiedRemoteOpening }?.let(::prepareLocator)
             val incomingTarget = incoming?.takeIf { stillCurrent }?.let(::prepareLocator)
-            val initialLocator = lookTarget
+            val initialLocator = (lookTarget
                 ?: incomingTarget
                 ?: approximateTarget
                 ?: storedTarget
-                ?: unverifiedStart
+                ?: unverifiedStart)?.let { if (alternateLanguage) ExactLocatorAnchor.coarse(it) else it }
             if (lookTarget != null && lookOrigin != null) _peek.value = SourcePeek(lookOrigin)
             val openingPull = pullOffer?.takeIf {
                 lookTarget == null && choicePreview == null && stillCurrent && incoming != null &&
@@ -2029,7 +2058,10 @@ class ReaderViewModel(
         ?.lastHeard
 
     /** Adds the layout-independent whole-book progression to a captured locator. */
-    fun prepareLocator(locator: Locator): Locator = bookHandle?.prepareLocator(locator) ?: locator
+    fun prepareLocator(locator: Locator): Locator {
+        val place = if (alternateLanguage) ExactLocatorAnchor.coarse(locator) else locator
+        return bookHandle?.prepareLocator(place) ?: place
+    }
 
     /**
      * Where a BookOrbit CFI points in this book, checked against the
@@ -3857,6 +3889,7 @@ class ReaderViewModel(
                     requestBookSync = container::requestBookSync,
                     refreshSpotifyOnOpen = if (SPOTIFY_ENABLED) container.liseurSync::refreshSpotifyOnOpen else { _ -> },
                     openBookHandles = container.openBookHandles,
+                    editionContext = application,
                     usageReporting = container.usageReporting,
                     readAloud = container.readAloud,
                     pausedListening = container.pausedListening,

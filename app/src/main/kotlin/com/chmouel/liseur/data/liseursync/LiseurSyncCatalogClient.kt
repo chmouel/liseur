@@ -2,6 +2,16 @@ package com.chmouel.liseur.data.liseursync
 
 import android.util.Log
 import com.chmouel.liseur.data.remote.CatalogChanges
+import com.chmouel.liseur.data.remote.EditionSource
+import com.chmouel.liseur.data.remote.EditionStatus
+import com.chmouel.liseur.data.remote.RemoteHttp
+import com.chmouel.liseur.data.remote.RemoteHttpFailure
+import com.chmouel.liseur.data.remote.failureForCode
+import com.chmouel.liseur.data.db.RemoteServer
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.chmouel.liseur.data.remote.CatalogSource
 import com.chmouel.liseur.data.remote.CatalogWalk
 import com.chmouel.liseur.data.remote.RemoteBook
@@ -30,7 +40,53 @@ import org.json.JSONObject
  */
 class LiseurSyncCatalogClient(
     private val http: LiseurSyncHttp = LiseurSyncHttp(),
-) : CatalogSource, SpotifySource {
+) : CatalogSource, SpotifySource, EditionSource {
+    private val downloads by lazy { RemoteHttp(RemoteHttp.forDownloads()) }
+
+    private fun editions(server: RemoteServer, id: String) =
+        LiseurSyncApi.book(server.baseUrl, android.net.Uri.encode(id)) + "/translations"
+
+    override suspend fun edition(server: RemoteServer, id: String): EditionStatus {
+        val json = http.get(editions(server, id), server.credentials)
+        fun field(name: String) = json.optString(name).takeIf { !json.isNull(name) && it.isNotBlank() }
+        return EditionStatus(
+            json.optBoolean("available"), json.getString("source"), field("revision"),
+            field("job"), field("target"), field("state"), json.optInt("progress", -1).takeIf { it >= 0 },
+        )
+    }
+
+    override suspend fun translate(server: RemoteServer, id: String, source: String, language: String, quality: String) {
+        val body = JSONObject().put("source", source).put("language", language).put("quality", quality)
+        http.post(editions(server, id), server.credentials, body, timeoutMillis = 120_000L)
+    }
+
+    override suspend fun cancelEdition(server: RemoteServer, id: String, job: String) {
+        http.delete(editions(server, id) + "/jobs/" + android.net.Uri.encode(job), server.credentials)
+    }
+
+    override suspend fun downloadEdition(server: RemoteServer, id: String, dest: File) {
+        withContext(Dispatchers.IO) {
+            downloads.get(editions(server, id) + "/download", server.credentials).use { response ->
+                val body = response.body
+                if (!response.isSuccessful) throw RemoteHttpFailure(failureForCode(response.code))
+                body.byteStream().use { input ->
+                    dest.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        var size = 0L
+                        while (true) {
+                            coroutineContext.ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            size += count
+                            if (size > 512L * 1024 * 1024) throw IOException("Edition too large")
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     override suspend fun spotify(
         baseUrl: String,
         credentials: RemoteCredentials,

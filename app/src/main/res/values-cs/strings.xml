@@ -2775,4 +2775,12 @@
     <string name="spotify_playing">Přehrávání bylo spuštěno na aktivním zařízení služby %1$s.</string>
     <string name="spotify_aligned">Pozice byly sladěny.</string>
     <string name="spotify_align_confirm">Propojit pozici %1$d %% v EPUBu s kapitolou %2$s v čase %3$s ve službě %4$s?</string>
+    <string name="edition_language">Jazyk čtení</string>
+    <string name="edition_add">Přidat jazyk</string>
+    <string name="edition_paid">Narrate odešle text knihy k překladu do OpenAI. Poplatky budou účtovány na účet serveru.</string>
+    <string name="edition_fast">Rychlý</string>
+    <string name="edition_standard">Standardní</string>
+    <string name="edition_literary">Literární</string>
+    <string name="edition_ready">Překlad je dostupný offline</string>
+    <string name="edition_failed">Knihu se nepodařilo přeložit.</string>
 </resources>

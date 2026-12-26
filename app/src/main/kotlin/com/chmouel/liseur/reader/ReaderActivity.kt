@@ -613,6 +613,7 @@ class ReaderActivity : FragmentActivity() {
                                         .collect(companionViewModel::peeking)
                                 }
                                 ReaderScreen(
+                                    alternateLanguage = viewModel.alternateLanguage,
                                     publication = s.publication,
                                     displayAuthors = s.displayAuthors,
                                     restoreTarget = restoreTarget,
@@ -1092,6 +1093,18 @@ class ReaderActivity : FragmentActivity() {
     // Only the read-aloud notification reaches a reader already in front.
     // Its own book is this one, shown as it is; another book opens in a
     // reader of its own.
+    internal fun switchEdition(edition: BookEditions, tag: String) {
+        val open = target ?: return
+        if (readingAloud || container.readAloud.session.value?.bookId == open.id || open.id != edition.book.url) return
+        lifecycleScope.launch {
+            if (!viewModel.savePlaceNow() || isFinishing) return@launch
+            edition.choose(tag)
+            container.openBookHandles.detach(open.id)
+            startActivity(intent(this@ReaderActivity, open.url.toString(), open.id))
+            finish()
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val url = intent.getStringExtra(EXTRA_URL) ?: return
