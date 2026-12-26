@@ -3308,5 +3308,5 @@ private fun restorableLocator(
     // quote that no longer resolves and a page number from another
     // client's pagination, and both would be read here as things they
     // are not.
-    return ResourceAnchor.sanitize(locatorJson)?.toJSON()?.toString()
+    return ResourceAnchor.fromSync(locatorJson)?.toJSON()?.toString()
 }

@@ -32,6 +32,7 @@ import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.data.remote.LiveIdentity
 import com.chmouel.liseur.data.remote.LiveTopic
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
+import com.chmouel.liseur.reader.progress.ResourceAnchor
 import com.chmouel.liseur.sync.PositionSyncCoordinator
 import com.chmouel.liseur.sync.SyncScope
 import com.chmouel.liseur.translate.SavedTranslations
@@ -2178,6 +2179,32 @@ class LiseurSyncPositionSyncTest {
     }
 
     @Test
+    fun `a translated paragraph survives a same edition pull without foreign words or pagination`() = runTest {
+        connect()
+        db.bookDao().upsert(local())
+        alias(editionSha = "sha-a")
+        db.readingProgressDao().recordLocal(LOCAL, LOCATOR, 0.05, null, "reading", NOW)
+        db.syncPeerStateDao().settle(LOCAL, peer(), 1, 0.05, "reading", NOW)
+        val translated = JSONObject(resourceLocator()).apply {
+            getJSONObject("locations").put("cssSelector", "#liseur-p9").put("position", 812)
+            put("text", JSONObject().put("highlight", "Bonjour"))
+        }
+        val op = op(9, 0.31, locatorJson = translated.toString(), editionSha = "sha-a")
+        server.enqueue(json("""{"ops":[$op],"high_water":9}"""))
+
+        assertEquals(SyncOutcome.Success, sync().syncAll(null))
+
+        val stored = requireNotNull(db.readingProgressDao().get(LOCAL)?.locatorJson)
+        val place = requireNotNull(ResourceAnchor.fromSync(stored))
+        assertEquals("liseur-p9", ResourceAnchor.paragraph(place))
+        assertEquals(0.74, place.locations.progression!!, 0.0)
+        assertFalse(stored.contains("cssSelector"))
+        assertFalse(stored.contains("Bonjour"))
+        assertFalse(JSONObject(stored).getJSONObject("locations").has("position"))
+        assertFalse(ExactLocatorAnchor.isExactJson(stored))
+    }
+
+    @Test
     fun `a kept chapter is not dressed up as the exact passage`() = runTest {
         // The chapter is worth restoring and worth saying so about. It
         // is not the reader's word, so it must not raise the exact
@@ -2220,7 +2247,9 @@ class LiseurSyncPositionSyncTest {
             progression = 0.31,
             status = "reading",
             remoteUpdatedAt = NOW,
-            locatorJson = resourceLocator(),
+            locatorJson = JSONObject(resourceLocator()).apply {
+                getJSONObject("locations").put("cssSelector", "#liseur-p9")
+            }.toString(),
             editionSha = "sha-remote",
         )
         db.readingProgressDao().recordLocal(LOCAL, LOCATOR, 0.2, null, "reading", NOW)

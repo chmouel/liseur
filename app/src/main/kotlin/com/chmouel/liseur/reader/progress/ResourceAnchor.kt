@@ -31,6 +31,27 @@ import org.readium.r2.shared.util.Url
  * calling the result approximate.
  */
 object ResourceAnchor {
+    private const val PARAGRAPH = "liseurParagraph"
+    private val paragraphId = Regex("[a-zA-Z_][a-zA-Z0-9_-]{0,255}")
+
+    internal fun paragraph(locator: Locator): String? {
+        val fields = locator.locations.otherLocations
+        val selector = fields[ExactLocatorAnchor.CSS_SELECTOR] as? String
+        val id = if (selector != null) {
+            selector.takeIf { it.startsWith('#') }?.drop(1)
+        } else fields[PARAGRAPH] as? String
+        return id?.takeIf(paragraphId::matches)
+    }
+
+    // Keep an inert ID until the open EPUB can check its rendition map.
+    // Generic chapter restores must never receive a peer's CSS selector.
+    internal fun fromSync(locatorJson: String?): Locator? {
+        val source = parse(locatorJson) ?: return null
+        val resource = sanitize(source) ?: return null
+        val id = paragraph(source) ?: return resource
+        return resource.copy(locations = resource.locations.copy(otherLocations = mapOf(PARAGRAPH to id)))
+    }
+
 
     /**
      * The resource-relative place in [locatorJson], with nothing else.
