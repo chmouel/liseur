@@ -2777,7 +2777,8 @@
     <string name="spotify_align_confirm">Propojit pozici %1$d %% v EPUBu s kapitolou %2$s v čase %3$s ve službě %4$s?</string>
     <string name="edition_language">Jazyk čtení</string>
     <string name="edition_add">Přidat jazyk</string>
-    <string name="edition_paid">Narrate odešle text knihy k překladu do OpenAI. Poplatky budou účtovány na účet serveru.</string>
+    <string name="edition_paid">Narrate odešle text knihy k překladu do OpenAI. Poplatky budou účtovány na účet serveru. Překlad si budou moci přečíst všichni, kdo mají k této knize přístup.</string>
+    <string name="edition_cancel_all">Zrušit pro všechny</string>
     <string name="edition_fast">Rychlý</string>
     <string name="edition_standard">Standardní</string>
     <string name="edition_literary">Literární</string>

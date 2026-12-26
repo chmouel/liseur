@@ -2572,7 +2572,8 @@
     <string name="spotify_align_confirm">Associer %1$d %% de l’EPUB à %2$s, à %3$s dans %4$s ?</string>
     <string name="edition_language">Langue de lecture</string>
     <string name="edition_add">Ajouter une langue</string>
-    <string name="edition_paid">Narrate enverra le texte du livre à OpenAI pour traduction. Les frais seront facturés au compte du serveur.</string>
+    <string name="edition_paid">Narrate enverra le texte du livre à OpenAI pour traduction. Les frais seront facturés au compte du serveur. Toute personne ayant accès à ce livre pourra lire la traduction.</string>
+    <string name="edition_cancel_all">Annuler pour tout le monde</string>
     <string name="edition_fast">Rapide</string>
     <string name="edition_standard">Standard</string>
     <string name="edition_literary">Littéraire</string>
