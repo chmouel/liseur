@@ -58,22 +58,21 @@ class BookUploadWorker(
                 .firstOrNull()?.folderId
             ?: return refuse(container, account, "no folder accepts uploads")
 
-        val snapshot = snapshot(book)
-            ?: return record(
-                container, account, book,
-                UploadRefusal.FILE_UNREADABLE, null, null,
-                "no readable file for $bookUrl",
-            )
+        return withSnapshot(book) { snapshot ->
+            if (snapshot == null) {
+                return@withSnapshot record(
+                    container, account, book,
+                    UploadRefusal.FILE_UNREADABLE, null, null,
+                    "no readable file for $bookUrl",
+                )
+            }
 
-        // The account is checked again here rather than only at the top:
-        // the request *is* the side effect, and everything above it —
-        // listing folders, hashing tens of megabytes — takes long enough
-        // for a reader to have disconnected in the middle of it.
-        if (container.remoteAccount.current()?.accountKey != account) {
-            return giveUp("$bookUrl: the account changed before it was sent")
-        }
+            // Listing folders and hashing the book can take long enough
+            // for the reader to disconnect before the request goes out.
+            if (container.remoteAccount.current()?.accountKey != account) {
+                return@withSnapshot giveUp("$bookUrl: the account changed before it was sent")
+            }
 
-        return try {
             when (val result = uploader.upload(
                 baseUrl = server.baseUrl,
                 credentials = credentials,
@@ -110,8 +109,6 @@ class BookUploadWorker(
                 )
                 is ServerUploadResult.Failed -> retryAfter("upload failed: ${result.message}")
             }
-        } finally {
-            snapshot.cleanup()
         }
     }
 
@@ -307,34 +304,28 @@ class BookUploadWorker(
      * mechanism rests on the digest naming exactly what went up. It is
      * a local file read against a network round trip.
      */
-    private suspend fun snapshot(
+    private suspend fun withSnapshot(
         book: Book,
-    ): Snapshot? = withContext(Dispatchers.IO) {
-        val source = book.openableUri()?.toUri() ?: return@withContext null
+        use: suspend (Snapshot?) -> Result,
+    ): Result = withContext(Dispatchers.IO) {
+        val source = book.openableUri()?.toUri() ?: return@withContext use(null)
         val own = source.takeIf { it.scheme == "file" }?.path?.let(::File)
             ?.takeIf { it.isFile && it.parentFile == ownStore() }
-        if (own != null) {
-            val fingerprint = runCatching { own.inputStream().use(BookFingerprints::of) }
-                .getOrElse {
-                    Log.w(TAG, "could not hash ${own.name}", it)
-                    return@withContext null
+        applicationContext.container.bookUploads.spools.withFile(own) { file ->
+            val fingerprint = runCatching {
+                if (own == null) {
+                    applicationContext.contentResolver.openInputStream(source).use { input ->
+                        input ?: error("no stream for $source")
+                        file.outputStream().use(input::copyTo)
+                    }
                 }
-            return@withContext Snapshot(own, fingerprint, temporary = false)
-        }
-
-        val spool = File.createTempFile("upload", ".epub", applicationContext.cacheDir)
-        val fingerprint = runCatching {
-            applicationContext.contentResolver.openInputStream(source).use { input ->
-                input ?: error("no stream for $source")
-                spool.outputStream().use(input::copyTo)
+                file.inputStream().use(BookFingerprints::of)
+            }.getOrElse {
+                Log.w(TAG, "could not read $source", it)
+                return@withFile use(null)
             }
-            spool.inputStream().use(BookFingerprints::of)
-        }.getOrElse {
-            Log.w(TAG, "could not read $source", it)
-            spool.delete()
-            return@withContext null
+            use(Snapshot(file, fingerprint, temporary = own == null))
         }
-        Snapshot(spool, fingerprint, temporary = true)
     }
 
     private fun ownStore() = File(applicationContext.filesDir, "books")
@@ -365,10 +356,6 @@ class BookUploadWorker(
                     BookFingerprints.of(input).sha256 == fingerprint.sha256
                 }
             }.getOrDefault(false)
-        }
-
-        fun cleanup() {
-            if (temporary) file.delete()
         }
     }
 
