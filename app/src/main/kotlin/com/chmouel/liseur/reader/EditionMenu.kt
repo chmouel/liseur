@@ -167,7 +167,7 @@ internal fun EditionMenu(book: Book, enabled: Boolean = true) {
                                 (info.progress?.let { " $it%" } ?: ""))
                             TextButton(enabled = !busy && info.state != "cancelling", onClick = {
                                 submit { current.source!!.cancelEdition(current.server!!, current.id, info.job) }
-                            }) { Text(stringResource(R.string.cancel)) }
+                            }) { Text(stringResource(R.string.edition_cancel_all)) }
                         } else if (info?.revision != null && info.revision != current.revision) {
                             Text(stringResource(R.string.state_downloading))
                         } else if (info?.available == true) {

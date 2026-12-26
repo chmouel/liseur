@@ -2651,7 +2651,8 @@
     <string name="spotify_align_confirm">Match %1$d%% in the EPUB to %2$s at %3$s in %4$s?</string>
     <string name="edition_language">Reading language</string>
     <string name="edition_add">Add a language</string>
-    <string name="edition_paid">Narrate will send the book text to OpenAI for translation. Charges apply to the server’s account.</string>
+    <string name="edition_paid">Narrate will send the book text to OpenAI for translation. Charges apply to the server’s account. Anyone with access to this book can read the translation.</string>
+    <string name="edition_cancel_all">Cancel for everyone</string>
     <string name="edition_fast">Fast</string>
     <string name="edition_standard">Standard</string>
     <string name="edition_literary">Literary</string>

@@ -2485,7 +2485,8 @@
     <string name="spotify_align_confirm">将 EPUB 中的 %1$d%% 与 %4$s 中「%2$s」的 %3$s 对齐？</string>
     <string name="edition_language">阅读语言</string>
     <string name="edition_add">添加语言</string>
-    <string name="edition_paid">Narrate 会将本书文本发送至 OpenAI 进行翻译，费用将从服务器账户中扣除。</string>
+    <string name="edition_paid">Narrate 会将本书文本发送至 OpenAI 进行翻译，费用将从服务器账户中扣除。所有能访问本书的读者都可以阅读译文。</string>
+    <string name="edition_cancel_all">为所有人取消翻译</string>
     <string name="edition_fast">快速</string>
     <string name="edition_standard">标准</string>
     <string name="edition_literary">文学</string>

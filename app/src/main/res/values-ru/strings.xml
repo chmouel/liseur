@@ -2745,7 +2745,8 @@
     <string name="spotify_align_confirm">Связать позицию %1$d %% в EPUB с отметкой %3$s в разделе «%2$s» в %4$s?</string>
     <string name="edition_language">Язык чтения</string>
     <string name="edition_add">Добавить язык</string>
-    <string name="edition_paid">Narrate отправит текст книги в OpenAI для перевода. Оплата будет списана со счёта сервера.</string>
+    <string name="edition_paid">Narrate отправит текст книги в OpenAI для перевода. Оплата будет списана со счёта сервера. Перевод смогут прочитать все, у кого есть доступ к этой книге.</string>
+    <string name="edition_cancel_all">Отменить для всех</string>
     <string name="edition_fast">Быстрый</string>
     <string name="edition_standard">Стандартный</string>
     <string name="edition_literary">Литературный</string>
