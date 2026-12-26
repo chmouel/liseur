@@ -422,6 +422,24 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
+    fun `Home shows reading time and streak by default and remembers hiding them across backups`() = runTest {
+        val store = store()
+        val repo = AppSettingsRepository(store)
+        val layout = repo.current().libraryLayout
+        assertTrue(layout.homePulse)
+
+        repo.setLibraryLayout(layout.copy(homePulse = false))
+        assertFalse(AppSettingsRepository(store).current().libraryLayout.homePulse)
+
+        val restored = AppSettingsRepository(store("restored.preferences_pb"))
+        restored.restoreBackupValues(repo.backupValues())
+        assertFalse(restored.current().libraryLayout.homePulse)
+
+        restored.setLibraryLayout(restored.current().libraryLayout.copy(homePulse = true))
+        assertTrue(restored.current().libraryLayout.homePulse)
+    }
+
+    @Test
     fun `the tabs are on by default`() = runTest {
         val store = store()
         val repo = AppSettingsRepository(store)

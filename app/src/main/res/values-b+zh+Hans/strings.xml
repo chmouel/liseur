@@ -2281,6 +2281,7 @@
     <string name="home_shelf_actions">书架操作</string>
     <string name="home_quote_text">“%1$s”</string>
     <string name="home_quote_source">—— %1$s</string>
+    <string name="home_pulse_setting">在主页显示阅读时长和连续阅读天数</string>
     <string name="home_quote_setting">阅读摘句</string>
     <string name="home_quote_setting_detail">显示一句你读过的书中的话，只取自已读过的页面</string>
     <string name="home_vocabulary_title">待复习的单词</string>

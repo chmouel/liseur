@@ -2552,6 +2552,7 @@
     <string name="home_shelf_actions">Akce s policí</string>
     <string name="home_quote_text">„%1$s“</string>
     <string name="home_quote_source">— %1$s</string>
+    <string name="home_pulse_setting">Čas čtení a série na kartě Domů</string>
     <string name="home_quote_setting">Citát z vaší četby</string>
     <string name="home_quote_setting_detail">Zobrazí větu z knihy, kterou čtete, vybranou jen ze stran, které už máte za sebou</string>
     <string name="home_vocabulary_title">Slova k opakování</string>

@@ -2360,6 +2360,7 @@
     <string name="home_shelf_actions">Actions sur l’étagère</string>
     <string name="home_quote_text">« %1$s »</string>
     <string name="home_quote_source">— %1$s</string>
+    <string name="home_pulse_setting">Temps de lecture et série sur l’écran d’accueil</string>
     <string name="home_quote_setting">Citation de vos lectures</string>
     <string name="home_quote_setting_detail">Affiche une phrase d\'un livre lu, prise uniquement dans les pages déjà lues</string>
     <string name="home_vocabulary_title">Mots à réviser</string>

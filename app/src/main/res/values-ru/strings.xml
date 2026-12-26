@@ -2520,6 +2520,7 @@
     <string name="home_shelf_actions">Действия с полкой</string>
     <string name="home_quote_text">«%1$s»</string>
     <string name="home_quote_source">— %1$s</string>
+    <string name="home_pulse_setting">Время чтения и серия дней на главной</string>
     <string name="home_quote_setting">Цитата из прочитанного</string>
     <string name="home_quote_setting_detail">Показывает фразу из книги, взятую только из уже прочитанных страниц</string>
     <string name="home_vocabulary_title">Слова для повторения</string>

@@ -119,6 +119,8 @@ data class LibraryLayout(
     val scope: LibraryScope = LibraryScope.Default,
     /** With the bottom bar, whether the app opens on the Home tab or the Library tab. */
     val startOnHome: Boolean = true,
+    /** Whether Home shows today's reading time and the streak. */
+    val homePulse: Boolean = true,
     /** Whether Home shows a quote from what has been read. */
     val homeQuote: Boolean = true,
     /** Whether Home shows a vocabulary word due for review. */

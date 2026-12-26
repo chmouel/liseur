@@ -2439,6 +2439,7 @@
     <string name="home_shelf_actions">Shelf actions</string>
     <string name="home_quote_text">“%1$s”</string>
     <string name="home_quote_source">— %1$s</string>
+    <string name="home_pulse_setting">Reading time and streak on Home</string>
     <string name="home_quote_setting">Quote from your reading</string>
     <string name="home_quote_setting_detail">Show a line from a book you have read, taken only from pages you got through</string>
     <string name="home_vocabulary_title">Words to review</string>

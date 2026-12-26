@@ -2360,6 +2360,7 @@
     <string name="home_shelf_actions">Acciones de la estantería</string>
     <string name="home_quote_text">«%1$s»</string>
     <string name="home_quote_source">— %1$s</string>
+    <string name="home_pulse_setting">Tiempo de lectura y racha en Inicio</string>
     <string name="home_quote_setting">Cita de tus lecturas</string>
     <string name="home_quote_setting_detail">Muestra una frase de un libro leído, tomada solo de las páginas que ya has leído</string>
     <string name="home_vocabulary_title">Palabras para repasar</string>
