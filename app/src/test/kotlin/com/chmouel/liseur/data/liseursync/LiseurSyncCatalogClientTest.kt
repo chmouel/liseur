@@ -1,10 +1,15 @@
 package com.chmouel.liseur.data.liseursync
 
+import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.remote.RemoteCredentials
+import com.chmouel.liseur.data.remote.RemoteHttp
+import com.chmouel.liseur.data.remote.ServerKind
 import com.chmouel.liseur.data.remote.SpotifyAction
 import com.chmouel.liseur.domain.Contributor
 import com.chmouel.liseur.domain.Identifier
+import java.io.IOException
 import java.net.InetAddress
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -403,6 +408,55 @@ class LiseurSyncCatalogClientTest {
         val found = client().search(BASE, credentials, "book")
         assertEquals(listOf("A Book of Solitude", "A Book", "A Book"), found.map { it.title })
         assertEquals(listOf("García Márquez", null, null), found.map { it.author })
+    }
+
+    private fun account() = RemoteServer(
+        kind = ServerKind.LISEUR_SYNC, baseUrl = BASE, username = "reader", passwordCipher = null,
+        apiKeyCipher = null, accountId = "device", userId = null, koboTokenCipher = null, canDownload = true,
+        addedAt = 1, catalogSyncedAt = null, positionSyncedAt = null, syncToken = null,
+    )
+
+    @Test
+    fun `submission uses its own socket timeout`() = runTest {
+        val remote = RemoteHttp(RemoteHttp.default().newBuilder().readTimeout(20, TimeUnit.MILLISECONDS).build())
+        server.enqueue(MockResponse.Builder().headersDelay(100, TimeUnit.MILLISECONDS).body("""{"job":"job"}""").build())
+        LiseurSyncCatalogClient(LiseurSyncHttp(remote)).translate(account(), "b", "sha", "fr", "fast")
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a lost paid reply is reconciled while the job id is pending without repeating the post`() = runTest {
+        server.enqueue(MockResponse(code = 504))
+        val submitting = """{"source":"sha","target":"fr","state":"submitting"}"""
+        server.enqueue(json(submitting))
+        val client = client()
+        client.translate(account(), "b", "sha", "fr", "fast")
+        assertEquals(2, server.requestCount)
+        assertEquals("POST", server.takeRequest().method)
+        assertEquals("GET", server.takeRequest().method)
+        server.enqueue(json(submitting))
+        val status = client.edition(account(), "b")
+        assertTrue(status.active)
+        assertNull(status.job)
+    }
+
+    @Test
+    fun `only the requested translation on the matching book confirms a lost reply`() = runTest {
+        val client = client()
+        for (status in listOf(
+            """{"source":"other","job":"job","target":"fr"}""",
+            """{"source":"sha","target":"fr","state":"failed"}""",
+            """{"source":"sha","revision":"rev","languages":["en","es"]}""",
+        )) {
+            server.enqueue(MockResponse(code = 504))
+            server.enqueue(json(status))
+            val failure = runCatching { client.translate(account(), "b", "sha", "fr", "fast") }.exceptionOrNull()
+            assertTrue(failure is IOException)
+        }
+        server.enqueue(MockResponse(code = 504))
+        server.enqueue(json("""{"source":"sha","revision":"rev","languages":["en","fr"]}"""))
+        client.translate(account(), "b", "sha", "fr", "fast")
+        assertEquals(8, server.requestCount)
     }
 
     private fun client() = LiseurSyncCatalogClient()

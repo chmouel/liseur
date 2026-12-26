@@ -9,7 +9,10 @@ import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.domain.FinishedOverride
 import com.chmouel.liseur.reader.ListeningSettlement
 import com.chmouel.liseur.reader.OpenBookHandle
+import com.chmouel.liseur.reader.editionParagraph
 import com.chmouel.liseur.reader.progress.BookPositions
+import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
+import com.chmouel.liseur.reader.progress.ViewportTextAnchor
 import com.chmouel.liseur.sync.LatestPositionSync
 import com.chmouel.liseur.sync.PositionUpdate
 import com.chmouel.liseur.sync.ReadingPositionPublisher
@@ -108,6 +111,25 @@ class ListeningCheckpointsTest {
         assertEquals(pageTurn, stored.locations.totalProgression!!, 0.0)
         assertTrue(handle.listened)
         assertTrue(handle.awaitingPageCapture)
+        assertSame(heard, handle.lastHeard)
+    }
+
+    @Test
+    fun `translated speech keeps its paragraph without syncing the translated quote`() = runTest {
+        val handle = handle()
+        handle.alternateLanguage = true
+        val heard = ExactLocatorAnchor.mark(
+            locator("one.xhtml", 0.2),
+            ViewportTextAnchor("#p3", "avant", "bonjour", "après"),
+        )
+        assertTrue(checkpoints().save(handle, handle.claimForListening(), heard, spokenAt = 1_000, share = true))
+        runCurrent()
+
+        val saved = requireNotNull(Locator.fromJSON(JSONObject(written.single().locatorJson)))
+        assertEquals(Locator.Text(), saved.text)
+        assertFalse(saved.locations.otherLocations.containsKey(ExactLocatorAnchor.MARKER))
+        assertEquals(listOf("p3"), editionParagraph(saved)?.locations?.fragments)
+        assertEquals(listOf("book"), synced)
         assertSame(heard, handle.lastHeard)
     }
 

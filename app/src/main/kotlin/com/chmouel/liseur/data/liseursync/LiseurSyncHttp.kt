@@ -126,6 +126,16 @@ class LiseurSyncHttp(private val http: RemoteHttp = RemoteHttp()) {
         timeoutMillis: Long? = null,
     ): JSONObject = send(Request.Builder().url(url).get(), credentials, expected, timeoutMillis)
 
+    /** A paid request can outlive its connection. Only its status is safe to retry. */
+    internal fun forSubmission(timeoutMillis: Long): LiseurSyncHttp = LiseurSyncHttp(
+        RemoteHttp(http.client.newBuilder()
+            .readTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
+            .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+            .build()),
+    )
+
     suspend fun post(
         url: String,
         credentials: RemoteCredentials?,

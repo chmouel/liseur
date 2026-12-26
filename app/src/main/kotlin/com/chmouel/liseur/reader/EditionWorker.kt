@@ -35,12 +35,12 @@ internal class EditionWorker(context: Context, params: WorkerParameters) : Corou
         val edition = BookEditions.forBook(app, book)
         val server = edition.server ?: return@withContext Result.success()
         val source = edition.source ?: return@withContext Result.success()
-        if (edition.key != inputData.getString("key") || server.credentials == null ||
+        if (edition.workKey != inputData.getString("key") || server.credentials == null ||
             app.container.localNetwork.blocks(server.baseUrl)
         ) return@withContext Result.success()
         try {
             val status = source.edition(server, edition.id)
-            if (status.job != null) {
+            if (status.active) {
                 schedule(app, edition, polling = true).await()
                 return@withContext Result.success()
             }
@@ -54,7 +54,7 @@ internal class EditionWorker(context: Context, params: WorkerParameters) : Corou
                 source.downloadEdition(server, edition.id, temp)
                 val installed = app.container.bookDownloads.withBookLock(url) {
                     val latest = dao.getByUrl(url) ?: return@withBookLock false
-                    if (latest.openableUrl == null || BookEditions.forBook(app, latest).key != edition.key) return@withBookLock false
+                    if (latest.openableUrl == null || BookEditions.forBook(app, latest).workKey != edition.workKey) return@withBookLock false
                     edition.install(temp, revision)
                     true
                 }
@@ -88,13 +88,13 @@ internal class EditionWorker(context: Context, params: WorkerParameters) : Corou
     companion object {
         fun schedule(context: Context, edition: BookEditions, polling: Boolean = false): androidx.work.Operation {
             val work = OneTimeWorkRequestBuilder<EditionWorker>()
-                .setInputData(workDataOf("book" to edition.book.url, "key" to edition.key))
+                .setInputData(workDataOf("book" to edition.book.url, "key" to edition.workKey))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(if (polling) 20L else 0L, TimeUnit.SECONDS)
                 .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
                 .build()
             val policy = if (polling) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
-            return WorkManager.getInstance(context).enqueueUniqueWork("edition-${edition.key}", policy, work)
+            return WorkManager.getInstance(context).enqueueUniqueWork(edition.workName, policy, work)
         }
     }
 }

@@ -530,7 +530,7 @@ class BookDownloadRepository(
         if (key == null && owned == null) return
         if (key == null && !externalCanRemoveDownload(current)) return
         owned?.delete()
-        com.chmouel.liseur.reader.BookEditions.forBook(context, current).remove()
+        com.chmouel.liseur.reader.BookEditions.forget(context, listOf(current.url))
         bookRemoval.downloadRemoved(current.url)
     }
 

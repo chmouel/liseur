@@ -1090,21 +1090,24 @@ class ReaderActivity : FragmentActivity() {
         super.onStop()
     }
 
+    internal suspend fun switchEdition(edition: BookEditions, tag: String) {
+        val open = target ?: return
+        fun listening() = container.readAloud.session.value?.bookId == open.id
+        if (listening() || open.id != edition.book.url) return
+        if (!viewModel.savePlaceNow()) {
+            Toast.makeText(this, R.string.reader_position_not_saved, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isFinishing || listening() || target != open) return
+        edition.choose(tag)
+        container.openBookHandles.detach(open.id)
+        startActivity(intent(this, open.url.toString(), open.id))
+        finish()
+    }
+
     // Only the read-aloud notification reaches a reader already in front.
     // Its own book is this one, shown as it is; another book opens in a
     // reader of its own.
-    internal fun switchEdition(edition: BookEditions, tag: String) {
-        val open = target ?: return
-        if (readingAloud || container.readAloud.session.value?.bookId == open.id || open.id != edition.book.url) return
-        lifecycleScope.launch {
-            if (!viewModel.savePlaceNow() || isFinishing) return@launch
-            edition.choose(tag)
-            container.openBookHandles.detach(open.id)
-            startActivity(intent(this@ReaderActivity, open.url.toString(), open.id))
-            finish()
-        }
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val url = intent.getStringExtra(EXTRA_URL) ?: return

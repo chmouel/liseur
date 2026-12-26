@@ -79,8 +79,9 @@ class OpenBookHandle internal constructor(
 
     /** Adds the layout-independent whole-book progression to a locator. */
     fun prepareLocator(locator: Locator): Locator {
-        val stable = positions?.resolve(locator) ?: return locator
-        return ExactLocatorAnchor.withStableProgression(locator, stable.progression)
+        val place = if (alternateLanguage) ExactLocatorAnchor.coarse(locator) else locator
+        val stable = positions?.resolve(place) ?: return place
+        return ExactLocatorAnchor.withStableProgression(place, stable.progression)
     }
 
     fun noteListened() {
