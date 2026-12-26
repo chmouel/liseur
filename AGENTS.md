@@ -51,11 +51,12 @@ make check   # tests, lint and builds, when a change spans them
 - Emulators are disposable: install, wipe, seed, rotate, drive with `adb`
   and write test data with `run-as` freely. Pass `SERIAL=` or `adb -s`
   when several devices are attached.
-- IMPORTANT: any serial that is not `emulator-*` is a real phone holding
-  someone's library. Ask before installing over, uninstalling, clearing or
-  editing its database. `make dev-install` uses the separate
-  `com.chmouel.liseur.dev` package, so it is safe for the real app's data,
-  but announce it.
+- On a real phone, install or update Liseur.dev (`com.chmouel.liseur.dev`)
+  without asking. Use `make dev-install` or `make dev-optimized-install`
+  to preserve its library and settings.
+- Ask before installing or updating production Liseur (`com.chmouel.liseur`)
+  on a real phone. Ask before uninstalling either app, clearing its data
+  or editing its database.
 - To check AI translation or OpenAI-compatible read aloud, run
   `make ai-stub`, point the app at `http://10.0.2.2:8765/v1`, and read
   what it sent from `tmp/ai-stub/requests.jsonl` or `/_stub/requests`.
@@ -97,7 +98,7 @@ make check   # tests, lint and builds, when a change spans them
   not count. If none can run here, say which one you skipped and why.
   Docs-only changes need no Gradle run.
 - Carry multi-part work through to the end. Stop to ask only when you
-  are blocked or before a risky step (a real phone, git history, a
+  are blocked or before a risky step (a production install, git history, a
   release).
 - When the request is done and checked, stop and report. Add tests only
   where they protect the changed behavior; suggest other tests, docs or
