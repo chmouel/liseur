@@ -72,6 +72,7 @@ private class MoreToolItem(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReaderMoreSheet(
+    book: com.chmouel.liseur.data.db.Book?,
     scrollMode: Boolean,
     scrollModeEnabled: Boolean,
     onScrollModeChanged: (Boolean) -> Unit,
@@ -249,6 +250,7 @@ internal fun ReaderMoreSheet(
                 }
             }
 
+            book?.let { com.chmouel.liseur.reader.EditionMenu(it, !listening && translateEntry != ReaderTranslateEntry.Stop) }
             if (toolItems.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),

@@ -496,6 +496,7 @@ private enum class ReaderSheet { NONE, TYPOGRAPHY, ADVANCED, SELECTION_TOOLBAR, 
 )
 @Composable
 internal fun ReaderScreen(
+    alternateLanguage: Boolean,
     publication: Publication,
     displayAuthors: List<String>,
     /**
@@ -1114,7 +1115,7 @@ internal fun ReaderScreen(
         expectedNative: Locator? = null,
     ): BookOrbitLocalCandidate? {
         // BookOrbit is only told a place it can find in the book's own text.
-        if (pageTranslated) return null
+        if (pageTranslated || alternateLanguage) return null
         val turns = pageTranslatedTurns
         // Asked again while the page may be turning to its translation, and taken only if it never did.
         fun untranslated() = !pageTranslated && turns == pageTranslatedTurns
@@ -3545,9 +3546,9 @@ internal fun ReaderScreen(
 
     // Draw the marks the reader has made over the page.
     // Off while the page is translated: they mark the book's words.
-    LaunchedEffect(navigator, annotations, pageTranslated) {
+    LaunchedEffect(navigator, annotations, pageTranslated, alternateLanguage) {
         val nav = navigator ?: return@LaunchedEffect
-        nav.applyDecorations(if (pageTranslated) emptyList() else annotations.toDecorations(), DECORATION_GROUP)
+        nav.applyDecorations(if (pageTranslated || alternateLanguage) emptyList() else annotations.toDecorations(), DECORATION_GROUP)
         tappedSelection = tappedSelection?.let { active ->
             annotations.firstOrNull { it.id == active.existing?.id }?.let {
                 active.copy(existing = it)
@@ -6113,7 +6114,7 @@ internal fun ReaderScreen(
                     dismissSelection()
                 }
             },
-            onNote = if (!pageTranslated) ({
+            onNote = if (!pageTranslated && !alternateLanguage) ({
                 act { live ->
                     val nav = navigatorNow
                     val opened = openedBookOrbit
@@ -6252,7 +6253,7 @@ internal fun ReaderScreen(
                         }
                     }
                 },
-            annotate = !pageTranslated,
+            annotate = !pageTranslated && !alternateLanguage,
             // The actions were classified from the selection as it was;
             // a handle dragged since then makes them about other words.
             smartActions = smartActions.map { action ->
@@ -7122,6 +7123,7 @@ private fun ReaderSheetHost(
 
     if (sheet == ReaderSheet.MORE) {
         ReaderMoreSheet(
+            book = book,
             scrollMode = scrollMode,
             scrollModeEnabled = readingCss.honoursAnything,
             onScrollModeChanged = onScrollModeChanged,

@@ -81,6 +81,21 @@ class OpenBookHandleTest {
     }
 
     @Test
+    fun `a reader shares the spoken language until switching editions`() = runTest {
+        val session = handles.open("book", { true }, onCreated = { it.alternateLanguage = true }) { publication() }!!
+        val reader = open()!!
+        assertTrue(reader.alternateLanguage)
+        handles.detach("book")
+        val original = open()!!
+        assertFalse(original.alternateLanguage)
+        session.release()
+        reader.release()
+        assertSame(original, handles.acquire("book"))
+        original.release()
+        original.release()
+    }
+
+    @Test
     fun `a closed book is opened afresh`() = runTest {
         val first = open()!!
         first.release()

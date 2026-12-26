@@ -195,7 +195,9 @@ private suspend fun stageBookFile(context: Context, book: Book, directory: File)
     var staged: File? = null
     try {
         return withContext(Dispatchers.IO) {
-            val source = book.openableUri()?.let(Uri::parse) ?: throw IOException("Book has no local file")
+            val edition = com.chmouel.liseur.reader.BookEditions.forBook(context, book)
+            val source = edition.file.takeIf { it.isFile }?.let(Uri::fromFile)
+                ?: book.openableUri()?.let(Uri::parse) ?: throw IOException("Book has no local file")
             val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
             directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }
             directory.mkdirs()

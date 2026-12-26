@@ -2483,4 +2483,12 @@
     <string name="spotify_playing">已在当前的 %1$s 设备上开始播放。</string>
     <string name="spotify_aligned">已对齐进度。</string>
     <string name="spotify_align_confirm">将 EPUB 中的 %1$d%% 与 %4$s 中「%2$s」的 %3$s 对齐？</string>
+    <string name="edition_language">阅读语言</string>
+    <string name="edition_add">添加语言</string>
+    <string name="edition_paid">Narrate 会将本书文本发送至 OpenAI 进行翻译，费用将从服务器账户中扣除。</string>
+    <string name="edition_fast">快速</string>
+    <string name="edition_standard">标准</string>
+    <string name="edition_literary">文学</string>
+    <string name="edition_ready">译文可离线阅读</string>
+    <string name="edition_failed">无法翻译此书。</string>
 </resources>

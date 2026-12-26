@@ -244,6 +244,9 @@ class AppContainer(
                     // Non-cancellable: the database commit already happened, so splitting the cleanup risks resurrecting the book.
                     withContext(NonCancellable) {
                         // Each step is isolated: one failure must not strand the others, and the commit already happened.
+                        runCatching {
+                            withContext(Dispatchers.IO) { com.chmouel.liseur.reader.BookEditions.forget(appContext, urls) }
+                        }.onFailure { android.util.Log.e("book-removal", "Could not remove downloaded editions", it) }
                         // Anyone mid-listen on a forgotten book goes with it, so no late playback callback can re-mark it.
                         runCatching {
                             // Stops happen on the main thread: the audio session talks to ExoPlayer there, and the place heard is not saved.
