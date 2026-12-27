@@ -201,6 +201,13 @@ internal class WholeBookTranslation(
         first.sentence.href != request.sentence.href || first.book != request.book ||
             size >= BATCH_SENTENCES || characters + request.sentence.text.length > BATCH_CHARACTERS
 
+    /** Literary review needs every paragraph in order, including repeated text. */
+    internal suspend fun draft(group: List<SentenceRequest>): List<String> {
+        val answers = mutableListOf<String>()
+        translate(group.map { listOf(it) }) { _, answer -> answers.add(answer ?: throw TranslationError.Empty()) }
+        return answers
+    }
+
     /**
      * [chunk] translated and committed. A reply that does not give every
      * sentence a usable answer is asked again in halves, down to single
@@ -300,7 +307,7 @@ internal class WholeBookTranslation(
      * it pauses the book rather than being asked early. A request that
      * failed in transit may still have been billed.
      */
-    private suspend fun <T> retrying(identity: String, ask: suspend () -> T): T {
+    internal suspend fun <T> retrying(identity: String, ask: suspend () -> T): T {
         var attempt = 0
         var deadline: Long? = null
         while (true) {

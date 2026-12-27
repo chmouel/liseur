@@ -146,6 +146,16 @@ def main() -> int:
         text = reply.get("choices", [{}])[0].get("message", {}).get("content")
         check("a numbered batch is answered line by line", code == 200 and text == "[1] [T] Il pleut.\n[2] [T] Il fait gris.", reply)
 
+        for system, source, expected in (
+            ("Prepare a concise literary translation guide", "[]", "Keep the original"),
+            ("Review the French draft as a bilingual literary editor", "{}", "[0] Keep"),
+            ("Translate the numbered passages", "<passage>[1] Bonjour</passage>", "[1] [T] Bonjour"),
+        ):
+            code, reply = stub.json("POST", "/v1/chat/completions", {"messages": [
+                {"role": "system", "content": system}, {"role": "user", "content": source},
+            ]})
+            check(system, code == 200 and reply["choices"][0]["message"]["content"].startswith(expected), reply)
+
         code, reply = stub.json("POST", "/v1/chat/completions", {"messages": [{"role": "user", "content": "Hello"}]})
         check("chat without markers echoes the user message", reply["choices"][0]["message"]["content"] == "[T] Hello", reply)
 
@@ -222,7 +232,7 @@ def main() -> int:
         code, entries = stub.json("GET", "/_stub/requests")
         first_chat = next((e for e in entries if e["path"] == "/v1/chat/completions"), {})
         first_speech = next((e for e in entries if e["path"] == "/v1/audio/speech"), {})
-        check("the log keeps every request", code == 200 and len(entries) == 15, len(entries))
+        check("the log keeps every request", code == 200 and len(entries) == 18, len(entries))
         check(
             "the log splits the prompt's blocks",
             first_chat.get("blocks") == {"book": "Book: Dune", "context": "Il fait gris.", "passage": "Il pleut."},

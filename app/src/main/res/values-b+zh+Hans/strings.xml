@@ -2025,6 +2025,7 @@
     <string name="whole_book_languages">%1$s → %2$s</string>
     <string name="whole_book_price_unknown">价格未知。AI 服务可能会收取翻译费用。</string>
     <string name="whole_book_cost">粗略费用：%1$s–%2$s。实际费用可能有所不同。</string>
+    <string name="whole_book_literary_help">文学模式会生成风格指南，并逐段校对，确保各章风格一致。额外请求可能会增加费用。</string>
     <string name="whole_book_consent">整本书的文本将发送给 %1$s。重新打开 Liseur 时，翻译可能会自动继续。重试请求可能会产生额外费用。</string>
     <string name="whole_book_confirm">翻译并保存</string>
     <string name="whole_book_running">正在后台翻译</string>

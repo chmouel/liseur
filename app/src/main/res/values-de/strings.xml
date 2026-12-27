@@ -2116,6 +2116,7 @@
     <string name="whole_book_languages">%1$s → %2$s</string>
     <string name="whole_book_price_unknown">Preis unbekannt. Dein KI-Dienst kann die Übersetzung berechnen.</string>
     <string name="whole_book_cost">Grobe Kostenschätzung: %1$s–%2$s. Die tatsächlichen Kosten können abweichen.</string>
+    <string name="whole_book_literary_help">Der literarische Modus erstellt einen Stilleitfaden und prüft jeden Abschnitt auf Konsistenz über Kapitel hinweg. Zusätzliche Anfragen können mehr kosten.</string>
     <string name="whole_book_consent">Der Text des gesamten Buchs wird an %1$s gesendet. Beim nächsten Öffnen von Liseur kann die Übersetzung fortgesetzt werden. Wiederholte Anfragen können zusätzliche Kosten verursachen.</string>
     <string name="whole_book_confirm">Übersetzen und speichern</string>
     <string name="whole_book_running">Übersetzung im Hintergrund</string>

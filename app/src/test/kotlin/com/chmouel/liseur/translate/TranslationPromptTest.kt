@@ -32,6 +32,28 @@ class TranslationPromptTest {
     }
 
     @Test
+    fun `device and TranslateGemma caches stay independent of the literary prompt`() {
+        assertEquals("2", TranslationPrompt.version(null))
+        assertEquals("translategemma-2", TranslationPrompt.version("translategemma:4b"))
+    }
+
+    @Test
+    fun `single and batched passages retain dialogue and inline emphasis`() {
+        val source = "“My ⟦1⟧dear⟦2⟧ friend!”"
+        val answer = "« Mon ⟦1⟧cher⟦2⟧ ami ! »"
+        val single = TranslationPrompt.system("en", "fr", passage = source)
+        val batch = TranslationPrompt.batchSystem("en", "fr", sentences = listOf(source, "She smiled."))
+        for (prompt in listOf(single, batch)) {
+            assertTrue("forms of address" in prompt)
+            assertTrue("Preserve dialogue" in prompt)
+            assertTrue("⟦number⟧" in prompt)
+            assertFalse("no quotation marks" in prompt)
+        }
+        assertEquals(answer, TranslationPrompt.clean(answer, source))
+        assertEquals(listOf(answer, "Elle sourit."), TranslationPrompt.batchReply("[1] $answer\n[2] Elle sourit.", 2))
+    }
+
+    @Test
     fun `a batch numbers each sentence and its reply gives each its own translation`() {
         val user = TranslationPrompt.batchUser(listOf("One.", " Two. "), context = "Before.", book = "Title: Book")
         assertEquals(

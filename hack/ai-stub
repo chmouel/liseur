@@ -387,9 +387,15 @@ def handler(stub: Stub):
             passage = found.get("passage", user_text(body))
             lines = passage.split("\n")
             numbered = [NUMBERED.match(line) for line in lines]
+            system = next((m.get("content", "") for m in body.get("messages", [])
+                           if isinstance(m, dict) and m.get("role") == "system"), "")
             if answer is not None:
                 text = json.dumps(answer, ensure_ascii=False)
-            elif len(lines) > 1 and all(numbered):
+            elif system.startswith("Prepare a concise literary translation guide"):
+                text = "Keep the original narrative voice and proper names."
+            elif system.startswith("Review the ") and "bilingual literary editor" in system:
+                text = "[0] Keep the established names and forms of address."
+            elif (len(lines) > 1 or system.startswith("Translate the numbered passages")) and all(numbered):
                 text = "\n".join(f"[{m.group(1)}] {args.prefix}{m.group(2)}" for m in numbered)
             else:
                 text = args.prefix + passage

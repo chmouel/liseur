@@ -106,6 +106,83 @@ class ServerTranslationServiceTest {
     }
 
     @Test
+    fun `literary preview needs a capable model and does not send any text`(): Unit = runBlocking {
+        settings.setTranslationServerModel(url, "llama3")
+        val standard = feature.wholeBookIdentity("en", "fr")
+        val pinned = feature.openPinned("en", "fr", literary = true)
+        val identity = pinned.answering()
+        assertTrue(identity.isLiteraryEdition())
+        assertFalse(standard == identity)
+        assertEquals(identity, feature.wholeBookIdentity("en", "fr", literary = true))
+        expect<TranslationError.SettingsChanged> { feature.openPinned("en", "fr", identity) }
+        settings.editTranslationServer(url) { it.copy(maxTokens = 100) }
+        expect<TranslationError.SettingsChanged> { pinned.editor!!.ask("guide", "samples") }
+        pinned.close()
+        expect<TranslationError.Unsupported> { feature.openPinned("en", "fr", literary = true) }
+        settings.editTranslationServer(url) { it.copy(maxTokens = null, model = "translategemma:4b") }
+        expect<TranslationError.Unsupported> { feature.openPinned("en", "fr", literary = true) }
+        assertEquals(0, web.requestCount)
+    }
+
+    @Test
+    fun `literary review resumes at the draft and carries corrections into the next chapter`(): Unit = runBlocking {
+        settings.setTranslationServerModel(url, "llama3")
+        val rows = mutableMapOf<String, String>()
+        val store = object : WholeBookStore {
+            override suspend fun lookup(key: String) = WholeBookLookup(rows[key])
+            override suspend fun commit(key: String, translation: String?, done: Int, failed: Int): Boolean {
+                rows[key] = requireNotNull(translation)
+                return true
+            }
+            override suspend fun finish(done: Int, failed: Int) = assertEquals(3, done)
+        }
+        val items = listOf(
+            PageSentence("I saw⟦1⟧John⟦2⟧today.", "one", null, null),
+            PageSentence("Hello.", "one", null, null),
+            PageSentence("Hello.", "two", null, null),
+        )
+        fun open(): PageSentences {
+            val iterator = items.iterator()
+            return PageSentences { if (iterator.hasNext()) iterator.next() else null }
+        }
+        val pinned = feature.openPinned("en", "fr", literary = true)
+        val identity = pinned.answering()
+        fun job(): LiteraryEdition {
+            val requests = SentenceRequests(pinned, EditionHistory("en"), null)
+            return LiteraryEdition(pinned, requests, store, identity, WholeBookTranslation(pinned, requests, store) { 0 })
+        }
+        val scan = job().scan(open())
+        assertEquals(5, scan.requests)
+        assertEquals(0, web.requestCount)
+        web.enqueue(completion("Keep the narrator formal."))
+        web.enqueue(completion("[1] Je vois⟦1⟧Jean⟦2⟧aujourd’hui.\n[2] Salut."))
+        web.enqueue(completion("[0] Friends.\n[1] Je vois⟦1⟧Jean⟦2⟧aujourd’hui. => Missing the italic boundaries."))
+        expect<TranslationError.Malformed> { job().run(::open, scan.total) }
+        assertEquals(3, web.requestCount)
+        assertEquals(3, job().scan(open()).requests)
+        web.enqueue(completion("[0] They use vous.\n[1] Je vois⟦1⟧Jean⟦2⟧aujourd’hui. => J’ai vu⟦1⟧Jean⟦2⟧aujourd’hui.\n[2] Salut. => Bonjour."))
+        web.enqueue(completion("Bonsoir."))
+        web.enqueue(completion("[0] It is evening.\n[1] Bonjour. => Salut."))
+        job().run(::open, scan.total)
+        assertEquals(6, web.requestCount)
+        assertEquals("Bonjour.", rows[literaryBlock(identity, 1, items[1])])
+        assertEquals("Bonsoir.", rows[literaryBlock(identity, 2, items[2])])
+        repeat(2) { body() }
+        val review = JSONObject(body().getJSONArray("messages").getJSONObject(1).getString("content"))
+        val second = review.getJSONArray("paragraphs").getJSONObject(1)
+        assertEquals(2, second.getInt("id"))
+        assertEquals("Hello.", second.getString("source"))
+        assertEquals("Salut.", second.getString("draft"))
+        body()
+        val next = body().getJSONArray("messages").getJSONObject(1).getString("content")
+        assertTrue(next, "They use vous." in next && "Keep the narrator formal." in next && "Bonjour." in next)
+        assertEquals(0, job().scan(open()).requests)
+        job().run(::open, scan.total)
+        assertEquals(6, web.requestCount)
+        pinned.close()
+    }
+
+    @Test
     fun `a server is offered for translation unless it lists only speech models`(): Unit = runBlocking {
         fun listing(vararg ids: String) = MockResponse.Builder().code(200).addHeader("Content-Type", "application/json")
             .body(ids.joinToString(",", """{"data":[""", "]}") { """{"id":"$it"}""" }).build()

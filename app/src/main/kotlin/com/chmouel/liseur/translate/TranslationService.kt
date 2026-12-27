@@ -180,6 +180,8 @@ internal interface TranslationService {
 
 /** A run of translations between two languages, closed when the page goes back to the original. */
 internal interface TranslationRun {
+    val editor: LiteraryModel? get() = null
+
     fun cached(count: Int) = Unit
 
     /**

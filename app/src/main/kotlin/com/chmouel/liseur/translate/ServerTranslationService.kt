@@ -116,6 +116,15 @@ internal class ServerTranslationService(
                 return ask(s, sentences, source, target, context, book, preferences = preferences, frozenKey = key, beforeRequest = beforeRequest, usage = diagnostics::response)
             }
 
+            override val editor = LiteraryModel(preferences, tuning(s).instructions) { system, user ->
+                val call = call(s)
+                client.chat(
+                    call.base, key, call.model, listOf("system" to system, "user" to user),
+                    temperature = call.temperature(), beforeRequest = beforeRequest, onTemperatureRefused = call::temperatureRefused,
+                    allowTransportRetry = false, keepAlive = call.tuning.keepAlive, usage = diagnostics::response,
+                )
+            }
+
             override fun cached(count: Int) = diagnostics.cached(count)
 
             override fun close() {

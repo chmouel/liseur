@@ -2104,6 +2104,7 @@
     <string name="whole_book_languages">%1$s → %2$s</string>
     <string name="whole_book_price_unknown">Precio desconocido. Tu servicio de IA puede cobrar por la traducción.</string>
     <string name="whole_book_cost">Coste aproximado: %1$s–%2$s. El importe real puede variar.</string>
+    <string name="whole_book_literary_help">El modo literario crea una guía de estilo y revisa cada pasaje para mantener la coherencia entre capítulos. Las solicitudes adicionales pueden aumentar el coste.</string>
     <string name="whole_book_consent">El texto de todo el libro se envía a %1$s. La traducción puede reanudarse al volver a abrir Liseur. Los reintentos pueden generar cargos adicionales.</string>
     <string name="whole_book_confirm">Traducir y guardar</string>
     <string name="whole_book_running">Traduciendo en segundo plano</string>

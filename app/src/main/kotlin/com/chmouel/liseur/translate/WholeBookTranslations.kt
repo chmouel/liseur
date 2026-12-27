@@ -129,7 +129,7 @@ internal class WholeBookTranslations(
     private fun editionRequests(translator: SentenceTranslator, publication: Publication) =
         SentenceRequests(translator, EditionHistory(translator.source), PublicationContext.bookFacts(publication))
 
-    suspend fun preview(bookUrl: String, source: String, target: String): WholeBookPreview {
+    suspend fun preview(bookUrl: String, source: String, target: String, literary: Boolean = false): WholeBookPreview {
         initialized.await()
         val edition = edition(bookUrl)
         val feature = container.translate as ServiceTranslate
@@ -138,7 +138,7 @@ internal class WholeBookTranslations(
         val eviction = saved.evictionRevision()
         val generation = feature.wholeBookGeneration()
         val configuration = feature.wholeBookConfiguration(source, target, bookUrl)
-        val translator = feature.openPinned(source, target, bookUrl = bookUrl)
+        val translator = feature.openPinned(source, target, bookUrl = bookUrl, literary = literary)
         try {
             val identity = translator.answering()
             val old = saved.getKept(bookUrl)
@@ -154,10 +154,14 @@ internal class WholeBookTranslations(
                         )
                         val requests = editionRequests(translator, publication)
                         val cachedKeys = mutableSetOf<String>()
-                        val coverage = WholeBookTranslation(
-                            translator, requests, store(bookUrl, reuse = reuse, cachedKeys = cachedKeys),
+                        val store = store(bookUrl, reuse = reuse, cachedKeys = cachedKeys)
+                        val bulk = WholeBookTranslation(
+                            translator, requests, store,
                             requestCharacters = feature.wholeBookPrompt(source, target, bookUrl),
-                        ).scan(archive.sentences())
+                        )
+                        val coverage = if (literary) {
+                            LiteraryEdition(translator, requests, store, identity, bulk).scan(archive.sentences())
+                        } else bulk.scan(archive.sentences())
                         check(coverage.total > 0)
                         val cost = translationCost(coverage, kotlinx.coroutines.withTimeoutOrNull(5_000) { feature.wholeBookPrice() })
                         WholeBookPreview(
@@ -166,6 +170,7 @@ internal class WholeBookTranslations(
                             configuration = configuration, evictionRevision = eviction, archive = digest,
                             connectionGeneration = generation, cachedKeys = cachedKeys,
                             replacesPaused = old?.state == "paused" && !reuse,
+                            offersLiterary = translator.editor != null,
                         ).also { check(validPreview(it)) }
                     }
                 }
@@ -197,7 +202,7 @@ internal class WholeBookTranslations(
                 feature.wholeBookConfiguration(record.source, record.target, bookUrl) != record.configuration
             ) return false
             if ((edition(bookUrl).localRevisionFor(approved) ?: approved) != record.archive) return false
-            if (feature.wholeBookIdentity(record.source, record.target, bookUrl) != record.identity) return false
+            if (feature.wholeBookIdentity(record.source, record.target, bookUrl, record.identity.isLiteraryEdition()) != record.identity) return false
             val book = container.database.bookDao().getByUrl(bookUrl) ?: return false
             if (fingerprint(bookUrl) != approved) return false
             if (synchronized(lock) { run != null }) return false
@@ -334,7 +339,8 @@ internal class WholeBookTranslations(
             if (preview.configuration != null && feature.wholeBookConfiguration(preview.source, preview.target, preview.bookUrl) != preview.configuration) {
                 throw TranslationError.SettingsChanged()
             }
-            val pinned = feature.openPinned(preview.source, preview.target, preview.identity, preview.bookUrl)
+            val literary = preview.identity.isLiteraryEdition()
+            val pinned = feature.openPinned(preview.source, preview.target, preview.identity, preview.bookUrl, literary)
             translator = pinned
             if (preview.connectionGeneration != null && feature.wholeBookGeneration() != preview.connectionGeneration) {
                 throw TranslationError.SettingsChanged()
@@ -358,10 +364,14 @@ internal class WholeBookTranslations(
                         val requests = editionRequests(pinned, publication)
                         val store = store(preview.bookUrl, current.generation, total = preview.total, progress = progress)
                         whileLocal(edition) {
-                            WholeBookTranslation(
+                            val bulk = WholeBookTranslation(
                                 pinned, requests, store, online = container.networkAvailability::isAvailable,
                                 requestCharacters = feature.wholeBookPrompt(preview.source, preview.target, preview.bookUrl),
-                            ).run(archive.sentences(validateMap = false), preview.identity, preview.total)
+                            )
+                            if (literary) {
+                                LiteraryEdition(pinned, requests, store, preview.identity, bulk)
+                                    .run({ archive.sentences(validateMap = false) }, preview.total)
+                            } else bulk.run(archive.sentences(validateMap = false), preview.identity, preview.total)
                         }
                         publish(edition, archive, editionRequests(pinned, publication), preview, current.generation)
                         runCatching { report(com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED) }
@@ -404,10 +414,15 @@ internal class WholeBookTranslations(
         val temp = File.createTempFile("edition-", ".epub", dir)
         try {
             var previous: PageSentence? = null
+            var index = 0
             archive.write(temp) { sentence ->
-                val request = requests.prepare(sentence, previous?.takeIf { it.href == sentence.href }?.text, preview.identity)
+                val key = if (preview.identity.isLiteraryEdition()) {
+                    literaryBlock(preview.identity, index++, sentence)
+                } else {
+                    requests.prepare(sentence, previous?.takeIf { it.href == sentence.href }?.text, preview.identity).key
+                }
                 previous = sentence
-                requireNotNull(saved.block(preview.bookUrl, request.key, true))
+                requireNotNull(saved.block(preview.bookUrl, key, true))
             }
             container.translationPublicationOpener.withPublication(requireNotNull(Uri.fromFile(temp).toAbsoluteUrl())) { }
             container.bookDownloads.withBookLock(preview.bookUrl) {

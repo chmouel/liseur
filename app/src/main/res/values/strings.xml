@@ -2174,6 +2174,7 @@
     <string name="whole_book_languages">%1$s → %2$s</string>
     <string name="whole_book_price_unknown">Price unknown. Your AI service may charge for translation.</string>
     <string name="whole_book_cost">Rough cost: %1$s–%2$s. Actual charges may differ.</string>
+    <string name="whole_book_literary_help">Literary creates a style guide and reviews each passage for consistency across chapters. Extra requests may cost more.</string>
     <string name="whole_book_consent">Text from the entire book goes to %1$s. Interrupted jobs may resume when you reopen Liseur. Retried requests may incur extra charges.</string>
     <string name="whole_book_confirm">Translate and save</string>
     <string name="whole_book_running">Translating in the background</string>

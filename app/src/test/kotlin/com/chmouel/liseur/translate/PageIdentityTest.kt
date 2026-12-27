@@ -54,10 +54,10 @@ class PageIdentityTest {
     @Test
     fun `an untuned server keeps its identity across options that do not change replies`() {
         // The fields and their order as they were, written out, so no constant can move them.
-        val legacy = listOf("1", "2", ServerSettings.SERVER_PROVIDER, id, "small", "fr", "en").joinToString("\u0000")
-        assertEquals(legacy, server(settings()))
+        val expected = listOf("1", "3", ServerSettings.SERVER_PROVIDER, id, "small", "fr", "en").joinToString("\u0000")
+        assertEquals(expected, server(settings()))
         val untuned = settings().copy(translationStates = mapOf(id to ServerTranslationState(model = "small", keepAlive = "10m")))
-        assertEquals(legacy, server(untuned))
+        assertEquals(expected, server(untuned))
     }
 
     @Test
