@@ -28,9 +28,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -45,8 +48,11 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,12 +63,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +83,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -88,8 +95,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.AppContainer
@@ -120,7 +131,10 @@ import com.chmouel.liseur.domain.displayTitle
 import com.chmouel.liseur.domain.seriesIndexLabel
 import com.chmouel.liseur.domain.shelfStateFor
 import com.chmouel.liseur.domain.validSeriesPosition
+import com.chmouel.liseur.reader.EditionMenuState
+import com.chmouel.liseur.reader.EditionSheet
 import com.chmouel.liseur.reader.ListeningRequest
+import com.chmouel.liseur.reader.rememberEditionMenu
 import com.chmouel.liseur.ui.BusyIndicator
 import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.settings.labelRes
@@ -251,13 +265,22 @@ fun BookDetailsScreen(
                 return@BoxWithConstraints
             }
             val wide = maxWidth >= WIDE_LAYOUT
+            val editions = rememberEditionMenu(details.book, installedOnly = true)
+            val selector = editions?.takeIf { it.tags.size > 1 }
+            if (selector?.open == true) {
+                EditionSheet(selector, onDismiss = { selector.open = false }) { listening, choose ->
+                    EditionList(details, selector, listening, choose)
+                }
+            }
+            val status = readingStatus(details, etaSeconds)
             val actions = @Composable {
                 BookActions(
                     details, canDownload, download, onOpen, recordings, onDownload, onOpenStats, onChooseFormat, onSetReadingChoice,
                 )
+                if (status.isNotEmpty()) ReadingStatusCard(status, Modifier.fillMaxWidth().padding(top = 12.dp))
                 AudiobookDownloads(details.book.url, recordings)
+                SpotifyActions(details)
             }
-            val status = readingStatus(details, etaSeconds)
             val publication = publicationView(details.metadata, currentLocale())
             val section = Modifier.widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth()
             LazyColumn(
@@ -273,44 +296,41 @@ fun BookDetailsScreen(
                     ),
             ) {
                 item(key = "header") {
-                    Header(details, wide, section, onCoverTap = { viewingCover = true }) {
+                    val languages = if (selector == null) editions?.tags.orEmpty().ifEmpty { details.displayLanguages } else emptyList()
+                    Header(details, wide, languages, section, onCoverTap = { viewingCover = true }) {
                         if (wide) {
-                            Column(Modifier.padding(top = 20.dp).widthIn(max = WIDE_ACTIONS_WIDTH)) {
-                                actions()
-                                if (status.isNotEmpty()) ReadingStatusCard(status, Modifier.padding(top = 16.dp))
-                                SpotifyActions(details)
+                            Column(Modifier.padding(top = 16.dp)) { actions() }
+                        }
+                    }
+                }
+                if (selector != null) {
+                    item(key = "editions") { EditionRow(selector, section.padding(top = 6.dp)) }
+                }
+                if (!wide) {
+                    item(key = "actions") {
+                        Column(section.padding(top = if (selector == null) 16.dp else 4.dp)) { actions() }
+                    }
+                }
+                details.metadata.description?.takeIf { it.isNotBlank() }?.let { description ->
+                    item(key = "synopsis") { Description(details.book.url, description, section.padding(top = 12.dp)) }
+                }
+                item(key = "evaluation") {
+                    PersonalEvaluationCard(details, onSetEvaluation, section.padding(top = 12.dp), publicNote = reviewPublicNote())
+                }
+                if (details.metadata.subjects.isNotEmpty()) {
+                    item(key = "about") {
+                        DetailsSection(details.book.url, R.string.book_details_about, Icons.Outlined.Info, section) {
+                            details.metadata.subjects.forEach {
+                                Text(subjectLabel(it), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 4.dp))
                             }
                         }
                     }
                 }
-                if (!wide) {
-                    item(key = "actions") { Column(section.padding(top = 20.dp)) { actions() } }
-                    if (status.isNotEmpty()) {
-                        item(key = "status") { ReadingStatusCard(status, section.padding(top = 16.dp)) }
-                    }
-                    item(key = "spotify") { Column(section) { SpotifyActions(details) } }
-                }
-                item(key = "evaluation") {
-                    PersonalEvaluationCard(details, onSetEvaluation, section.padding(top = 16.dp), publicNote = reviewPublicNote())
-                }
-                details.metadata.description?.let { description ->
-                    item(key = "about") { Description(details.book.url, description, section.padding(top = 20.dp)) }
-                }
-                if (details.metadata.subjects.isNotEmpty()) {
-                    item(key = "subjects") {
-                        SubjectTags(
-                            subjects = details.metadata.subjects,
-                            modifier = section.padding(top = if (details.metadata.description != null) 12.dp else 20.dp),
-                        )
-                    }
-                }
                 if (!publication.isEmpty) {
-                    item(key = "publication") {
-                        Publication(details.book.url, publication, section)
-                    }
+                    item(key = "publication") { Publication(details.book.url, publication, section) }
                 }
-                extraSection?.let { extra -> item(key = "extra") { extra(section) } }
                 item(key = "technical") { TechnicalDetails(details, section) }
+                extraSection?.let { extra -> item(key = "extra") { extra(section) } }
             }
             if (editingMetadata) {
                 metadataEditStates.SaveableStateProvider("metadata-edit-$metadataEditRound") {
@@ -368,18 +388,18 @@ fun BookDetailsScreen(
 private fun Header(
     details: BookDetails,
     wide: Boolean,
+    languages: List<String>,
     modifier: Modifier,
     onCoverTap: () -> Unit,
     trailing: @Composable () -> Unit,
 ) {
     val book = details.book
     val meta = details.metadata
-    val locale = currentLocale()
-    Row(modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 18.dp)) {
+    Row(modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 14.dp)) {
         BookCover(
             book,
             Modifier
-                .width(if (wide) 140.dp else 116.dp)
+                .width(if (wide) 200.dp else 104.dp)
                 .aspectRatio(2f / 3f)
                 .then(
                     if (book.effectiveCover != null) {
@@ -408,6 +428,7 @@ private fun Header(
             Text(
                 book.displayTitle,
                 style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.semantics { heading() },
             )
             meta.subtitle?.let {
@@ -418,11 +439,11 @@ private fun Header(
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            val byRole = meta.contributors.groupBy({ it.role }, { it.name })
             val authors = if (book.authorOverridden) {
                 listOfNotNull(book.displayAuthor)
             } else {
-                byRole[ContributorRoles.AUTHOR] ?: listOfNotNull(book.displayAuthor)
+                meta.contributors.filter { it.role == ContributorRoles.AUTHOR }.map { it.name }
+                    .ifEmpty { listOfNotNull(book.displayAuthor) }
             }
             if (authors.isNotEmpty()) {
                 Text(
@@ -431,45 +452,144 @@ private fun Header(
                     modifier = Modifier.padding(top = 10.dp),
                 )
             }
-            CREDIT_LABELS.forEach { (role, label) ->
-                byRole[role]?.let { names ->
-                    Column(Modifier.padding(top = 6.dp).semantics(mergeDescendants = true) {}) {
-                        Text(
-                            stringResource(label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(names.joinToString(", "), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            val facts =
-                listOfNotNull(
-                    meta.languages.takeIf { it.isNotEmpty() }?.joinToString(", ") { languageName(it, locale) },
-                    meta.published?.take(4),
-                )
-            if (facts.isNotEmpty()) {
+            Row(
+                Modifier.padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.MenuBook, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                val locale = currentLocale()
+                val format = formatAndSize(details)
                 Text(
-                    facts.joinToString(" · "),
+                    if (languages.isEmpty()) format
+                    else format + " · " + languages.joinToString(", ") { languageName(displayLanguageTag(it) ?: it, locale) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            if (!LocalEInk.current) {
-                Box(
-                    Modifier
-                        .padding(top = 12.dp)
-                        .width(36.dp)
-                        .height(3.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
                 )
             }
             trailing()
         }
     }
 }
+
+@Composable
+private fun formatAndSize(details: BookDetails): String {
+    val size = details.metadata.fileSizeBytes ?: details.claimedSize()
+    return listOfNotNull(
+        stringResource(R.string.book_details_format_epub),
+        size?.let { Formatter.formatShortFileSize(LocalContext.current, it) },
+    ).joinToString(" · ")
+}
+
+private fun BookDetails.claimedSize() = DownloadFormats.sizeOf(chosenFormat, book.sizeBytes)
+    ?.takeIf { it in 0..BookDetailsBounds.MAX_BYTES }
+
+internal fun editionName(tag: String, original: String): String {
+    val language = displayLanguageTag(tag) ?: return original
+    return languageName(language, Locale.forLanguageTag(language))
+}
+
+@Composable
+private fun EditionRow(editions: EditionMenuState, modifier: Modifier) {
+    val original = stringResource(R.string.book_translation_original)
+    val current = editions.currentTag ?: return
+    val others = editions.tags.filterNot { it == current }.joinToString(", ") { editionName(it, original) }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.book_details_select_edition)) {
+                editions.open = true
+            }
+            .heightIn(min = 48.dp)
+            .padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Language, null, Modifier.size(19.dp), tint = colors.onSurfaceVariant)
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = colors.onSurface, fontWeight = FontWeight.SemiBold)) {
+                    append(editionName(current, original))
+                }
+                append(" · ")
+                append(stringResource(R.string.book_details_available, others))
+            },
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+        )
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun EditionList(details: BookDetails, editions: EditionMenuState, listening: Boolean, choose: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val current = editions.currentTag ?: return
+    val original = stringResource(R.string.book_translation_original)
+    val format = formatAndSize(details)
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
+        Text(
+            stringResource(R.string.book_details_select_edition),
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(horizontal = 12.dp).semantics { heading() },
+        )
+        Text(
+            stringResource(if (listening) R.string.edition_stop_audio else R.string.book_details_choose_edition),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+        )
+        Column(Modifier.selectableGroup()) {
+            editions.tags.forEach { tag ->
+                val selected = tag == current
+                val highlighted = selected && !LocalEInk.current
+                val textColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface
+                Row(
+                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
+                        .background(if (highlighted) colors.secondaryContainer else Color.Transparent)
+                        .selectable(selected, enabled = !listening, role = Role.RadioButton) { if (!selected) choose(tag) }
+                        .heightIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (details.book.effectiveCover != null) {
+                        BookCover(details.book, Modifier.width(44.dp).aspectRatio(2f / 3f), MaterialTheme.shapes.small)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            details.book.displayTitle,
+                            color = textColor,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "${editionName(tag, original)} · $format",
+                            color = textColor,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    RadioButton(selected, onClick = null, enabled = !listening)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DetailsPanel(modifier: Modifier, content: @Composable () -> Unit) {
+    val eInk = LocalEInk.current
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = if (eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, if (eInk) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant),
+        content = content,
+    )
+}
+
+internal fun canListen(playbackSupported: Boolean, hasRecording: Boolean) = playbackSupported && hasRecording
 
 internal fun detailsListeningRequest(
     bookId: String,
@@ -511,7 +631,7 @@ private const val RECORDINGS_WAIT_MS = 5_000L
 private fun ListenButton(details: BookDetails, recordings: List<Recording>, modifier: Modifier, onListen: (ListeningRequest) -> Unit) {
     val container = LocalContext.current.container
     val feature = container.readAloud
-    if (!feature.isAvailable) return
+    if (!canListen(feature.isAvailable, recordings.isNotEmpty())) return
     val session by feature.session.collectAsStateWithLifecycle()
     val configured by feature.configured.collectAsStateWithLifecycle()
     val request = remember(details.book.url, session?.bookId, details.pausedReadAloud, configured, recordings) {
@@ -558,7 +678,7 @@ private fun BookActions(
                 ) {
                     Box(Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.align(Alignment.Center),
+                            modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             ButtonIcon(Icons.AutoMirrored.Outlined.MenuBook)
@@ -649,24 +769,23 @@ private fun BookActions(
             )
         }
         var choosingStatus by remember { mutableStateOf(false) }
-        val secondaryPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        val secondaryPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.weight(1f)) {
                 OutlinedButton(
                     onClick = { choosingStatus = true },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).fillMaxHeight(),
+                    shape = MaterialTheme.shapes.extraLarge,
                     contentPadding = secondaryPadding,
                 ) {
                     Icon(Icons.Outlined.BookmarkBorder, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         stringResource(effectiveStatusLabel(details)),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.labelLarge,
                     )
                     Spacer(Modifier.width(2.dp))
@@ -689,16 +808,14 @@ private fun BookActions(
             }
             OutlinedButton(
                 onClick = onOpenStats,
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                shape = CircleShape,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).fillMaxHeight(),
+                shape = MaterialTheme.shapes.extraLarge,
                 contentPadding = secondaryPadding,
             ) {
                 Icon(Icons.Outlined.Insights, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     stringResource(R.string.reading_stats),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
@@ -732,7 +849,7 @@ internal fun effectiveStatusLabel(details: BookDetails): Int =
     }
 
 @Composable
-private fun ButtonIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+private fun ButtonIcon(icon: ImageVector) {
     Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
     Spacer(Modifier.width(8.dp))
 }
@@ -804,29 +921,21 @@ private fun ReadingStatusCard(
     val timeLeft = lines.filterIsInstance<StatusLine.TimeLeft>().firstOrNull()
     val annotations = lines.filterIsInstance<StatusLine.Annotations>().firstOrNull()
     val notes = lines.filter { it !is StatusLine.Progress && it !is StatusLine.TimeLeft && it !is StatusLine.Annotations }
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = if (eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
-        border =
-            BorderStroke(
-                1.dp,
-                if (eInk) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
-            ),
-    ) {
+    DetailsPanel(modifier) {
         Column(
             Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (progress != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             stringResource(R.string.book_details_reading_progress),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
@@ -837,7 +946,7 @@ private fun ReadingStatusCard(
                     }
                     LinearProgressIndicator(
                         progress = { progress.fraction.toFloat() },
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
                         trackColor = if (eInk) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest,
                         gapSize = 0.dp,
                         drawStopIndicator = {},
@@ -846,9 +955,10 @@ private fun ReadingStatusCard(
             }
 
             if (timeLeft != null || annotations != null) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (timeLeft != null) {
                         StatusMetricCell(
@@ -859,13 +969,6 @@ private fun ReadingStatusCard(
                                     R.string.reading_stats_time_left_value,
                                     readingDuration(TimeUnit.SECONDS.toMillis(timeLeft.seconds.toLong())),
                                 ),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (timeLeft != null && annotations != null) {
-                        VerticalDivider(
-                            modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp, vertical = 2.dp),
-                            color = if (eInk) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
                         )
                     }
                     if (annotations != null) {
@@ -873,7 +976,6 @@ private fun ReadingStatusCard(
                             icon = Icons.Outlined.BookmarkBorder,
                             label = stringResource(R.string.book_details_annotations),
                             value = String.format(locale, "%d", annotations.count),
-                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -913,13 +1015,12 @@ private fun ReadingStatusCard(
 
 @Composable
 private fun StatusMetricCell(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     value: String,
-    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.semantics(mergeDescendants = true) {},
+        modifier = Modifier.semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -934,14 +1035,10 @@ private fun StatusMetricCell(
                 label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 value,
                 style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -949,7 +1046,7 @@ private fun StatusMetricCell(
 
 @Composable
 private fun StatusNoteRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     text: String,
 ) {
     Row(
@@ -978,66 +1075,36 @@ private fun Description(
     // Folded, a blank line between paragraphs could be the last line shown,
     // leaving an ellipsis alone on it.
     val folded = remember(text) { text.replace(BLANK_LINES, "\n") }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            stringResource(R.string.book_details_description),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            if (expanded) text else folded,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = if (expanded) Int.MAX_VALUE else DESCRIPTION_LINES,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
-        )
-        if (overflows || expanded) {
-            TextButton(
-                onClick = { expanded = !expanded },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    stringResource(if (expanded) R.string.book_details_show_less else R.string.book_details_read_more),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Spacer(Modifier.width(4.dp))
-                Icon(
-                    if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SubjectTags(
-    subjects: List<String>,
-    modifier: Modifier,
-) {
-    val eInk = LocalEInk.current
-    FlowRow(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        subjects.forEach { subject ->
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = if (eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
-                border =
-                    BorderStroke(
-                        1.dp,
-                        if (eInk) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
-                    ),
-            ) {
-                Text(
-                    subjectLabel(subject),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (eInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                )
+    DetailsPanel(modifier) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                stringResource(R.string.book_details_synopsis),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                if (expanded) text else folded,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = if (expanded) Int.MAX_VALUE else DESCRIPTION_LINES,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { if (!expanded) overflows = it.hasVisualOverflow },
+            )
+            if (overflows || expanded) {
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        stringResource(if (expanded) R.string.book_details_show_less else R.string.book_details_read_more),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        if (expanded) Icons.Outlined.ExpandLess else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -1056,16 +1123,12 @@ internal data class PublicationView(
     val publishers: String? = null,
     val imprints: String? = null,
     val published: String? = null,
-    val languages: String? = null,
     val pages: String? = null,
-    val contributors: String? = null,
+    val contributors: Map<String, List<String>> = emptyMap(),
+    val identifiers: List<Identifier> = emptyList(),
 ) {
-    val hasPrimary: Boolean
-        get() = publishers != null || imprints != null || published != null
-    val hasMore: Boolean
-        get() = languages != null || pages != null || contributors != null
     val isEmpty: Boolean
-        get() = !hasPrimary && !hasMore
+        get() = this == PublicationView()
 }
 
 internal fun publicationView(meta: MetadataSnapshot, locale: Locale): PublicationView =
@@ -1073,111 +1136,96 @@ internal fun publicationView(meta: MetadataSnapshot, locale: Locale): Publicatio
         publishers = meta.publishers.takeIf { it.isNotEmpty() }?.joinToString(", "),
         imprints = meta.imprints.takeIf { it.isNotEmpty() }?.joinToString(", "),
         published = meta.published?.let { publishedDate(it, locale) },
-        languages = meta.languages.takeIf { it.isNotEmpty() }?.joinToString(", ") { languageName(it, locale) },
         pages = meta.pageCount?.let { String.format(locale, "%d", it) },
-        contributors =
-            meta.contributors
-                .filter { it.role == ContributorRoles.CONTRIBUTOR }
-                .takeIf { it.isNotEmpty() }
-                ?.joinToString(", ") { it.name },
+        contributors = meta.contributors.filter { it.role != ContributorRoles.AUTHOR }.groupBy({ it.role }, { it.name }),
+        identifiers = meta.identifiers.filterNot { it.isUuid() },
     )
 
-internal data class TechnicalIdentifier(
-    val schemeLabel: String?,
-    val value: String,
-)
+private val UUID_VALUE = Regex("(?i)(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 
-internal fun technicalIdentifiers(identifiers: List<Identifier>): List<TechnicalIdentifier> =
-    identifiers.map { id ->
-        val named = id.scheme in NAMED_SCHEMES
-        TechnicalIdentifier(
-            schemeLabel = if (named) id.scheme.uppercase(Locale.ROOT) else null,
-            value = if (named || id.scheme.isEmpty()) id.value else "${id.scheme}:${id.value}",
-        )
-    }
+internal fun Identifier.isUuid() = scheme == "uuid" || UUID_VALUE.matches(value)
 
 @Composable
-private fun Publication(
-    bookUrl: String,
-    view: PublicationView,
-    modifier: Modifier,
-) {
-    var moreOpen by rememberSaveable(bookUrl, "more-book-details") { mutableStateOf(false) }
-    Column(modifier) {
-        SectionDivider()
-        if (view.hasPrimary) {
-            Text(
-                stringResource(R.string.book_details_publication),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
-            )
-            FieldGrid(
-                listOfNotNull(
-                    view.publishers?.let { stringResource(R.string.book_details_publisher) to it },
-                    view.published?.let { stringResource(R.string.book_details_published) to it },
-                    view.imprints?.let { stringResource(R.string.book_details_imprint) to it },
-                ),
-            )
-        }
-        if (view.hasMore) {
-            CollapsibleSectionHeader(
-                title = stringResource(R.string.book_details_more),
-                open = moreOpen,
-                onToggle = { moreOpen = !moreOpen },
-                modifier = if (view.hasPrimary) Modifier.padding(top = 4.dp) else Modifier,
-            )
-            if (moreOpen) {
-                FieldGrid(
-                    listOfNotNull(
-                        view.languages?.let { stringResource(R.string.book_details_language) to it },
-                        view.pages?.let { stringResource(R.string.book_details_pages) to it },
-                    ),
-                )
-                view.contributors?.let {
-                    Field(stringResource(R.string.book_details_role_contributor), it)
-                }
-            }
-        }
+private fun IdentifierFields(identifiers: List<Identifier>) {
+    identifiers.forEach { id ->
+        val named = id.scheme in NAMED_SCHEMES
+        Field(
+            label = if (named) id.scheme.uppercase(Locale.ROOT) else stringResource(R.string.book_details_identifier),
+            value = if (named || id.scheme.isEmpty()) id.value else "${id.scheme}:${id.value}",
+            code = true,
+        )
     }
 }
 
 @Composable
-private fun CollapsibleSectionHeader(
-    title: String,
-    open: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-    summary: String? = null,
-) {
-    val stateText = stringResource(if (open) R.string.settings_section_expanded else R.string.settings_section_collapsed)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(role = Role.Button, onClick = onToggle)
-            .semantics(mergeDescendants = true) {
-                heading()
-                stateDescription = stateText
-            }.padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+private fun Publication(bookUrl: String, view: PublicationView, modifier: Modifier) {
+    DetailsSection(
+        bookUrl, R.string.book_details_publication, Icons.AutoMirrored.Outlined.MenuBook, modifier,
+        summary = listOfNotNull(view.publishers, view.published).joinToString(" · "),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if (!open && !summary.isNullOrEmpty()) {
-                Text(
-                    summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+        FieldGrid(
+            listOfNotNull(
+                view.publishers?.let { stringResource(R.string.book_details_publisher) to it },
+                view.published?.let { stringResource(R.string.book_details_published) to it },
+                view.imprints?.let { stringResource(R.string.book_details_imprint) to it },
+                view.pages?.let { stringResource(R.string.book_details_pages) to it },
+            ),
+        )
+        CREDIT_LABELS.forEach { (role, label) ->
+            view.contributors[role]?.let { Field(stringResource(label), it.joinToString(", ")) }
+        }
+        IdentifierFields(view.identifiers)
+    }
+}
+
+@Composable
+private fun DetailsSection(
+    bookUrl: String,
+    title: Int,
+    icon: ImageVector,
+    modifier: Modifier,
+    summary: String? = null,
+    content: @Composable () -> Unit,
+) {
+    var open by rememberSaveable(bookUrl, title) { mutableStateOf(false) }
+    val stateText = stringResource(if (open) R.string.settings_section_expanded else R.string.settings_section_collapsed)
+    DetailsPanel(modifier.padding(top = 10.dp)) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .clickable(role = Role.Button) { open = !open }
+                    .semantics(mergeDescendants = true) {
+                        heading()
+                        stateDescription = stateText
+                    }.padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, Modifier.size(22.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
+                    )
+                    if (!open && !summary.isNullOrEmpty()) {
+                        Text(
+                            summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Icon(
+                    if (open) Icons.Outlined.ExpandLess else Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (open) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp)) { content() }
         }
-        Icon(
-            if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -1193,65 +1241,45 @@ private fun TechnicalDetails(
     val book = details.book
     val context = LocalContext.current
     val locale = currentLocale()
-    var open by rememberSaveable(book.url, "technical-details") { mutableStateOf(false) }
     val measured = details.metadata.fileSizeBytes
-    val claimed = DownloadFormats.sizeOf(details.chosenFormat, book.sizeBytes)
-        ?.takeIf { it in 0..BookDetailsBounds.MAX_BYTES }
+    val claimed = details.claimedSize()
     val from = provenanceLabel(details)
     val format = stringResource(R.string.book_details_format_epub)
     val size = (measured ?: claimed)?.let { Formatter.formatShortFileSize(context, it) }
-    Column(modifier) {
-        SectionDivider()
-        CollapsibleSectionHeader(
-            title = stringResource(R.string.book_details_technical),
-            open = open,
-            onToggle = { open = !open },
-            summary = listOfNotNull(from, format, size).joinToString(" · "),
+    DetailsSection(
+        book.url, R.string.book_details_technical, Icons.Outlined.Settings, modifier,
+        summary = listOfNotNull(format, size, from).joinToString(" · "),
+    ) {
+        val onDevice = book.openableUrl != null
+        FieldGrid(
+            listOfNotNull(
+                stringResource(R.string.book_details_from) to from,
+                stringResource(R.string.book_details_format) to format,
+                measured?.let { stringResource(R.string.book_details_size) to Formatter.formatShortFileSize(context, it) },
+                // What the server claims is labelled as its claim, and only drawn
+                // when it adds something to what was measured here.
+                claimed?.takeIf { it != measured }?.let {
+                    stringResource(R.string.book_details_server_size) to Formatter.formatShortFileSize(context, it)
+                },
+                stringResource(R.string.book_details_added) to day(book.addedAt, locale),
+                book.downloadedAt?.takeIf { onDevice }?.let {
+                    stringResource(R.string.book_details_downloaded) to day(it, locale)
+                },
+                book.fileModifiedAt?.takeIf { onDevice && it > 0 }?.let {
+                    stringResource(R.string.book_details_file_modified) to day(it, locale)
+                },
+            ),
         )
-        if (!open) return@Column
-        Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            val onDevice = book.openableUrl != null
-            FieldGrid(
-                listOfNotNull(
-                    stringResource(R.string.book_details_from) to from,
-                    stringResource(R.string.book_details_format) to format,
-                    measured?.let { stringResource(R.string.book_details_size) to Formatter.formatShortFileSize(context, it) },
-                    // What the server claims is labelled as its claim, and only drawn
-                    // when it adds something to what was measured here.
-                    claimed?.takeIf { it != measured }?.let {
-                        stringResource(R.string.book_details_server_size) to Formatter.formatShortFileSize(context, it)
-                    },
-                    stringResource(R.string.book_details_added) to day(book.addedAt, locale),
-                    book.downloadedAt?.takeIf { onDevice }?.let {
-                        stringResource(R.string.book_details_downloaded) to day(it, locale)
-                    },
-                    book.fileModifiedAt?.takeIf { onDevice && it > 0 }?.let {
-                        stringResource(R.string.book_details_file_modified) to day(it, locale)
-                    },
-                ),
-            )
-            technicalIdentifiers(details.metadata.identifiers).forEach { id ->
-                Field(
-                    label = id.schemeLabel ?: stringResource(R.string.book_details_identifier),
-                    value = id.value,
-                    code = true,
-                )
-            }
-            details.fingerprint?.let {
-                Field(stringResource(R.string.book_details_sha256), it.sha256, code = true)
-                Field(stringResource(R.string.book_details_partial_md5), it.partialMd5, code = true)
-            }
-            details.metadata.accessibility?.let(::accessibilityView)?.takeUnless { it.isEmpty }?.let {
-                HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                AccessibilityFields(it)
-            }
+        IdentifierFields(details.metadata.identifiers.filter { it.isUuid() })
+        details.fingerprint?.let {
+            Field(stringResource(R.string.book_details_sha256), it.sha256, code = true)
+            Field(stringResource(R.string.book_details_partial_md5), it.partialMd5, code = true)
+        }
+        details.metadata.accessibility?.let(::accessibilityView)?.takeUnless { it.isEmpty }?.let {
+            HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            AccessibilityFields(it)
         }
     }
-}
-
-@Composable
-private fun SectionDivider() {
-    HorizontalDivider(Modifier.padding(top = 24.dp, bottom = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** Short facts side by side when there is room for two, one under the other when not. */
@@ -1496,20 +1524,19 @@ private val WCAG = Regex("""wcag-(?:(\d\.\d)-)?(a{1,3})""")
 
 private val NAMED_SCHEMES = setOf("isbn", "issn", "doi", "asin", "uuid")
 
-/** Credits named under the author; plain contributors go with the publication. */
 private val CREDIT_LABELS =
     listOf(
         ContributorRoles.TRANSLATOR to R.string.book_details_role_translator,
         ContributorRoles.EDITOR to R.string.book_details_role_editor,
         ContributorRoles.ILLUSTRATOR to R.string.book_details_role_illustrator,
         ContributorRoles.NARRATOR to R.string.book_details_role_narrator,
+        ContributorRoles.CONTRIBUTOR to R.string.book_details_role_contributor,
     )
 
 private val WIDE_LAYOUT = 600.dp
-private val WIDE_ACTIONS_WIDTH = 420.dp
 private val MAX_CONTENT_WIDTH = 840.dp
 private val TWO_COLUMN_GRID = 300.dp
-private const val DESCRIPTION_LINES = 6
+private const val DESCRIPTION_LINES = 5
 private val BLANK_LINES = Regex("""\n\s*\n""")
 
 private val FEATURE_LABELS =

@@ -10,7 +10,9 @@ import java.io.IOException
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -88,6 +90,50 @@ class BookEditionsTest {
         val targets = editionTargets(listOf("en-GB"))
         assertFalse("en" in targets)
         assertTrue("fr" in targets)
+    }
+
+    @Test
+    fun onlyDistinctNamedRenditionsAreOfferedWithTheirOriginalFileTags() {
+        assertEquals(listOf("eng", "fr-CA"), installedTags(listOf("eng", "en", "und", "fr-CA", "fr-ca", "qq")))
+    }
+
+    @Test
+    fun detailsKeepTheOriginalEvenWhenOnlyTheTranslationHasAKnownLanguage() {
+        val menu = EditionMenuState()
+        menu.declared = listOf("en", "fr")
+        assertFalse(menu.available)
+        menu.tags = installedTags(listOf("mul", "fr"))
+        assertTrue(menu.available)
+        assertEquals("mul", menu.currentTag)
+        menu.selected = "fr"
+        assertEquals("fr", menu.currentTag)
+        menu.tags = installedTags(listOf("en"))
+        assertFalse(menu.available)
+        assertEquals("en", menu.currentTag)
+        assertTrue(installedTags(listOf("und")).isEmpty())
+    }
+
+    @Test
+    fun detailsObserveSelectionsAndInstallsMadeByAnotherInstance() = runBlocking {
+        val copy = book("file:///observer.epub")
+        val observer = BookEditions.forBook(context, copy)
+        val worker = BookEditions.forBook(context, copy)
+        val changes = observer.changes().produceIn(this)
+        try {
+            withTimeout(5_000) {
+                assertEquals(BookEditions.Change.FILE, changes.receive())
+                worker.choose("fr")
+                assertEquals(BookEditions.Change.SELECTION, changes.receive())
+                assertEquals("fr", observer.chosen)
+                worker.file.parentFile!!.mkdirs()
+                val epub = multilingualBook()
+                worker.install(epub, epub.inputStream().editionDigest())
+                assertEquals(BookEditions.Change.FILE, changes.receive())
+            }
+        } finally {
+            changes.cancel()
+            BookEditions.forget(context, listOf(copy.url))
+        }
     }
 
     @Test

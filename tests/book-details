@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+#
+# tests/book-details -- check the English Book details screen on an emulator.
+#
+# Open an unrated local book at the top of its details page. Use a long
+# synopsis, subjects and publication data. The test sets and clears a
+# rating. Use --audio for a recording and --editions for a local book
+# with English and French editions. It switches editions and switches back.
+#
+# Usage: tests/book-details [-s SERIAL] [--audio] [--editions]
+
+# shellcheck source=tests/lib/device.sh
+source "$(dirname "$(readlink -f "$0")")/lib/device.sh"
+
+parse_common_args "$@"
+require_device
+[[ $serial == emulator-* && $(adb shell getprop ro.kernel.qemu) == 1 ]] || skip "needs a disposable emulator"
+audio=no
+editions=no
+for arg in "${REMAINING_ARGS[@]}"; do
+  case "$arg" in
+    --audio) audio=yes ;;
+    --editions) editions=yes ;;
+    *) die "unknown argument $arg" ;;
+  esac
+done
+
+ui=$(ui_dump)
+[[ $ui == *'text="Book details"'* && $ui == *'text="Reading stats"'* ]] ||
+  skip "open the top of Book details in English"
+
+check_control() {
+  local pattern=$1 expected=$2 found=no
+  if ui_await "$pattern" 3 >/dev/null; then found=yes; fi
+  if [[ $found == "$expected" ]]; then
+    ok "$pattern visible: $found"
+  else
+    die "$pattern visible: $found (expected $expected)"
+  fi
+}
+
+step "Check controls after recording and edition discovery"
+check_control '^(Start|Continue) listening$' "$audio"
+edition_row='^.+ · .+ available$'
+check_control "$edition_row" "$editions"
+if [[ $editions == yes ]]; then
+  current=English
+  alternate=Français
+  if [[ $(ui_dump) == *'text="Français · English available"'* ]]; then
+    current=Français
+    alternate=English
+  fi
+  ui_tap "^$current · $alternate available$"
+  ui_await '^Select edition$' 4 >/dev/null || die "edition sheet did not open"
+  ui=$(ui_dump)
+  [[ $ui == *'checkable="true" checked="true"'* && $ui == *'checkable="true" checked="false"'* ]] ||
+    die "expected a selected edition and an alternative"
+  ui_tap "^$alternate · EPUB"
+  ui_tap "^$alternate · $current available$"
+  ui_tap "^$current · EPUB"
+  ui_await "^$current · $alternate available$" 4 >/dev/null || die "original edition was not restored"
+  ok "switching editions updates the header in both directions"
+fi
+
+step "Expand and collapse the synopsis"
+ui_tap_below '^Read more$'
+ui_tap_below '^Show less$'
+ui_await '^Read more$' 4 >/dev/null || die "synopsis did not collapse"
+ok "synopsis expands and collapses"
+
+check_rating() {
+  step "Rate a private book and clear the rating"
+  [[ $ui == *'Private · on this device'* && $ui != *'Clear rating'* ]] ||
+    skip "needs a private, unrated book"
+  clear_rating() {
+    if [[ -n $(ui_find '^Clear rating$') ]]; then ui_tap '^Clear rating$'; fi
+  }
+  trap clear_rating EXIT
+  ui_tap '^4 / 5 stars$'
+  ui_await '^4 / 5$' 4 >/dev/null || die "whole-star rating did not stick"
+  ui_tap '^3[.]5 / 5 stars$'
+  ui_await '^3[.]5 / 5$' 4 >/dev/null || die "half-star rating did not stick"
+  ui_tap '^Clear rating$'
+  [[ -z $(ui_find '^Clear rating$') ]] || die "rating was not cleared"
+  trap - EXIT
+  ok "whole and half stars"
+}
+
+step "Check the order of the sections"
+rated=no
+sections=()
+for ((i = 0; i < 5; i++)); do
+  ui=$(ui_dump)
+  sections+=("$ui")
+  if [[ $rated == no && $ui == *'Private · on this device'* && $ui == *'4 / 5 stars'* ]]; then
+    check_rating
+    rated=yes
+  fi
+  [[ $ui == *'text="Technical details"'* ]] && break
+  ui_scroll_up || break
+done
+order=$(printf '%s\n' "${sections[@]}" | tr '<' '\n' | awk -F '"' '
+  $4 ~ /^(Read more|My rating and review|About this book|Publication|Technical details)$/ && !seen[$4]++ {print $4}
+')
+[[ $order == $'Read more\nMy rating and review\nAbout this book\nPublication\nTechnical details' ]] ||
+  die "missing or out-of-order details sections"
+ok "synopsis, review, About, Publication and Technical details are in order"
+
+[[ $rated == yes ]] || skip "needs a private, unrated book"
+report

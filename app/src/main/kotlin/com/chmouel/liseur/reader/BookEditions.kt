@@ -3,6 +3,7 @@
 package com.chmouel.liseur.reader
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Xml
 import androidx.core.content.edit
@@ -21,6 +22,9 @@ import java.io.InputStream
 import java.security.MessageDigest
 import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.util.AbsoluteUrl
 import org.readium.r2.shared.util.Url
@@ -64,6 +68,21 @@ internal class BookEditions(
     val revision get() = preferences.getString("$key-revision", null).takeIf { file.exists() }
     val chosen get() = preferences.getString(key, null)
     private val pendingKey = "$key-pending"
+
+    enum class Change { FILE, SELECTION }
+
+    // A worker can replace the installed EPUB or change the selection without touching the book row.
+    fun changes(): Flow<Change> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
+            when (changed) {
+                key -> trySend(Change.SELECTION)
+                null, "$key-revision" -> trySend(Change.FILE)
+            }
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        trySend(Change.FILE)
+        awaitClose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
 
     fun choose(language: String?) = synchronized(preferences) {
         preferences.edit {

@@ -2158,7 +2158,11 @@
     <string name="selection_delete_action">删除操作</string>
     <string name="book_details">图书详情</string>
     <string name="book_details_publication">出版信息</string>
-    <string name="book_details_more">更多图书详情</string>
+    <string name="book_details_about">关于本书</string>
+    <string name="book_details_synopsis">内容简介</string>
+    <string name="book_details_select_edition">选择版本</string>
+    <string name="book_details_choose_edition">选择要阅读的版本和语言。</string>
+    <string name="book_details_available">另有%1$s版本</string>
     <string name="book_details_role_translator">翻译</string>
     <string name="book_details_role_editor">编辑</string>
     <string name="book_details_role_illustrator">插图</string>
@@ -2354,11 +2358,10 @@
     <string name="evaluation_private_synced">私密 · liseur-sync</string>
     <string name="evaluation_private_local">私密 · 仅保存在此设备</string>
     <string name="evaluation_private_local_detail">私密，仅保存在此设备上。</string>
-    <string name="evaluation_empty_hint">为这本书评分或添加私密书评。</string>
     <string name="evaluation_edit_review">编辑书评</string>
     <string name="evaluation_add_review">添加书评</string>
     <string name="evaluation_rating_compact">%1$s / 5</string>
-    <string name="evaluation_clear_rating">清除</string>
+    <string name="evaluation_clear_rating">清除评分</string>
     <string name="no_file_picker">此设备上没有可用的文件选择器</string>
     <string name="vocabulary_title">生词本</string>
     <string name="vocabulary_save">加入生词本</string>
