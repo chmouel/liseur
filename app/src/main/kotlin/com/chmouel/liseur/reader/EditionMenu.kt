@@ -69,6 +69,7 @@ import com.chmouel.liseur.translate.TranslationLanguages
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
 import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.contentWidthCap
+import com.chmouel.liseur.ui.library.displayLanguageTag
 import com.chmouel.liseur.ui.windowWidth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -80,22 +81,36 @@ import kotlinx.coroutines.withContext
 internal class EditionMenuState {
     var edition by mutableStateOf<BookEditions?>(null)
     var tags by mutableStateOf(emptyList<String>())
+    var selected by mutableStateOf<String?>(null)
     var declared by mutableStateOf(emptyList<String>())
     var status by mutableStateOf<EditionStatus?>(null)
     var open by mutableStateOf(false)
     var refresh by mutableIntStateOf(0)
     var downloadFailed by mutableStateOf(false)
 
+    val currentTag: String?
+        get() = selected?.takeIf { it in tags } ?: tags.firstOrNull()
+
     val available: Boolean
         get() = tags.size > 1 || status?.available == true || status?.active == true || status?.revision != null
 }
 
+// Keep the raw tag for the reader, which uses it in the translated chapter filenames.
+internal fun installedTags(tags: List<String>): List<String> {
+    val seen = mutableSetOf<String>()
+    // The reader uses the first rendition as the original even when its language is unknown.
+    val installed = tags.filterIndexed { index, tag ->
+        displayLanguageTag(tag)?.let(seen::add) ?: (index == 0)
+    }
+    return if (installed.size == 1 && seen.isEmpty()) emptyList() else installed
+}
+
 @Composable
-internal fun rememberEditionMenu(book: Book?): EditionMenuState? {
+internal fun rememberEditionMenu(book: Book?, installedOnly: Boolean = false): EditionMenuState? {
     if (book?.openableUrl == null) return null
     val context = LocalContext.current
     val menu = remember(
-        book.url, book.source, book.localUri, book.remoteUuid, book.browseServerId,
+        installedOnly, book.url, book.source, book.localUri, book.remoteUuid, book.browseServerId,
         book.linkGeneration, book.downloadedAt, book.fileModifiedAt,
     ) { EditionMenuState() }
     LaunchedEffect(menu, menu.refresh) {
@@ -105,6 +120,24 @@ internal fun rememberEditionMenu(book: Book?): EditionMenuState? {
             menu.edition = current
             suspend fun local() {
                 menu.tags = withContext(Dispatchers.IO) { current.languages(context.container.assetRetriever) }
+            }
+            if (installedOnly) {
+                current.changes().collect { change ->
+                    if (change == BookEditions.Change.FILE) {
+                        menu.tags = try {
+                            withContext(Dispatchers.IO) {
+                                installedTags(current.languages(context.container.assetRetriever))
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            emptyList()
+                        }
+                    }
+                    menu.selected = current.chosen
+                    if (menu.tags.size < 2) menu.open = false
+                }
+                return@LaunchedEffect
             }
             val loaded = current.revision
             local()
@@ -146,7 +179,7 @@ internal fun rememberEditionMenu(book: Book?): EditionMenuState? {
         }
     }
 
-    return menu.takeIf { it.available || it.open }
+    return menu.takeIf { installedOnly || it.available || it.open }
 }
 
 @Composable
@@ -163,6 +196,7 @@ internal fun EditionSheet(
     page: ReaderTranslateEntry? = null,
     onPage: (ReaderTranslateEntry) -> Unit = {},
     onDismiss: () -> Unit,
+    installedChoices: (@Composable (listening: Boolean, choose: (String) -> Unit) -> Unit)? = null,
 ) {
     val current = menu.edition ?: return
     val info = menu.status
@@ -234,11 +268,12 @@ internal fun EditionSheet(
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             confirmValueChange = { !busy || it != SheetValue.Hidden },
         ),
-        scrimColor = if (activity == null) Color.Transparent else BottomSheetDefaults.ScrimColor,
+        scrimColor = if (activity == null && installedChoices == null) Color.Transparent else BottomSheetDefaults.ScrimColor,
         onBack = ::back,
     ) {
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = contentWidthCap(windowWidth()))) {
             when {
+                installedChoices != null -> installedChoices(listening, ::choose)
                 language != null && info != null -> {
                     EditionConfirmation(
                         language, quality, busy, onQuality = { quality = it }, onBack = ::back,
@@ -368,7 +403,7 @@ private fun BookLanguages(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (selected) Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
-                    Text(TranslationLanguages.name(tag, locale), style = MaterialTheme.typography.labelLarge)
+                    Text(TranslationLanguages.name(displayLanguageTag(tag) ?: tag, locale), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

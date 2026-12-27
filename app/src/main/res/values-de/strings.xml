@@ -2249,7 +2249,11 @@
     <string name="selection_delete_action">Aktion löschen</string>
     <string name="book_details">Buchdetails</string>
     <string name="book_details_publication">Veröffentlichung</string>
-    <string name="book_details_more">Weitere Buchdetails</string>
+    <string name="book_details_about">Über das Buch</string>
+    <string name="book_details_synopsis">Inhalt</string>
+    <string name="book_details_select_edition">Ausgabe auswählen</string>
+    <string name="book_details_choose_edition">Wähle die Ausgabe und Sprache zum Lesen aus.</string>
+    <string name="book_details_available">Auch auf %1$s verfügbar</string>
     <string name="book_details_role_translator">Übersetzung</string>
     <string name="book_details_role_editor">Herausgabe</string>
     <string name="book_details_role_illustrator">Illustrationen</string>
@@ -2452,11 +2456,10 @@
     <string name="evaluation_private_synced">Privat · liseur-sync</string>
     <string name="evaluation_private_local">Privat · auf diesem Gerät</string>
     <string name="evaluation_private_local_detail">Privat. Wird nur auf diesem Gerät gespeichert.</string>
-    <string name="evaluation_empty_hint">Bewerte dieses Buch oder füge eine private Rezension hinzu.</string>
     <string name="evaluation_edit_review">Rezension bearbeiten</string>
     <string name="evaluation_add_review">Rezension hinzufügen</string>
     <string name="evaluation_rating_compact">%1$s / 5</string>
-    <string name="evaluation_clear_rating">Löschen</string>
+    <string name="evaluation_clear_rating">Bewertung löschen</string>
     <string name="no_file_picker">Auf diesem Gerät ist keine Dateiauswahl verfügbar</string>
     <string name="vocabulary_title">Vokabeltrainer</string>
     <string name="vocabulary_save">Als Vokabel speichern</string>

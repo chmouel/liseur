@@ -115,6 +115,49 @@ class BookDetailsViewModelTest {
     }
 
     @Test
+    fun displayLanguagesFollowFileMetadataAndFallBackToTheCatalog() = scenario {
+        val url = "content://books/multilingual.epub"
+        db.bookDao().upsert(Book(url = url, title = "A", author = null, coverPath = null,
+            source = null, addedAt = 1, lastOpenedAt = null))
+        val state = model().details(url)
+        val collecting = launch { state.collect {} }
+        suspend fun awaitLanguages(vararg expected: String) {
+            state.first { it is BookDetailsUiState.Ready && it.details.displayLanguages == expected.toList() }
+        }
+        suspend fun write(source: MetadataSource, vararg tags: String) {
+            db.bookMetadataDao().upsert(BookMetadata.of(url, source, MetadataSnapshot(languages = tags.toList())))
+        }
+        awaitLanguages()
+        write(MetadataSource.CATALOG, "fre", "fr", "und", "zxx", "unknown", "qq")
+        awaitLanguages("fr")
+        write(MetadataSource.FILE, "eng_US", "en-us", "de", "ger", "mul")
+        awaitLanguages("en-US", "de")
+        write(MetadataSource.FILE, "und", "mis")
+        awaitLanguages("fr")
+        collecting.cancel()
+    }
+
+    @Test
+    fun ratingAndReviewCanBeSetAndClearedIndependently() = scenario {
+        val url = "content://books/ratings.epub"
+        db.bookDao().upsert(Book(url = url, title = "A", author = null, coverPath = null,
+            source = null, addedAt = 1, lastOpenedAt = null))
+        val book = checkNotNull(db.bookDao().getByUrl(url))
+        val model = model()
+        val dao = db.bookEvaluationDao()
+        model.setEvaluation(book, "review", "A note").join()
+        assertNull(dao.get(url, "rating"))
+        model.setEvaluation(book, "rating", "7").join()
+        model.setEvaluation(book, "review", null).join()
+        assertEquals("7", dao.get(url, "rating")?.value)
+        assertNull(dao.get(url, "review")?.value)
+        model.setEvaluation(book, "review", "Another note").join()
+        model.setEvaluation(book, "rating", null).join()
+        assertNull(dao.get(url, "rating")?.value)
+        assertEquals("Another note", dao.get(url, "review")?.value)
+    }
+
+    @Test
     fun `stale editors cannot save to removed or replaced books`() = scenario {
         val url = "content://books/reused.epub"
         val synced = mutableListOf<String>()

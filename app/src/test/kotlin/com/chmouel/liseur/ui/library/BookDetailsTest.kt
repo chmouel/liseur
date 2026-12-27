@@ -249,65 +249,65 @@ class BookDetailsTest {
     }
 
     @Test
-    fun publicationSeparatesPrimaryFactsFromCollapsibleMoreDetailsAndIdentifiers() {
-        val empty = publicationView(MetadataSnapshot(), Locale.ENGLISH)
-        assertTrue(empty.isEmpty)
-        assertFalse(empty.hasPrimary)
-        assertFalse(empty.hasMore)
+    fun editionsUseTheirOwnLanguageNamesAndKeepAnUnnamedOriginalDistinct() {
+        assertEquals("English", editionName("eng", "Original"))
+        assertEquals("Français", editionName("fre", "Original"))
+        assertEquals("Original", editionName("mul", "Original"))
+    }
 
-        // Identifiers alone do not show the Publication section, since they live in Technical details.
-        val identifiersOnly = publicationView(
-            MetadataSnapshot(identifiers = listOf(Identifier("uuid", "5cb1ef6d-1eff-4b8a-bc85-cd7bc295d70c"))),
-            Locale.ENGLISH,
+    @Test
+    fun listeningRequiresPlaybackAndADiscoveredRecording() {
+        assertFalse(canListen(playbackSupported = true, hasRecording = false))
+        assertFalse(canListen(playbackSupported = false, hasRecording = true))
+        assertTrue(canListen(playbackSupported = true, hasRecording = true))
+    }
+
+    @Test
+    fun finishedArchivedBooksKeepDatesAndNotesWithoutAnEstimate() {
+        val details = details(progression = 0.9)
+        val archived = details.copy(book = details.book.copy(finishedAt = 123, archivedAt = 456), annotations = 3)
+        assertEquals(
+            listOf(StatusLine.Finished(123), StatusLine.Archived(456), StatusLine.Annotations(3)),
+            readingStatus(archived, etaSeconds = 600.0),
         )
-        assertTrue(identifiersOnly.isEmpty)
+    }
 
-        val primaryOnly = publicationView(
-            MetadataSnapshot(publishers = listOf("Albin Michel"), published = "2018"),
-            Locale.ENGLISH,
+    @Test
+    fun publicationOmitsHeaderSubjectsAndTechnicalIds() {
+        val uuid = "5cb1ef6d-1eff-4b8a-bc85-cd7bc295d70c"
+        val meta = MetadataSnapshot(
+            languages = listOf("en"),
+            subjects = listOf("Fiction"),
+            contributors = listOf(Contributor(ContributorRoles.AUTHOR, "Author")),
+            identifiers = listOf(Identifier("uuid", "opaque"), Identifier("", uuid)),
         )
-        assertTrue(primaryOnly.hasPrimary)
-        assertFalse(primaryOnly.hasMore)
-        assertEquals("Albin Michel", primaryOnly.publishers)
-        assertEquals("2018", primaryOnly.published)
+        assertTrue(publicationView(meta, Locale.ENGLISH).isEmpty)
+        val isbn = Identifier("isbn", "9782226400215")
+        val doi = Identifier("doi", "10.1000/example")
+        val ids = meta.identifiers + listOf(isbn, doi)
+        val view = publicationView(meta.copy(identifiers = ids), Locale.ENGLISH)
+        assertFalse(view.isEmpty)
+        assertEquals(listOf(isbn, doi), view.identifiers)
+        assertEquals(meta.identifiers, ids.filter { it.isUuid() })
+    }
 
-        val moreOnly = publicationView(
+    @Test
+    fun publicationGroupsCreditsByRoleWithPublisherAndPageCount() {
+        val view = publicationView(
             MetadataSnapshot(
-                languages = listOf("fr"),
-                pageCount = 320,
+                publishers = listOf("Albin Michel"), published = "2018", pageCount = 320,
                 contributors = listOf(
-                    Contributor(ContributorRoles.AUTHOR, "Author"),
-                    Contributor(ContributorRoles.CONTRIBUTOR, "calibre (6.17.0)"),
+                    Contributor(ContributorRoles.TRANSLATOR, "A"),
+                    Contributor(ContributorRoles.EDITOR, "B"),
+                    Contributor(ContributorRoles.CONTRIBUTOR, "C"),
                 ),
             ),
             Locale.ENGLISH,
         )
-        assertFalse(moreOnly.hasPrimary)
-        assertTrue(moreOnly.hasMore)
-        assertEquals("French", moreOnly.languages)
-        assertEquals("320", moreOnly.pages)
-        assertEquals("calibre (6.17.0)", moreOnly.contributors)
-    }
-
-    @Test
-    fun technicalIdentifiersFormatNamedAndCustomSchemes() {
-        val formatted = technicalIdentifiers(
-            listOf(
-                Identifier("isbn", "9782226400215"),
-                Identifier("uuid", "5cb1ef6d-1eff-4b8a-bc85-cd7bc295d70c"),
-                Identifier("calibre", "42"),
-                Identifier("", "raw-id"),
-            ),
-        )
-        assertEquals(
-            listOf(
-                TechnicalIdentifier("ISBN", "9782226400215"),
-                TechnicalIdentifier("UUID", "5cb1ef6d-1eff-4b8a-bc85-cd7bc295d70c"),
-                TechnicalIdentifier(null, "calibre:42"),
-                TechnicalIdentifier(null, "raw-id"),
-            ),
-            formatted,
-        )
+        assertEquals("Albin Michel", view.publishers)
+        assertEquals("2018", view.published)
+        assertEquals("320", view.pages)
+        assertEquals(mapOf("translator" to listOf("A"), "editor" to listOf("B"), "contributor" to listOf("C")), view.contributors)
     }
 
     private fun details(

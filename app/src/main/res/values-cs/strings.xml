@@ -2429,7 +2429,11 @@
     <string name="selection_delete_action">Smazat akci</string>
     <string name="book_details">Podrobnosti o knize</string>
     <string name="book_details_publication">Vydání</string>
-    <string name="book_details_more">Další podrobnosti o knize</string>
+    <string name="book_details_about">O knize</string>
+    <string name="book_details_synopsis">Anotace</string>
+    <string name="book_details_select_edition">Vybrat vydání</string>
+    <string name="book_details_choose_edition">Vyberte vydání a jazyk pro čtení.</string>
+    <string name="book_details_available">Také v jazyce %1$s</string>
     <string name="book_details_role_translator">Překlad</string>
     <string name="book_details_role_editor">Editor</string>
     <string name="book_details_role_illustrator">Ilustrace</string>
@@ -2646,11 +2650,10 @@
     <string name="evaluation_private_synced">Soukromé · liseur-sync</string>
     <string name="evaluation_private_local">Soukromé · v tomto zařízení</string>
     <string name="evaluation_private_local_detail">Soukromé. Uloženo pouze v tomto zařízení.</string>
-    <string name="evaluation_empty_hint">Ohodnoťte tuto knihu nebo přidejte soukromou recenzi.</string>
     <string name="evaluation_edit_review">Upravit recenzi</string>
     <string name="evaluation_add_review">Přidat recenzi</string>
     <string name="evaluation_rating_compact">%1$s / 5</string>
-    <string name="evaluation_clear_rating">Vymazat</string>
+    <string name="evaluation_clear_rating">Smazat hodnocení</string>
     <string name="no_file_picker">V tomto zařízení není k dispozici žádný výběr souborů</string>
     <string name="vocabulary_title">Slovíčka</string>
     <string name="vocabulary_save">Uložit do slovíček</string>

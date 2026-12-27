@@ -2237,7 +2237,11 @@
     <string name="selection_delete_action">Elimina azione</string>
     <string name="book_details">Dettagli del libro</string>
     <string name="book_details_publication">Pubblicazione</string>
-    <string name="book_details_more">Altri dettagli sul libro</string>
+    <string name="book_details_about">Informazioni sul libro</string>
+    <string name="book_details_synopsis">Sinossi</string>
+    <string name="book_details_select_edition">Scegli edizione</string>
+    <string name="book_details_choose_edition">Scegli l’edizione e la lingua di lettura.</string>
+    <string name="book_details_available">Anche in %1$s</string>
     <string name="book_details_role_translator">Traduzione</string>
     <string name="book_details_role_editor">Curatela</string>
     <string name="book_details_role_illustrator">Illustrazioni</string>
@@ -2441,11 +2445,10 @@
     <string name="evaluation_private_synced">Privato · liseur-sync</string>
     <string name="evaluation_private_local">Privato · su questo dispositivo</string>
     <string name="evaluation_private_local_detail">Privato. Salvato solo su questo dispositivo.</string>
-    <string name="evaluation_empty_hint">Valuta questo libro o aggiungi una recensione privata.</string>
     <string name="evaluation_edit_review">Modifica recensione</string>
     <string name="evaluation_add_review">Aggiungi recensione</string>
     <string name="evaluation_rating_compact">%1$s / 5</string>
-    <string name="evaluation_clear_rating">Cancella</string>
+    <string name="evaluation_clear_rating">Cancella voto</string>
     <string name="no_file_picker">Nessun selettore di file disponibile su questo dispositivo</string>
     <string name="vocabulary_title">Vocabolario</string>
     <string name="vocabulary_save">Salva nel vocabolario</string>

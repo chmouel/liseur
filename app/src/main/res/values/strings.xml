@@ -2316,7 +2316,11 @@
     <string name="book_details_sha256" translatable="false">SHA-256</string>
     <string name="book_details">Book details</string>
     <string name="book_details_publication">Publication</string>
-    <string name="book_details_more">More book details</string>
+    <string name="book_details_about">About this book</string>
+    <string name="book_details_synopsis">Synopsis</string>
+    <string name="book_details_select_edition">Select edition</string>
+    <string name="book_details_choose_edition">Choose the edition and language to read.</string>
+    <string name="book_details_available">%1$s available</string>
     <string name="book_details_role_translator">Translation</string>
     <string name="book_details_role_editor">Editor</string>
     <string name="book_details_role_illustrator">Illustrations</string>
@@ -2519,11 +2523,10 @@
     <string name="evaluation_private_synced">Private · liseur-sync</string>
     <string name="evaluation_private_local">Private · on this device</string>
     <string name="evaluation_private_local_detail">Private. Stored only on this device.</string>
-    <string name="evaluation_empty_hint">Rate this book or add a private review.</string>
     <string name="evaluation_edit_review">Edit review</string>
     <string name="evaluation_add_review">Add review</string>
     <string name="evaluation_rating_compact">%1$s / 5</string>
-    <string name="evaluation_clear_rating">Clear</string>
+    <string name="evaluation_clear_rating">Clear rating</string>
     <string name="no_file_picker">No file picker is available on this device</string>
     <string name="vocabulary_title">Vocabulary Builder</string>
     <string name="vocabulary_save">Save to vocabulary</string>

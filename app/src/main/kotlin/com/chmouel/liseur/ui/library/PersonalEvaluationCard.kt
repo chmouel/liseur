@@ -1,6 +1,5 @@
 package com.chmouel.liseur.ui.library
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StarHalf
@@ -34,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -47,8 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +51,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -104,55 +100,64 @@ internal fun PersonalEvaluationCard(
         val rating = details.evaluations.find { it.field == PersonalEvaluation.RATING }?.value?.toIntOrNull()
         val review = details.evaluations.find { it.field == PersonalEvaluation.REVIEW }?.value
         var editingReview by rememberSaveable(book.url) { mutableStateOf(false) }
-        val eInk = LocalEInk.current
 
-        Surface(
-            modifier = modifier,
-            shape = RoundedCornerShape(16.dp),
-            color = if (eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
-            border =
-                BorderStroke(
-                    1.dp,
-                    if (eInk) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
-                ),
-        ) {
+        DetailsPanel(modifier) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        stringResource(R.string.evaluation_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            if (publicNote != null) Icons.Outlined.Public else Icons.Outlined.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(12.dp),
-                        )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            publicNote ?: stringResource(
-                                if (details.liseurSyncConfigured) {
-                                    R.string.evaluation_private_synced
-                                } else {
-                                    R.string.evaluation_private_local
-                                },
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            stringResource(R.string.evaluation_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontFamily = MaterialTheme.typography.titleLarge.fontFamily,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                if (publicNote != null) Icons.Outlined.Public else Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                publicNote ?: stringResource(
+                                    if (details.liseurSyncConfigured) {
+                                        R.string.evaluation_private_synced
+                                    } else {
+                                        R.string.evaluation_private_local
+                                    },
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    TextButton(
+                        onClick = { editingReview = true },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(if (review != null) R.string.evaluation_edit_review else R.string.evaluation_add_review),
+                            style = MaterialTheme.typography.labelLarge,
                         )
                     }
                 }
 
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -171,7 +176,7 @@ internal fun PersonalEvaluationCard(
                             RatingReadout(rating)
                             IconButton(
                                 onClick = { onSet(PersonalEvaluation.RATING, null) },
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(
                                     Icons.Outlined.Close,
@@ -185,40 +190,11 @@ internal fun PersonalEvaluationCard(
                 }
 
                 if (review != null) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
-                        border =
-                            BorderStroke(
-                                1.dp,
-                                if (eInk) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant,
-                            ),
-                    ) {
-                        Text(
-                            review,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(12.dp),
-                        )
-                    }
-                } else if (rating == null) {
                     Text(
-                        stringResource(R.string.evaluation_empty_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                TextButton(
-                    onClick = { editingReview = true },
-                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                    modifier = Modifier.heightIn(min = 40.dp),
-                ) {
-                    Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        stringResource(if (review != null) R.string.evaluation_edit_review else R.string.evaluation_add_review),
-                        style = MaterialTheme.typography.labelLarge,
+                        review,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -272,12 +248,7 @@ private fun StarRow(
     modifier: Modifier = Modifier,
 ) {
     val eInk = LocalEInk.current
-    val filledTint =
-        when {
-            eInk -> MaterialTheme.colorScheme.onSurface
-            MaterialTheme.colorScheme.surface.luminance() < 0.5f -> Color(0xFFFFCA6C)
-            else -> Color(0xFFD9820B)
-        }
+    val filledTint = if (eInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
     val emptyTint = MaterialTheme.colorScheme.onSurfaceVariant
     val fills = starFills(rating)
     Row(
@@ -297,7 +268,7 @@ private fun StarRow(
             Box(
                 modifier =
                     Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable(role = Role.Button) { onTapStar(starNumber) }
                         .semantics { contentDescription = label },
@@ -387,7 +358,7 @@ private fun ReviewEditorSheet(
                 },
             )
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             ) {

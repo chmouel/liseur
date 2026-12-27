@@ -30,6 +30,8 @@ import com.chmouel.liseur.domain.MetadataSource
 import com.chmouel.liseur.domain.resolveMetadata
 import com.chmouel.liseur.domain.validPageCount
 import com.chmouel.liseur.readaloud.PausedReadAloud
+import com.chmouel.liseur.tts.SpeechLanguage
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -73,7 +75,19 @@ data class BookDetails(
     /** Description from catalog/file before any user override, for showing/resetting in the editor. */
     val sourceDescription: String? = null,
     val pausedReadAloud: Boolean = false,
+    val displayLanguages: List<String> = metadata.languages.displayTags(),
 )
+
+private fun List<String>.displayTags(): List<String> =
+    mapNotNull(::displayLanguageTag).distinct()
+
+internal fun displayLanguageTag(raw: String): String? {
+    val tag = SpeechLanguage.normalize(raw) ?: return null
+    val locale = Locale.forLanguageTag(tag)
+    return tag.takeUnless {
+        locale.language.isEmpty() || locale.getDisplayLanguage(Locale.ENGLISH).equals(locale.language, ignoreCase = true)
+    }
+}
 
 /**
  * The details screen's state for one book at a time, observed rather
@@ -107,11 +121,11 @@ class BookDetailsViewModel(
                 }
         val metadata =
             metadataDao.observe(bookUrl).map { rows ->
-                rows
-                    .mapNotNull { row -> MetadataSource.of(row.source)?.let { it to row.toSnapshot() } }
-                    .toMap()
-                    .let(::resolveMetadata)
-                    ?: MetadataSnapshot()
+                val sources = rows.mapNotNull { row -> MetadataSource.of(row.source)?.let { it to row.toSnapshot() } }.toMap()
+                val languages = sources[MetadataSource.FILE]?.languages.orEmpty().displayTags().ifEmpty {
+                    sources[MetadataSource.CATALOG]?.languages.orEmpty().displayTags()
+                }
+                (resolveMetadata(sources) ?: MetadataSnapshot()) to languages
             }
         val formats =
             book
@@ -142,7 +156,7 @@ class BookDetailsViewModel(
             )
         val place = combine(folder, formats, ::Pair)
         val personal = combine(reading, evaluation, liseurSyncConfigured, ::Triple)
-        return combine(book, metadata, place, personal) { current, resolved, (folderName, offered), (readingState, evaluations, evaluationSync) ->
+        return combine(book, metadata, place, personal) { current, (resolved, languages), (folderName, offered), (readingState, evaluations, evaluationSync) ->
             val (position, notes, print) = readingState
             val (progress, paused) = position
             if (current == null) {
@@ -175,6 +189,7 @@ class BookDetailsViewModel(
                         evaluations = evaluations,
                         liseurSyncConfigured = evaluationSync,
                         sourceDescription = resolved.description,
+                        displayLanguages = languages,
                     ),
                 )
             }
