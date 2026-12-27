@@ -13,6 +13,7 @@ import org.readium.r2.shared.publication.Locator
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.data.db.RemoteServer
+import com.chmouel.liseur.data.remote.EditionStatus
 import com.chmouel.liseur.data.remote.EditionSource
 import java.io.File
 import java.io.IOException
@@ -46,7 +47,7 @@ internal fun InputStream.editionDigest(): String = use {
     digest.digest().joinToString("") { "%02x".format(it) }
 }
 
-internal class BookEditions private constructor(
+internal class BookEditions(
     private val context: Context,
     val book: Book,
     val server: RemoteServer?,
@@ -62,8 +63,45 @@ internal class BookEditions private constructor(
     val file = File(context.noBackupFilesDir, "editions/$key.epub")
     val revision get() = preferences.getString("$key-revision", null).takeIf { file.exists() }
     val chosen get() = preferences.getString(key, null)
-    fun choose(language: String?) {
-        preferences.edit { putString(key, language).putString("$key-owner", book.url) }
+    private val pendingKey = "$key-pending"
+
+    fun choose(language: String?) = synchronized(preferences) {
+        preferences.edit {
+            putString(key, language).putString("$key-owner", book.url)
+            putString(pendingKey, workKey.takeIf { language != null && source != null })
+        }
+    }
+
+    fun selectLanguage(language: String) {
+        choose(language)
+        if (source != null) EditionWorker.schedule(context, this, languageChanged = true)
+    }
+
+    // Only the worker writes to the server. Its requests run in order for this connection.
+    suspend fun syncServerLanguage(status: EditionStatus, previous: String?) {
+        val pending = synchronized(preferences) {
+            if (preferences.getString(pendingKey, null) != workKey) {
+                if (chosen == previous) applyServerLanguage(status)
+                return
+            }
+            chosen ?: return
+        }
+        val tag = status.languages.firstOrNull { it.equals(pending, ignoreCase = true) }
+        if (status.revision != null && tag != null && tag != status.readingLanguage) {
+            requireNotNull(source).setReadingLanguage(requireNotNull(server), id, tag)
+        }
+        synchronized(preferences) {
+            if (chosen != pending || preferences.getString(pendingKey, null) != workKey) return
+            preferences.edit { remove(pendingKey) }
+            if (tag == null) applyServerLanguage(status)
+        }
+    }
+
+    private fun applyServerLanguage(status: EditionStatus) {
+        val language = status.readingLanguage ?: return
+        if (status.revision != null && language in status.languages && language != chosen) {
+            preferences.edit { putString(key, language).putString("$key-owner", book.url) }
+        }
     }
 
     fun install(temp: File, revision: String) {
@@ -143,10 +181,10 @@ internal class BookEditions private constructor(
     var paragraphs: Map<String, Set<String>> = emptyMap()
         private set
 
-    suspend fun select(asset: Asset, tags: List<String>): Asset {
+    suspend fun select(asset: Asset, tags: List<String>, selection: String? = chosen): Asset {
         paragraphs = emptyMap()
         if (asset !is ContainerAsset || tags.size < 2) return asset
-        val language = chosen?.takeIf { it in tags.drop(1) }
+        val language = selection?.takeIf { it in tags.drop(1) }
         val prefixes = (language?.let(::listOf) ?: tags.drop(1)).map { "liseur-$it-" }
         val mapped = mutableMapOf<String, MutableSet<String>>()
         val container = asset.container
@@ -232,7 +270,7 @@ internal class BookEditions private constructor(
                 val id = owner.removeSuffix("-owner")
                 if (id == except || !id.matches(Regex("[a-f0-9]{64}"))) continue
                 File(context.noBackupFilesDir, "editions/$id.epub").delete()
-                prefs.edit { remove(owner).remove(id).remove("$id-revision") }
+                prefs.edit { remove(owner).remove(id).remove("$id-revision").remove("$id-pending") }
             }
         }
 

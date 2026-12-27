@@ -13,6 +13,7 @@ data class EditionStatus(
     val progress: Int?,
     val languages: List<String> = emptyList(),
     val queued: List<String> = emptyList(),
+    val readingLanguage: String? = null,
 ) {
     val active: Boolean get() = job != null || state == "submitting"
 
@@ -23,6 +24,7 @@ data class EditionStatus(
 
 interface EditionSource {
     suspend fun edition(server: RemoteServer, id: String): EditionStatus
+    suspend fun setReadingLanguage(server: RemoteServer, id: String, language: String)
     suspend fun translate(server: RemoteServer, id: String, source: String, language: String, quality: String)
     suspend fun cancelEdition(server: RemoteServer, id: String, job: String)
     suspend fun downloadEdition(server: RemoteServer, id: String, dest: File)

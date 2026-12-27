@@ -39,7 +39,11 @@ internal class EditionWorker(context: Context, params: WorkerParameters) : Corou
             app.container.localNetwork.blocks(server.baseUrl)
         ) return@withContext Result.success()
         try {
+            val previous = edition.chosen
             val status = source.edition(server, edition.id)
+            val latestBook = dao.getByUrl(url) ?: return@withContext Result.success()
+            if (BookEditions.forBook(app, latestBook).workKey != edition.workKey) return@withContext Result.success()
+            edition.syncServerLanguage(status, previous)
             if (status.active) {
                 schedule(app, edition, polling = true).await()
                 return@withContext Result.success()
@@ -86,14 +90,14 @@ internal class EditionWorker(context: Context, params: WorkerParameters) : Corou
     }
 
     companion object {
-        fun schedule(context: Context, edition: BookEditions, polling: Boolean = false): androidx.work.Operation {
+        fun schedule(context: Context, edition: BookEditions, polling: Boolean = false, languageChanged: Boolean = false): androidx.work.Operation {
             val work = OneTimeWorkRequestBuilder<EditionWorker>()
                 .setInputData(workDataOf("book" to edition.book.url, "key" to edition.workKey))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setInitialDelay(if (polling) 20L else 0L, TimeUnit.SECONDS)
                 .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 10, TimeUnit.SECONDS)
                 .build()
-            val policy = if (polling) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+            val policy = if (polling || languageChanged) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
             return WorkManager.getInstance(context).enqueueUniqueWork(edition.workName, policy, work)
         }
     }
