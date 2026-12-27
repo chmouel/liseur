@@ -209,7 +209,12 @@ internal class WholeBookTranslation(
     private suspend fun translate(chunk: List<List<SentenceRequest>>, commit: suspend (List<SentenceRequest>, String?) -> Unit) {
         if (chunk.size == 1) {
             val translation = try {
-                translate(chunk[0].first()).let { repairMarkers(chunk[0].first(), it) }
+                val request = chunk[0].first()
+                when {
+                    pageIdentityService(request.identity) != ML_KIT_PROVIDER -> repairMarkers(request, translate(request))
+                    INLINE_SEPARATOR in request.sentence.text -> translateInline(request)
+                    else -> translate(request)
+                }
             } catch (e: TranslationError) {
                 if (!e.isSentenceFailure()) throw e
                 null
@@ -238,6 +243,31 @@ internal class WholeBookTranslation(
             return
         }
         chunk.forEachIndexed { i, occurrences -> commit(occurrences, repairMarkers(occurrences.first(), answers[i])) }
+    }
+
+    private suspend fun translateInline(request: SentenceRequest): String {
+        suspend fun part(text: String) = translate(request.copy(sentence = request.sentence.copy(text = text)))
+        val (left, styled, right) = request.sentence.text.split(INLINE_SEPARATOR)
+        val word = part(styled).trim()
+        val full = try {
+            part("$left $styled $right")
+        } catch (e: TranslationError) {
+            if (!e.isSentenceFailure()) throw e
+            null
+        }
+        // ML Kit moves or drops markup. Restore the style only at a unique, intact match.
+        if (full != null) {
+            val match = Regex("(?<!\\S)" + Regex.escape(word) + "(?!\\S)", RegexOption.IGNORE_CASE)
+                .findAll(full).singleOrNull()
+            if (match != null) {
+                val before = full.take(match.range.first).trimEnd()
+                val after = full.drop(match.range.last + 1).trimStart()
+                if (before.isNotBlank() && after.isNotBlank()) {
+                    return "$before$INLINE_SEPARATOR${match.value}$INLINE_SEPARATOR$after"
+                }
+            }
+        }
+        return part(left) + INLINE_SEPARATOR + word + INLINE_SEPARATOR + part(right)
     }
 
     private suspend fun repairMarkers(request: SentenceRequest, answer: String): String {

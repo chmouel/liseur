@@ -1,5 +1,6 @@
 package com.chmouel.liseur.translate
 
+import com.chmouel.liseur.data.settings.AppSettings
 import com.chmouel.liseur.data.settings.TranslationContextSize
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -55,6 +56,35 @@ class WholeBookTranslationTest {
 
     private fun job(translator: Translator, store: Store): WholeBookTranslation =
         WholeBookTranslation(translator, SentenceRequests(translator, null, null), store) { it.sentence.text.length }
+
+    @Test
+    fun `ML Kit restores a reordered abbreviation and falls back on ambiguous matches`() = runTest {
+        val translator = object : Translator() {
+            override suspend fun translate(sentence: String, context: String?, identity: String, book: BookFacts?): Translated {
+                asked += sentence
+                val answer = when (sentence) {
+                    "Mr." -> "M."
+                    "Despite Mr. Darcy’s objections" -> "Malgré les objections de M. Darcy"
+                    "Ask Mr. Smith" -> "Demandez à M. Smith ou M. Jones"
+                    "Ask" -> "Demandez à"
+                    "Smith" -> "Smith"
+                    else -> error("Unexpected input $sentence")
+                }
+                return Translated(answer, identity)
+            }
+        }
+        translator.identity = pageIdentity(AppSettings(), ML_KIT_PROVIDER, null, "en", "fr")
+        val store = Store()
+        fun units() = sentences("Despite\u001FMr.\u001FDarcy’s objections", "Ask\u001FMr.\u001FSmith")
+        job(translator, store).run(units(), translator.identity, 2)
+        assertEquals(
+            setOf("Malgré les objections de\u001FM.\u001FDarcy", "Demandez à\u001FM.\u001FSmith"),
+            store.rows.values.map { it.translation }.toSet(),
+        )
+        translator.asked.clear()
+        job(translator, store).run(units(), translator.identity, 2)
+        assertTrue(translator.asked.isEmpty())
+    }
 
     @Test
     fun `lost inline boundaries retry the individual text runs before checkpointing`() = runTest {

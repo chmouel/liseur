@@ -271,7 +271,7 @@ class BookEditionsTest {
         suspend fun append(input: File, tag: String, google: Boolean): File {
             val result = File(context.cacheDir, "$tag.epub")
             ZipFile(input).use { zip ->
-                EditionArchive(zip, "en", tag, markers = false, googleCredit = google).write(result) { it.text }
+                EditionArchive(zip, "en", tag, markers = false, mlKit = google).write(result) { it.text }
             }
             return result
         }

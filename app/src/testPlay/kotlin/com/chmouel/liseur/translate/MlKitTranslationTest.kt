@@ -29,6 +29,24 @@ class MlKitTranslationTest {
     private val codes = setOf("en", "fr", "de", "zh", "pt", "no", "tl")
 
     @Test
+    fun `ML Kit separates dialogue dashes for passages and runs and keys only its own answers`() = runBlocking {
+        val service = MlKitTranslationService(FakeEngine(mutableSetOf("en", "fr")), onWifi = { true })
+        val original = "—Yes\uFEFF—certainly.\nWait — please\u2060—come back!"
+        val spaced = "— Yes — certainly.\nWait — please — come back!"
+        assertEquals("[en>fr] $spaced", service.translate(original, "en", "fr"))
+        val run = service.open("en", "fr", AppSettings())
+        assertEquals("[en>fr] $spaced", run.translate(original, null))
+        run.close()
+
+        fun key(provider: String, text: String): String {
+            val identity = pageIdentity(AppSettings(), provider, null, "en", "fr")
+            return SentenceRequest(PageSentence(text, "ch", null, null), identity, null, null, null).key
+        }
+        assertEquals(key(service.id, spaced), key(service.id, original))
+        assertFalse(key("other", spaced) == key("other", original))
+    }
+
+    @Test
     fun `language codes preserve supported scripts and resolve aliases`() {
         assertEquals("zh", MlKitLanguages.code("zh-Hans", codes))
         assertEquals("zh", MlKitLanguages.code("zh-CN", codes))
