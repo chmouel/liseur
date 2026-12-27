@@ -149,6 +149,32 @@ class FinishedStateTest {
     }
 
     @Test
+    fun `leaving current reads and starting again can keep the exact saved passage`() = runTest {
+        db.bookDao().upsert(
+            Book(url = BOOK, title = "Book", author = null, coverPath = null, source = null, addedAt = 0, lastOpenedAt = null),
+        )
+        val progress = db.readingProgressDao()
+        val state = state()
+        progress.recordLocal(BOOK, """{"href":"a.xhtml"}""", 0.4, null, null, null, null, "Reading", 20)
+        val before = progress.get(BOOK)!!
+
+        state.setReadingChoice(BOOK, ReadingStatusChoice.UNREAD, resetPosition = false)
+        val removed = progress.get(BOOK)!!
+        assertEquals(FinishedOverride.UNREAD, removed.override)
+        assertEquals(before.positionRevision, removed.positionRevision)
+        assertNull(removed.unreadResetRevision)
+        assertEquals(before.locatorJson, removed.locatorJson)
+        assertEquals(before.totalProgression, removed.totalProgression)
+
+        state.setReadingChoice(BOOK, ReadingStatusChoice.READING, resetPosition = false)
+        val resumed = progress.get(BOOK)!!
+        assertEquals(FinishedOverride.READING, resumed.override)
+        assertEquals(before.locatorJson, resumed.locatorJson)
+        assertEquals(before.totalProgression, resumed.totalProgression)
+        assertEquals(before.positionRevision, resumed.positionRevision)
+    }
+
+    @Test
     fun `changing a choice leaves the place and unread reset debt intact`() = runTest {
         db.bookDao().upsert(
             Book(url = BOOK, title = "Book", author = null, coverPath = null, source = null, addedAt = 0, lastOpenedAt = null),

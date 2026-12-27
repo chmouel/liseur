@@ -734,12 +734,9 @@ class KomgaSyncRepository(
     ): BookOutcome {
         val sent = stored?.localRevision ?: 0
         val finished = state.status == ReadingStatus.FINISHED
-        // Komga has no way to say "not finished" other than forgetting the
-        // book, so an explicit mark-unread starts by wiping what it holds.
-        // Anything pushed after this lands on a clean slate. Reading on
-        // clears the mark, so a reset not yet delivered still clears.
-        val unread = !finished && stored?.override == FinishedOverride.UNREAD
-        if (unread || !finished && stored?.hasPendingUnreadReset() == true) {
+        // Only a reset clears Komga. The unread override can keep the saved place.
+        val reset = !finished && stored?.hasPendingUnreadReset() == true
+        if (reset) {
             when (val cleared = positions.clear(server.baseUrl, credentials, id)) {
                 is RemoteResult.Failed -> return BookOutcome(failure = cleared.reason, unreachable = cleared.unreachable)
                 is RemoteResult.Ok -> Unit
@@ -751,7 +748,10 @@ class KomgaSyncRepository(
         // able to push at all.
         val modifiedAt = maxOf(System.currentTimeMillis(), (remote?.state?.updatedAt ?: 0L) + 1)
 
-        val placed = stored?.locatorJson?.let { json ->
+        // A successful clear delivers a restart. If the reader has moved on,
+        // the new passage still has to land before acknowledging this revision.
+        val resetOnly = reset && state.progression == 0.0 && stored.locatorJson == ReadingProgress.EMPTY_LOCATOR
+        val placed = stored?.locatorJson?.takeUnless { resetOnly }?.let { json ->
             val locator = try {
                 JSONObject(json)
             } catch (e: JSONException) {
@@ -775,13 +775,13 @@ class KomgaSyncRepository(
                 // Nowhere in the book matched, and the nearest place the
                 // server knows could not be found either. Saying the book
                 // is finished still works, and is worth doing.
-                PushOutcome.Unplaceable -> if (!finished && !unread) {
+                PushOutcome.Unplaceable -> if (!finished) {
                     Log.i(TAG, "Komga would not place this position")
                     return BookOutcome(moved = SyncMove.UNRESOLVED)
                 }
                 is PushOutcome.Accepted -> acceptedLocator = outcome.locator
             }
-            null -> if (!finished && !unread) return BookOutcome()
+            null -> if (!finished && !resetOnly) return BookOutcome()
         }
 
         if (finished) {
@@ -822,9 +822,11 @@ class KomgaSyncRepository(
         else -> ReadingStatus.READY_TO_READ
     }
 
-    private fun ReadingProgress.statusOrDerived(): ReadingStatus =
-        status?.let { ReadingStatus.fromWire(it) }
-            ?: readingStatusFor(totalProgression, override)
+    private fun ReadingProgress.statusOrDerived(): ReadingStatus {
+        // Komga sees a retained place as reading even after leaving Continue Reading.
+        if (override == FinishedOverride.UNREAD && (totalProgression ?: 0.0) > 0.0) return ReadingStatus.READING
+        return status?.let { ReadingStatus.fromWire(it) } ?: readingStatusFor(totalProgression, override)
+    }
 
     private fun ReadingProgress.asReadingState() = ReadingState(
         progression = totalProgression,

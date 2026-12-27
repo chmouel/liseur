@@ -182,6 +182,9 @@ import com.chmouel.liseur.ui.messageRes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.BookProgression
+import com.chmouel.liseur.domain.FinishedOverride
+import com.chmouel.liseur.domain.ReadingStatusChoice
 import com.chmouel.liseur.data.db.RefusedBytes
 import com.chmouel.liseur.data.db.UploadRefusal
 import com.chmouel.liseur.data.calibre.DownloadProgress
@@ -242,7 +245,7 @@ internal fun LibraryScreen(
     onDownload: (Book) -> Unit,
     onCancelDownload: (Book) -> Unit,
     onRemoveDownload: (Book, clearAccountTranslations: Boolean) -> Unit,
-    onSetFinished: (Book, Boolean) -> Unit,
+    onSetReadingChoice: (Book, ReadingStatusChoice, Boolean) -> Unit,
     onSetArchived: (Book, Boolean) -> Unit,
     onDeleteLocal: (Book, clearAccountTranslations: Boolean) -> Unit,
     onRemoveFromLibrary: (Book, clearAccountTranslations: Boolean) -> Unit,
@@ -1419,7 +1422,7 @@ internal fun LibraryScreen(
     sheetBook?.let { book ->
         BookActionsSheet(
             book = book,
-            canMarkUnread = book.finished || book.url in state.canMarkUnreadBooks,
+            progress = state.readingProgress[book.url],
             downloading = book.url in state.downloads,
             onDismiss = { sheetBook = null },
             canDownload = state.canDownload(book),
@@ -1432,7 +1435,7 @@ internal fun LibraryScreen(
             onDownload = { onDownload(book); sheetBook = null },
             onCancelDownload = { onCancelDownload(book); sheetBook = null },
             onRemoveDownload = { confirmRemoveDownload = book; sheetBook = null },
-            onSetFinished = { onSetFinished(book, it); sheetBook = null },
+            onSetReadingChoice = { choice, reset -> onSetReadingChoice(book, choice, reset) },
             onSetArchived = { onSetArchived(book, it); sheetBook = null },
             onOpenStats = { onOpenBookStats(book); sheetBook = null },
             onOpenDetails = { onOpenBookDetails(book); sheetBook = null },
@@ -1709,7 +1712,7 @@ internal fun UploadOfferDialog(
 @Composable
 internal fun BookActionsSheet(
     book: Book,
-    canMarkUnread: Boolean = book.finished,
+    progress: BookProgression?,
     downloading: Boolean,
     canDownload: Boolean,
     canDeleteFromServer: Boolean,
@@ -1722,7 +1725,7 @@ internal fun BookActionsSheet(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onRemoveDownload: () -> Unit,
-    onSetFinished: (Boolean) -> Unit,
+    onSetReadingChoice: (ReadingStatusChoice, Boolean) -> Unit,
     onSetArchived: (Boolean) -> Unit,
     onOpenStats: () -> Unit,
     onOpenDetails: () -> Unit,
@@ -1750,8 +1753,6 @@ internal fun BookActionsSheet(
         canRemoveCopy = book.downloadState == DownloadState.DOWNLOADED && (book.remoteUuid != null || externalRedownloadable),
         onServer = book.remoteUuid != null || (externalOwned && book.downloadHref != null),
         inLibrary = book.openableUrl != null,
-        finished = book.finished,
-        canMarkUnread = canMarkUnread,
         hasTranslation = translation != null,
         // Uploading a local book keeps its local URL and file, so it remains a local shelf entry (#147)
         canUpload = book.livesOnlyOnThisDevice() && canUploadToServer && !uploading && !uploadHeld,
@@ -1761,6 +1762,7 @@ internal fun BookActionsSheet(
         showSeriesAction = onEditSeries != null,
     )
     val layout = bookActionLayout(actionState)
+    var marking by remember(book.url) { mutableStateOf(false) }
     var managing by remember(book.url) { mutableStateOf(false) }
     var translating by remember(book.url) { mutableStateOf(false) }
     if (translating) {
@@ -1781,8 +1783,7 @@ internal fun BookActionsSheet(
             BookAction.CancelDownload -> onCancelDownload()
             BookAction.Download -> onDownload()
             BookAction.UploadToServer -> onUploadToServer()
-            BookAction.MarkRead -> onSetFinished(true)
-            BookAction.MarkUnread -> onSetFinished(false)
+            BookAction.MarkAs -> marking = true
             BookAction.ToggleArchive -> onSetArchived(!book.archived)
             BookAction.Details -> onOpenDetails()
             BookAction.EditDetails -> onEditDetails()
@@ -1801,17 +1802,33 @@ internal fun BookActionsSheet(
     LiseurModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        onBack = if (showManage) ({ managing = false }) else null,
+        onBack = when {
+            marking -> ({ marking = false })
+            showManage -> ({ managing = false })
+            else -> null
+        },
     ) {
         Column(
             Modifier
                 .align(Alignment.CenterHorizontally)
                 .widthIn(max = contentWidthCap(windowWidth()))
                 .fillMaxWidth()
-                .verticalScroll(remember(showManage) { ScrollState(0) })
+                .verticalScroll(remember(showManage, marking) { ScrollState(0) })
                 .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
         ) {
-            if (showManage) {
+            val override = progress?.override ?: FinishedOverride.NONE
+            if (marking) {
+                ReadingStatusContent(
+                    book = book,
+                    progression = progress?.totalProgression,
+                    override = override,
+                    onBack = { marking = false },
+                    onChoose = { choice, reset ->
+                        onSetReadingChoice(choice, reset)
+                        onDismiss()
+                    },
+                )
+            } else if (showManage) {
                 com.chmouel.liseur.reader.EditionMenu(book)
                 ManageBookSheetContent(
                     book = book,
@@ -1828,6 +1845,7 @@ internal fun BookActionsSheet(
             } else {
                 InitialBookActionsContent(
                     book = book,
+                    status = stringResource(effectiveStatusLabel(book, progress?.totalProgression, override)),
                     layout = layout,
                     refusal = refusal,
                     canDownload = canDownload,
@@ -1842,6 +1860,7 @@ internal fun BookActionsSheet(
 @Composable
 private fun InitialBookActionsContent(
     book: Book,
+    status: String,
     layout: BookActionLayout,
     refusal: RefusedBytes?,
     canDownload: Boolean,
@@ -1894,23 +1913,16 @@ private fun InitialBookActionsContent(
             ),
         )
         section.actions.forEach { action ->
-            BookActionRow(
-                action = action,
-                book = book,
-                refusal = refusal,
-                canDownload = canDownload,
-                onClick = { onAction(action) },
-            )
-            if (action == BookAction.MarkRead || action == BookAction.MarkUnread) {
-                section.secondaryReadingAction?.let { secondary ->
-                    BookActionRow(
-                        action = secondary,
-                        book = book,
-                        refusal = refusal,
-                        canDownload = canDownload,
-                        onClick = { onAction(secondary) },
-                    )
-                }
+            if (action == BookAction.MarkAs) {
+                SheetEntryRow(actionLabel(action, book), status) { onAction(action) }
+            } else {
+                BookActionRow(
+                    action = action,
+                    book = book,
+                    refusal = refusal,
+                    canDownload = canDownload,
+                    onClick = { onAction(action) },
+                )
             }
         }
     }
@@ -1921,7 +1933,7 @@ private fun InitialBookActionsContent(
             thickness = 1.dp,
             color = MaterialTheme.colorScheme.outline,
         )
-        ManageBookEntryRow(onClick = onOpenManage)
+        SheetEntryRow(stringResource(R.string.book_actions_manage), onClick = onOpenManage)
     }
 }
 
@@ -1994,7 +2006,7 @@ private fun SheetSectionHeader(title: String) {
 }
 
 @Composable
-private fun ManageBookEntryRow(onClick: () -> Unit) {
+private fun SheetEntryRow(label: String, status: String? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2004,10 +2016,19 @@ private fun ManageBookEntryRow(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.book_actions_manage),
+            text = label,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.weight(1f),
         )
+        if (status != null) {
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                textAlign = TextAlign.End,
+            )
+        }
         Icon(
             imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
             contentDescription = null,
@@ -2023,8 +2044,7 @@ private fun actionLabel(action: BookAction, book: Book): String =
             BookAction.CancelDownload -> R.string.cancel_download
             BookAction.Download -> R.string.download_book
             BookAction.UploadToServer -> R.string.upload_to_server
-            BookAction.MarkRead -> R.string.mark_read
-            BookAction.MarkUnread -> R.string.mark_unread
+            BookAction.MarkAs -> R.string.mark_as
             BookAction.ToggleArchive ->
                 if (book.archived) R.string.unarchive_book else R.string.archive_book
             BookAction.Details -> R.string.book_details

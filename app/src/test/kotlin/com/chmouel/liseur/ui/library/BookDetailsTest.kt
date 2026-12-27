@@ -237,6 +237,14 @@ class BookDetailsTest {
             R.string.state_finished,
             effectiveStatusLabel(details(progression = 0.99).let { it.copy(book = it.book.copy(finishedAt = 1_000L)) }),
         )
+        assertEquals(
+            R.string.status_not_reading,
+            effectiveStatusLabel(details(progression = 0.25, override = FinishedOverride.UNREAD)),
+        )
+        assertEquals(
+            R.string.filter_unread,
+            effectiveStatusLabel(details(progression = 0.0, override = FinishedOverride.UNREAD)),
+        )
         // Explicit overrides keep their own label.
         assertEquals(
             R.string.reading_status_paused,

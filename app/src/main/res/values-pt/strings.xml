@@ -670,8 +670,15 @@
     <string name="dictionary_translations_button_description">Traduções para %1$s: %2$s</string>
     <string name="dictionary_translations_empty">O Wikcionário não tem traduções de “%1$s” para %2$s.</string>
     <string name="download_failed_open">Não foi possível baixar “%1$s”.</string>
-    <string name="mark_read">Marcar como lido</string>
-    <string name="mark_unread">Marcar como não lido</string>
+    <string name="mark_as">Marcar como…</string>
+    <string name="status_started">Iniciado</string>
+    <string name="status_not_reading">Não estou lendo</string>
+    <string name="status_not_reading_hint">Remover das leituras atuais e manter a posição</string>
+    <string name="status_unread_hint">Zerar o progresso de leitura</string>
+    <string name="status_automatic_hint">Definir o status pelo progresso de leitura</string>
+    <string name="status_restart_question">Redefinir o progresso de leitura?</string>
+    <string name="status_keep_progress">Manter progresso</string>
+    <string name="status_start_over">Recomeçar</string>
     <string name="book_finished">Lido</string>
     <string name="remove_copy_on_device">Remover a cópia deste dispositivo</string>
     <string name="delete_file">Excluir arquivo</string>
@@ -2357,7 +2364,7 @@
     <string name="book_details_partial_md5">MD5 parcial</string>
     <string name="book_details_finished_on">Concluído em %1$s</string>
     <string name="book_details_archived_on">Arquivado em %1$s</string>
-    <string name="book_details_unread_with_place">Não lido. Sua posição (%1$d%%) foi mantida.</string>
+    <string name="book_details_unread_with_place">Sua posição (%1$d%%) foi mantida.</string>
     <string name="book_details_annotations">Destaques e notas</string>
     <string name="book_details_read">Ler</string>
     <string name="book_details_retry_download">Tentar baixar novamente</string>

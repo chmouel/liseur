@@ -695,8 +695,15 @@
     <string name="dictionary_translations_button_description">Переводы на %1$s: %2$s</string>
     <string name="dictionary_translations_empty">В Wiktionary нет переводов «%1$s» на %2$s.</string>
     <string name="download_failed_open">Не удалось скачать «%1$s».</string>
-    <string name="mark_read">Отметить как прочитанную</string>
-    <string name="mark_unread">Отметить как непрочитанную</string>
+    <string name="mark_as">Отметить как…</string>
+    <string name="status_started">Начато</string>
+    <string name="status_not_reading">Не читаю</string>
+    <string name="status_not_reading_hint">Убрать из текущего чтения и сохранить место</string>
+    <string name="status_unread_hint">Сбросить прогресс до начала книги</string>
+    <string name="status_automatic_hint">Определять статус по прогрессу чтения</string>
+    <string name="status_restart_question">Сбросить прогресс чтения?</string>
+    <string name="status_keep_progress">Сохранить прогресс</string>
+    <string name="status_start_over">Начать заново</string>
     <string name="book_finished">Прочитано</string>
     <string name="remove_copy_on_device">Удалить копию с этого устройства</string>
     <string name="delete_file">Удалить файл</string>
@@ -2454,7 +2461,7 @@
     <string name="book_details_partial_md5">Частичный MD5</string>
     <string name="book_details_finished_on">Прочитано %1$s</string>
     <string name="book_details_archived_on">В архиве с %1$s</string>
-    <string name="book_details_unread_with_place">Непрочитанное. Место чтения (%1$d%%) сохранено.</string>
+    <string name="book_details_unread_with_place">Место чтения (%1$d%%) сохранено.</string>
     <string name="book_details_annotations">Выделения и заметки</string>
     <string name="book_details_read">Читать</string>
     <string name="book_details_retry_download">Повторить загрузку</string>

@@ -18,6 +18,7 @@ import com.chmouel.liseur.data.remote.SyncFailure
 import com.chmouel.liseur.data.remote.SyncOutcome
 import com.chmouel.liseur.data.remote.SyncReporting
 import com.chmouel.liseur.data.remote.SyncSnapshot
+import com.chmouel.liseur.domain.ReadingStatusChoice
 import com.chmouel.liseur.sync.PositionSyncCoordinator
 import com.chmouel.liseur.sync.SyncScope
 import kotlinx.coroutines.runBlocking
@@ -434,6 +435,54 @@ class KomgaSyncRepositoryTest {
     }
 
     // -- Pushing ----------------------------------------------------------
+
+    @Test
+    fun `not reading keeps an agreed percentage without clearing Komga`() = runTest {
+        connect()
+        val progress = db.readingProgressDao()
+        progress.recordLocal(bookUrl, "{}", 0.31, null, "Reading", 1_000)
+        progress.applyPull(
+            bookUrl, progress.get(bookUrl)!!.localRevision, 0.31, "Reading", account,
+            remoteUpdatedAt = 1_717_236_000_000, now = 2_000,
+        )
+        FinishedState(db.bookDao(), progress)
+            .setReadingChoice(bookUrl, ReadingStatusChoice.UNREAD, resetPosition = false)
+        server.enqueue(json(bookJson(page = 124, completed = false, readDate = "2024-06-01T10:00:00Z")))
+        server.enqueue(MockResponse(code = 204))
+
+        assertEquals(SyncOutcome.Success, sync.syncBook(bookUrl))
+
+        assertEquals(listOf("GET"), requests().map { it.method })
+        val row = progress.get(bookUrl)!!
+        assertEquals(0.31, row.totalProgression!!, 0.0)
+        assertFalse(row.isDirty)
+        assertFalse(row.hasPending)
+    }
+
+    @Test
+    fun `starting over clears Komga once and accepts later reading on another device`() = runTest {
+        connect()
+        val progress = db.readingProgressDao()
+        progress.recordLocal(bookUrl, locatorJson("OEBPS/ch20.xhtml", 0.9, 1.0), 1.0, null, "Finished", 5_000)
+        FinishedState(db.bookDao(), progress)
+            .setReadingChoice(bookUrl, ReadingStatusChoice.READING, resetPosition = true)
+        server.enqueue(json(bookJson(page = 400, completed = true, readDate = "2024-01-01T00:00:00Z")))
+        repeat(2) { server.enqueue(MockResponse(code = 204)) }
+
+        assertEquals(SyncOutcome.Success, sync.syncBook(bookUrl))
+        val reset = progress.get(bookUrl)!!
+        assertFalse(reset.hasPendingUnreadReset())
+        assertFalse(reset.isDirty)
+        assertEquals("Reading", reset.status)
+
+        server.enqueue(json(bookJson(page = 40, completed = false, readDate = "2024-01-02T00:00:00Z")))
+        server.enqueue(json(progressionJson(locatorJson("OEBPS/ch1.xhtml", 0.5, 0.1))))
+        server.enqueue(MockResponse(code = 204))
+        assertEquals(SyncOutcome.Success, sync.syncBook(bookUrl))
+
+        assertEquals(listOf("DELETE"), requests().filter { it.method != "GET" }.map { it.method })
+        assertEquals(0.1, progress.get(bookUrl)!!.totalProgression!!, 0.0)
+    }
 
     @Test
     fun `marking a book unread here forgets it on the server too`() = runTest {

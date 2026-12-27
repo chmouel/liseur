@@ -723,8 +723,15 @@
     <string name="dictionary_translations_button_description">%1$s翻译：%2$s</string>
     <string name="dictionary_translations_empty">维基词典没有“%1$s”的%2$s翻译。</string>
     <string name="download_failed_open">无法下载“%1$s”。</string>
-    <string name="mark_read">标记为已读</string>
-    <string name="mark_unread">标记为未读</string>
+    <string name="mark_as">标记为…</string>
+    <string name="status_started">开始阅读</string>
+    <string name="status_not_reading">不在读</string>
+    <string name="status_not_reading_hint">从正在阅读中移除并保留阅读位置</string>
+    <string name="status_unread_hint">将阅读进度重置到开头</string>
+    <string name="status_automatic_hint">根据阅读进度确定状态</string>
+    <string name="status_restart_question">重置阅读进度？</string>
+    <string name="status_keep_progress">保留进度</string>
+    <string name="status_start_over">从头开始</string>
     <string name="book_finished">已读</string>
     <string name="remove_copy_on_device">移除此设备上的副本</string>
     <string name="delete_file">删除文件</string>
@@ -2215,7 +2222,7 @@
     <string name="book_details_partial_md5">部分 MD5</string>
     <string name="book_details_finished_on">%1$s 读完</string>
     <string name="book_details_archived_on">%1$s 归档</string>
-    <string name="book_details_unread_with_place">未读。阅读位置（%1$d%%）已保留。</string>
+    <string name="book_details_unread_with_place">阅读位置（%1$d%%）已保留。</string>
     <string name="book_details_annotations">高亮和笔记</string>
     <string name="book_details_read">阅读</string>
     <string name="book_details_retry_download">重新下载</string>

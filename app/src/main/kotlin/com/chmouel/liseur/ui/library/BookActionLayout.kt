@@ -4,8 +4,7 @@ internal enum class BookAction {
     CancelDownload,
     Download,
     UploadToServer,
-    MarkRead,
-    MarkUnread,
+    MarkAs,
     ToggleArchive,
     Details,
     EditDetails,
@@ -38,8 +37,6 @@ internal data class BookActionState(
     val canRemoveCopy: Boolean = downloadedCopy,
     val onServer: Boolean = false,
     val inLibrary: Boolean = false,
-    val finished: Boolean = false,
-    val canMarkUnread: Boolean = false,
     val hasTranslation: Boolean = false,
     val canUpload: Boolean = false,
     val canDeleteFromServer: Boolean = false,
@@ -51,7 +48,6 @@ internal data class BookActionState(
 internal data class BookActionSection(
     val id: BookActionSectionId,
     val actions: List<BookAction>,
-    val secondaryReadingAction: BookAction? = null,
 )
 
 internal data class ManageBookSection(
@@ -76,15 +72,10 @@ internal fun bookActionLayout(state: BookActionState): BookActionLayout {
             else -> null
         }
 
-    val primaryReadingAction = if (state.finished) BookAction.MarkUnread else BookAction.MarkRead
-    val secondaryReadingAction =
-        BookAction.MarkUnread.takeIf { !state.finished && state.canMarkUnread }
-
     val reading =
         BookActionSection(
             id = BookActionSectionId.Reading,
-            actions = listOf(primaryReadingAction, BookAction.Stats),
-            secondaryReadingAction = secondaryReadingAction,
+            actions = listOf(BookAction.MarkAs, BookAction.Stats),
         )
 
     val bookActions =
