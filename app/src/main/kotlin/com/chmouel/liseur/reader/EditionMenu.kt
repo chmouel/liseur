@@ -371,7 +371,7 @@ internal fun EditionSheet(
                     title = stringResource(if (activity == null) R.string.edition_language else R.string.reader_menu_translate),
                     page = {
                         if (page != null) {
-                            PageAction(page, feature, !busy, onPick = { pickingPage = true }, onPage = onPage)
+                            PageAction(page, feature, bookLanguages, !busy, onPick = { pickingPage = true }, onPage = onPage)
                             HorizontalDivider()
                         }
                     },
@@ -575,6 +575,7 @@ private fun EditionActions(
 private fun PageAction(
     page: ReaderTranslateEntry,
     feature: ServiceTranslate?,
+    bookLanguages: List<String>,
     enabled: Boolean,
     onPick: () -> Unit,
     onPage: (ReaderTranslateEntry) -> Unit,
@@ -621,6 +622,16 @@ private fun PageAction(
             }
         } else if (!stop) {
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    if (choose && enabled && feature != null) {
+        val source = TranslationLanguages.source(bookLanguages)
+        val app = TranslationLanguages.of(locale.toLanguageTag())
+        if (source != null && app != null && TranslationLanguages.same(source, app)) {
+            PageLanguagePicker(
+                feature, bookLanguages, onBack = onPick, onSettings = { onPage(page) },
+                onStart = { onPage(ReaderTranslateEntry.Into(it)) }, shortcuts = true,
+            )
         }
     }
 }

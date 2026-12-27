@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -12,7 +13,9 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -125,10 +128,12 @@ internal fun PageLanguagePicker(
     onBack: () -> Unit,
     onSettings: () -> Unit,
     onStart: (PageTranslationModes.Mode) -> Unit,
+    shortcuts: Boolean = false,
 ) {
     val service by feature.service.collectAsState(initial = null)
     val current = service ?: return
-    val ui = LocalConfiguration.current.locales[0]
+    val locales = LocalConfiguration.current.locales
+    val ui = locales[0]
     val stored by feature.target.collectAsState(initial = null)
     var source by remember(current, declared) { mutableStateOf(TranslationLanguages.source(declared)) }
     val from = source
@@ -155,20 +160,44 @@ internal fun PageLanguagePicker(
         }
     }
     val targets = pairs?.filterValues { it != PairState.Unsupported }
+    val languages = targets?.let { TranslationLanguages.targets(it.keys, from) }
     val missing = targets.orEmpty().filterValues { it == PairState.NeedsDownload }.keys
     val ready = if (missing.isEmpty()) emptyList() else targets.orEmpty().keys - missing
-    LanguagePicker(
+    val alternatives = remember(from, locales, pairs) {
+        TranslationLanguages.alternatives(from, locales.toLanguageTags().split(','), pairs.orEmpty())
+    }
+    fun pick(tag: String) {
+        if (tag in missing) download = tag else start(tag)
+    }
+    val pinned = listOfNotNull(stored, TranslationLanguages.of(ui.toLanguageTag())) + alternatives + ready
+    if (shortcuts) {
+        val choices = pinned.distinct().filter { it in languages.orEmpty() }
+        if (choices.isNotEmpty()) {
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                choices.take(3).forEach { tag ->
+                    AssistChip(
+                        onClick = { pick(tag) },
+                        label = { Text(TranslationLanguages.name(tag, ui)) },
+                        leadingIcon = if (tag in missing) {
+                            { Icon(Icons.Outlined.Download, stringResource(R.string.translation_picker_needs_download), Modifier.size(18.dp)) }
+                        } else null,
+                    )
+                }
+            }
+        }
+    } else LanguagePicker(
         title = stringResource(R.string.translation_settings_target),
-        languages = targets?.let { TranslationLanguages.targets(it.keys, from) },
-        pinned = listOfNotNull(stored, TranslationLanguages.of(ui.toLanguageTag())) + ready,
+        languages = languages,
+        pinned = pinned,
         selected = stored,
         needsDownload = missing,
-        onPick = { tag ->
-            if (tag in missing) download = tag else start(tag)
-        },
+        onPick = ::pick,
         onBack = onBack,
         header = {
-            if (targets?.isEmpty() == true) {
+            if (languages?.isEmpty() == true) {
                 TextButton(onClick = onSettings, modifier = Modifier.padding(horizontal = 8.dp)) {
                     Text(stringResource(R.string.translation_choose_service))
                 }

@@ -68,6 +68,22 @@ internal object TranslationLanguages {
     fun targets(tags: Collection<String>, source: String?): List<String> =
         if (source == null) tags.toList() else tags.filterNot { same(source, it) }
 
+    /** When the app language is the source, offer other device languages and installed models first. */
+    fun alternatives(source: String?, locales: List<String>, pairs: Map<String, PairState>): List<String> {
+        val app = of(locales.firstOrNull()) ?: return emptyList()
+        if (source == null || !same(source, app)) return emptyList()
+        val supported = targets(pairs.filterValues { it != PairState.Unsupported }.keys, source)
+        val preferred = locales.drop(1).mapNotNull { locale ->
+            val tag = of(locale) ?: return@mapNotNull null
+            supported.firstOrNull { it == tag } ?: supported.firstOrNull { same(it, tag) }
+        }
+        val installed = if (PairState.NeedsDownload in pairs.values) {
+            supported.filter { pairs[it] == PairState.Ready }
+        } else emptyList()
+        val common = listOf("en", "fr", "es", "de", "it").filter { it in supported }
+        return (preferred + installed + common).distinct()
+    }
+
     /** [tag]'s name in [ui], as a list or button shows it on its own: "Chinese (Traditional)". */
     fun name(tag: String, ui: Locale): String {
         val locale = Locale.forLanguageTag(tag)
