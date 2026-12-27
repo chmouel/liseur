@@ -191,7 +191,7 @@ internal fun EditionSheet(
     fun choose(tag: String) {
         if (busy || playback.value?.bookId == current.book.url || page == ReaderTranslateEntry.Stop) return
         if (activity == null) {
-            current.choose(tag)
+            current.selectLanguage(tag)
             onDismiss()
             return
         }
@@ -264,7 +264,8 @@ internal fun EditionSheet(
                     title = stringResource(if (activity == null) R.string.edition_language else R.string.reader_menu_translate),
                     page = page, busy = busy, onPage = onPage,
                 ) {
-                    BookLanguages(menu.tags, current.chosen, listening, page == ReaderTranslateEntry.Stop, busy, ::choose)
+                    val selected = if (activity == null) current.chosen else activity.readingLanguage
+                    BookLanguages(menu.tags, selected, listening, page == ReaderTranslateEntry.Stop, busy, ::choose)
                     EditionActions(
                         menu, current, busy, failed, onAdd = { adding = true },
                         onCancel = { job ->

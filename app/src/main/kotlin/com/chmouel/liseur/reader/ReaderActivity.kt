@@ -1090,6 +1090,8 @@ class ReaderActivity : FragmentActivity() {
         super.onStop()
     }
 
+    internal val readingLanguage get() = viewModel.readingLanguage
+
     internal suspend fun switchEdition(edition: BookEditions, tag: String) {
         val open = target ?: return
         fun listening() = container.readAloud.session.value?.bookId == open.id
@@ -1099,7 +1101,7 @@ class ReaderActivity : FragmentActivity() {
             return
         }
         if (isFinishing || listening() || target != open) return
-        edition.choose(tag)
+        edition.selectLanguage(tag)
         container.openBookHandles.detach(open.id)
         startActivity(intent(this, open.url.toString(), open.id))
         finish()

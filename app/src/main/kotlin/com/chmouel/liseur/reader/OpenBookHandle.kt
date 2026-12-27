@@ -29,6 +29,7 @@ class OpenBookHandle internal constructor(
     positions: BookPositions? = null,
     private val onClosed: (OpenBookHandle) -> Unit,
 ) {
+    internal var readingLanguage: String? = null
     internal var alternateLanguage = false
     internal var paragraphs: Map<String, Set<String>> = emptyMap()
     private val lock = Any()

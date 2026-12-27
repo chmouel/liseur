@@ -1535,6 +1535,7 @@ class ReaderViewModel(
         open()
     }
 
+    internal val readingLanguage get() = bookHandle?.readingLanguage
     internal val alternateLanguage: Boolean get() = bookHandle?.alternateLanguage == true
 
     private fun open() {
@@ -1552,16 +1553,21 @@ class ReaderViewModel(
             userFonts.awaitReady()
             // A book still being read aloud is already open; reading it
             // again shares that publication rather than opening a second.
+            var selection: String? = null
             var alternate = false
             var paragraphs = emptyMap<String, Set<String>>()
             val opened = openBookHandles.open(bookId, keep = ::holdOpened, onCreated = {
                 it.alternateLanguage = alternate
+                it.readingLanguage = selection.takeIf { alternate }
                 it.paragraphs = paragraphs
             }) {
                 val editions = editionContext?.let { context ->
                     bookDao.getByUrl(bookId)?.let { BookEditions.forBook(context, it) }
                 }
-                if (editions?.source != null) EditionWorker.schedule(checkNotNull(editionContext), editions)
+                if (editions?.source != null) {
+                    EditionWorker.schedule(checkNotNull(editionContext), editions)
+                }
+                selection = editions?.chosen
                 val retrieved = assetRetriever.retrieve(editions?.url(bookUrl) ?: bookUrl).getOrElse {
                     _state.value = UiState.Failure(it.message)
                     return@open null
@@ -1569,7 +1575,7 @@ class ReaderViewModel(
                 val asset = try {
                     withContext(Dispatchers.IO) {
                         val tags = editions?.languages(retrieved).orEmpty()
-                        editions?.select(retrieved, tags)?.also { paragraphs = editions.paragraphs } ?: retrieved
+                        editions?.select(retrieved, tags, selection)?.also { paragraphs = editions.paragraphs } ?: retrieved
                     }
                 } catch (e: CancellationException) {
                     retrieved.close()

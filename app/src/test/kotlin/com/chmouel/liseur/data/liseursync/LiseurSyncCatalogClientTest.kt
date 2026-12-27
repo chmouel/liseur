@@ -1,6 +1,9 @@
 package com.chmouel.liseur.data.liseursync
 
+import androidx.test.core.app.ApplicationProvider
+import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.db.RemoteServer
+import com.chmouel.liseur.reader.BookEditions
 import com.chmouel.liseur.data.remote.RemoteCredentials
 import com.chmouel.liseur.data.remote.RemoteHttp
 import com.chmouel.liseur.data.remote.ServerKind
@@ -457,6 +460,50 @@ class LiseurSyncCatalogClientTest {
         server.enqueue(json("""{"source":"sha","revision":"rev","languages":["en","fr"]}"""))
         client.translate(account(), "b", "sha", "fr", "fast")
         assertEquals(8, server.requestCount)
+    }
+
+    private fun linkedBook(id: String = "b") = BookEditions(
+        ApplicationProvider.getApplicationContext(),
+        Book(url = "local", title = "Book", author = null, coverPath = null, source = null, addedAt = 0,
+            lastOpenedAt = null, remoteUuid = id),
+        account(), client(),
+    )
+
+    @Test
+    fun `offline language survives reopening and failed uploads until acknowledged`() = runTest {
+        linkedBook().choose("fr")
+        val reopened = linkedBook()
+        server.enqueue(json("""{"source":"sha","revision":"rev","languages":["en","fr"],"reading_language":"en"}"""))
+        val status = client().edition(account(), "b")
+        server.takeRequest()
+        assertEquals("en", status.readingLanguage)
+        server.enqueue(MockResponse(code = 503))
+        assertTrue(runCatching { reopened.syncServerLanguage(status, "fr") }.exceptionOrNull() is IOException)
+        assertEquals("fr", reopened.chosen)
+        server.enqueue(MockResponse(code = 204))
+        reopened.syncServerLanguage(status, "fr")
+        assertEquals(3, server.requestCount)
+        repeat(2) {
+            val write = server.takeRequest()
+            assertEquals("PUT", write.method)
+            assertEquals("/v1/books/b/reading-language", write.url.encodedPath)
+            assertEquals("fr", JSONObject(write.body!!.utf8()).getString("language"))
+        }
+        reopened.syncServerLanguage(status, "fr")
+        assertEquals("en", reopened.chosen)
+    }
+
+    @Test
+    fun `relinking keeps the local language without sending it to the new book`() = runTest {
+        linkedBook().choose("fr")
+        val other = linkedBook("other")
+        assertEquals("fr", other.chosen)
+        server.enqueue(json("""{"source":"sha","revision":"rev","languages":["en","fr"],"reading_language":"en"}"""))
+        val status = client().edition(account(), "other")
+        server.enqueue(MockResponse(code = 204))
+        other.syncServerLanguage(status, "fr")
+        assertEquals(1, server.requestCount)
+        assertEquals("en", other.chosen)
     }
 
     private fun client() = LiseurSyncCatalogClient()

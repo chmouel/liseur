@@ -57,6 +57,15 @@ class LiseurSyncCatalogClient(
             field("job"), field("target"), field("state"), json.optInt("progress", -1).takeIf { it >= 0 },
             List(languages.length()) { languages.getString(it) },
             List(queue.length()) { queue.getJSONObject(it).getString("language") },
+            field("reading_language"),
+        )
+    }
+
+    override suspend fun setReadingLanguage(server: RemoteServer, id: String, language: String) {
+        http.putNoContent(
+            LiseurSyncApi.book(server.baseUrl, android.net.Uri.encode(id)) + "/reading-language",
+            server.credentials,
+            JSONObject().put("language", language),
         )
     }
 
