@@ -100,6 +100,11 @@ internal class GeminiTranslationService(
                     instructions = preferences.instructions(sentences),
                 )
 
+            override val editor = LiteraryModel(preferences, null) { system, user ->
+                val response = client.generate(key, model, system, user, null, beforeRequest, false, diagnostics)
+                TranslationPrompt.withoutReasoning(GeminiTranslation.content(response).trim())
+            }
+
             override fun cached(count: Int) = diagnostics.cached(count)
 
             override fun close() {

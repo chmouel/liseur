@@ -155,6 +155,11 @@ internal class EditionArchive(
         } else {
             originalId = null
         }
+        // The manifest can list chapters in any order. Continuity must follow the spine.
+        val nonSpine = docs - spine
+        docs.clear()
+        docs.addAll(spine)
+        docs.addAll(nonSpine)
         docs.add(opf)
         supported(docs.none { zip.getEntry(it.sibling(target)) != null })
         supported(zip.getEntry(googleCreditPath(target)) == null)

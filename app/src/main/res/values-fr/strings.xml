@@ -2104,6 +2104,7 @@
     <string name="whole_book_languages">%1$s → %2$s</string>
     <string name="whole_book_price_unknown">Prix inconnu. Votre service d’IA peut facturer la traduction.</string>
     <string name="whole_book_cost">Coût approximatif : %1$s–%2$s. Le montant réel peut varier.</string>
+    <string name="whole_book_literary_help">Le mode littéraire crée un guide de style et relit chaque passage pour assurer la cohérence entre les chapitres. Ces requêtes supplémentaires peuvent coûter plus cher.</string>
     <string name="whole_book_consent">Le texte du livre entier est envoyé à %1$s. La traduction peut reprendre à la réouverture de Liseur. Les requêtes répétées peuvent entraîner des frais supplémentaires.</string>
     <string name="whole_book_confirm">Traduire et conserver</string>
     <string name="whole_book_running">Traduction en arrière-plan</string>

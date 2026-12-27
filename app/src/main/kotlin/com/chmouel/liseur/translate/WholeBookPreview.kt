@@ -24,6 +24,7 @@ internal data class WholeBookPreview(
     val cachedKeys: Set<String> = emptySet(),
     val replacesPaused: Boolean = false,
     val replacementConfirmed: Boolean = false,
+    val offersLiterary: Boolean = false,
 )
 
 internal data class RetentionStamp(val cleared: Long, val epoch: Long, val generation: Long?)

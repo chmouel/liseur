@@ -137,16 +137,18 @@ class OpenAiChatClient(
         temperature: Double? = 0.0,
         beforeRequest: suspend () -> Unit = {},
         onTemperatureRefused: suspend () -> Unit = {},
+        allowTransportRetry: Boolean = true,
+        keepAlive: String? = null,
+        usage: ((ChatUsage) -> Unit)? = null,
     ): String {
-        val body = JSONObject()
-            .put("model", model)
-            .put("stream", false)
-        temperature?.let { body.put("temperature", if (it == 0.0) 0 else it) }
+        val body = translationBody(model, temperature, null, keepAlive)
         body.put(
             "messages",
             JSONArray().apply { messages.forEach { (role, content) -> put(JSONObject().put("role", role).put("content", content)) } },
         )
-        return OpenAiChat.answer(send(base, apiKey, model, body, onTemperatureRefused, beforeRequest))
+        val reply = send(base, apiKey, model, body, onTemperatureRefused, beforeRequest, allowTransportRetry)
+        usage?.invoke(OpenAiChat.usage(reply))
+        return OpenAiChat.answer(reply)
     }
 
     private suspend fun send(

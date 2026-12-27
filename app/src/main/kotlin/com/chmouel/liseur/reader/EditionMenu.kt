@@ -85,6 +85,9 @@ import com.chmouel.liseur.translate.TranslationError
 import com.chmouel.liseur.translate.TranslationLanguages
 import com.chmouel.liseur.translate.WholeBookBusyException
 import com.chmouel.liseur.translate.WholeBookPreview
+import com.chmouel.liseur.translate.isLiteraryEdition
+import com.chmouel.liseur.ui.Segment
+import com.chmouel.liseur.ui.SegmentedChoiceRow
 import com.chmouel.liseur.translate.stateFor
 import com.chmouel.liseur.translate.wholeBookPauseReason
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
@@ -338,6 +341,7 @@ internal fun EditionSheet(
                         )
                         else -> LocalEditionPicker(
                             current, feature, source, language, menu.tags,
+                            resumeLiterary = record?.target == language && record?.identity?.isLiteraryEdition() == true,
                             onPick = { target = it }, onBack = ::back, onStart = {
                                 target = null
                                 adding = false
@@ -734,6 +738,7 @@ private fun LocalEditionPicker(
     source: String,
     target: String?,
     installed: List<String>,
+    resumeLiterary: Boolean,
     onPick: (String) -> Unit,
     onBack: () -> Unit,
     onStart: () -> Unit,
@@ -747,7 +752,9 @@ private fun LocalEditionPicker(
     var download by remember { mutableStateOf(false) }
     var pairs by remember { mutableStateOf<Map<String, PairState>?>(null) }
     var loaded by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<WholeBookPreview?>(null) }
+    var literary by remember(current, target) { mutableStateOf(resumeLiterary) }
+    var offersLiterary by remember(current, target) { mutableStateOf(resumeLiterary) }
+    var preview by remember(current, target, literary) { mutableStateOf<WholeBookPreview?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
     var pending by remember { mutableStateOf<WholeBookPreview?>(null) }
@@ -778,7 +785,7 @@ private fun LocalEditionPicker(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!current.supportsPinned) revision++
     }
-    LaunchedEffect(current, source, target, revision) {
+    LaunchedEffect(current, source, target, revision, literary) {
         loaded = false
         preview = null
         error = null
@@ -789,7 +796,11 @@ private fun LocalEditionPicker(
                 when (pairs?.stateFor(target)) {
                     PairState.Unsupported -> error = R.string.translation_unsupported
                     PairState.NeedsDownload -> Unit
-                    PairState.Ready, null -> preview = jobs.preview(edition.book.url, source, target)
+                    PairState.Ready, null -> {
+                        val checked = jobs.preview(edition.book.url, source, target, literary)
+                        offersLiterary = checked.offersLiterary
+                        preview = checked
+                    }
                 }
             }
         } catch (e: CancellationException) {
@@ -827,6 +838,17 @@ private fun LocalEditionPicker(
                 preview = null
                 revision++
             }
+        }
+        if (target != null && offersLiterary) {
+            SegmentedChoiceRow(Modifier.fillMaxWidth()) {
+                Segment(0, 2, !literary, onClick = { literary = false }, enabled = pending == null) {
+                    Text(stringResource(R.string.edition_standard))
+                }
+                Segment(1, 2, literary, onClick = { literary = true }, enabled = pending == null) {
+                    Text(stringResource(R.string.edition_literary))
+                }
+            }
+            Text(stringResource(R.string.whole_book_literary_help), style = MaterialTheme.typography.bodySmall)
         }
         val checked = preview
         when {

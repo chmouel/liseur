@@ -2296,6 +2296,7 @@
     <string name="whole_book_languages">%1$s → %2$s</string>
     <string name="whole_book_price_unknown">Cena není známá. Služba AI může překlad zpoplatnit.</string>
     <string name="whole_book_cost">Přibližná cena: %1$s–%2$s. Skutečné poplatky se mohou lišit.</string>
+    <string name="whole_book_literary_help">Literární režim vytvoří stylistickou příručku a zkontroluje každý úryvek, aby byl překlad napříč kapitolami jednotný. Další požadavky mohou zvýšit cenu.</string>
     <string name="whole_book_consent">Text celé knihy se odešle do služby %1$s. Po opětovném otevření aplikace Liseur může překlad pokračovat. Za opakované požadavky mohou být účtovány další poplatky.</string>
     <string name="whole_book_confirm">Přeložit a uložit</string>
     <string name="whole_book_running">Překládání na pozadí</string>

@@ -1905,6 +1905,13 @@ changing reader behavior.
   AI requests use numbered batches of up to 40 units. Malformed batches
   split down to single requests. Temporary failures retry with backoff
   and respect `Retry-After`.
+- Local Literary editions require a pinned AI model with context and
+  batching enabled. Preview estimates a style guide and two passes over
+  each group of up to 20 paragraphs. After approval, process in spine
+  order, checkpointing the guide, drafts and reviews separately. Accept
+  a correction only when its paragraph number and quoted draft agree.
+  Keep final paragraphs by occurrence, separate from the page cache.
+  The approved identity fixes the mode across pauses.
 - `kept_translations` tracks one job per book. `edition_blocks` stores
   its answers under the active generation. Starting a job copies the
   page-cache hits included in the estimate into its checkpoints in the

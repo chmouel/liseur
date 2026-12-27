@@ -2264,6 +2264,7 @@
     <string name="whole_book_languages">%1$s → %2$s</string>
     <string name="whole_book_price_unknown">Цена неизвестна. Сервис ИИ может взимать плату за перевод.</string>
     <string name="whole_book_cost">Примерная стоимость: %1$s–%2$s. Итоговая сумма может отличаться.</string>
+    <string name="whole_book_literary_help">В литературном режиме модель составляет руководство по стилю и проверяет каждый отрывок на согласованность с другими главами. Дополнительные запросы могут увеличить стоимость.</string>
     <string name="whole_book_consent">Текст всей книги отправляется в %1$s. Перевод может возобновиться при следующем запуске Liseur. За повторные запросы может взиматься дополнительная плата.</string>
     <string name="whole_book_confirm">Перевести и сохранить</string>
     <string name="whole_book_running">Перевод в фоновом режиме</string>

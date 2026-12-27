@@ -182,13 +182,13 @@ internal class ServiceTranslate(
     }
 
     /** A whole-book run stays with the approved provider and language pair. */
-    suspend fun wholeBookIdentity(source: String?, target: String, bookUrl: String? = null): String {
+    suspend fun wholeBookIdentity(source: String?, target: String, bookUrl: String? = null, literary: Boolean = false): String {
         val snapshot = settings.settings.first()
         val service = wholeBookService(snapshot)
         if (!service.configured.first()) throw TranslationError.NotSetUp()
         val identity = pageIdentity(snapshot, service.id, service.model(snapshot), source, target,
             contextOf(service, snapshot), bookOf(service, snapshot))
-        return preferenceIdentity(identity, runPreferences(service, bookUrl, target))
+        return editionIdentity(preferenceIdentity(identity, runPreferences(service, bookUrl, target)), literary)
     }
 
     suspend fun wholeBookConfiguration(source: String?, target: String, bookUrl: String? = null): String {
@@ -212,13 +212,17 @@ internal class ServiceTranslate(
         return wholeBookService(snapshot).owner(snapshot)?.let { connections.generation(it).value }
     }
 
-    suspend fun openPinned(source: String?, target: String, expectedIdentity: String? = null, bookUrl: String? = null): SentenceTranslator {
+    suspend fun openPinned(
+        source: String?, target: String, expectedIdentity: String? = null, bookUrl: String? = null,
+        literary: Boolean = false,
+    ): PinnedTranslator {
         if (source != null && TranslationLanguages.same(source, target)) throw WholeBookSameLanguageException(target)
         val snapshot = settings.settings.first()
         val service = wholeBookService(snapshot)
         if (!service.configured.first()) throw TranslationError.NotSetUp()
         val preferences = runPreferences(service, bookUrl, target)
-        val identity = preferenceIdentity(pageIdentity(snapshot, service.id, service.model(snapshot), source, target, contextOf(service, snapshot), bookOf(service, snapshot)), preferences)
+        val base = pageIdentity(snapshot, service.id, service.model(snapshot), source, target, contextOf(service, snapshot), bookOf(service, snapshot))
+        val identity = editionIdentity(preferenceIdentity(base, preferences), literary)
         if (expectedIdentity != null && identity != expectedIdentity) throw TranslationError.SettingsChanged()
         val owner = service.owner(snapshot)
         val generation = owner?.let { connections.generation(it).value }
@@ -250,11 +254,15 @@ internal class ServiceTranslate(
         }
         try {
             guard()
+            if (literary && (run.editor == null || !run.batches || context == TranslationContextSize.OFF)) {
+                throw TranslationError.Unsupported()
+            }
         } catch (e: Exception) {
             run.close()
             throw e
         }
-        return object : SentenceTranslator {
+        return object : PinnedTranslator {
+            override val editor = run.editor.takeIf { run.batches && context != TranslationContextSize.OFF }
             override val source = source
             override val target = target
             override val destination = service.destination(snapshot)

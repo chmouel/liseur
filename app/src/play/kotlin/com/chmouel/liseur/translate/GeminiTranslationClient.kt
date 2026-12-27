@@ -71,7 +71,7 @@ class GeminiTranslationClient(
     }
 
     /** The raw generateContent reply to [system] and [user]. */
-    private suspend fun generate(
+    internal suspend fun generate(
         apiKey: String,
         model: String,
         system: String,
