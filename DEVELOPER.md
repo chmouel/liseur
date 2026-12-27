@@ -1858,7 +1858,10 @@ changing reader behavior.
   text in its resource, never itself or later; the window
   (`TranslationContext.window`) stops at the resource and falls back to
   the caller's previous sentence. Only `TranslationService.usesContext`
-  services take it; a server's Advanced context switch can turn it off.
+  services take it. A server's Advanced context switch can turn it off.
+  With context enabled, a batch-capable model translates short dialogue
+  alongside the preceding sentence. Only the reply is displayed, spoken
+  and cached. Invalid numbering falls back to single passages for the run.
 - Book details: `translation_book_context` template (`{title}`, `{author}`,
   `{language}`, `{chapter}`, `{percent}`; `TranslationBookContext`,
   `translate/BookFacts.kt`); unset is the current default, empty is off.

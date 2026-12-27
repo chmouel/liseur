@@ -50,14 +50,18 @@ internal object TranslationContext {
      * break where the element changes. A nearest sentence longer than the
      * whole budget goes as its end. Null when there is nothing to send.
      */
-    fun window(earlier: List<PageSentence>, size: TranslationContextSize): String? {
+    fun window(earlier: List<PageSentence>, size: TranslationContextSize, separateLast: Boolean = false): String? {
         if (size.sentences <= 0 || size.characters <= 0) return null
         var text = ""
         var next: PageSentence? = null
         for (sentence in earlier.takeLast(size.sentences).asReversed()) {
             val words = sentence.text.trim()
             if (words.isEmpty()) continue
-            val joined = if (next == null) words else words + separator(sentence, next) + text
+            val joined = when {
+                next == null -> words
+                separateLast && next === earlier.last() -> "$words\n$text"
+                else -> words + separator(sentence, next) + text
+            }
             if (joined.length > size.characters) {
                 if (next == null) text = tail(words, size.characters)
                 break

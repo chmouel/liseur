@@ -106,6 +106,41 @@ class ServerTranslationServiceTest {
     }
 
     @Test
+    fun `live dialogue translates the preceding line but shares only the reply with read aloud`(): Unit = runBlocking {
+        settings.setTranslationServerModel(url, "llama3")
+        val page = checkNotNull(feature.openPage("en", "fr", null))
+        val earlier = listOf("Holmes listened.", "I saw Mr. Smith pass.").map { PageSentence(it, "ch", "#a", null) }
+        val translations = SentenceTranslations(page, MemoryPageTranslationCache(), PrecedingText { _, _ -> earlier })
+        val reply = PageSentence("“Perfectly sound!”", "ch", "#b", null)
+        web.enqueue(completion("[1] J’ai vu passer M. Smith.\n[2] « Parfaitement juste ! »"))
+        val translated = translations.resolve(reply, null)
+        assertEquals("« Parfaitement juste ! »", translated.text)
+        assertEquals(translated, translations.resolve(reply, null))
+        val user = body().getJSONArray("messages").getJSONObject(1).getString("content")
+        assertTrue(user, "<context>\nHolmes listened.\n</context>" in user)
+        assertTrue(user, "[1] I saw Mr. Smith pass.\n[2] “Perfectly sound!”" in user)
+        assertEquals(1, web.requestCount)
+        translations.release()
+    }
+
+    @Test
+    fun `live dialogue falls back to single passages when the model ignores numbering`(): Unit = runBlocking {
+        settings.setTranslationServerModel(url, "llama3")
+        val page = checkNotNull(feature.openPage("en", "fr", null))
+        val id = page.answering()
+        web.enqueue(completion("Only one line."))
+        web.enqueue(completion("« Oui. »"))
+        web.enqueue(completion("« Non. »"))
+        assertEquals("« Oui. »", page.translate("“Yes.”", "Really?", id, null)?.text)
+        assertEquals("« Non. »", page.translate("“No.”", "Again?", id, null)?.text)
+        fun input() = body().getJSONArray("messages").getJSONObject(1).getString("content")
+        assertTrue("[2] “Yes.”" in input())
+        assertFalse("[2]" in input())
+        assertFalse("[2]" in input())
+        page.close()
+    }
+
+    @Test
     fun `literary preview needs a capable model and does not send any text`(): Unit = runBlocking {
         settings.setTranslationServerModel(url, "llama3")
         val standard = feature.wholeBookIdentity("en", "fr")

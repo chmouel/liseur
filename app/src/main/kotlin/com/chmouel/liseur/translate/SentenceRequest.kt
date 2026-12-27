@@ -44,7 +44,7 @@ internal class SentenceRequests(
         if (size.sentences <= 0) return null
         val earlier = preceding?.before(sentence, size.sentences)
             ?: listOfNotNull(fallback?.let { sentence.copy(text = it) })
-        return TranslationContext.window(earlier, size)
+        return TranslationContext.window(earlier, size, separateLast = translator !is PinnedTranslator && shortDialogue(sentence.text))
     }
 
     suspend fun prepare(sentence: PageSentence, fallback: String?, identity: String): SentenceRequest {

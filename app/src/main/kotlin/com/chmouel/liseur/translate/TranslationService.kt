@@ -204,6 +204,11 @@ internal interface TranslationRun {
     fun close() = Unit
 }
 
+internal fun shortDialogue(text: String) =
+    text.length <= 100 && text.trimStart().firstOrNull() in DIALOGUE && TranslationPrompt.batchable(text)
+
+private val DIALOGUE = setOf('“', '‘', '"', '«', '—', '–', '„', '「', '『')
+
 internal fun translationRequestCharacters(
     model: String?,
     source: String?,
