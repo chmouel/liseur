@@ -367,6 +367,27 @@ internal class ServiceTranslate(
             val book: String?,
         ) {
             var destination by mutableStateOf(destination)
+            private var pairDialogue = run.batches
+
+            suspend fun translate(sentence: String, context: String?, facts: BookFacts?): String {
+                val details = TranslationBookContext.render(book, facts)
+                // Translating the preceding line alongside a short reply can disambiguate it.
+                // Only the reply is shown, spoken or cached. Never read ahead.
+                if (pairDialogue && !context.isNullOrBlank() && shortDialogue(sentence)) {
+                    val previous = context.substringAfterLast('\n')
+                    if (previous.length in 2..180 && TranslationPrompt.batchable(previous)) {
+                        val earlier = context.dropLast(previous.length).trimEnd().ifEmpty { null }
+                        try {
+                            return run.translateBatch(listOf(previous, sentence), earlier, details).last()
+                        } catch (e: TranslationError.Malformed) {
+                            if (e is TranslationError.Protocol) throw e
+                            // Some servers cannot follow the numbering. Use single passages for this run.
+                            pairDialogue = false
+                        }
+                    }
+                }
+                return run.translate(sentence, context, details)
+            }
         }
 
         data class Wanted(val service: TranslationService, val identity: String, val settings: AppSettings, val preferences: BookTranslationPreferences)
@@ -433,7 +454,7 @@ internal class ServiceTranslate(
                 // Judged by the settings the run asks with: a change while it is out binds again, and the new one is only asked under the identity looked up.
                 val (current, text) = requests.run(::rebound, Bound::owner) {
                     moved = it.identity != identity
-                    if (moved) "" else it.run.translate(sentence, context, TranslationBookContext.render(it.book, book))
+                    if (moved) "" else it.translate(sentence, context, book)
                 }
                 return if (moved) null else Translated(text, current.identity)
             }

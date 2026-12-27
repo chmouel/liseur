@@ -75,6 +75,14 @@ internal class GeminiTranslationService(
     override fun open(source: String?, target: String, s: AppSettings, preferences: BookTranslationPreferences): TranslationRun = object : TranslationRun {
         override suspend fun translate(sentence: String, context: String?, book: String?) =
             ask(model(s), sentence, source, target, context, book, preferences)
+
+        override val batches = true
+
+        override suspend fun translateBatch(sentences: List<String>, context: String?, book: String?): List<String> {
+            val key = account.key() ?: throw TranslationError.NotSetUp()
+            return client.translateBatch(key, model(s), source, target, sentences, context, book,
+                instructions = preferences.instructions(sentences))
+        }
     }
 
     override suspend fun openPinned(source: String?, target: String, s: AppSettings, beforeRequest: suspend () -> Unit, preferences: BookTranslationPreferences): TranslationRun {

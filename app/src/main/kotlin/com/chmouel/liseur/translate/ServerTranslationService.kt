@@ -91,6 +91,11 @@ internal class ServerTranslationService(
 
     override fun open(source: String?, target: String, s: AppSettings, preferences: BookTranslationPreferences): TranslationRun = object : TranslationRun {
         override suspend fun translate(sentence: String, context: String?, book: String?) = ask(s, sentence, source, target, context, book, preferences = preferences)
+
+        override val batches = usesContext(s) && tuning(s).maxTokens == null
+
+        override suspend fun translateBatch(sentences: List<String>, context: String?, book: String?) =
+            ask(s, sentences, source, target, context, book, preferences)
     }
 
     override suspend fun openPinned(source: String?, target: String, s: AppSettings, beforeRequest: suspend () -> Unit, preferences: BookTranslationPreferences): TranslationRun {
@@ -113,7 +118,7 @@ internal class ServerTranslationService(
 
             override suspend fun translateBatch(sentences: List<String>, context: String?, book: String?): List<String> {
                 check(batches)
-                return ask(s, sentences, source, target, context, book, preferences = preferences, frozenKey = key, beforeRequest = beforeRequest, usage = diagnostics::response)
+                return ask(s, sentences, source, target, context, book, preferences = preferences, pinned = true, frozenKey = key, beforeRequest = beforeRequest, usage = diagnostics::response)
             }
 
             override val editor = LiteraryModel(preferences, tuning(s).instructions) { system, user ->
@@ -178,7 +183,7 @@ internal class ServerTranslationService(
         )
     }
 
-    /** A pinned batch: always the [frozenKey], never a transport retry. */
+    /** A pinned batch uses the frozen key, even when null, and disables transport retries. */
     private suspend fun ask(
         s: AppSettings,
         sentences: List<String>,
@@ -187,15 +192,16 @@ internal class ServerTranslationService(
         context: String?,
         book: String?,
         preferences: BookTranslationPreferences = BookTranslationPreferences(),
-        frozenKey: String?,
-        beforeRequest: suspend () -> Unit,
-        usage: (ChatUsage) -> Unit,
+        frozenKey: String? = null,
+        beforeRequest: suspend () -> Unit = {},
+        usage: ((ChatUsage) -> Unit)? = null,
+        pinned: Boolean = false,
     ): List<String> {
         beforeRequest()
         val call = call(s)
         return client.translateBatch(
             call.base,
-            frozenKey,
+            if (pinned) frozenKey else connections.key(ServerKeys.origin(call.base)),
             call.model,
             source,
             target,
@@ -207,7 +213,7 @@ internal class ServerTranslationService(
             keepAlive = call.tuning.keepAlive,
             book = book,
             beforeRequest = beforeRequest,
-            allowTransportRetry = false,
+            allowTransportRetry = !pinned,
             onTemperatureRefused = call::temperatureRefused,
             usage = usage,
         )
