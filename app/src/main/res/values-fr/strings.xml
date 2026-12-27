@@ -1709,6 +1709,7 @@
     <string name="services_delete_translation_unsure">La traduction utilise %1$s. Elle passera au traducteur de ce téléphone, s\'il en a un.</string>
     <string name="translation_setup_menu">Traduire</string>
     <string name="translation_setup_title">Traduire des livres</string>
+    <string name="translation_enable_and_choose">Activer et choisir la langue</string>
     <string name="translation_setup_turn_on">Activer la traduction</string>
     <string name="translation_setup_choose_service">Choisir un autre service</string>
     <string name="translation_settings_title">Traduction</string>
@@ -2533,7 +2534,7 @@
     <string name="spotify_playing">Lecture lancée sur votre appareil %1$s actif.</string>
     <string name="spotify_aligned">Positions alignées.</string>
     <string name="spotify_align_confirm">Associer %1$d %% de l’EPUB à %2$s, à %3$s dans %4$s ?</string>
-    <string name="edition_menu_detail">Langues du livre ou traduction à la page</string>
+    <string name="edition_menu_detail">À partir d’ici ou tout le livre</string>
     <string name="edition_languages">Langues du livre</string>
     <string name="edition_included">Incluses dans ce livre</string>
     <string name="edition_stop_audio">Arrêtez la lecture audio pour changer de langue.</string>

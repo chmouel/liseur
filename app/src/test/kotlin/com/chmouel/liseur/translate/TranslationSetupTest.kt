@@ -8,6 +8,16 @@ import org.junit.Test
 
 class TranslationSetupTest {
     @Test
+    fun `page setup offers both on-device translators without selecting a network service`() = runTest {
+        val services = listOf(ML_KIT_PROVIDER, "gemini", "server").map { it to flowOf(true) }
+        assertEquals(
+            listOf(DeviceTranslationService.ID, ML_KIT_PROVIDER),
+            pageSetupServices(listOf(DeviceTranslationService.ID to flowOf(true)) + services),
+        )
+        assertEquals(listOf(ML_KIT_PROVIDER), pageSetupServices(listOf(DeviceTranslationService.ID to flowOf(false)) + services))
+    }
+
+    @Test
     fun `setup picks the phone translator when available`() = runTest {
         val candidates = listOf(
             DeviceTranslationService.ID to flowOf(true),

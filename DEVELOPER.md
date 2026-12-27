@@ -1825,18 +1825,18 @@ changing reader behavior.
 - Model lists are sorted by name and show per-million token prices when
   the list has them. Together's model type keeps non-text models out;
   Together AI is offered at `https://api.together.ai/v1`.
-- "Translate the page from here" (selected-passage sheet) and "Translate
-  into <language>" (reader ⋮ menu) translate a reflowable book in place
-  from the first sentence on screen (`scrolledPlace` when scrolling, else
-  the page locator) in `TranslateFeature.pageLanguages`; the translation
-  bar keeps Stop. Tapping the bar opens `PageTranslationSheet` for the
-  run's languages, service and model; nothing is saved until Apply, which
-  saves them, waits for the book's words to come back, and starts the run
-  again from the first sentence on screen, remembering the per-book
-  languages. While setup or a language choice is needed the ⋮ item
-  reads "Translate" and opens Translation settings. On a translated page
-  it becomes "Stop translating" (`ReaderTranslateEntry`). The language
-  switcher in the same menu handles whole books independently.
+- "Translate from here" comes first in the reader’s Translate menu,
+  including for Sync books. Play offers available on-device services
+  inline before a service is chosen. Only a saved, ready language pair
+  starts immediately. Otherwise ask for any required source and the
+  target, then start after any approved ML Kit download. The picker saves
+  the target for future translations. Whole-book actions stay separate.
+- Page translation starts at the first sentence on screen (`scrolledPlace`
+  when scrolling, else the page locator) or at a selected passage.
+  "Stop translating" restores the original. Tapping the translation bar
+  opens `PageTranslationSheet` for the run’s languages, service and model.
+  Apply saves changes, waits for the original text to return and restarts
+  from the first sentence on screen, remembering the per-book languages.
 - `PageTranslation` walks with `PublicationUtteranceCursor`, keeps a
   bounded number ahead of the screen, restarts on a jump, skips walked
   sentences behind the screen, and asks one at a time through a

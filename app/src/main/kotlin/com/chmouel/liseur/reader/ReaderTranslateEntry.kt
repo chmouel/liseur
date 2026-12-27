@@ -7,7 +7,7 @@ internal sealed interface ReaderTranslateEntry {
     /** "Translate into ‹target›": nothing is left to choose. */
     data class Into(val languages: PageTranslationModes.Mode) : ReaderTranslateEntry
 
-    /** "Translate": opens Translation settings until a page translation can start. */
+    /** The reader still needs a service, a language or a download. */
     data object SetUp : ReaderTranslateEntry
 
     /** "Stop translating": restores the book's words and clears its saved translated mode. */

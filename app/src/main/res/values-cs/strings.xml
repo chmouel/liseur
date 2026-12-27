@@ -1884,6 +1884,7 @@
     <string name="services_delete_translation_unsure">Překlad používá %1$s. Pokud je v telefonu překladač, přepne se na něj.</string>
     <string name="translation_setup_menu">Přeložit</string>
     <string name="translation_setup_title">Překládat knihy</string>
+    <string name="translation_enable_and_choose">Zapnout a vybrat jazyk</string>
     <string name="translation_setup_turn_on">Zapnout překlad</string>
     <string name="translation_setup_choose_service">Vybrat jinou službu</string>
     <string name="translation_settings_title">Překlad</string>
@@ -2738,7 +2739,7 @@
     <string name="spotify_playing">Přehrávání bylo spuštěno na aktivním zařízení služby %1$s.</string>
     <string name="spotify_aligned">Pozice byly sladěny.</string>
     <string name="spotify_align_confirm">Propojit pozici %1$d %% v EPUBu s kapitolou %2$s v čase %3$s ve službě %4$s?</string>
-    <string name="edition_menu_detail">Jazyky knihy nebo tato stránka</string>
+    <string name="edition_menu_detail">Odtud nebo celou knihu</string>
     <string name="edition_languages">Jazyky knihy</string>
     <string name="edition_included">Dostupné v této knize</string>
     <string name="edition_stop_audio">Pro změnu jazyka zastavte přehrávání.</string>
