@@ -102,6 +102,26 @@ class TranslationLanguagesTest {
     }
 
     @Test
+    fun `an English book on an English phone suggests other device languages then installed models`() {
+        val pairs = mapOf(
+            "en" to PairState.Ready, "de" to PairState.Unsupported, "es" to PairState.NeedsDownload,
+            "fr" to PairState.NeedsDownload, "ja" to PairState.Ready, "pt" to PairState.NeedsDownload,
+        )
+        assertEquals(
+            listOf("pt", "ja", "fr", "es"),
+            TranslationLanguages.alternatives("en", listOf("en-US", "pt-BR", "en-GB"), pairs),
+        )
+        assertTrue(TranslationLanguages.alternatives("fr", listOf("en-US"), pairs).isEmpty())
+    }
+
+    @Test
+    fun `a fresh English device offers common supported alternatives even without installed models`() {
+        val pairs = listOf("af", "en", "es", "de", "fr").associateWith { PairState.NeedsDownload }
+        assertEquals(listOf("fr", "es", "de"), TranslationLanguages.alternatives("en-GB", listOf("en-US"), pairs))
+        assertEquals(listOf("fr", "es", "de"), TranslationLanguages.alternatives("en", listOf("en"), pairs.mapValues { PairState.Ready }))
+    }
+
+    @Test
     fun `pinned languages come first, the rest by name as the reader sorts them`() {
         val ordered = TranslationLanguages.ordered(listOf("fr", "de", "en", "es"), listOf("es", "it"), Locale.ENGLISH)
         assertEquals(listOf("es", "en", "fr", "de"), ordered)

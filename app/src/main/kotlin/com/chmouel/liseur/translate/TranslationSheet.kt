@@ -607,10 +607,14 @@ internal fun TargetPicker(
     val offered by produceState<Map<String, PairState>?>(null, service, source) {
         value = service?.targets(source) ?: TranslationLanguages.all().associateWith { PairState.Ready }
     }
+    val locales = LocalConfiguration.current.locales
+    val alternatives = remember(source, locales, offered) {
+        TranslationLanguages.alternatives(source, locales.toLanguageTags().split(','), offered.orEmpty())
+    }
     LanguagePicker(
         title = stringResource(R.string.translation_settings_target),
         languages = offered?.keys?.let { TranslationLanguages.targets(it, source) },
-        pinned = pinned,
+        pinned = pinned + alternatives,
         selected = selected,
         needsDownload = offered.orEmpty().filterValues { it == PairState.NeedsDownload }.keys,
         onPick = onPick,
