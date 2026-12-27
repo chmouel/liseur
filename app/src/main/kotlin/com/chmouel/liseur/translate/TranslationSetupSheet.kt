@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,10 +40,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.settings.ServerSettings
 import com.chmouel.liseur.ui.BusyIndicator
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
+import com.chmouel.liseur.ui.Segment
+import com.chmouel.liseur.ui.SegmentedChoiceRow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -55,6 +60,147 @@ import kotlinx.coroutines.launch
  */
 internal suspend fun setupDefault(candidates: List<Pair<String, Flow<Boolean>>>): String? =
     candidates.firstOrNull { (id, configured) -> id != ServerSettings.SERVER_PROVIDER && configured.first() }?.first
+
+internal suspend fun pageSetupServices(candidates: List<Pair<String, Flow<Boolean>>>): List<String> =
+    candidates.filter { (id, configured) ->
+        (id == DeviceTranslationService.ID || id == ML_KIT_PROVIDER) && configured.first()
+    }.map { it.first }
+
+@Composable
+internal fun PageTranslationSetup(
+    feature: ServiceTranslate,
+    enabled: Boolean,
+    onPick: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val services by produceState<List<TranslationService>>(emptyList(), feature) {
+        val ids = pageSetupServices(feature.services.map { it.id to it.configured })
+        value = feature.services.filter { it.id in ids }
+    }
+    var selected by remember { mutableStateOf<TranslationService?>(null) }
+    val service = selected ?: services.firstOrNull()
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.reader_menu_translate_detail), style = MaterialTheme.typography.titleMedium)
+        if (service == null) {
+            BusyIndicator(Modifier.size(24.dp))
+        } else {
+            if (services.size == 1) {
+                Text(stringResource(service.label), style = MaterialTheme.typography.labelLarge)
+            } else {
+                SegmentedChoiceRow(Modifier.fillMaxWidth()) {
+                    services.forEachIndexed { index, option ->
+                        Segment(index, services.size, option == service, onClick = { selected = option }, enabled = enabled) {
+                            Text(stringResource(option.label))
+                        }
+                    }
+                }
+            }
+            Text(
+                stringResource(service.consent ?: service.summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = {
+                    scope.launch {
+                        feature.choose(service)
+                        onPick()
+                    }
+                },
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.translation_enable_and_choose)) }
+        }
+        TextButton(onClick = onSettings, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.translation_choose_service))
+        }
+    }
+}
+
+@Composable
+internal fun PageLanguagePicker(
+    feature: ServiceTranslate,
+    declared: List<String>,
+    onBack: () -> Unit,
+    onSettings: () -> Unit,
+    onStart: (PageTranslationModes.Mode) -> Unit,
+) {
+    val service by feature.service.collectAsState(initial = null)
+    val current = service ?: return
+    val ui = LocalConfiguration.current.locales[0]
+    val stored by feature.target.collectAsState(initial = null)
+    var source by remember(current, declared) { mutableStateOf(TranslationLanguages.source(declared)) }
+    val from = source
+    if (from == null && !current.detectsLanguage) {
+        SourcePicker(current, null, TranslationLanguages.declared(declared), { source = it }, onBack)
+        return
+    }
+
+    var pairs by remember(current, from) { mutableStateOf<Map<String, PairState>?>(null) }
+    var download by remember(current, from) { mutableStateOf<String?>(null) }
+    var canDownload by remember(current) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        scope.launch {
+            current.refresh()
+            canDownload = current.hasDownloads()
+            pairs = current.targets(from) ?: TranslationLanguages.all().associateWith { PairState.Ready }
+        }
+    }
+    fun start(tag: String) {
+        scope.launch {
+            feature.setTarget(tag)
+            onStart(PageTranslationModes.Mode(from, tag))
+        }
+    }
+    val targets = pairs?.filterValues { it != PairState.Unsupported }
+    val missing = targets.orEmpty().filterValues { it == PairState.NeedsDownload }.keys
+    val ready = if (missing.isEmpty()) emptyList() else targets.orEmpty().keys - missing
+    LanguagePicker(
+        title = stringResource(R.string.translation_settings_target),
+        languages = targets?.let { TranslationLanguages.targets(it.keys, from) },
+        pinned = listOfNotNull(stored, TranslationLanguages.of(ui.toLanguageTag())) + ready,
+        selected = stored,
+        needsDownload = missing,
+        onPick = { tag ->
+            if (tag in missing) download = tag else start(tag)
+        },
+        onBack = onBack,
+        header = {
+            if (targets?.isEmpty() == true) {
+                TextButton(onClick = onSettings, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Text(stringResource(R.string.translation_choose_service))
+                }
+            } else {
+                Text(
+                    stringResource(current.pageAction),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
+    )
+    download?.let { tag ->
+        if (canDownload) {
+            current.Downloads(from, tag, onReady = { start(tag) }, onDismiss = { download = null })
+        } else {
+            AlertDialog(
+                onDismissRequest = { download = null },
+                text = {
+                    Text(
+                        stringResource(
+                            R.string.translation_not_downloaded_system,
+                            from?.let { TranslationLanguages.name(it, ui) }.orEmpty(),
+                            TranslationLanguages.name(tag, ui),
+                        ),
+                    )
+                },
+                confirmButton = { TextButton(onClick = { download = null }) { Text(stringResource(R.string.back)) } },
+            )
+        }
+    }
+}
 
 /**
  * Turning translation on from the library in one tap: the service this

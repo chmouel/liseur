@@ -76,6 +76,7 @@ private class MoreToolItem(
 @Composable
 internal fun ReaderMoreSheet(
     book: Book?,
+    bookLanguages: List<String>,
     scrollMode: Boolean,
     scrollModeEnabled: Boolean,
     onScrollModeChanged: (Boolean) -> Unit,
@@ -115,7 +116,7 @@ internal fun ReaderMoreSheet(
         }
     }
     if (editions?.open == true) {
-        EditionSheet(editions, translateEntry, ::translatePage, onDismiss)
+        EditionSheet(editions, translateEntry, ::translatePage, onDismiss, bookLanguages)
         return
     }
 

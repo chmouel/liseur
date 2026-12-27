@@ -1641,6 +1641,7 @@
     <string name="services_delete_translation_unsure">翻译正在使用 %1$s。删除后将改用本机翻译（如果本机支持）。</string>
     <string name="translation_setup_menu">翻译</string>
     <string name="translation_setup_title">翻译图书</string>
+    <string name="translation_enable_and_choose">启用并选择语言</string>
     <string name="translation_setup_turn_on">开启翻译</string>
     <string name="translation_setup_choose_service">选择其他服务</string>
     <string name="translation_settings_title">翻译</string>
@@ -2446,7 +2447,7 @@
     <string name="spotify_playing">已在当前的 %1$s 设备上开始播放。</string>
     <string name="spotify_aligned">已对齐进度。</string>
     <string name="spotify_align_confirm">将 EPUB 中的 %1$d%% 与 %4$s 中「%2$s」的 %3$s 对齐？</string>
-    <string name="edition_menu_detail">书籍语言或当前页翻译</string>
+    <string name="edition_menu_detail">从此处开始或翻译整本书</string>
     <string name="edition_languages">书籍语言</string>
     <string name="edition_included">本书包含的语言</string>
     <string name="edition_stop_audio">请先停止播放再切换语言。</string>

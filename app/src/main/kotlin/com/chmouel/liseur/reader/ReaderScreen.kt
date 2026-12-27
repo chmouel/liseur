@@ -7133,6 +7133,7 @@ private fun ReaderSheetHost(
     if (sheet == ReaderSheet.MORE) {
         ReaderMoreSheet(
             book = book,
+            bookLanguages = publicationMetadata.languages,
             scrollMode = scrollMode,
             scrollModeEnabled = readingCss.honoursAnything,
             onScrollModeChanged = onScrollModeChanged,

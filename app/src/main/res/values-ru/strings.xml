@@ -1847,6 +1847,7 @@
     <string name="services_delete_translation_unsure">Перевод использует %1$s. Он переключится на переводчик этого телефона, если он есть.</string>
     <string name="translation_setup_menu">Перевести</string>
     <string name="translation_setup_title">Перевод книг</string>
+    <string name="translation_enable_and_choose">Включить и выбрать язык</string>
     <string name="translation_setup_turn_on">Включить перевод</string>
     <string name="translation_setup_choose_service">Выбрать другую службу</string>
     <string name="translation_settings_title">Перевод</string>
@@ -2706,7 +2707,7 @@
     <string name="spotify_playing">Воспроизведение запущено на активном устройстве %1$s.</string>
     <string name="spotify_aligned">Позиции сопоставлены.</string>
     <string name="spotify_align_confirm">Связать позицию %1$d %% в EPUB с отметкой %3$s в разделе «%2$s» в %4$s?</string>
-    <string name="edition_menu_detail">Языки книги или эта страница</string>
+    <string name="edition_menu_detail">С этого места или всю книгу</string>
     <string name="edition_languages">Языки книги</string>
     <string name="edition_included">Включены в книгу</string>
     <string name="edition_stop_audio">Чтобы сменить язык, остановите воспроизведение.</string>

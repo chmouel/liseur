@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
@@ -76,6 +77,8 @@ import com.chmouel.liseur.data.remote.EditionStatus
 import com.chmouel.liseur.translate.BookTranslationPreferencesEditor
 import com.chmouel.liseur.translate.KeptTranslation
 import com.chmouel.liseur.translate.LanguagePicker
+import com.chmouel.liseur.translate.PageLanguagePicker
+import com.chmouel.liseur.translate.PageTranslationSetup
 import com.chmouel.liseur.translate.PairState
 import com.chmouel.liseur.translate.ServiceTranslate
 import com.chmouel.liseur.translate.TranslationError
@@ -213,6 +216,7 @@ internal fun EditionSheet(
     page: ReaderTranslateEntry? = null,
     onPage: (ReaderTranslateEntry) -> Unit = {},
     onDismiss: () -> Unit,
+    bookLanguages: List<String> = emptyList(),
     installedChoices: (@Composable (listening: Boolean, choose: (String) -> Unit) -> Unit)? = null,
 ) {
     val current = menu.edition ?: return
@@ -223,6 +227,7 @@ internal fun EditionSheet(
     val playback = context.container.readAloud.session
     val session by playback.collectAsStateWithLifecycle()
     val listening = session?.bookId == current.book.url
+    var pickingPage by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var target by remember { mutableStateOf<String?>(null) }
     var quality by remember { mutableStateOf("literary") }
@@ -246,6 +251,7 @@ internal fun EditionSheet(
     fun back() {
         if (busy) return
         when {
+            pickingPage -> pickingPage = false
             target != null -> target = null
             adding -> { adding = false; detected = false; from = null }
             else -> { menu.open = false; if (activity == null) onDismiss() }
@@ -304,6 +310,11 @@ internal fun EditionSheet(
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = contentWidthCap(windowWidth()))) {
             when {
                 installedChoices != null -> installedChoices(listening, ::choose)
+                pickingPage && feature != null -> PageLanguagePicker(
+                    feature, bookLanguages, onBack = ::back,
+                    onSettings = { onPage(ReaderTranslateEntry.SetUp) },
+                    onStart = { onPage(ReaderTranslateEntry.Into(it)) },
+                )
                 adding && local && feature != null -> {
                     LaunchedEffect(current, detected) {
                         if (!detected) {
@@ -358,7 +369,12 @@ internal fun EditionSheet(
                 )
                 else -> EditionChoices(
                     title = stringResource(if (activity == null) R.string.edition_language else R.string.reader_menu_translate),
-                    page = page, busy = busy, onPage = onPage,
+                    page = {
+                        if (page != null) {
+                            PageAction(page, feature, !busy, onPick = { pickingPage = true }, onPage = onPage)
+                            HorizontalDivider()
+                        }
+                    },
                 ) {
                     val selected = if (activity == null) current.chosen else activity.readingLanguage
                     BookLanguages(menu.tags, selected, listening, page == ReaderTranslateEntry.Stop, busy, ::choose)
@@ -409,9 +425,7 @@ internal fun EditionSheet(
 @Composable
 private fun EditionChoices(
     title: String,
-    page: ReaderTranslateEntry?,
-    busy: Boolean,
-    onPage: (ReaderTranslateEntry) -> Unit,
+    page: @Composable () -> Unit,
     languages: @Composable () -> Unit,
 ) {
     val eInk = LocalEInk.current
@@ -426,12 +440,9 @@ private fun EditionChoices(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Column {
+                page()
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     languages()
-                }
-                if (page != null) {
-                    HorizontalDivider()
-                    PageAction(page, !busy) { onPage(page) }
                 }
             }
         }
@@ -561,17 +572,37 @@ private fun EditionActions(
 }
 
 @Composable
-private fun PageAction(page: ReaderTranslateEntry, enabled: Boolean, onClick: () -> Unit) {
+private fun PageAction(
+    page: ReaderTranslateEntry,
+    feature: ServiceTranslate?,
+    enabled: Boolean,
+    onPick: () -> Unit,
+    onPage: (ReaderTranslateEntry) -> Unit,
+) {
     val stop = page == ReaderTranslateEntry.Stop
+    val ready = feature?.ready?.collectAsStateWithLifecycle()?.value == true
+    if (page == ReaderTranslateEntry.SetUp && feature != null && feature.offersSetup && !ready) {
+        val chosen by feature.chosen.collectAsStateWithLifecycle()
+        if (!chosen) {
+            PageTranslationSetup(feature, enabled, onPick, onSettings = { onPage(page) })
+            return
+        }
+    }
+    val choose = page == ReaderTranslateEntry.SetUp && ready
     val locale = LocalConfiguration.current.locales[0]
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(16.dp),
+        Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button) {
+            if (choose) onPick() else onPage(page)
+        }.padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(if (stop) Icons.Filled.Close else Icons.Outlined.Translate, null)
         Column(Modifier.weight(1f)) {
-            Text(stringResource(if (stop) R.string.translation_page_stop else R.string.reader_menu_translate_detail))
+            Text(
+                stringResource(if (stop) R.string.translation_page_stop else R.string.reader_menu_translate_detail),
+                style = MaterialTheme.typography.titleMedium,
+            )
             val detail = when (page) {
                 is ReaderTranslateEntry.Into -> {
                     val target = TranslationLanguages.name(page.languages.target, locale)
@@ -579,12 +610,18 @@ private fun PageAction(page: ReaderTranslateEntry, enabled: Boolean, onClick: ()
                         stringResource(R.string.whole_book_languages, TranslationLanguages.name(it, locale), target)
                     } ?: target
                 }
-                ReaderTranslateEntry.SetUp -> stringResource(R.string.translation_setup_turn_on)
+                ReaderTranslateEntry.SetUp -> stringResource(if (choose) R.string.translation_choose_language else R.string.translation_setup_turn_on)
                 ReaderTranslateEntry.Stop -> null
             }
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (!stop) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (page is ReaderTranslateEntry.Into && feature != null) {
+            IconButton(onClick = onPick, enabled = enabled) {
+                Icon(Icons.Outlined.Edit, stringResource(R.string.translation_choose_language))
+            }
+        } else if (!stop) {
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

@@ -432,7 +432,7 @@ internal class ServiceTranslate(
 
     override suspend fun pageLanguages(declared: List<String>, app: Locale): PageTranslationModes.Mode? {
         val s = settings.settings.first()
-        if (s.translationProvider == null) return null
+        if (s.translationProvider == null || s.translationTarget == null) return null
         val service = resolve(s)
         service.refresh()
         val source = TranslationLanguages.source(declared)
