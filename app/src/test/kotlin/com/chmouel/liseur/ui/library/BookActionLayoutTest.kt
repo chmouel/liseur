@@ -10,9 +10,7 @@ class BookActionLayoutTest {
     private fun allInitialActions(state: BookActionState): List<BookAction> {
         val layout = bookActionLayout(state)
         return listOfNotNull(layout.primaryAction) +
-            layout.sections.flatMap { section ->
-                section.actions + listOfNotNull(section.secondaryReadingAction)
-            }
+            layout.sections.flatMap { it.actions }
     }
 
     private fun allManageActions(state: BookActionState): List<BookAction> =
@@ -211,25 +209,9 @@ class BookActionLayoutTest {
     }
 
     @Test
-    fun `reading section shows one primary status action and keeps mark unread discoverable when in progress`() {
-        val unread =
-            bookActionLayout(BookActionState()).sections.first { it.id == BookActionSectionId.Reading }
-        assertEquals(listOf(BookAction.MarkRead, BookAction.Stats), unread.actions)
-        assertNull(unread.secondaryReadingAction)
-
-        val inProgress =
-            bookActionLayout(BookActionState(canMarkUnread = true))
-                .sections
-                .first { it.id == BookActionSectionId.Reading }
-        assertEquals(listOf(BookAction.MarkRead, BookAction.Stats), inProgress.actions)
-        assertEquals(BookAction.MarkUnread, inProgress.secondaryReadingAction)
-
-        val finished =
-            bookActionLayout(BookActionState(finished = true, canMarkUnread = true))
-                .sections
-                .first { it.id == BookActionSectionId.Reading }
-        assertEquals(listOf(BookAction.MarkUnread, BookAction.Stats), finished.actions)
-        assertNull(finished.secondaryReadingAction)
+    fun `reading section has one status picker followed by stats`() {
+        val reading = bookActionLayout(localOnly).sections.single { it.id == BookActionSectionId.Reading }
+        assertEquals(listOf(BookAction.MarkAs, BookAction.Stats), reading.actions)
     }
 
     @Test

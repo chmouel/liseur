@@ -707,8 +707,15 @@
     <string name="dictionary_translations_button_description">Překlady do jazyka %1$s: %2$s</string>
     <string name="dictionary_translations_empty">Wikislovník nemá překlady slova „%1$s“ do jazyka %2$s.</string>
     <string name="download_failed_open">Knihu „%1$s“ se nepodařilo stáhnout.</string>
-    <string name="mark_read">Označit jako přečtené</string>
-    <string name="mark_unread">Označit jako nepřečtené</string>
+    <string name="mark_as">Označit jako…</string>
+    <string name="status_started">Začít číst</string>
+    <string name="status_not_reading">Nečtu</string>
+    <string name="status_not_reading_hint">Odebrat z právě čtených knih a zachovat pozici</string>
+    <string name="status_unread_hint">Vrátit se na začátek knihy</string>
+    <string name="status_automatic_hint">Určit stav podle průběhu čtení</string>
+    <string name="status_restart_question">Obnovit průběh čtení od začátku?</string>
+    <string name="status_keep_progress">Zachovat pozici</string>
+    <string name="status_start_over">Začít znovu</string>
     <string name="book_finished">Přečteno</string>
     <string name="remove_copy_on_device">Odebrat místní kopii</string>
     <string name="delete_file">Smazat soubor</string>
@@ -2486,7 +2493,7 @@
     <string name="book_details_partial_md5">Částečný kontrolní součet MD5</string>
     <string name="book_details_finished_on">Dočteno %1$s</string>
     <string name="book_details_archived_on">Archivováno %1$s</string>
-    <string name="book_details_unread_with_place">Nepřečteno. Pozice čtení (%1$d%%) zůstala zachována.</string>
+    <string name="book_details_unread_with_place">Pozice čtení (%1$d%%) zůstala zachována.</string>
     <string name="book_details_annotations">Zvýraznění a poznámky</string>
     <string name="book_details_read">Číst</string>
     <string name="book_details_retry_download">Zkusit znovu stáhnout</string>

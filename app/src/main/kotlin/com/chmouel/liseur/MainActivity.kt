@@ -1075,7 +1075,7 @@ private fun LiseurApp(
                                 }
                             },
                             onChooseFormat = { format -> detailsBook?.let { model.chooseFormat(it, format) } },
-                            onSetReadingChoice = { choice -> detailsBook?.let { library.setReadingChoice(it, choice) } },
+                            onSetReadingChoice = { choice, reset -> detailsBook?.let { library.setReadingChoice(it, choice, reset) } },
                             onSetEvaluation = { field, value -> detailsBook?.let { model.setEvaluation(it, field, value) } },
                             seriesOptions = libraryState.seriesOptions,
                             canResetSharedSeries = libraryState.canResetSharedSeries,
@@ -1789,7 +1789,7 @@ private fun LibraryRoute(
         seriesSheetBook?.let { book ->
             BookActionsSheet(
                 book = book,
-                canMarkUnread = book.finished || book.url in state.canMarkUnreadBooks,
+                progress = state.readingProgress[book.url],
                 downloading = book.url in state.downloads,
                 canDownload = state.canDownload,
                 canDeleteFromServer = state.canDeleteFromServer,
@@ -1802,7 +1802,7 @@ private fun LibraryRoute(
                 onDownload = { viewModel.download(book); seriesSheetBook = null },
                 onCancelDownload = { viewModel.cancelDownload(book); seriesSheetBook = null },
                 onRemoveDownload = { seriesRemoveDownload = book; seriesSheetBook = null },
-                onSetFinished = { viewModel.setFinished(book, it); seriesSheetBook = null },
+                onSetReadingChoice = { choice, reset -> viewModel.setReadingChoice(book, choice, reset) },
                 onSetArchived = { viewModel.setArchived(book, it); seriesSheetBook = null },
                 onOpenStats = { onOpenBookStats(book); seriesSheetBook = null },
                 onOpenDetails = { onOpenBookDetails(book); seriesSheetBook = null },
@@ -2022,7 +2022,7 @@ private fun LibraryRoute(
         onDownload = viewModel::download,
         onCancelDownload = viewModel::cancelDownload,
         onRemoveDownload = viewModel::removeDownload,
-        onSetFinished = viewModel::setFinished,
+        onSetReadingChoice = viewModel::setReadingChoice,
         onSetArchived = viewModel::setArchived,
         onDeleteLocal = viewModel::deleteLocalBook,
         onRemoveFromLibrary = viewModel::removeFromLibrary,

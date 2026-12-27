@@ -49,7 +49,7 @@ class FinishedState(
 
     suspend fun setFinished(bookUrl: String, finished: Boolean, report: () -> Unit = beginFinish()) {
         val override = if (finished) FinishedOverride.FINISHED else FinishedOverride.UNREAD
-        inWriteOrder { writeStatus(bookUrl, override, null) }
+        inWriteOrder { writeStatus(bookUrl, override, resetPosition = !finished) }
         if (finished) {
             onFinished(bookUrl)
             runCatching { report() }
@@ -57,8 +57,13 @@ class FinishedState(
         onStatusChosen(bookUrl)
     }
 
-    suspend fun setReadingChoice(bookUrl: String, choice: ReadingStatusChoice, report: () -> Unit = beginFinish()) {
-        inWriteOrder { writeStatus(bookUrl, choice.override, null, keepUnreadReset = choice != ReadingStatusChoice.UNREAD) }
+    suspend fun setReadingChoice(
+        bookUrl: String,
+        choice: ReadingStatusChoice,
+        report: () -> Unit = beginFinish(),
+        resetPosition: Boolean = choice == ReadingStatusChoice.UNREAD,
+    ) {
+        inWriteOrder { writeStatus(bookUrl, choice.override, resetPosition, keepUnreadReset = !resetPosition) }
         if (choice == ReadingStatusChoice.FINISHED) {
             onFinished(bookUrl)
             runCatching { report() }
@@ -80,7 +85,7 @@ class FinishedState(
                 override == FinishedOverride.PAUSED || override == FinishedOverride.DID_NOT_FINISH ||
                 hasPendingStatus(bookUrl)
             ) return@inTransaction
-            writeStatus(bookUrl, FinishedOverride.FINISHED, null)
+            writeStatus(bookUrl, FinishedOverride.FINISHED, resetPosition = false)
             written = true
         }
         if (written) {
@@ -145,20 +150,21 @@ class FinishedState(
     private suspend fun writeStatus(
         bookUrl: String,
         override: FinishedOverride,
-        requestedStatus: ReadingStatus?,
+        resetPosition: Boolean,
         keepUnreadReset: Boolean = false,
     ) {
         val at = now()
         inTransaction {
             val row = progressDao.get(bookUrl)
-            val progression = if (override == FinishedOverride.UNREAD) 0.0 else row?.totalProgression
-            val status = requestedStatus ?: readingStatusFor(progression, override, row?.partialCoverage == true)
+            val progression = if (resetPosition) 0.0 else row?.totalProgression
+            val status = readingStatusFor(progression, override, row?.partialCoverage == true)
             progressDao.setFinishedOverride(
                 bookUrl = bookUrl,
                 override = override.ordinal,
                 status = status.wireName,
                 progression = progression,
                 now = at,
+                resetPosition = resetPosition,
                 keepUnreadReset = keepUnreadReset,
             )
             applyFlag(bookUrl, status == ReadingStatus.FINISHED, at)

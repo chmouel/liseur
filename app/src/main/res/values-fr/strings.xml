@@ -645,8 +645,15 @@
     <string name="dictionary_translations_button_description">Traductions en %1$s : %2$s</string>
     <string name="dictionary_translations_empty">Wiktionary n\'a pas de traductions de « %1$s » en %2$s.</string>
     <string name="download_failed_open">Impossible de télécharger « %1$s ».</string>
-    <string name="mark_read">Marquer comme lu</string>
-    <string name="mark_unread">Marquer comme non lu</string>
+    <string name="mark_as">Marquer comme…</string>
+    <string name="status_started">Commencé</string>
+    <string name="status_not_reading">Pas en cours</string>
+    <string name="status_not_reading_hint">Retirer des lectures en cours sans perdre votre page</string>
+    <string name="status_unread_hint">Remettre la progression à zéro</string>
+    <string name="status_automatic_hint">Déduire le statut de la progression</string>
+    <string name="status_restart_question">Réinitialiser la progression ?</string>
+    <string name="status_keep_progress">Garder ma progression</string>
+    <string name="status_start_over">Recommencer</string>
     <string name="book_finished">Lu</string>
     <string name="remove_copy_on_device">Retirer la copie sur cet appareil</string>
     <string name="delete_file">Supprimer le fichier</string>
@@ -2294,7 +2301,7 @@
     <string name="book_details_partial_md5">MD5 partiel</string>
     <string name="book_details_finished_on">Terminé le %1$s</string>
     <string name="book_details_archived_on">Archivé le %1$s</string>
-    <string name="book_details_unread_with_place">Non lu. Votre place (%1$d%%) est conservée.</string>
+    <string name="book_details_unread_with_place">Votre place (%1$d%%) est conservée.</string>
     <string name="book_details_annotations">Surlignages et notes</string>
     <string name="book_details_read">Lire</string>
     <string name="book_details_retry_download">Réessayer le téléchargement</string>

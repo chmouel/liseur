@@ -863,6 +863,18 @@ class BookOrbitCfiRepositoryTest {
     }
 
     @Test
+    fun `starting over does not reopen at the previous BookOrbit position`(): Unit = runBlocking {
+        val context = repository.capture(binding.bookUrl)
+        saveApproximate(context, 10, progression = 0.42)
+        com.chmouel.liseur.data.library.FinishedState(db.bookDao(), db.readingProgressDao())
+            .setReadingChoice(binding.bookUrl, com.chmouel.liseur.domain.ReadingStatusChoice.READING, resetPosition = true)
+
+        assertNull(agreement().approximateOffer(context, progress(percentageOnly(67.624))))
+        server.enqueue(MockResponse(body = saved("epubcfi(/6/4!/4/2:3)")))
+        assertNull(agreement().previewConflict(context))
+    }
+
+    @Test
     fun `a book marked unread does not reopen at the remote percentage`(): Unit = runBlocking {
         val context = repository.capture(binding.bookUrl)
         saveApproximate(context, 10, progression = 0.42)

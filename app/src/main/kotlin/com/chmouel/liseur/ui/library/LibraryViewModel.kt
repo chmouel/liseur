@@ -412,7 +412,7 @@ data class LibraryUiState(
      * and the whole grouping is in hand here.
      */
     val shownSeries: Set<String> = emptySet(),
-    val canMarkUnreadBooks: Set<String> = emptySet(),
+    val readingProgress: Map<String, BookProgression> = emptyMap(),
     /** The library style and its options. */
     val layout: LibraryLayout = LibraryLayout(),
     /** How far into each in-progress book the reader is, by URL. */
@@ -433,13 +433,6 @@ data class LibraryUiState(
     /** How long [LibraryStyle.LIST] draws each book's progress track, by URL; empty elsewhere. */
     val trackLengths: Map<String, Float> = emptyMap(),
 )
-
-fun canMarkBookUnread(
-    book: Book,
-    progression: Double?,
-    override: FinishedOverride = FinishedOverride.NONE,
-): Boolean = override == FinishedOverride.WANT_TO_READ ||
-    shelfStateFor(book, progression, override) != LibraryFilterOption.UNREAD
 
 internal fun matchingSeries(
     series: List<SeriesShelf>,
@@ -1046,20 +1039,11 @@ class LibraryViewModel(
                     .mapNotNull { row -> row.totalProgression?.let { row.bookUrl to it } }
                     .toMap()
             val overrides = progressionList.associate { row -> row.bookUrl to row.override }
-            val canMarkUnreadBooks =
-                books
-                    .mapNotNullTo(mutableSetOf()) { book ->
-                        book.url.takeIf {
-                            !book.finished &&
-                                canMarkBookUnread(
-                                    book = book,
-                                    progression = progressions[book.url],
-                                    override = overrides[book.url] ?: FinishedOverride.NONE,
-                                )
-                        }
-                    }
-            val inProgressBooks = canMarkUnreadBooks.filterTo(mutableSetOf()) { url ->
-                overrides[url] != FinishedOverride.WANT_TO_READ
+            val inProgressBooks = books.mapNotNullTo(mutableSetOf()) { book ->
+                val override = overrides[book.url] ?: FinishedOverride.NONE
+                book.url.takeIf {
+                    shelfStateFor(book, progressions[it], override) == LibraryFilterOption.IN_PROGRESS
+                }
             }
 
             @Suppress("UNCHECKED_CAST")
@@ -1302,7 +1286,7 @@ class LibraryViewModel(
                 seriesView = seriesView,
                 seriesOptions = allShelves.map { shelf -> shelf.asPickOption(readAt) },
                 shownSeries = shownSeries,
-                canMarkUnreadBooks = canMarkUnreadBooks,
+                readingProgress = progressionList.associateBy { it.bookUrl },
                 layout = layout,
                 progressions = progressions.filterKeys { it in inProgressBooks },
                 styleShelves =
@@ -1741,21 +1725,14 @@ class LibraryViewModel(
         }
     }
 
-    fun setFinished(
-        book: Book,
-        finished: Boolean,
-    ) {
+    fun setReadingChoice(book: Book, choice: ReadingStatusChoice, resetPosition: Boolean) {
         val report = finishedState.finishReporter()
         viewModelScope.launch {
-            finishedState.setFinished(book.url, finished, report)
-            positionSync.request(SyncScope.Book(book.url, BookSyncMode.AUTOMATIC), System.currentTimeMillis())
-        }
-    }
-
-    fun setReadingChoice(book: Book, choice: ReadingStatusChoice) {
-        val report = finishedState.finishReporter()
-        viewModelScope.launch {
-            finishedState.setReadingChoice(book.url, choice, report)
+            if (choice == ReadingStatusChoice.FINISHED) {
+                finishedState.setFinished(book.url, true, report)
+            } else {
+                finishedState.setReadingChoice(book.url, choice, report, resetPosition)
+            }
             positionSync.request(SyncScope.Book(book.url, BookSyncMode.AUTOMATIC), System.currentTimeMillis())
         }
     }

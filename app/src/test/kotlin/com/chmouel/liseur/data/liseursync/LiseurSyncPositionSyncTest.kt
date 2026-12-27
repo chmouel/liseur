@@ -23,6 +23,7 @@ import com.chmouel.liseur.data.library.FinishedState
 import com.chmouel.liseur.domain.FinishedOverride
 import com.chmouel.liseur.domain.NarrativeCoverage
 import com.chmouel.liseur.domain.ReadingStatus
+import com.chmouel.liseur.domain.ReadingStatusChoice
 import com.chmouel.liseur.domain.searchLibrary
 import com.chmouel.liseur.data.remote.PreviewOutcome
 import com.chmouel.liseur.data.remote.ResumeConfidence
@@ -348,6 +349,34 @@ class LiseurSyncPositionSyncTest {
     // and a partial recording at 0.998 is not over. It travels beside the
     // position, is owed and acknowledged on its own, and is never landed
     // as a move.
+
+    @Test
+    fun `starting over syncs a reset and a single reading choice`() = runTest {
+        connect()
+        db.bookDao().upsert(local())
+        alias()
+        val progress = db.readingProgressDao()
+        progress.recordLocal(LOCAL, LOCATOR, 0.4, null, "Reading", NOW)
+        val state = FinishedState(db.bookDao(), progress)
+        state.setFinished(LOCAL, true)
+        val before = progress.get(LOCAL)!!
+        state.setReadingChoice(LOCAL, ReadingStatusChoice.READING, resetPosition = true)
+        val reset = progress.get(LOCAL)!!
+        assertEquals(before.statusRevision + 1, reset.statusRevision)
+        assertEquals(before.positionRevision + 1, reset.positionRevision)
+        assertEquals(ReadingProgress.EMPTY_LOCATOR, reset.locatorJson)
+        assertEquals(0.0, reset.totalProgression!!, 0.0)
+        assertTrue(reset.hasPendingUnreadReset())
+        assertNull(db.bookDao().getByUrl(LOCAL)!!.finishedAt)
+
+        val sent = mutableListOf<JSONObject>()
+        server.dispatcher = opsAndChanges(ops = { sent += it })
+        assertEquals(SyncOutcome.Success, sync().syncBook(LOCAL))
+        val status = sent.single { it.optString("kind") == "status" }
+        assertEquals("reading", status.getString("reading_status"))
+        assertEquals(0.0, status.getDouble("progression"), 0.0)
+        assertFalse(reset.hasPendingUnreadReset(db.syncPeerStateDao().get(LOCAL, peer())!!.ackedRevision))
+    }
 
     @Test
     fun `a book marked read away from its end is sent as a status act`() = runTest {

@@ -109,7 +109,7 @@ class BookOrbitPositionAgreementRepository(
             if (!row.canChoose() ||
                 !local.hasSavedPlace ||
                 local.locatorJson == ReadingProgress.EMPTY_LOCATOR &&
-                    local.override == FinishedOverride.UNREAD && local.totalProgression == 0.0 ||
+                    local.atResetPosition ||
                 local.ownerAccount != null && local.ownerAccount != context.request.accountKey ||
                 (verified == null && (!remote.isSaved || remote.cfi == null)) ||
                 (row.outgoingBytes == null &&
@@ -185,6 +185,10 @@ class BookOrbitPositionAgreementRepository(
             }
         } ?: throw BookOrbitPositionUnresolved()
     }
+
+    // Starting over resets the position while leaving the book marked Reading.
+    private val ReadingProgress.atResetPosition: Boolean
+        get() = totalProgression == 0.0 && (override == FinishedOverride.UNREAD || unreadResetRevision != null)
 
     private fun BookOrbitPositionAgreement.matchesCandidate(remote: BookOrbitFileProgress): Boolean =
         candidateSaved == remote.isSaved && candidateCfi == remote.cfi &&
@@ -268,7 +272,7 @@ class BookOrbitPositionAgreementRepository(
             val local = database.readingProgressDao().get(context.bookUrl)
             if (local?.ownerAccount != null && local.ownerAccount != context.request.accountKey)
                 return@withTransaction null
-            if (local?.override == FinishedOverride.UNREAD && local.totalProgression == 0.0)
+            if (local?.atResetPosition == true)
                 return@withTransaction null
             val noPlace = local == null || !local.hasSavedPlace
             val eligible = if (local == null || noPlace) {

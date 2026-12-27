@@ -40,7 +40,6 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -54,8 +53,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -124,7 +122,9 @@ import com.chmouel.liseur.domain.ContributorRoles
 import com.chmouel.liseur.domain.Identifier
 import com.chmouel.liseur.domain.LibraryFilterOption
 import com.chmouel.liseur.domain.MetadataSnapshot
+import com.chmouel.liseur.domain.FinishedOverride
 import com.chmouel.liseur.domain.ReadingStatusChoice
+import com.chmouel.liseur.ui.LiseurModalBottomSheet
 import com.chmouel.liseur.domain.SeriesPickOption
 import com.chmouel.liseur.domain.displayAuthor
 import com.chmouel.liseur.domain.displayTitle
@@ -175,7 +175,7 @@ fun BookDetailsScreen(
     onDownload: () -> Unit,
     onOpenStats: () -> Unit,
     onChooseFormat: (DownloadFormat) -> Unit = {},
-    onSetReadingChoice: (ReadingStatusChoice) -> Unit = {},
+    onSetReadingChoice: (ReadingStatusChoice, Boolean) -> Unit = { _, _ -> },
     onSetEvaluation: (String, String?) -> Unit = { _, _ -> },
     seriesOptions: List<SeriesPickOption> = emptyList(),
     canResetSharedSeries: Boolean = false,
@@ -652,6 +652,7 @@ private fun ListenButton(details: BookDetails, recordings: List<Recording>, modi
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BookActions(
     details: BookDetails,
@@ -662,7 +663,7 @@ private fun BookActions(
     onDownload: () -> Unit,
     onOpenStats: () -> Unit,
     onChooseFormat: (DownloadFormat) -> Unit,
-    onSetReadingChoice: (ReadingStatusChoice) -> Unit,
+    onSetReadingChoice: (ReadingStatusChoice, Boolean) -> Unit,
 ) {
     val book = details.book
     val primaryModifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
@@ -768,7 +769,26 @@ private fun BookActions(
                 onChoose = onChooseFormat,
             )
         }
-        var choosingStatus by remember { mutableStateOf(false) }
+        var choosingStatus by remember(book.url) { mutableStateOf(false) }
+        if (choosingStatus) {
+            LiseurModalBottomSheet(
+                onDismissRequest = { choosingStatus = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            ) {
+                ReadingStatusContent(
+                    book = book,
+                    progression = details.progression,
+                    override = details.override,
+                    onBack = { choosingStatus = false },
+                    onChoose = { choice, reset ->
+                        choosingStatus = false
+                        onSetReadingChoice(choice, reset)
+                    },
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
+                )
+            }
+        }
         val secondaryPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
         Row(
             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -790,20 +810,6 @@ private fun BookActions(
                     )
                     Spacer(Modifier.width(2.dp))
                     Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.size(16.dp))
-                }
-                DropdownMenu(expanded = choosingStatus, onDismissRequest = { choosingStatus = false }) {
-                    ReadingStatusChoice.entries.forEach { choice ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(choice.override.statusLabel())) },
-                            trailingIcon =
-                                if (choice.override == details.override) {
-                                    { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                                } else {
-                                    null
-                                },
-                            onClick = { choosingStatus = false; onSetReadingChoice(choice) },
-                        )
-                    }
                 }
             }
             OutlinedButton(
@@ -838,14 +844,17 @@ internal fun com.chmouel.liseur.domain.FinishedOverride.statusLabel(): Int = whe
  * the book's actual shelf state while keeping Automatic selectable in the menu.
  */
 internal fun effectiveStatusLabel(details: BookDetails): Int =
-    when (details.override) {
-        com.chmouel.liseur.domain.FinishedOverride.NONE ->
-            when (shelfStateFor(details.book, details.progression, details.override)) {
-                LibraryFilterOption.IN_PROGRESS -> R.string.reading_status_reading
-                LibraryFilterOption.FINISHED -> R.string.state_finished
-                else -> R.string.home_tile_to_read
-            }
-        else -> details.override.statusLabel()
+    effectiveStatusLabel(details.book, details.progression, details.override)
+
+internal fun effectiveStatusLabel(book: Book, progression: Double?, override: FinishedOverride): Int =
+    when {
+        override == FinishedOverride.UNREAD && (progression ?: 0.0) > 0.0 -> R.string.status_not_reading
+        override != FinishedOverride.NONE -> override.statusLabel()
+        else -> when (shelfStateFor(book, progression, override)) {
+            LibraryFilterOption.IN_PROGRESS -> R.string.reading_status_reading
+            LibraryFilterOption.FINISHED -> R.string.state_finished
+            else -> R.string.home_tile_to_read
+        }
     }
 
 @Composable
