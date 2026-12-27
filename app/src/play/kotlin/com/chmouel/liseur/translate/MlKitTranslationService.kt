@@ -146,7 +146,7 @@ internal class MlKitTranslationService(
         val (from, to) = ready(source, target)
         val translator = engine.open(from, to)
         try {
-            return within { translator.translate(passage) }
+            return within { translator.translate(mlKitInput(passage)) }
         } finally {
             translator.close()
         }
@@ -164,7 +164,7 @@ internal class MlKitTranslationService(
                 // Asked at each sentence, so a language deleted mid-run stops it.
                 val (from, to) = ready(source, target)
                 val translator = held ?: engine.open(from, to).also { held = it }
-                within { translator.translate(sentence) }
+                within { translator.translate(mlKitInput(sentence)) }
             } catch (e: TranslationError) {
                 // A failing translator, or one whose language went away, is not
                 // trusted with the next sentence.

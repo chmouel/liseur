@@ -1774,7 +1774,12 @@ changing reader behavior.
   `META-INF/liseur-credits/google-<language>.txt` entry. The reader
   checks the selected rendition in the open EPUB, so attribution
   survives provider changes, additional languages and file transfers.
-  Cache identity is the service id, no model.
+  Cache identity is the service id, no model. ML Kit receives spaced
+  em dashes and the cache keys use that same text. Page and read-aloud
+  positions still use the original text. For an EPUB paragraph with a
+  single emphasis or abbreviation, the local job translates the paragraph
+  together when it can restore the inline style at a unique match.
+  Otherwise it translates the text nodes separately.
   `app/proguard-rules-play.pro` keeps Firebase `ComponentRegistrar`
   no-arg constructors, or release crashes on first use. Smoke-test ML
   Kit on a release build after upgrading it.

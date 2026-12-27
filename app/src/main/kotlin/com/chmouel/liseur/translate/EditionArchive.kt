@@ -67,6 +67,10 @@ internal fun editionLanguage(file: File): String? = ZipFile(file).use { zip ->
     TranslationLanguages.source(zip.document(root).named("language").map { it.text() })
 }
 
+// XML 1.0 excludes the unit separator. It stays in the checkpoint, never in the model input or EPUB.
+internal const val INLINE_SEPARATOR = '\u001F'
+private val inlineStyles = setOf("abbr", "b", "em", "i", "strong")
+
 internal const val ML_KIT_PROVIDER = "mlkit"
 
 internal fun googleCreditPath(language: String) = "META-INF/liseur-credits/google-$language.txt"
@@ -77,7 +81,7 @@ internal class EditionArchive(
     private val source: String,
     private val target: String,
     private val markers: Boolean,
-    private val googleCredit: Boolean = false,
+    private val mlKit: Boolean = false,
 ) {
     private val control = zip.document(CONTROL)
     private val roots = control.named("rootfile")
@@ -204,6 +208,7 @@ internal class EditionArchive(
             val ancestors = generateSequence(node.parent()) { it.parent() }.toList()
             if (ancestors.any { it.normalName().substringAfter(':') in setOf("script","style","code","metadata","svg","math","pre") ||
                     it.attr("translate") == "no" }) continue
+            if (mlKit) supported(INLINE_SEPARATOR !in value)
             val block = ancestors.firstOrNull { it.normalName() in blocks } ?: ancestors.first()
             var start = 0
             while (start < value.length) {
@@ -214,7 +219,7 @@ internal class EditionArchive(
                     if (space > start + 1000) end = space + 1
                 }
                 val piece = value.substring(start, end)
-                if (!markers || block !== last || length + piece.length + 8 > TranslationPrompt.MAX_CHARACTERS ||
+                if (mlKit || !markers || block !== last || length + piece.length + 8 > TranslationPrompt.MAX_CHARACTERS ||
                     start > 0 || inlineMarker.containsMatchIn(piece)) {
                     groups.add(mutableListOf())
                     length = 0
@@ -225,13 +230,40 @@ internal class EditionArchive(
                 start = end
             }
         }
-        return groups
+        if (!mlKit) return groups
+        val joined = mutableListOf<List<Run>>()
+        var i = 0
+        while (i < groups.size) {
+            val first = groups[i].single()
+            val middle = groups.getOrNull(i + 1)?.single()
+            val lastRun = groups.getOrNull(i + 2)?.single()
+            if (middle != null && lastRun != null && canJoin(first, middle, lastRun)) {
+                joined.add(listOf(first, middle, lastRun))
+                i += 3
+            } else {
+                joined.add(groups[i++])
+            }
+        }
+        return joined
+    }
+
+    // Only a single, space-delimited inline element in otherwise uninterrupted prose.
+    private fun canJoin(first: Run, middle: Run, last: Run): Boolean {
+        val parent = first.node.parent() ?: return false
+        if (parent.normalName() !in blocks || parent.childNodeSize() != 3 ||
+            parent.childNode(0) !== first.node || parent.childNode(2) !== last.node) return false
+        val style = parent.childNode(1) as? Element ?: return false
+        if (style.normalName() !in inlineStyles || style.childNodeSize() != 1 || style.childNode(0) !== middle.node) return false
+        if (!first.node.wholeText.last().isWhitespace() || !last.node.wholeText.first().isWhitespace()) return false
+        return first.node.wholeText.length + middle.node.wholeText.length + last.node.wholeText.length <= TranslationPrompt.MAX_CHARACTERS
     }
 
     private fun sentence(path: String, group: List<Run>): PageSentence {
         val text = buildString {
             group.forEachIndexed { index, run ->
-                if (index > 0) append("⟦$index⟧")
+                if (index > 0) {
+                    if (mlKit) append(INLINE_SEPARATOR) else append("⟦$index⟧")
+                }
                 append(run.text)
             }
         }
@@ -316,7 +348,7 @@ internal class EditionArchive(
             out.write(mime)
             out.closeEntry()
             put(CONTROL, container)
-            if (googleCredit) {
+            if (mlKit) {
                 out.putNextEntry(ZipEntry(googleCreditPath(target)))
                 out.write("Translated by Google".toByteArray())
                 out.closeEntry()
@@ -342,7 +374,11 @@ internal class EditionArchive(
                 if (path != opf) for (group in runs(doc)) {
                     val request = sentence(path, group)
                     val result = answer(request)
-                    val parts = if (group.size == 1) listOf(result) else inlineMarker.split(result)
+                    val parts = when {
+                        group.size == 1 -> listOf(result)
+                        mlKit -> result.split(INLINE_SEPARATOR)
+                        else -> inlineMarker.split(result)
+                    }
                     check(parts.size == group.size && parts.none { it.isBlank() })
                     group.forEachIndexed { i, run -> translated.getOrPut(run.node) { mutableListOf() }.add(parts[i].trim()) }
                 }

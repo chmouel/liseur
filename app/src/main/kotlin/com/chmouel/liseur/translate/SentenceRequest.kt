@@ -3,6 +3,21 @@ package com.chmouel.liseur.translate
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 
+// EPUBs often bind an em dash to the neighbouring words with invisible joiners.
+// ML Kit can leave the word after the dash untranslated when the two touch.
+private val tightDash = Regex("[\uFEFF\u2060]?(—+)[\uFEFF\u2060]?")
+
+internal fun mlKitInput(text: String): String {
+    if ('—' !in text) return text
+    return tightDash.replace(text) { dash ->
+        val left = text.getOrNull(dash.range.first - 1)
+        val right = text.getOrNull(dash.range.last + 1)
+        val before = if (left != null && !left.isWhitespace()) " " else ""
+        val after = if (right != null && !right.isWhitespace()) " " else ""
+        before + dash.groupValues[1] + after
+    }
+}
+
 internal data class SentenceRequest(
     val sentence: PageSentence,
     val identity: String,
@@ -10,7 +25,11 @@ internal data class SentenceRequest(
     val facts: BookFacts?,
     val book: String?,
 ) {
-    val key: String = (listOf(identity, context.orEmpty(), sentence.text) +
+    private val input = if ('—' in sentence.text && pageIdentityService(identity) == ML_KIT_PROVIDER) {
+        mlKitInput(sentence.text)
+    } else sentence.text
+
+    val key: String = (listOf(identity, context.orEmpty(), input) +
         listOfNotNull(book?.let { "book=${TranslationBookContext.identity(it)}" }))
         .joinToString("\u0000")
 }

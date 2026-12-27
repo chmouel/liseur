@@ -54,13 +54,13 @@ class EditionArchiveTest {
         ZipFile(original).use { assertTrue(it.text("Book/content.opf").contains("version=\"2.0\"")) }
     }
 
-    private fun withPackage(change: (String) -> String): File {
+    private fun withEntry(path: String = "Book/content.opf", change: (String) -> String): File {
         val original = folder.newFile()
         ZipFile(fixture("source")).use { zip ->
             ZipOutputStream(original.outputStream()).use { out ->
                 for (entry in zip.entries()) {
                     out.putNextEntry(ZipEntry(entry.name))
-                    if (entry.name == "Book/content.opf") {
+                    if (entry.name == path) {
                         val content = change(zip.text(entry.name))
                         out.write(content.toByteArray())
                     } else zip.getInputStream(entry).use { it.copyTo(out) }
@@ -71,8 +71,39 @@ class EditionArchiveTest {
         return original
     }
 
+    @Test fun mlKitJoinsOnlyUninterruptedProseAndRestoresTheInlineElement() = runBlocking {
+        val original = withEntry("Book/ch.xhtml") {
+            it.replace("Hello", """She met <em id="name">Mary</em> here.""")
+                .replace("Again", """See <a href="#name">Mary</a> here.</p>
+                    <p>Left <em translate="no">Mary</em> right.</p>
+                    <p>Over <br/><b>here</b> now.</p>
+                    <p>Un<i>broken</i>word.""")
+        }
+        val output = folder.newFile()
+        ZipFile(original).use { zip ->
+            val archive = EditionArchive(zip, "en", "fr", markers = false, mlKit = true)
+            val units = archive.sentences()
+            val preview = mutableListOf<PageSentence>()
+            while (true) preview += units.next() ?: break
+            val joined = "She met\u001FMary\u001Fhere."
+            assertEquals(listOf(joined), preview.map { it.text }.filter { INLINE_SEPARATOR in it })
+            archive.write(output) {
+                assertEquals(preview.removeAt(0), it)
+                if (it.text == joined) "Elle a rencontré\u001FMary\u001Fici." else it.text.uppercase()
+            }
+            assertTrue(preview.isEmpty())
+        }
+        ZipFile(output).use { zip ->
+            assertTrue(zip.text("Book/ch.xhtml").contains("""She met <em id="name">Mary</em> here."""))
+            val translated = zip.text("Book/liseur-fr-ch.xhtml")
+            assertTrue(translated.contains("""Elle a rencontré <em id="name">Mary</em> ici."""))
+            assertTrue(translated.contains("""LEFT <em translate="no">Mary</em> RIGHT."""))
+            assertFalse(INLINE_SEPARATOR in translated)
+        }
+    }
+
     @Test fun upgradedNcxUsesThePackageIdentifierEvenWhenItIsSecond() {
-        val original = withPackage {
+        val original = withEntry {
             it.replace("""<dc:identifier opf:scheme="local">""",
                 """<dc:identifier id="isbn">other</dc:identifier><dc:identifier id="book">""")
         }
@@ -83,7 +114,7 @@ class EditionArchiveTest {
     }
 
     @Test fun addingLanguagesPreservesRegionalAndSecondaryLanguagesInTheOriginal() {
-        val original = withPackage {
+        val original = withEntry {
             it.replace(
                 "<dc:language> en </dc:language>",
                 "<dc:language>en-GB</dc:language><dc:language>cy</dc:language>",

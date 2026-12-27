@@ -197,8 +197,12 @@ internal class ServiceTranslate(
         if (!service.configured.first()) throw TranslationError.NotSetUp()
         val recipe = pinnedRecipe(snapshot, service, source, target)
         val preferences = runPreferences(service, bookUrl, target)
-        // Changing how context is gathered changes checkpoint keys and requires a fresh cost approval.
-        val history = if (contextOf(service, snapshot) == TranslationContextSize.OFF) "" else "\u0000sentences-v1"
+        // Changing the units or their context changes checkpoint keys and requires a fresh preview.
+        val history = when {
+            service.id == ML_KIT_PROVIDER -> "\u0000inline-v1"
+            contextOf(service, snapshot) == TranslationContextSize.OFF -> ""
+            else -> "\u0000sentences-v1"
+        }
         return translationKey("$recipe\u0000${preferences.identity}$history")
     }
 

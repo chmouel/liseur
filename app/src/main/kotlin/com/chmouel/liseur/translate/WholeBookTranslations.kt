@@ -148,7 +148,10 @@ internal class WholeBookTranslations(
                 val reuse = old?.canReuse(source, target, identity, configuration, digest) == true
                 container.withTranslationPublication(bookUrl) { publication ->
                     ZipFile(file).use { zip ->
-                        val archive = EditionArchive(zip, source, target, translator.model != null)
+                        val archive = EditionArchive(
+                            zip, source, target, translator.model != null,
+                            mlKit = pageIdentityService(identity) == ML_KIT_PROVIDER,
+                        )
                         val requests = editionRequests(translator, publication)
                         val cachedKeys = mutableSetOf<String>()
                         val coverage = WholeBookTranslation(
@@ -345,7 +348,7 @@ internal class WholeBookTranslations(
                     ZipFile(file).use { zip ->
                         val archive = EditionArchive(
                             zip, requireNotNull(preview.source), preview.target, pinned.model != null,
-                            googleCredit = pageIdentityService(preview.identity) == ML_KIT_PROVIDER,
+                            mlKit = pageIdentityService(preview.identity) == ML_KIT_PROVIDER,
                         )
                         currentCoroutineContext().ensureActive()
                         val current = withContext(NonCancellable) {
