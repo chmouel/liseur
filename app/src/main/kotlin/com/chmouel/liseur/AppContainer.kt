@@ -54,7 +54,6 @@ import com.chmouel.liseur.data.liseursync.LiseurSyncSeriesClient
 import com.chmouel.liseur.data.liseursync.LiseurSyncServerSetup
 import com.chmouel.liseur.data.liseursync.LiseurSyncSettings
 import com.chmouel.liseur.data.liseursync.LiseurSyncSnapshots
-import com.chmouel.liseur.data.liseursync.LiseurSyncTranslations
 import com.chmouel.liseur.data.liseursync.LiseurSyncUploadClient
 import com.chmouel.liseur.data.liseursync.RemoteStatsCache
 import com.chmouel.liseur.data.liseursync.RemoteStatsRefresh
@@ -101,7 +100,6 @@ import com.chmouel.liseur.sync.PositionSyncCoordinator
 import com.chmouel.liseur.sync.PositionSyncWorker
 import com.chmouel.liseur.sync.ReadingPositionPublisher
 import com.chmouel.liseur.sync.SyncScope
-import com.chmouel.liseur.translate.AccountTranslationClears
 import com.chmouel.liseur.translate.PageTranslationCache
 import com.chmouel.liseur.translate.PageTranslationModes
 import com.chmouel.liseur.translate.SavedTranslations
@@ -278,7 +276,6 @@ class AppContainer(
         )
 
     private val savedTranslationsFile = context.getDatabasePath(TranslationCacheDatabase.NAME)
-    private val savedTranslationsOpened = MutableStateFlow(false)
 
     private val savedTranslationsOpening =
         lazy {
@@ -294,7 +291,6 @@ class AppContainer(
                 files = { listOf(path, File("$path-wal"), File("$path-shm")) },
                 scope = applicationScope,
             ).also { saved ->
-                savedTranslationsOpened.value = true
                 applicationScope.launch { saved.tidy() }
             }
         }
@@ -302,26 +298,8 @@ class AppContainer(
     /** Sentences page translation translated, kept apart from the library and its backups. */
     val savedTranslations: SavedTranslations by savedTranslationsOpening
 
-    /** Which clears of the account's translations a reader's request comes to (ADR-0050). */
-    val accountTranslationClears =
-        AccountTranslationClears(
-            serverDao = database.remoteServerDao(),
-            identityDao = database.workIdentityDao(),
-        )
-
-    /**
-     * Clears [bookUrl]'s saved translations here and, under the work
-     * name the account knows it by, on the account (ADR-0050); the
-     * book's next sync sends the clear. A phone that never translated
-     * anything and has no account clear to record opens no store.
-     */
     suspend fun clearBookTranslations(bookUrl: String) {
-        val clears = accountTranslationClears.forBook(bookUrl)
-        if (clears.isEmpty() && !savedTranslationsOpening.isInitialized() && !savedTranslationsFile.exists()) return
-        wholeBookTranslations.pause(bookUrl)
-        wholeBookTranslations.invalidatePreparation(bookUrl)
-        savedTranslations.clearBook(bookUrl, clears)
-        if (clears.isNotEmpty()) requestBookSync(bookUrl)
+        if (savedTranslationsOpening.isInitialized() || savedTranslationsFile.exists()) savedTranslations.clearBook(bookUrl)
     }
 
     /** [clearBookTranslations] for the reader's menu, carried on past the screen that asked. */
@@ -357,32 +335,6 @@ class AppContainer(
             } catch (e: Exception) {
                 Log.w("translations", "Could not hold paused translations: ${e.javaClass.simpleName}")
             }
-        }
-    }
-
-    /**
-     * Records the account's clear of [bookUrl]'s translations, leaving
-     * this device's where they are but never to be pushed again, for a
-     * book about to leave the shelf. Taken before it goes: the work
-     * name goes with it.
-     */
-    suspend fun requestAccountTranslationClear(bookUrl: String): Boolean {
-        val clears = accountTranslationClears.forBook(bookUrl)
-        if (clears.isEmpty()) return false
-        savedTranslations.requestAccountClears(clears, bookUrl)
-        return true
-    }
-
-    /** Finishing a book clears its translations, when the reader left that on. */
-    private suspend fun clearTranslationsOnFinish(bookUrl: String) {
-        try {
-            if (!appSettings.current().clearTranslationsOnFinish) return
-            if (accountTranslationClears.peer() == null) return
-            clearBookTranslations(bookUrl)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("translations", "Could not clear a finished book's translations: ${e.javaClass.simpleName}")
         }
     }
 
@@ -426,10 +378,6 @@ class AppContainer(
             }
         }
     }
-
-    internal val translationAdmissions =
-        com.chmouel.liseur.translate
-            .TranslationAdmissions()
 
     private val quoteDatabase by lazy {
         Room
@@ -480,11 +428,6 @@ class AppContainer(
                 value: String,
                 stamp: Long,
             ) = book.put(key, value, stamp)
-
-            override suspend fun <T> request(
-                identity: String,
-                work: suspend () -> T,
-            ): T = translationAdmissions.reader(bookUrl, identity, work)
         }
 
     /**
@@ -556,7 +499,6 @@ class AppContainer(
             inTransaction = { work -> database.withTransaction { work() } },
             // Awaited, so the clear is recorded before finishing returns; the
             // sync that sends it is only signalled.
-            onFinished = { clearTranslationsOnFinish(it) },
             beginFinish = {
                 val capture = usageReporting.beginSession()
                 val report: () -> Unit = { capture(com.chmouel.liseur.insights.UsageEvent.BOOK_FINISHED) }
@@ -632,9 +574,6 @@ class AppContainer(
                     inTransaction = { work -> database.withTransaction { work() } },
                 ),
             companion = CompanionBackupRepository({ companionStore }, database.bookDao(), ::companionStoreExists),
-            translations =
-                com.chmouel.liseur.data.library
-                    .TranslationBackupRepository({ savedTranslations }, database.bookDao()),
             sessions =
                 com.chmouel.liseur.data.library.ReadingSessionBackupRepository(
                     database.readingSessionDao(),
@@ -805,16 +744,6 @@ class AppContainer(
             remoteStatsDao = database.remoteStatsDao(),
             starterProgressDao = database.starterCatalogProgressDao(),
             settingsSyncState = settingsSyncState,
-            forgetTranslationPeer = { peerId ->
-                if (savedTranslationsOpening.isInitialized() || savedTranslationsFile.exists()) {
-                    savedTranslations.forgetPeer(peerId)
-                }
-            },
-            rekeyTranslationPeer = { from, to ->
-                if (savedTranslationsOpening.isInitialized() || savedTranslationsFile.exists()) {
-                    savedTranslations.rekeyPeer(from, to)
-                }
-            },
             // Declared later in this file, so it is reached through the
             // lambda rather than held: the pairing is only ever touched
             // after a connection has landed, never while one is being built.
@@ -968,18 +897,6 @@ class AppContainer(
             settings = syncableSettings,
         )
 
-    /** The sentence translation cache across devices (ADR-0052). */
-    private val liseurSyncTranslations =
-        LiseurSyncTranslations(
-            serverDao = database.remoteServerDao(),
-            identityDao = database.workIdentityDao(),
-            openableUrls = database.bookDao()::openableUrls,
-            // Reached lazily: the pass opens the store on its first run,
-            // which is the point on a phone that has translated nothing —
-            // the pull fills the cache before the reader asks a service.
-            saved = { savedTranslations },
-        )
-
     val liseurSync =
         LiseurSyncPositionSync(
             furthestDao = database.furthestPositionDao(),
@@ -998,7 +915,6 @@ class AppContainer(
             reporting = syncReporting,
             networkAvailability = networkAvailability,
             annotations = liseurSyncAnnotations,
-            translations = liseurSyncTranslations,
             evaluations = com.chmouel.liseur.data.liseursync.LiseurSyncEvaluations(
                 database.remoteServerDao(), database.workIdentityDao(), database.bookDao(), database.bookEvaluationDao(),
                 works = workResolver,
@@ -1481,15 +1397,6 @@ class AppContainer(
         com.chmouel.liseur.translate
             .WholeBookTranslations(context.applicationContext, this, applicationScope)
     }
-
-    /** Whole-book jobs, empty without opening translation storage until there is some. */
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    internal val wholeBookRecords: Flow<List<com.chmouel.liseur.translate.KeptTranslation>> =
-        savedTranslationsOpened
-            .map { opened -> opened || savedTranslationsFile.exists() }
-            .distinctUntilChanged()
-            .flatMapLatest { stored -> if (stored) wholeBookTranslations.records else flowOf(emptyList()) }
-            .flowOn(Dispatchers.IO)
 
     /** Reading added up across every device, when a server keeps it. */
     val syncInsights =

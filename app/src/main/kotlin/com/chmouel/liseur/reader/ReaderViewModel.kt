@@ -1536,6 +1536,7 @@ class ReaderViewModel(
     }
 
     internal val readingLanguage get() = bookHandle?.readingLanguage
+    internal val googleCredit get() = bookHandle?.googleCredit == true
     internal val alternateLanguage: Boolean get() = bookHandle?.alternateLanguage == true
 
     private fun open() {
@@ -1555,15 +1556,22 @@ class ReaderViewModel(
             // again shares that publication rather than opening a second.
             var selection: String? = null
             var alternate = false
+            var credited = false
             var paragraphs = emptyMap<String, Set<String>>()
+            var verifiedEditions: BookEditions? = null
+            suspend fun editionsForOpen(): BookEditions? {
+                verifiedEditions?.let { return it }
+                val context = editionContext ?: return null
+                val book = bookDao.getByUrl(bookId) ?: return null
+                return BookEditions.forBook(context, book).also { verifiedEditions = it }
+            }
             val opened = openBookHandles.open(bookId, keep = ::holdOpened, onCreated = {
                 it.alternateLanguage = alternate
+                it.googleCredit = alternate && credited
                 it.readingLanguage = selection.takeIf { alternate }
                 it.paragraphs = paragraphs
             }) {
-                val editions = editionContext?.let { context ->
-                    bookDao.getByUrl(bookId)?.let { BookEditions.forBook(context, it) }
-                }
+                val editions = editionsForOpen()
                 if (editions?.source != null) {
                     EditionWorker.schedule(checkNotNull(editionContext), editions)
                 }
@@ -1575,7 +1583,10 @@ class ReaderViewModel(
                 val asset = try {
                     withContext(Dispatchers.IO) {
                         val tags = editions?.languages(retrieved).orEmpty()
-                        editions?.select(retrieved, tags, selection)?.also { paragraphs = editions.paragraphs } ?: retrieved
+                        editions?.select(retrieved, tags, selection)?.also {
+                            paragraphs = editions.paragraphs
+                            credited = editions.googleCredit
+                        } ?: retrieved
                     }
                 } catch (e: CancellationException) {
                     retrieved.close()
@@ -1719,10 +1730,13 @@ class ReaderViewModel(
             // which is tried before the whole-book progression: that
             // last rung can land in a different chapter altogether when
             // the fraction was written down by the other client.
-            fun localTargetFor(progress: ReadingProgress?): Locator? {
+            suspend fun localTargetFor(progress: ReadingProgress?): Locator? {
                 val saved = progress?.locatorJson
                     ?.let { runCatching { Locator.fromJSON(JSONObject(it)) }.getOrNull() }
-                val resume = resumeAt(saved, progress?.totalProgression, positions) ?: return null
+                val anchored = if (alternateLanguage && saved != null) {
+                    editionsForOpen()?.originalAnchor(saved)
+                } else null
+                val resume = resumeAt(anchored ?: saved, progress?.totalProgression, positions) ?: return null
                 return resume.paragraph ?: prepareLocator(resume.place)
             }
             val localTarget = localTargetFor(stored)

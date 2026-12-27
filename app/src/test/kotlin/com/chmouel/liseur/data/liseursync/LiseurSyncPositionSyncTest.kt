@@ -36,8 +36,6 @@ import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.reader.progress.ResourceAnchor
 import com.chmouel.liseur.sync.PositionSyncCoordinator
 import com.chmouel.liseur.sync.SyncScope
-import com.chmouel.liseur.translate.SavedTranslations
-import com.chmouel.liseur.translate.TranslationCacheDatabase
 import java.io.File
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
@@ -4408,7 +4406,6 @@ class LiseurSyncPositionSyncTest {
         finishedState: FinishedState = FinishedState(database.bookDao(), database.readingProgressDao()),
         metadataOverrides: LiseurSyncMetadataOverrides? = null,
         withEvaluations: Boolean = false,
-        translations: SavedTranslations? = null,
     ): LiseurSyncPositionSync {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         val works = WorkResolver(
@@ -4434,12 +4431,6 @@ class LiseurSyncPositionSyncTest {
                 inTransaction = { work -> database.withTransaction { work() } },
                 works = works, writerId = { "test-device" },
             ) else null,
-            translations = translations?.let {
-                LiseurSyncTranslations(
-                    database.remoteServerDao(), database.workIdentityDao(), database.bookDao()::openableUrls,
-                    saved = { it },
-                )
-            },
             deviceKey = { "device-a" },
             finishedState = finishedState,
             metadataOverrides = metadataOverrides,
@@ -4579,43 +4570,33 @@ class LiseurSyncPositionSyncTest {
         db.bookDao().upsert(local().copy(url = book, remoteUuid = "book-1", downloadState = DownloadState.DOWNLOADED))
         alias(bookUrl = book, sourceSent = true)
         db.workIdentityDao().markAnnotationsReconciled(book, peer(), NOW)
-        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
-        val cache = Room.inMemoryDatabaseBuilder(context, TranslationCacheDatabase::class.java).build()
-        try {
-            val store = SavedTranslations(cache, present = { it }, scope = backgroundScope)
-            val client = sync(
-                withAnnotations = true, withEvaluations = true,
-                metadataOverrides = metadataSync(), translations = store,
-            )
-            val coordinator = PositionSyncCoordinator(client)
-            db.readingProgressDao().recordLocal(book, LOCATOR, 0.4, null, "reading", NOW)
-            server.enqueue(json("""{"ops":[],"high_water":4}"""))
-            accepted()
-            server.enqueue(json("""{"ops":[]}"""))
-            accepted(revision = 2)
-            server.enqueue(json("""{"annotations":[],"high_water":7}"""))
-            server.enqueue(json("""{"fields":[]}"""))
-            server.enqueue(json("""{"fields":[]}"""))
-            server.enqueue(json("""{"translations":[],"has_more":false}"""))
-
-            assertEquals(SyncOutcome.Success, coordinator.request(SyncScope.Book(book, BookSyncMode.PROGRESS)))
-            assertEquals(listOf("/v1/changes", "/v1/ops"), requests().map { it.target.substringBefore('?') })
-            assertEquals(1L, db.syncPeerStateDao().get(book, peer())?.ackedRevision)
-            assertEquals(4L, db.remoteServerDao().get()!!.syncCursorSeq)
-            assertNull(db.remoteServerDao().get()!!.positionSyncedAt)
-
-            db.readingProgressDao().recordLocal(book, LOCATOR, 0.5, null, "reading", NOW + 1)
-            assertEquals(SyncOutcome.Success, coordinator.request(SyncScope.Book(book, BookSyncMode.AUTOMATIC)))
-            assertEquals(
-                listOf(
-                    "/v1/changes", "/v1/ops", "/v1/annotations/changes",
-                    "/v1/works/w-1/evaluation", "/v1/works/w-1/metadata", "/v1/works/w-1/translations",
-                ),
-                requests().drop(2).map { it.target.substringBefore('?') },
-            )
-        } finally {
-            cache.close()
-        }
+        val client = sync(
+            withAnnotations = true, withEvaluations = true,
+            metadataOverrides = metadataSync(),
+        )
+        val coordinator = PositionSyncCoordinator(client)
+        db.readingProgressDao().recordLocal(book, LOCATOR, 0.4, null, "reading", NOW)
+        server.enqueue(json("""{"ops":[],"high_water":4}"""))
+        accepted()
+        server.enqueue(json("""{"ops":[]}"""))
+        accepted(revision = 2)
+        server.enqueue(json("""{"annotations":[],"high_water":7}"""))
+        server.enqueue(json("""{"fields":[]}"""))
+        server.enqueue(json("""{"fields":[]}"""))
+        assertEquals(SyncOutcome.Success, coordinator.request(SyncScope.Book(book, BookSyncMode.PROGRESS)))
+        assertEquals(listOf("/v1/changes", "/v1/ops"), requests().map { it.target.substringBefore('?') })
+        assertEquals(1L, db.syncPeerStateDao().get(book, peer())?.ackedRevision)
+        assertEquals(4L, db.remoteServerDao().get()!!.syncCursorSeq)
+        assertNull(db.remoteServerDao().get()!!.positionSyncedAt)
+        db.readingProgressDao().recordLocal(book, LOCATOR, 0.5, null, "reading", NOW + 1)
+        assertEquals(SyncOutcome.Success, coordinator.request(SyncScope.Book(book, BookSyncMode.AUTOMATIC)))
+        assertEquals(
+            listOf(
+                "/v1/changes", "/v1/ops", "/v1/annotations/changes",
+                "/v1/works/w-1/evaluation", "/v1/works/w-1/metadata",
+            ),
+            requests().drop(2).map { it.target.substringBefore('?') },
+        )
     }
 
     @Test

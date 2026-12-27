@@ -217,6 +217,8 @@ class MainActivity : ComponentActivity() {
     private var lastRouteTag: String = Route.Library.tag
     private val launchModel: LaunchViewModel by viewModels { LaunchViewModel.Factory(container) }
 
+    private var editionJob by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Activity extras seed SavedStateHandle. Only restored state may supply a pending playback request.
         intent.removeExtra(LaunchViewModel.PENDING_ACTION)
@@ -224,7 +226,11 @@ class MainActivity : ComponentActivity() {
         splash.setKeepOnScreenCondition { deciding || launchModel.resolving.value }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null) acceptShortcut(intent)
+        if (savedInstanceState == null) {
+            acceptShortcut(intent)
+            editionJob = notificationBook(intent)
+            if (editionJob != null) deciding = false
+        }
         // Restore an unfinished shortcut before deciding whether ordinary startup may resume.
         launchModel
 
@@ -258,6 +264,8 @@ class MainActivity : ComponentActivity() {
                     val resolution by launchModel.ready.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
                     LiseurApp(
                         settingsState,
+                        editionJob = editionJob,
+                        onDismissEditionJob = { editionJob = null },
                         launch = resolution,
                         onLaunchHandled = launchModel::handled,
                         onScreenChanged = { tag ->
@@ -283,8 +291,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         intent.removeExtra(LaunchViewModel.PENDING_ACTION)
         setIntent(intent)
+        editionJob = notificationBook(intent)
         acceptShortcut(intent)
     }
+
+    private fun notificationBook(intent: Intent): String? =
+        intent.getStringExtra("edition_job")?.takeIf { it == container.wholeBookTranslations.activeBookUrl() }
 
     private fun acceptShortcut(intent: Intent) {
         LaunchTarget.fromAction(intent.action)?.let {
@@ -350,6 +362,8 @@ private const val SPONSOR_URL = "https://github.com/sponsors/chmouel"
 @Composable
 private fun LiseurApp(
     settingsState: State<AppSettings>,
+    editionJob: String?,
+    onDismissEditionJob: () -> Unit,
     launch: LaunchResolution? = null,
     onLaunchHandled: (LaunchRequest) -> Unit = {},
     onScreenChanged: (String) -> Unit = {},
@@ -378,6 +392,23 @@ private fun LiseurApp(
     var libraryLaunchId by rememberSaveable { mutableStateOf(0L) }
     var openFreeCatalogs by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
+    editionJob?.let { url ->
+        val jobBook by remember(url) { context.container.database.bookDao().observeByUrl(url) }
+            .collectAsStateWithLifecycle(initialValue = null)
+        jobBook?.let { book ->
+            com.chmouel.liseur.reader.rememberEditionMenu(book)?.let { menu ->
+                LaunchedEffect(menu) { menu.open = true }
+                if (menu.open) com.chmouel.liseur.reader.EditionSheet(
+                    menu,
+                    onPage = {
+                        onDismissEditionJob()
+                        backStack.push(Route.Translation)
+                    },
+                    onDismiss = onDismissEditionJob,
+                )
+            }
+        }
+    }
     val bookFileSnackbar = remember { SnackbarHostState() }
     val bookFileModel: BookFileTransferViewModel = viewModel()
     val bookFiles = rememberBookFileActions(bookFileSnackbar, bookFileModel)
@@ -1497,7 +1528,6 @@ private fun ServerAccountRoute(
         onRetryCapabilities = viewModel::retryCapabilities,
         onKoboToken = viewModel::setKoboToken,
         onSetUploadPolicy = viewModel::setUploadPolicy,
-        onSetClearTranslationsOnFinish = viewModel::setClearTranslationsOnFinish,
         onDisconnect = viewModel::disconnect,
         onSyncNow = viewModel::syncPositions,
         onAnswerConfirmation = viewModel::answerConfirmation,
@@ -1702,7 +1732,6 @@ private fun LibraryRoute(
     val reorder by viewModel.reorder.collectAsStateWithLifecycle()
     val notice by viewModel.notice.collectAsStateWithLifecycle()
     val renamingSeries by viewModel.renamingSeries.collectAsStateWithLifecycle()
-    val accountTranslationBooks by viewModel.accountTranslationBooks.collectAsStateWithLifecycle()
 
     // A rename moves the shelf: it is keyed by name, so the old key
     // stops matching the moment the catalog refresh lands. Following it
@@ -1809,7 +1838,6 @@ private fun LibraryRoute(
                 onEditDetails = { onEditBookDetails(book); seriesSheetBook = null },
                 onShareFile = { bookFiles.share(book); seriesSheetBook = null },
                 onSaveCopy = { bookFiles.save(book); seriesSheetBook = null },
-                onOpenTranslationSettings = onOpenTranslation,
                 // Refiling from inside a series is chiefly how a volume
                 // that landed on the wrong shelf gets off it, so it is
                 // offered here as well as on the shelf.
@@ -1867,9 +1895,8 @@ private fun LibraryRoute(
         seriesLocalDelete?.let { book ->
             ConfirmLocalDeleteDialog(
                 book = book,
-                canClearAccountTranslations = book.url in accountTranslationBooks,
-                onConfirm = { clearAccount ->
-                    viewModel.deleteLocalBook(book, clearAccount)
+                onConfirm = {
+                    viewModel.deleteLocalBook(book)
                     seriesLocalDelete = null
                 },
                 onDismiss = { seriesLocalDelete = null },
@@ -1878,9 +1905,8 @@ private fun LibraryRoute(
         seriesRemoveFromLibrary?.let { book ->
             ConfirmRemoveFromLibraryDialog(
                 book = book,
-                canClearAccountTranslations = book.url in accountTranslationBooks,
-                onConfirm = { clearAccount ->
-                    viewModel.removeFromLibrary(book, clearAccount)
+                onConfirm = {
+                    viewModel.removeFromLibrary(book)
                     seriesRemoveFromLibrary = null
                 },
                 onDismiss = { seriesRemoveFromLibrary = null },
@@ -1889,9 +1915,8 @@ private fun LibraryRoute(
         seriesRemoveDownload?.let { book ->
             ConfirmRemoveDownloadDialog(
                 book = book,
-                canClearAccountTranslations = book.url in accountTranslationBooks,
-                onConfirm = { clearAccount ->
-                    viewModel.removeDownload(book, clearAccount)
+                onConfirm = {
+                    viewModel.removeDownload(book)
                     seriesRemoveDownload = null
                 },
                 onDismiss = { seriesRemoveDownload = null },
@@ -1954,7 +1979,6 @@ private fun LibraryRoute(
                 onEdit = { editingVocabularyId = it },
             )
         },
-        onOpenTranslationSettings = onOpenTranslation,
         onSetUpTranslation = { settingUpTranslation = true }.takeIf {
             com.chmouel.liseur.translate.shouldOfferTranslationSetup(
                 translate.offersSetup,
@@ -2029,7 +2053,6 @@ private fun LibraryRoute(
         onUnhide = viewModel::unhide,
         hiddenBooks = viewModel.hiddenBooks,
         onDeleteFromServer = viewModel::deleteFromServer,
-        accountTranslationBooks = accountTranslationBooks,
         onUploadToServer = viewModel::uploadToServer,
         onUploadPending = viewModel::uploadPending,
         onUploadPendingAlways = viewModel::uploadPendingAlways,

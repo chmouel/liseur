@@ -105,7 +105,7 @@ internal fun ReaderMoreSheet(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val editions = rememberEditionMenu(book)
+    val editions = rememberEditionMenu(book)?.takeIf { translateEntry != null || it.available }
     fun translatePage(entry: ReaderTranslateEntry) {
         onDismiss()
         when (entry) {

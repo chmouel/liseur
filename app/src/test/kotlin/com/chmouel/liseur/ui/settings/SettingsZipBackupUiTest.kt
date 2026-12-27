@@ -111,7 +111,7 @@ class SettingsZipBackupUiTest {
     fun `a prepared export asks for a destination and reports it launched`() = scenario {
         val model = model()
 
-        model.prepareExport(null, includeTranslations = true)
+        model.prepareExport(null)
         await { model.state.value.saveRequest != null }
 
         val name = model.state.value.saveRequest
@@ -127,7 +127,7 @@ class SettingsZipBackupUiTest {
     fun `a cancelled picker deletes the prepared archive`() = scenario {
         val model = model()
 
-        model.prepareExport(null, includeTranslations = true)
+        model.prepareExport(null)
         await { model.state.value.saveRequest != null }
         val prepared = preparedArchives().single()
         model.saveLaunched(model.state.value.saveRequest!!)
@@ -143,12 +143,12 @@ class SettingsZipBackupUiTest {
     fun `a second preparation discards the archive the first one left waiting`() = scenario {
         val model = model()
 
-        model.prepareExport(null, includeTranslations = true)
+        model.prepareExport(null)
         await { model.state.value.saveRequest != null }
         val first = preparedArchives().single()
         model.saveLaunched(model.state.value.saveRequest!!)
 
-        model.prepareExport(null, includeTranslations = true)
+        model.prepareExport(null)
         await { model.state.value.saveRequest != null }
         val second = preparedArchives().single()
 
@@ -160,7 +160,7 @@ class SettingsZipBackupUiTest {
     fun `a picked destination facing a missing archive fails without reading it`() = scenario {
         val model = model()
 
-        model.prepareExport(null, includeTranslations = true)
+        model.prepareExport(null)
         await { model.state.value.saveRequest != null }
         val prepared = preparedArchives().single()
         assertTrue(prepared.delete())
@@ -195,7 +195,7 @@ class SettingsZipBackupUiTest {
         val savedState = SavedStateHandle()
         val store = ViewModelStore()
         val first = ViewModelProvider(store, viewModelFactory { initializer { model(savedState) } })[SettingsBackupViewModel::class.java]
-        first.prepareExport(null, includeTranslations = true)
+        first.prepareExport(null)
         await { first.state.value.saveRequest != null }
         first.saveLaunched(first.state.value.saveRequest!!)
 
@@ -236,7 +236,7 @@ class SettingsZipBackupUiTest {
         model.toggleBook(url2)
         assertEquals(setOf(url1), model.state.value.selectedBooks)
 
-        model.prepareExport(null, includeTranslations = true)
+        model.prepareExport(null)
         await { model.state.value.saveRequest != null }
         model.saveLaunched(model.state.value.saveRequest!!)
         val target = File(folder.root, "selected-books.zip")
@@ -253,7 +253,7 @@ class SettingsZipBackupUiTest {
         }
 
         // Also verify cancelArchive stops an active operation when archiveProgress is present
-        model.prepareExport(null, includeTranslations = true)
+        model.prepareExport(null)
         await { model.state.value.saveRequest != null }
         val prepared = preparedArchives().single()
         model.cancelArchive()
@@ -281,7 +281,7 @@ class SettingsZipBackupUiTest {
 
         model.setIncludeBooks(true)
         // Export straight away: the list is still loading, so its selection is not ready yet.
-        model.prepareExport(null, includeTranslations = true)
+        model.prepareExport(null)
         withContext(Dispatchers.Default) { delay(50) }
         assertNull(model.state.value.saveRequest)
 
@@ -308,7 +308,7 @@ class SettingsZipBackupUiTest {
         val first = model(savedState)
         first.setIncludeBooks(true)
         await { first.state.value.bookCandidates != null }
-        first.prepareExport(null, includeTranslations = true)
+        first.prepareExport(null)
         await { first.state.value.saveRequest != null }
         first.saveLaunched(first.state.value.saveRequest!!)
 

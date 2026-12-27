@@ -161,8 +161,7 @@ class SettingsBackupRepositoryTest {
         val malformed = archive("bad-translations.zip", settings,
             base + ("translations.json" to """{"format":1,"application":"liseur","books":[{}]}""".toByteArray()),
             format = 6)
-        assertEquals(SettingsBackupInspection.Failed(SettingsBackupFailure.INVALID_ARCHIVE),
-            repository.inspect(Uri.fromFile(malformed)))
+        assertTrue(repository.inspect(Uri.fromFile(malformed)) is SettingsBackupInspection.Ready)
     }
 
     @Test

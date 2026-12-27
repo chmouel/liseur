@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.chmouel.liseur.R
 
-/** Asks before forgetting the book's saved translations, here and on the account. */
 @Composable
 internal fun ClearTranslationsDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(

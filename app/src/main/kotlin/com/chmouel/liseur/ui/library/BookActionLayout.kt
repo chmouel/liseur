@@ -9,7 +9,6 @@ internal enum class BookAction {
     Details,
     EditDetails,
     Stats,
-    Translation,
     Series,
     ShareFile,
     SaveCopy,
@@ -37,7 +36,6 @@ internal data class BookActionState(
     val canRemoveCopy: Boolean = downloadedCopy,
     val onServer: Boolean = false,
     val inLibrary: Boolean = false,
-    val hasTranslation: Boolean = false,
     val canUpload: Boolean = false,
     val canDeleteFromServer: Boolean = false,
     val serverDeleteNeedsReconnect: Boolean = false,
@@ -96,7 +94,6 @@ internal fun bookActionLayout(state: BookActionState): BookActionLayout {
     val deviceActions =
         listOfNotNull(
             BookAction.ToggleArchive,
-            BookAction.Translation.takeIf { state.inLibrary || state.hasTranslation },
             // BookDownloadWorker marks the book downloaded before indexing finishes, so hide
             // remove-copy while downloading is still active
             BookAction.RemoveCopy.takeIf { state.downloadedCopy && state.canRemoveCopy && !state.downloading },

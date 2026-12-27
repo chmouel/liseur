@@ -1,6 +1,7 @@
 package com.chmouel.liseur.translate
 
 import com.chmouel.liseur.data.settings.TranslationContextSize
+import com.chmouel.liseur.reader.SentenceTokenizer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +10,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.readium.r2.shared.util.Language
 
 /** The book's sentences just before one, in the same resource. */
 fun interface PrecedingText {
@@ -18,6 +20,26 @@ fun interface PrecedingText {
      * sentence cannot be found there.
      */
     suspend fun before(sentence: PageSentence, count: Int): List<PageSentence>?
+}
+
+/** One sequential pass over an archive, with a fresh window for each resource. */
+internal class EditionHistory(source: String?) : PrecedingText {
+    private val tokenizer by lazy { SentenceTokenizer(source?.let(::Language)) }
+    private val history = ArrayDeque<PageSentence>()
+    private var paragraph = 0
+
+    override suspend fun before(sentence: PageSentence, count: Int): List<PageSentence> {
+        if (history.lastOrNull()?.href != sentence.href) history.clear()
+        if (sentence.selector == "head") return emptyList()
+        val previous = history.takeLast(count)
+        val text = inlineMarker.replace(sentence.text, " ")
+        val selector = (++paragraph).toString()
+        for (range in tokenizer.tokenize(text).takeLast(count)) {
+            history.addLast(sentence.copy(text = text.substring(range), selector = selector))
+            if (history.size > count) history.removeFirst()
+        }
+        return previous
+    }
 }
 
 /** The earlier text that goes with a sentence, cut to a [TranslationContextSize]. */

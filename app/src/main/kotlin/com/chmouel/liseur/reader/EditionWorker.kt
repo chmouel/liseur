@@ -51,7 +51,7 @@ internal class EditionWorker(context: Context, params: WorkerParameters) : Corou
             val revision = status.revision ?: return@withContext Result.success()
             if (edition.revision == revision) return@withContext Result.success()
             if (!edition.matches(status.source)) return@withContext Result.failure()
-            val directory = requireNotNull(edition.file.parentFile)
+            val directory = requireNotNull(edition.serverFile.parentFile)
             directory.mkdirs()
             val temp = File.createTempFile("download", ".part", directory)
             try {

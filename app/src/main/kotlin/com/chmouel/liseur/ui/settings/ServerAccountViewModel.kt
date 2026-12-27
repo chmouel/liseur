@@ -171,8 +171,6 @@ data class ServerAccountUiState(
     val ambiguities: Int = 0,
     /** What to do with a book that arrives on this device. */
     val uploadPolicy: UploadPolicy = UploadPolicy.Default,
-    /** Whether finishing a book clears its translations here and on the account. */
-    val clearTranslationsOnFinish: Boolean = true,
     /** The bulk download that is running, or the last one's summary. */
     val bulkBatch: BulkBatch? = null,
     /** What a "download everything" would cost, once the reader asks. */
@@ -280,7 +278,6 @@ class ServerAccountViewModel(
                 _state.update {
                     it.copy(
                         uploadPolicy = settings.uploadPolicy,
-                        clearTranslationsOnFinish = settings.clearTranslationsOnFinish,
                     )
                 }
             }
@@ -819,10 +816,6 @@ class ServerAccountViewModel(
 
     fun setUploadPolicy(policy: UploadPolicy) {
         viewModelScope.launch { appSettings.setUploadPolicy(policy) }
-    }
-
-    fun setClearTranslationsOnFinish(enabled: Boolean) {
-        viewModelScope.launch { appSettings.setClearTranslationsOnFinish(enabled) }
     }
 
     fun setKoboToken(value: String) {

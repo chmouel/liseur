@@ -39,7 +39,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -104,7 +103,6 @@ fun SettingsBackupScreen(
 
     var showExportOptions by remember { mutableStateOf(false) }
     var includeConnections by remember { mutableStateOf(false) }
-    var includeTranslations by remember { mutableStateOf(true) }
     var showBookPicker by remember { mutableStateOf(false) }
     var passwordMode by remember { mutableStateOf<String?>(null) }
     // A wrong password shows only for an attempt made since the restore dialog opened.
@@ -247,31 +245,6 @@ fun SettingsBackupScreen(
                             }
                         }
                     }
-                    if (backup.hasTranslations) {
-                        RowDivider()
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .toggleable(
-                                    value = includeTranslations,
-                                    enabled = !backup.busy,
-                                    role = Role.Checkbox,
-                                    onValueChange = { includeTranslations = it },
-                                )
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = includeTranslations, onCheckedChange = null, enabled = !backup.busy)
-                            Column(Modifier.padding(start = 12.dp)) {
-                                Text(stringResource(R.string.whole_book_backup_include))
-                                Text(
-                                    stringResource(R.string.whole_book_backup_unencrypted),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
                 }
             },
             confirmButton = {
@@ -279,7 +252,7 @@ fun SettingsBackupScreen(
                     enabled = !backup.busy && !booksOverTotalLimit,
                     onClick = {
                         showExportOptions = false
-                        if (includeConnections) passwordMode = "export" else backup.export(null, includeTranslations)
+                        if (includeConnections) passwordMode = "export" else backup.export(null)
                     },
                 ) {
                     Text(stringResource(R.string.settings_backup_export))
@@ -309,7 +282,7 @@ fun SettingsBackupScreen(
             onConfirm = { password ->
                 if (mode == "export") {
                     passwordMode = null
-                    backup.export(password, includeTranslations)
+                    backup.export(password)
                 } else {
                     restoreAttempted = true
                     backup.confirmRestore(password)
@@ -484,9 +457,6 @@ fun SettingsBackupScreen(
                             if (status.sessions > 0) {
                                 pluralStringResource(R.plurals.settings_backup_exported_sessions, status.sessions, status.sessions)
                             } else { null },
-                            if (status.translationBooks > 0 || status.translationBooksSkipped > 0) {
-                                stringResource(R.string.whole_book_backup_exported, status.translationBooks, status.translationBooksSkipped)
-                            } else { null },
                             if (status.liseurSyncNeedsPairing) {
                                 stringResource(
                                     R.string.settings_backup_liseur_sync_exported_notice,
@@ -537,9 +507,6 @@ fun SettingsBackupScreen(
                                 } else { null },
                                 if (status.sessionsAdded > 0) {
                                     pluralStringResource(R.plurals.settings_backup_sessions_restored, status.sessionsAdded, status.sessionsAdded)
-                                } else { null },
-                                if (status.translationBooks > 0 || status.translationBooksSkipped > 0) {
-                                    stringResource(R.string.whole_book_backup_restored, status.translationBooks, status.translationBooksSkipped)
                                 } else { null },
                                 if (status.positionsRestored > 0) {
                                     pluralStringResource(R.plurals.settings_backup_positions_restored, status.positionsRestored, status.positionsRestored)
@@ -637,7 +604,6 @@ internal enum class RestoreCategory {
     POSITIONS,
     SESSIONS,
     RECAPS,
-    TRANSLATIONS,
 }
 
 internal enum class RestoreIntroKind {
@@ -680,9 +646,6 @@ internal fun buildRestoreSummaryEntries(preview: SettingsBackupPreview): List<Re
         }
         if (preview.companionRecapCount > 0) {
             add(RestoreSummaryEntry(RestoreCategory.RECAPS, RestoreOperation.ADD))
-        }
-        if (preview.translationBookCount > 0) {
-            add(RestoreSummaryEntry(RestoreCategory.TRANSLATIONS, RestoreOperation.ADD))
         }
     }
 
@@ -960,15 +923,6 @@ private fun restoreEntryContent(
             R.string.restore_item_summary,
             pluralStringResource(R.plurals.restore_recap_count, preview.companionRecapCount, preview.companionRecapCount),
             stringResource(R.string.restore_recaps_detail),
-        ),
-    )
-    RestoreCategory.TRANSLATIONS -> Triple(
-        Icons.Outlined.Translate,
-        stringResource(R.string.restore_category_translations),
-        stringResource(
-            R.string.restore_item_summary,
-            pluralStringResource(R.plurals.annotations_backup_book_count, preview.translationBookCount, preview.translationBookCount),
-            stringResource(R.string.restore_translations_detail),
         ),
     )
 }

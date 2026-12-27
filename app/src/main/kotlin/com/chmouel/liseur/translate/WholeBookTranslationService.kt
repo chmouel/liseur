@@ -146,7 +146,7 @@ class WholeBookTranslationService : Service() {
 
     private fun notification(title: String, done: Int, total: Int): Notification {
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
+            this, 0, Intent(this, MainActivity::class.java).putExtra("edition_job", owned?.preview?.bookUrl),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val pause = PendingIntent.getService(

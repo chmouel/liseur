@@ -255,7 +255,6 @@ object SettingsEntries {
     // Translation
     val TranslationProvider = entry("translation_provider", Route.Translation, R.string.translation_settings_provider)
     val TranslationTarget = entry("translation_target", Route.Translation, R.string.translation_settings_target)
-    val WholeBookTranslations = entry("whole_book_translations", Route.Translation, R.string.whole_book_title)
     val TranslationContext = advanced("translation_context", Route.Translation, R.string.translation_settings_context)
     val TranslationBookDetails = advanced(
         "translation_book_details", Route.Translation, R.string.translation_book_switch,

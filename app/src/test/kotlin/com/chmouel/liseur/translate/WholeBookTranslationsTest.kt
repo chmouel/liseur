@@ -6,9 +6,16 @@ import androidx.work.Configuration
 import androidx.work.WorkManager
 import com.chmouel.liseur.AppContainer
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.DownloadState
+import com.chmouel.liseur.data.db.RemoteServer
+import com.chmouel.liseur.data.remote.ServerKind
 import com.chmouel.liseur.data.settings.ServerConnection
+import com.chmouel.liseur.data.settings.TranslationContextSize
 import com.chmouel.liseur.insights.UsageEvent
+import com.chmouel.liseur.reader.BookEditions
+import com.chmouel.liseur.reader.PublicationContext
 import java.io.File
+import java.util.zip.ZipFile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -20,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,42 +43,55 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 class WholeBookTranslationsTest {
     @Test
-    fun `whole-book outcomes follow persisted completion and reporter failure cannot undo it`() = runBlocking {
+    fun `device editions share page identities and ignore AI instruction changes`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         val container = AppContainer(context)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val device = object : TranslationService by DeviceTranslationService(context) {
+            override val configured = kotlinx.coroutines.flow.flowOf(true)
+            override suspend fun targets(source: String?) = mapOf("fr" to PairState.Ready)
+        }
         try {
-            for (index in 0..3) {
-                container.database.bookDao().upsert(Book(url = "file:///outcome-$index.epub", title = "Book", author = null,
-                    coverPath = null, source = null, addedAt = 0, lastOpenedAt = null))
+            val feature = ServiceTranslate(container.appSettings, container.serverConnections, container.serviceAccounts,
+                listOf(device), database = container.database, scope = scope)
+            container.appSettings.setTranslationProvider(device.id)
+            val url = "file:///device.epub"
+            container.database.bookDao().upsert(Book(url = url, title = "Book", author = null, coverPath = null,
+                source = null, addedAt = 0, lastOpenedAt = null))
+            val preferences = container.database.bookAiPreferencesDao()
+            preferences.setTranslation(url, "Keep first person")
+            val page = checkNotNull(feature.openPage("en", "fr", url))
+            val edition = feature.openPinned("en", "fr", bookUrl = url)
+            try {
+                val identity = page.answering()
+                val configuration = feature.wholeBookConfiguration("en", "fr", url)
+                assertEquals(identity, feature.wholeBookIdentity("en", "fr", url))
+                assertEquals(identity, edition.answering())
+                preferences.setTranslation(url, "Use short sentences")
+                assertEquals(configuration, feature.wholeBookConfiguration("en", "fr", url))
+                assertEquals(identity, edition.answering())
+            } finally {
+                page.close()
+                edition.close()
             }
-            val coordinator = WholeBookTranslations(context, container, scope)
-            coordinator.records.first()
-            val saved = container.savedTranslations
-            val events = mutableListOf<UsageEvent>()
-            for ((index, failed) in listOf(0, 1, 0).withIndex()) {
-                val book = "file:///outcome-$index.epub"
-                val record = saved.begin(book, "en", "fr", "identity", 1)
-                val store = coordinator.store(book, generation = record.generation, total = 1, report = {
-                    events += it
-                    if (index == 2) error("reporter unavailable")
-                })
-                store.commit("key-$index", if (failed == 0) "translated" else null, 1 - failed, failed)
-                store.finish(1 - failed, failed)
-                assertEquals("done", saved.getKept(book)?.state)
-            }
-            assertEquals(listOf(UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED, UsageEvent.WHOLE_BOOK_TRANSLATION_PARTIAL,
-                UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED), events)
-            val book = "file:///outcome-3.epub"
-            val record = saved.begin(book, "en", "fr", "identity", 1)
-            val store = coordinator.store(book, generation = record.generation, total = 1, report = { events += it })
-            store.commit("invalidated", "translated", 1, 0)
-            saved.remove(book)
-            val error = runCatching { store.finish(1, 0) }.exceptionOrNull()
-            assertTrue(error is kotlinx.coroutines.CancellationException)
-            assertEquals(3, events.size)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun `edition context keeps the configured sentence count and resets at chapter boundaries`() = runBlocking {
+        fun unit(text: String, path: String = "one") = PageSentence(text, path, null, null)
+        for (size in listOf(TranslationContextSize.SMALL, TranslationContextSize.STANDARD, TranslationContextSize.LARGE)) {
+            val history = EditionHistory("en")
+            val count = size.sentences
+            val sentences = (1..18).map { "Sentence $it." }
+            history.before(unit(sentences.joinToString(" ")), count)
+            val earlier = history.before(unit("More⟦1⟧text."), count)
+            assertEquals(sentences.takeLast(count).joinToString(" "), TranslationContext.window(earlier, size))
+            val next = history.before(unit("Next."), count)
+            assertEquals(sentences.takeLast(count - 1).joinToString(" ") + "\nMore text.", TranslationContext.window(next, size))
+            assertTrue(history.before(unit("New chapter.", "two"), count).isEmpty())
         }
     }
 
@@ -137,7 +158,7 @@ class WholeBookTranslationsTest {
                 container.database.bookAiPreferencesDao().setTranslation(book, "")
                 assertTrue(coordinator.validPreview(preview))
                 container.appSettings.setTranslationTarget("de")
-                assertFalse(coordinator.validPreview(preview))
+                assertTrue(coordinator.validPreview(preview))
                 container.appSettings.setTranslationTarget("fr")
                 container.appSettings.setTranslationServerModel(url, "different-model")
                 assertFalse(coordinator.validPreview(preview))
@@ -228,7 +249,51 @@ class WholeBookTranslationsTest {
     }
 
     @Test
-    fun `notification pause persists before service execution and while reader admission is held`() = runBlocking {
+    fun `missing language packs during resume stop automatic retries and preserve progress`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val container = AppContainer(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val coordinator = WholeBookTranslations(context, container, scope) { _, _ ->
+            throw TranslationError.NotDownloaded()
+        }
+        val file = File(context.filesDir, "resume.epub").apply { writeText("Source") }
+        val url = android.net.Uri.fromFile(file).toString()
+        try {
+            container.database.bookDao().upsert(Book(url = url, title = "Book", author = null, coverPath = null,
+                source = null, addedAt = 0, lastOpenedAt = null))
+            MockWebServer().use { server ->
+                server.start()
+                val endpoint = server.url("/v1").toString()
+                container.appSettings.addServer("Test", endpoint)
+                container.appSettings.selectTranslationServer(checkNotNull(ServerConnection.idOf(endpoint)))
+                container.appSettings.setTranslationServerModel(endpoint, "stub-chat")
+                coordinator.records.first()
+                val saved = container.savedTranslations
+                val feature = container.translate as ServiceTranslate
+                val identity = feature.wholeBookIdentity("en", "fr", url)
+                val fingerprint = checkNotNull(container.bookFingerprints.compute(url)).sha256
+                val first = WholeBookPreview(url, "Book", "en", "fr", identity, 2, 0, 0, 0, null, null,
+                    fingerprint, retentionStamp = saved.retentionStamp(url), archive = fingerprint,
+                    configuration = feature.wholeBookConfiguration("en", "fr", url))
+                val job = saved.begin(url, "en", "fr", identity, 2, first)
+                saved.saveBlock(url, job.generation, "one", "un", 1)
+                saved.pause(url, job.generation, "interrupted")
+                val resumed = first.copy(resumed = true, retentionStamp = saved.retentionStamp(url))
+                val error = runCatching { coordinator.execute(resumed) { _, _ -> } }.exceptionOrNull()
+                assertTrue(error is TranslationError.NotDownloaded)
+                assertEquals("not_downloaded", saved.getKept(url)?.reason)
+                assertFalse(coordinator.resume(url, automatic = true))
+                assertEquals("un", saved.block(url, "one", true))
+                assertEquals(0, server.requestCount)
+            }
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `notification pause persists before service execution and during startup`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         runCatching { WorkManager.getInstance(context) }.getOrElse {
             WorkManager.initialize(context, Configuration.Builder().setExecutor { it.run() }.build())
@@ -244,7 +309,7 @@ class WholeBookTranslationsTest {
                     source = null, addedAt = 0, lastOpenedAt = null),
             )
             coordinator.records.first()
-            for (stage in listOf("pending", "pending-timeout", "lazy", "admission", "cancelled")) {
+            for (stage in listOf("pending", "pending-timeout", "lazy", "starting", "cancelled")) {
                 val old = saved.begin(book, "en", "fr", "identity", 1)
                 saved.pause(book, old.generation, "network")
                 val preview = WholeBookPreview(
@@ -266,23 +331,16 @@ class WholeBookTranslationsTest {
                 } else {
                     val run = checkNotNull(coordinator.takePending())
                     assertEquals(preview, run.preview)
-                    val held = CompletableDeferred<Unit>()
-                    val reader = launch(start = CoroutineStart.UNDISPATCHED) {
-                        container.translationAdmissions.reader(book, "identity") { held.await() }
-                    }
                     val worker = launch(start = CoroutineStart.LAZY) {
                         coordinator.execute(preview) { _, _ -> error("No provider work expected") }
                     }
                     coordinator.attachCancellation(run) { worker.cancel() }
                     if (stage != "lazy") {
                         worker.start()
-                        // Both coroutines use this event loop: yield until execute is waiting on admission.
                         kotlinx.coroutines.yield()
                     }
                     if (stage == "cancelled") worker.cancel() else coordinator.stopActive()
                     worker.join()
-                    held.complete(Unit)
-                    reader.cancelAndJoin()
                     coordinator.release(run)
                 }
                 if (stage == "cancelled") {
@@ -315,11 +373,14 @@ class WholeBookTranslationsTest {
             val preview = WholeBookPreview(
                 book, "Replaced", "en", "fr", "identity", 1, 0, 0, 0, null, null, "fingerprint", retentionStamp = null,
             )
+            assertNull(coordinator.activeBookUrl())
             coordinator.start(preview)
+            assertEquals(book, coordinator.activeBookUrl())
             val first = checkNotNull(coordinator.takePending())
             coordinator.attachCancellation(first) { }
             // The worker finished and freed the slot; the old service's onDestroy has not run yet.
             coordinator.release(first)
+            assertNull(coordinator.activeBookUrl())
             coordinator.start(preview)
             coordinator.stopActive("timeout", first)
             coordinator.stopActive("interrupted", first)
@@ -331,6 +392,169 @@ class WholeBookTranslationsTest {
             assertTrue(cancelled)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun `cached edition uses the same context through packaging and only extends the matching original`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val container = AppContainer(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val jobs = WholeBookTranslations(context, container, scope)
+        val file = File(context.filesDir, "local.epub")
+        fun copyFixture(name: String) {
+            javaClass.getResourceAsStream("/editions/$name.epub")!!.use { input ->
+                file.outputStream().use { input.copyTo(it) }
+            }
+        }
+        copyFixture("source")
+        val url = android.net.Uri.fromFile(file).toString()
+        val book = Book(url = url, title = "Book", author = null, coverPath = null,
+            source = null, addedAt = 0, lastOpenedAt = null)
+        try {
+            container.database.bookDao().upsert(book)
+            MockWebServer().use { server ->
+                server.start()
+                val endpoint = server.url("/v1").toString()
+                container.appSettings.addServer("Test", endpoint)
+                container.appSettings.selectTranslationServer(checkNotNull(ServerConnection.idOf(endpoint)))
+                container.appSettings.setTranslationServerModel(endpoint, "stub-chat")
+                repeat(4) { server.enqueue(MockResponse.Builder().code(404).build()) }
+                val cache = container.pageTranslations(url)
+                val page = checkNotNull(container.translate.openPage("en", "es", url))
+                try {
+                    container.withTranslationPublication(url) { publication ->
+                        val requests = SentenceRequests(page, EditionHistory("en"), PublicationContext.bookFacts(publication))
+                        ZipFile(file).use { zip ->
+                            val units = EditionArchive(zip, "en", "es", true).sentences()
+                            while (true) {
+                                val unit = units.next() ?: break
+                                val request = requests.prepare(unit, null, page.answering())
+                                if (unit.text == "Again") assertEquals("Hello", request.context)
+                                cache.put(request.key, "es " + unit.text, cache.get(request.key).stamp)
+                            }
+                        }
+                    }
+                } finally {
+                    page.close()
+                }
+                val preview = jobs.preview(url, "en", "es")
+                assertEquals(preview.total, preview.cached)
+                val before = server.requestCount
+                jobs.execute(preview) { _, _ -> }
+                assertEquals(before, server.requestCount)
+                assertEquals("done", container.savedTranslations.getKept(url)?.state)
+                val local = BookEditions.forBook(context, book)
+                val next = jobs.preview(url, "en", "de")
+                assertEquals(local.localRevisionFor(preview.sourceFingerprint), next.archive)
+                val timestamp = file.lastModified()
+                copyFixture("fr")
+                file.setLastModified(timestamp)
+                val replaced = jobs.preview(url, "en", "de")
+                assertEquals(replaced.sourceFingerprint, replaced.archive)
+                assertFalse(replaced.archive == next.archive)
+            }
+        } finally {
+            scope.cancel()
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `linking a local book to Sync cancels outstanding work and keeps the checkpoints`() = runBlocking {
+        checkSourceChange("linked") { container, url ->
+            container.database.bookDao().linkToRemote(url, "sync-book", "/book.epub", null, 1)
+        }
+    }
+
+    @Test
+    fun `removing a download cancels a provider request even with the archive still open`() = runBlocking {
+        checkSourceChange("storage") { container, url ->
+            container.database.bookDao().setDownloadState(url, DownloadState.REMOTE, null)
+        }
+    }
+
+    @Test
+    fun `replacing the file generation cancels the previous run`() = runBlocking {
+        checkSourceChange("storage") { container, url ->
+            container.database.bookDao().markDownloaded(url, url, 42, 42)
+        }
+    }
+
+    private suspend fun checkSourceChange(
+        reason: String, change: suspend (AppContainer, String) -> Unit,
+    ) = kotlinx.coroutines.coroutineScope {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        runCatching { WorkManager.getInstance(context) }.getOrElse {
+            WorkManager.initialize(context, Configuration.Builder().setExecutor { it.run() }.build())
+        }
+        val container = AppContainer(context)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val coordinator = WholeBookTranslations(context, container, scope)
+        val file = File(context.filesDir, "linking.epub")
+        javaClass.getResourceAsStream("/editions/source.epub")!!.use { input ->
+            file.outputStream().use { input.copyTo(it) }
+        }
+        val url = android.net.Uri.fromFile(file).toString()
+        val dao = container.database.bookDao()
+        try {
+            container.database.remoteServerDao().upsert(
+                RemoteServer(
+                    kind = ServerKind.LISEUR_SYNC, baseUrl = "https://sync.example.com", username = null,
+                    passwordCipher = null, apiKeyCipher = null, accountId = null, userId = null, koboTokenCipher = null,
+                    canDownload = true, addedAt = 0, catalogSyncedAt = null, positionSyncedAt = null, syncToken = null,
+                ),
+            )
+            dao.upsert(Book(url = url, title = "Book", author = null, coverPath = null,
+                source = null, addedAt = 0, lastOpenedAt = null))
+            coordinator.records.first()
+            val saved = container.savedTranslations
+            MockWebServer().use { server ->
+                server.start()
+                val endpoint = server.url("/v1").toString()
+                container.appSettings.addServer("Test", endpoint)
+                container.appSettings.selectTranslationServer(checkNotNull(ServerConnection.idOf(endpoint)))
+                container.appSettings.setTranslationServerModel(endpoint, "stub-chat")
+                server.enqueue(MockResponse.Builder().code(404).build())
+                val preview = coordinator.preview(url, "en", "fr")
+                val requestsBeforeStart = server.requestCount
+                // Leave the provider request pending while the library changes.
+                val worker = launch(Dispatchers.Default) { coordinator.execute(preview) { _, _ -> } }
+                try {
+                    withTimeout(10_000) {
+                        while (server.requestCount == requestsBeforeStart) kotlinx.coroutines.delay(20)
+                        // A page miss with exactly the same identity must not wait for the edition.
+                        val reader = object : SentenceTranslator {
+                            override val source = "en"
+                            override val target = "fr"
+                            override val destination = "test"
+                            override suspend fun answering() = preview.identity
+                            override suspend fun translate(sentence: String, context: String?, identity: String, book: BookFacts?) =
+                                Translated("Bonjour", identity)
+                            override fun close() = Unit
+                        }
+                        val page = SentenceTranslations(reader, container.pageTranslations(url))
+                        assertEquals("Bonjour", page.resolve(PageSentence("Hi", "ch.xhtml", null, null), null).text)
+                        page.release()
+                        val job = checkNotNull(saved.getKept(url))
+                        saved.saveBlock(url, job.generation, "one", "un", 1)
+                        change(container, url)
+                        worker.join()
+                    }
+                    val paused = checkNotNull(saved.getKept(url))
+                    assertEquals("paused", paused.state)
+                    assertEquals(reason, paused.reason)
+                    assertFalse(resumable(paused.reason, automatic = true))
+                    assertEquals("un", saved.block(url, "one", true))
+                    coordinator.delete(paused)
+                    assertNull(saved.block(url, "one", true))
+                } finally {
+                    worker.cancelAndJoin()
+                }
+            }
+        } finally {
+            scope.cancel()
+            file.delete()
         }
     }
 

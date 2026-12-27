@@ -15,8 +15,6 @@ object TranslateFeatureFactory {
         connections = container.serverConnections,
         accounts = container.serviceAccounts,
         saved = lazy { container.savedTranslations },
-        accountClears = container.accountTranslationClears,
-        requestFullSync = container::requestFullSync,
         offersSetup = true,
         beginPassage = { container.usageReporting.passageReporter() },
         services = listOf(

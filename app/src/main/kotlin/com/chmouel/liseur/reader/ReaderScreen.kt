@@ -152,6 +152,9 @@ import com.chmouel.liseur.R
 import com.chmouel.liseur.audiobook.AudioPlayback
 import com.chmouel.liseur.reader.ReaderViewModel.PositionMove
 import com.chmouel.liseur.container
+import com.chmouel.liseur.translate.ML_KIT_PROVIDER
+import com.chmouel.liseur.translate.ServiceTranslate
+import com.chmouel.liseur.translate.pageIdentityService
 import com.chmouel.liseur.translate.PageSwap
 import com.chmouel.liseur.translate.PageTranslation
 import com.chmouel.liseur.translate.PageSentence
@@ -497,6 +500,7 @@ private enum class ReaderSheet { NONE, TYPOGRAPHY, ADVANCED, SELECTION_TOOLBAR, 
 @Composable
 internal fun ReaderScreen(
     alternateLanguage: Boolean,
+    googleCredit: Boolean,
     publication: Publication,
     displayAuthors: List<String>,
     /**
@@ -608,7 +612,7 @@ internal fun ReaderScreen(
     pageTranslations: PageTranslationCache = remember { MemoryPageTranslationCache() },
     // Whether the book is left translated, so it opens translated again until the reader stops it.
     pageTranslationModes: PageTranslationModes = remember { MemoryPageTranslationModes() },
-    // Forgets this book's saved translations, here and on the account; null where nothing is saved.
+    // Clears the local page translation cache for this book.
     onClearTranslations: (() -> Unit)? = null,
     // The book URL scopes saved page and word translations.
     bookUrl: String? = null,
@@ -5091,7 +5095,8 @@ internal fun ReaderScreen(
                 placed.mapTo(mutableSetOf(), PageSwap::by)
             }.distinctUntilChanged()
         }.collectAsStateWithLifecycle(emptySet())
-        if (!showingEnd && !chromeVisible && shownTranslation != null) {
+        val showEditionCredit = googleCredit && translationsBy.none { pageIdentityService(it) == ML_KIT_PROVIDER }
+        if (!showingEnd && !chromeVisible && (shownTranslation != null || showEditionCredit)) {
             Row(
                 verticalAlignment = Alignment.Top,
                 modifier = Modifier
@@ -5108,6 +5113,7 @@ internal fun ReaderScreen(
                         onClick = { chromeVisible = true },
                     )
                 }
+                if (showEditionCredit) GoogleEditionCredit(translate, readingTheme, Modifier.padding(top = 10.dp))
                 translate.PageCredit(translationsBy, readingTheme, Modifier.padding(top = 10.dp))
             }
         }
@@ -5205,6 +5211,9 @@ internal fun ReaderScreen(
                             onDismiss = onProgressAction.dismissCatchUp,
                         )
                     }
+                }
+                if (chromeVisible && showEditionCredit) {
+                    GoogleEditionCredit(translate, readingTheme, Modifier.align(Alignment.CenterHorizontally))
                 }
                 pageTranslation?.let { run ->
                     val state by run.state.collectAsStateWithLifecycle()
@@ -8164,4 +8173,16 @@ private fun hasAlignedAudioCue(
         session.audiobook?.passage?.value != null &&
         !pageTranslated &&
         !focusReadingActive
+}
+
+@Composable
+private fun GoogleEditionCredit(translate: TranslateFeature, theme: ReaderTheme, modifier: Modifier) {
+    val google = (translate as? ServiceTranslate)?.services?.firstOrNull { it.id == ML_KIT_PROVIDER }
+    if (google != null) {
+        google.Credit(theme.background, modifier)
+    } else {
+        // An exported edition can be read in the FOSS build without the translation service.
+        Text(stringResource(R.string.translation_mlkit_credit), modifier, color = theme.chromeForeground,
+            style = MaterialTheme.typography.labelSmall)
+    }
 }

@@ -250,17 +250,12 @@ class SentenceTranslations(
     private suspend fun translated(sentence: PageSentence, fallback: String?): Translated {
         while (true) {
             val identity = translator.answering()
-            val prepared = requests.prepare(sentence, fallback, identity)
-            val cached = cache.get(prepared.key)
-            if (translator.answering() != identity) continue
-            cached.translation?.let { return Translated(it, identity) }
-            if (cached.refused) throw BoundFailure(identity, TranslationError.Refused())
-            val answer = cache.request(identity) { translatedAdmitted(sentence, fallback, identity) }
+            val answer = translateIfCurrent(sentence, fallback, identity)
             if (answer != null) return answer
         }
     }
 
-    private suspend fun translatedAdmitted(sentence: PageSentence, fallback: String?, identity: String): Translated? {
+    private suspend fun translateIfCurrent(sentence: PageSentence, fallback: String?, identity: String): Translated? {
         val text = sentence.text
         if (translator.answering() != identity) return null
         val prepared = requests.prepare(sentence, fallback, identity)

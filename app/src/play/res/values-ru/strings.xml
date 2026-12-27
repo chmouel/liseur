@@ -31,7 +31,6 @@
     <string name="translation_provider_mlkit_summary">Переводчик Google ML Kit работает на телефоне после загрузки языков. Отрывки остаются на телефоне; ML Kit отправляет Google диагностику использования.</string>
     <string name="translation_mlkit_action">Перевести с Google</string>
     <string name="translation_mlkit_page_action">Переводить страницу отсюда с Google</string>
-    <string name="translation_mlkit_credit">Переведено Google</string>
     <string name="translation_mlkit_download_title">Загрузить языки?</string>
     <string name="translation_mlkit_download_body">Чтобы переводить на этом телефоне, переводчику Google нужны: %1$s. Каждый язык занимает около 30 МБ.</string>
     <string name="translation_mlkit_download_mobile">Загрузить %1$s через мобильный интернет? Каждая языковая модель занимает около 30 МБ.</string>

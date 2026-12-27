@@ -168,8 +168,6 @@ import coil3.request.crossfade
 import com.chmouel.liseur.ui.browseCover
 import com.chmouel.liseur.R
 import com.chmouel.liseur.LiseurApplication
-import com.chmouel.liseur.translate.WholeBookTranslationScreen
-import com.chmouel.liseur.translate.wholeBookStateLabel
 import com.chmouel.liseur.data.remote.CatalogStatus
 import com.chmouel.liseur.data.remote.SyncFailure
 import com.chmouel.liseur.data.remote.SyncOutcome
@@ -232,7 +230,6 @@ internal fun LibraryScreen(
     onOpenVocabulary: () -> Unit,
     /** Opens the sheet that turns translation on; shown in the menu only when set. */
     onSetUpTranslation: (() -> Unit)? = null,
-    onOpenTranslationSettings: () -> Unit,
     onOpenBookStats: (Book) -> Unit,
     onOpenBookDetails: (Book) -> Unit,
     onEditBookDetails: (Book) -> Unit = onOpenBookDetails,
@@ -244,16 +241,14 @@ internal fun LibraryScreen(
     onBrowseLibraries: () -> Unit,
     onDownload: (Book) -> Unit,
     onCancelDownload: (Book) -> Unit,
-    onRemoveDownload: (Book, clearAccountTranslations: Boolean) -> Unit,
+    onRemoveDownload: (Book) -> Unit,
     onSetReadingChoice: (Book, ReadingStatusChoice, Boolean) -> Unit,
     onSetArchived: (Book, Boolean) -> Unit,
-    onDeleteLocal: (Book, clearAccountTranslations: Boolean) -> Unit,
-    onRemoveFromLibrary: (Book, clearAccountTranslations: Boolean) -> Unit,
+    onDeleteLocal: (Book) -> Unit,
+    onRemoveFromLibrary: (Book) -> Unit,
     onUnhide: (String) -> Unit,
     hiddenBooks: Flow<Book>,
     onDeleteFromServer: (Book, Boolean) -> Unit,
-    /** Books whose translations the remove and delete dialogs may clear from the account. */
-    accountTranslationBooks: Set<String> = emptySet(),
     onUploadToServer: (Book) -> Unit,
     onUploadPending: () -> Unit,
     onUploadPendingAlways: () -> Unit,
@@ -464,11 +459,9 @@ internal fun LibraryScreen(
 
     val serverDeleteFailed = stringResource(R.string.delete_from_server_failed)
     val localDeleteFailed = stringResource(R.string.delete_local_failed)
-    val accountClearBeforeRemovalFailed = stringResource(R.string.account_translation_clear_before_removal_failed)
     LaunchedEffect(deleteFailures) {
         deleteFailures.collect { failure ->
             val message = when {
-                failure.accountClearFailed -> accountClearBeforeRemovalFailed
                 failure.onServer -> serverDeleteFailed
                 else -> localDeleteFailed
             }
@@ -1364,9 +1357,8 @@ internal fun LibraryScreen(
     confirmLocalDelete?.let { book ->
         ConfirmLocalDeleteDialog(
             book = book,
-            canClearAccountTranslations = book.url in accountTranslationBooks,
-            onConfirm = { clearAccount ->
-                onDeleteLocal(book, clearAccount)
+            onConfirm = {
+                onDeleteLocal(book)
                 confirmLocalDelete = null
             },
             onDismiss = { confirmLocalDelete = null },
@@ -1376,9 +1368,8 @@ internal fun LibraryScreen(
     confirmRemoveFromLibrary?.let { book ->
         ConfirmRemoveFromLibraryDialog(
             book = book,
-            canClearAccountTranslations = book.url in accountTranslationBooks,
-            onConfirm = { clearAccount ->
-                onRemoveFromLibrary(book, clearAccount)
+            onConfirm = {
+                onRemoveFromLibrary(book)
                 confirmRemoveFromLibrary = null
             },
             onDismiss = { confirmRemoveFromLibrary = null },
@@ -1388,9 +1379,8 @@ internal fun LibraryScreen(
     confirmRemoveDownload?.let { book ->
         ConfirmRemoveDownloadDialog(
             book = book,
-            canClearAccountTranslations = book.url in accountTranslationBooks,
-            onConfirm = { clearAccount ->
-                onRemoveDownload(book, clearAccount)
+            onConfirm = {
+                onRemoveDownload(book)
                 confirmRemoveDownload = null
             },
             onDismiss = { confirmRemoveDownload = null },
@@ -1442,7 +1432,6 @@ internal fun LibraryScreen(
             onEditDetails = { onEditBookDetails(book); sheetBook = null },
             onShareFile = { onShareBookFile(book); sheetBook = null },
             onSaveCopy = { onSaveBookCopy(book); sheetBook = null },
-            onOpenTranslationSettings = onOpenTranslationSettings,
             onEditSeries = null,
             onDeleteLocal = { confirmLocalDelete = book; sheetBook = null },
             onRemoveFromLibrary = { confirmRemoveFromLibrary = book; sheetBook = null },
@@ -1574,56 +1563,17 @@ internal fun ConfirmServerDeleteDialog(
 @Composable
 internal fun ConfirmLocalDeleteDialog(
     book: Book,
-    onConfirm: (clearAccountTranslations: Boolean) -> Unit,
+    onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    canClearAccountTranslations: Boolean = false,
 ) {
-    var clearAccount by rememberSaveable { mutableStateOf(false) }
     ConfirmBookActionDialog(
         title = stringResource(R.string.delete_file),
         warning = stringResource(R.string.delete_file_warning, book.title),
         confirmLabel = stringResource(R.string.delete),
         destructive = true,
-        onConfirm = { onConfirm(canClearAccountTranslations && clearAccount) },
+        onConfirm = onConfirm,
         onDismiss = onDismiss,
-        extra = clearAccountTranslationsChoice(canClearAccountTranslations, clearAccount) { clearAccount = it },
     )
-}
-
-/**
- * The offer to clear a book's translations from the liseur-sync account
- * as it leaves (ADR-0050). Off unless ticked: the account's copy is what
- * spares every other device the translation service, and taking a book
- * off one shelf says nothing about the others.
- */
-private fun clearAccountTranslationsChoice(
-    offered: Boolean,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-): (@Composable () -> Unit)? = if (!offered) {
-    null
-} else {
-    {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .toggleable(value = checked, role = Role.Checkbox) { onCheckedChange(it) },
-        ) {
-            Checkbox(checked = checked, onCheckedChange = null)
-            Column(modifier = Modifier.padding(start = 4.dp)) {
-                Text(
-                    text = stringResource(R.string.clear_account_translations_choice),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = stringResource(R.string.clear_account_translations_choice_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
 }
 
 /**
@@ -1636,19 +1586,16 @@ private fun clearAccountTranslationsChoice(
 @Composable
 internal fun ConfirmRemoveFromLibraryDialog(
     book: Book,
-    onConfirm: (clearAccountTranslations: Boolean) -> Unit,
+    onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    canClearAccountTranslations: Boolean = false,
 ) {
-    var clearAccount by rememberSaveable { mutableStateOf(false) }
     ConfirmBookActionDialog(
         title = stringResource(R.string.remove_from_library),
         warning = stringResource(R.string.remove_from_library_warning, book.title),
         confirmLabel = stringResource(R.string.remove),
         destructive = false,
-        onConfirm = { onConfirm(canClearAccountTranslations && clearAccount) },
+        onConfirm = onConfirm,
         onDismiss = onDismiss,
-        extra = clearAccountTranslationsChoice(canClearAccountTranslations, clearAccount) { clearAccount = it },
     )
 }
 
@@ -1656,19 +1603,16 @@ internal fun ConfirmRemoveFromLibraryDialog(
 @Composable
 internal fun ConfirmRemoveDownloadDialog(
     book: Book,
-    onConfirm: (clearAccountTranslations: Boolean) -> Unit,
+    onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    canClearAccountTranslations: Boolean = false,
 ) {
-    var clearAccount by rememberSaveable { mutableStateOf(false) }
     ConfirmBookActionDialog(
         title = stringResource(R.string.remove_copy_on_device),
         warning = stringResource(R.string.remove_copy_warning, book.title),
         confirmLabel = stringResource(R.string.remove),
         destructive = false,
-        onConfirm = { onConfirm(canClearAccountTranslations && clearAccount) },
+        onConfirm = onConfirm,
         onDismiss = onDismiss,
-        extra = clearAccountTranslationsChoice(canClearAccountTranslations, clearAccount) { clearAccount = it },
     )
 }
 
@@ -1732,7 +1676,6 @@ internal fun BookActionsSheet(
     onEditDetails: () -> Unit,
     onShareFile: () -> Unit,
     onSaveCopy: () -> Unit,
-    onOpenTranslationSettings: () -> Unit,
     onEditSeries: (() -> Unit)? = null,
     onDeleteLocal: () -> Unit,
     onRemoveFromLibrary: () -> Unit,
@@ -1740,8 +1683,6 @@ internal fun BookActionsSheet(
     onUploadToServer: () -> Unit,
 ) {
     val container = (LocalContext.current.applicationContext as LiseurApplication).container
-    val translations by container.wholeBookRecords.collectAsStateWithLifecycle(initialValue = emptyList())
-    val translation = translations.firstOrNull { it.bookUrl == book.url }
     val externalOwned = container.librarySync.ownsBook(book)
     // Removing the copy is only safe while the backend can still hand the file back.
     val externalRedownloadable by produceState(false, book) {
@@ -1753,7 +1694,6 @@ internal fun BookActionsSheet(
         canRemoveCopy = book.downloadState == DownloadState.DOWNLOADED && (book.remoteUuid != null || externalRedownloadable),
         onServer = book.remoteUuid != null || (externalOwned && book.downloadHref != null),
         inLibrary = book.openableUrl != null,
-        hasTranslation = translation != null,
         // Uploading a local book keeps its local URL and file, so it remains a local shelf entry (#147)
         canUpload = book.livesOnlyOnThisDevice() && canUploadToServer && !uploading && !uploadHeld,
         canDeleteFromServer = canDeleteFromServer,
@@ -1764,19 +1704,6 @@ internal fun BookActionsSheet(
     val layout = bookActionLayout(actionState)
     var marking by remember(book.url) { mutableStateOf(false) }
     var managing by remember(book.url) { mutableStateOf(false) }
-    var translating by remember(book.url) { mutableStateOf(false) }
-    if (translating) {
-        WholeBookTranslationScreen(
-            bookUrl = book.url,
-            onDismiss = onDismiss,
-            onBack = { translating = false },
-            onOpenSettings = {
-                onDismiss()
-                onOpenTranslationSettings()
-            },
-        )
-        return
-    }
     val showManage = managing && layout.hasManageBook
     val onAction: (BookAction) -> Unit = { action ->
         when (action) {
@@ -1790,7 +1717,6 @@ internal fun BookActionsSheet(
             BookAction.ShareFile -> onShareFile()
             BookAction.SaveCopy -> onSaveCopy()
             BookAction.Stats -> onOpenStats()
-            BookAction.Translation -> translating = true
             BookAction.Series -> onEditSeries?.invoke() ?: Unit
             BookAction.RemoveCopy -> onRemoveDownload()
             BookAction.RemoveFromLibrary -> onRemoveFromLibrary()
@@ -1829,13 +1755,9 @@ internal fun BookActionsSheet(
                     },
                 )
             } else if (showManage) {
-                com.chmouel.liseur.reader.EditionMenu(book)
                 ManageBookSheetContent(
                     book = book,
                     sections = layout.manageSections,
-                    translationSummary = translation?.let {
-                        stringResource(R.string.whole_book_list_summary, stringResource(wholeBookStateLabel(it.state)), it.done, it.total)
-                    },
                     onBack = { managing = false },
                     onAction = onAction,
                     externalManageAction = {
@@ -1941,7 +1863,6 @@ private fun InitialBookActionsContent(
 private fun ManageBookSheetContent(
     book: Book,
     sections: List<ManageBookSection>,
-    translationSummary: String?,
     onBack: () -> Unit,
     onAction: (BookAction) -> Unit,
     externalManageAction: @Composable () -> Unit = {},
@@ -1985,7 +1906,6 @@ private fun ManageBookSheetContent(
                 book = book,
                 refusal = null,
                 canDownload = false,
-                translationSummary = translationSummary,
                 onClick = { onAction(action) },
             )
         }
@@ -2052,7 +1972,6 @@ private fun actionLabel(action: BookAction, book: Book): String =
             BookAction.ShareFile -> R.string.book_actions_share_epub
             BookAction.SaveCopy -> R.string.book_actions_save_copy
             BookAction.Stats -> R.string.reading_stats
-            BookAction.Translation -> R.string.reader_translate_book
             BookAction.Series ->
                 if (book.seriesName.isNullOrBlank()) R.string.series_add_to else R.string.series_change
             BookAction.RemoveCopy -> R.string.remove_copy_on_device
@@ -2069,7 +1988,6 @@ private fun BookActionRow(
     book: Book,
     refusal: RefusedBytes?,
     canDownload: Boolean,
-    translationSummary: String? = null,
     onClick: () -> Unit,
 ) {
     val label = actionLabel(action, book)
@@ -2117,12 +2035,6 @@ private fun BookActionRow(
             label = label,
             onClick = onClick,
             color = MaterialTheme.colorScheme.error,
-        )
-
-        BookAction.Translation -> SheetActionRow(
-            label = if (translationSummary == null) label else stringResource(R.string.whole_book_manage),
-            supportingText = translationSummary,
-            onClick = onClick,
         )
 
         BookAction.ShareFile -> SheetActionRow(

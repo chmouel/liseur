@@ -58,12 +58,11 @@ data class SettingsZipBackupUi(
     val bookProgress: BookExportProgress?,
     val exportBooks: () -> Unit,
     val cancelBookExport: () -> Unit,
-    val export: (CharArray?, Boolean) -> Unit,
+    val export: (CharArray?) -> Unit,
     val restore: () -> Unit,
     val confirmRestore: (CharArray?) -> Unit,
     val dismissPreview: () -> Unit,
     val close: () -> Unit,
-    val hasTranslations: Boolean = false,
     val includeSessions: Boolean = true,
     val setIncludeSessions: (Boolean) -> Unit = {},
     val includeBooks: Boolean = false,
@@ -82,8 +81,6 @@ sealed interface SettingsBackupUiStatus {
         val fonts: Int,
         val annotations: Int,
         val liseurSyncNeedsPairing: Boolean,
-        val translationBooks: Int = 0,
-        val translationBooksSkipped: Int = 0,
         val books: Int = 0,
         val booksSkipped: Int = 0,
         val sessions: Int = 0,
@@ -98,8 +95,6 @@ sealed interface SettingsBackupUiStatus {
         val positionsRestored: Int,
         val companionRecapsAdded: Int,
         val liseurSyncNeedsPairing: Boolean,
-        val translationBooks: Int = 0,
-        val translationBooksSkipped: Int = 0,
         val booksImported: Int = 0,
         val booksAlreadyPresent: Int = 0,
         val bookFailures: Int = 0,
@@ -196,7 +191,7 @@ internal class SettingsBackupViewModel(
     }
 
     /** Builds the archive before the picker creates a destination document. */
-    fun prepareExport(password: CharArray?, includeTranslations: Boolean) {
+    fun prepareExport(password: CharArray?) {
         if (closing || _state.value.busy) {
             password?.fill('\u0000')
             return
@@ -214,7 +209,6 @@ internal class SettingsBackupViewModel(
                 when (
                     val preparation = repository.prepareExport(
                         password = password,
-                        includeTranslations = includeTranslations,
                         includeSessions = includeSessions,
                         bookUrls = bookUrls,
                         onProgress = { progress -> _state.update { it.copy(archiveProgress = progress) } },
@@ -272,8 +266,6 @@ internal class SettingsBackupViewModel(
                                 fonts = result.fonts,
                                 annotations = result.annotations,
                                 liseurSyncNeedsPairing = result.liseurSyncNeedsPairing,
-                                translationBooks = result.translationBooks,
-                                translationBooksSkipped = result.translationBooksSkipped,
                                 books = result.books,
                                 booksSkipped = result.booksSkipped,
                                 sessions = result.sessions,
@@ -310,8 +302,6 @@ internal class SettingsBackupViewModel(
         savedState[PREPARED_FONTS] = prepared.fonts
         savedState[PREPARED_ANNOTATIONS] = prepared.annotations
         savedState[PREPARED_PAIRING] = prepared.liseurSyncNeedsPairing
-        savedState[PREPARED_TRANSLATION_BOOKS] = prepared.translationBooks
-        savedState[PREPARED_TRANSLATION_SKIPPED] = prepared.translationBooksSkipped
         savedState[PREPARED_BOOKS] = prepared.books
         savedState[PREPARED_BOOKS_SKIPPED] = prepared.booksSkipped
         savedState[PREPARED_SESSIONS] = prepared.sessions
@@ -325,8 +315,6 @@ internal class SettingsBackupViewModel(
         val fonts = savedState.remove<Any>(PREPARED_FONTS) as? Int ?: 0
         val annotations = savedState.remove<Any>(PREPARED_ANNOTATIONS) as? Int ?: 0
         val pairing = savedState.remove<Any>(PREPARED_PAIRING) as? Boolean ?: false
-        val translationBooks = savedState.remove<Any>(PREPARED_TRANSLATION_BOOKS) as? Int ?: 0
-        val translationSkipped = savedState.remove<Any>(PREPARED_TRANSLATION_SKIPPED) as? Int ?: 0
         val books = savedState.remove<Any>(PREPARED_BOOKS) as? Int ?: 0
         val booksSkipped = savedState.remove<Any>(PREPARED_BOOKS_SKIPPED) as? Int ?: 0
         val sessions = savedState.remove<Any>(PREPARED_SESSIONS) as? Int ?: 0
@@ -338,8 +326,6 @@ internal class SettingsBackupViewModel(
             fonts = fonts,
             annotations = annotations,
             liseurSyncNeedsPairing = pairing,
-            translationBooks = translationBooks,
-            translationBooksSkipped = translationSkipped,
             books = books,
             booksSkipped = booksSkipped,
             sessions = sessions,
@@ -423,8 +409,6 @@ internal class SettingsBackupViewModel(
                                     positionsRestored = result.positionsRestored,
                                     companionRecapsAdded = result.companionRecapsAdded,
                                     liseurSyncNeedsPairing = result.liseurSyncNeedsPairing,
-                                    translationBooks = result.translationBooks,
-                                    translationBooksSkipped = result.translationBooksSkipped,
                                     booksImported = result.booksImported,
                                     booksAlreadyPresent = result.booksAlreadyPresent,
                                     bookFailures = result.bookFailures,
@@ -496,8 +480,6 @@ internal class SettingsBackupViewModel(
         private const val PREPARED_FONTS = "prepared_export_fonts"
         private const val PREPARED_ANNOTATIONS = "prepared_export_annotations"
         private const val PREPARED_PAIRING = "prepared_export_pairing"
-        private const val PREPARED_TRANSLATION_BOOKS = "prepared_export_translation_books"
-        private const val PREPARED_TRANSLATION_SKIPPED = "prepared_export_translation_skipped"
         private const val PREPARED_BOOKS = "prepared_export_books"
         private const val PREPARED_BOOKS_SKIPPED = "prepared_export_books_skipped"
         private const val PREPARED_SESSIONS = "prepared_export_sessions"
@@ -533,10 +515,6 @@ internal suspend fun Lifecycle.launchSaveRequest(
 fun rememberSettingsZipBackup(active: Boolean): SettingsZipBackupUi {
     val context = LocalContext.current
     val container = (context.applicationContext as LiseurApplication).container
-    // Opening the coordinator reconciles translation storage, so only an open backup screen asks.
-    val translations by remember(active) {
-        if (active) container.wholeBookTranslations.records else flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
     val model: SettingsBackupViewModel = viewModel(factory = SettingsBackupViewModel.Factory)
     val state by model.state.collectAsState()
     LaunchedEffect(active) {
@@ -569,14 +547,13 @@ fun rememberSettingsZipBackup(active: Boolean): SettingsZipBackupUi {
         bookProgress = state.bookProgress,
         exportBooks = { folder.launchPicker(context, null) },
         cancelBookExport = model::cancelBookExport,
-        export = { password, includeTranslations ->
-            model.prepareExport(password, includeTranslations)
+        export = { password ->
+            model.prepareExport(password)
         },
         restore = { open.launchPicker(context, arrayOf("*/*")) },
         confirmRestore = model::confirmRestore,
         dismissPreview = model::dismissPreview,
         close = model::close,
-        hasTranslations = translations.isNotEmpty(),
         includeSessions = state.includeSessions,
         setIncludeSessions = model::setIncludeSessions,
         includeBooks = state.includeBooks,

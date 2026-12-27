@@ -14,6 +14,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 class TranslationCacheMigrationTest {
 
+    @Test
+    fun `upgrading preserves kept answers without resuming obsolete jobs`() {
+        helper.createDatabase(TEST_DB, 6).use { db ->
+            db.execSQL("INSERT INTO translated_sentences VALUES ('book','k','un',1,1)")
+            db.execSQL("INSERT INTO kept_translations VALUES ('book','en','fr','id',1,2,1,0,'running',NULL,1,1,NULL)")
+            db.execSQL("INSERT INTO page_translation_modes VALUES ('book','en','fr',1)")
+        }
+        helper.runMigrationsAndValidate(TEST_DB, 7, true, *TranslationCacheDatabase.MIGRATIONS).use { db ->
+            db.query("SELECT translation, retained FROM translated_sentences").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("un", it.getString(0))
+                assertEquals(1, it.getInt(1))
+            }
+            db.query("SELECT COUNT(*) FROM kept_translations").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
+            db.query("SELECT target FROM page_translation_modes").use { it.moveToFirst(); assertEquals("fr", it.getString(0)) }
+        }
+    }
+
     @get:Rule
     val helper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),

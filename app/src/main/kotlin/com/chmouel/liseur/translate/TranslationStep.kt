@@ -46,11 +46,14 @@ internal sealed interface TranslationStep {
             source != null && TranslationLanguages.same(source, target) -> Same
             source == null && !detects -> NeedsSource
             targets == null -> Translate
-            else -> when (targets.entries.filter { TranslationLanguages.same(it.key, target) }.minOfOrNull { it.value }) {
+            else -> when (targets.stateFor(target)) {
                 PairState.Ready -> Translate
                 PairState.NeedsDownload -> NotDownloaded
-                PairState.Unsupported, null -> Unsupported
+                PairState.Unsupported -> Unsupported
             }
         }
     }
 }
+
+internal fun Map<String, PairState>.stateFor(target: String): PairState =
+    entries.filter { TranslationLanguages.same(it.key, target) }.minOfOrNull { it.value } ?: PairState.Unsupported
