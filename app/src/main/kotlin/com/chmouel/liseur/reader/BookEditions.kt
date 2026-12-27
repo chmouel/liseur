@@ -8,7 +8,9 @@ import android.net.Uri
 import android.util.Xml
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import com.chmouel.liseur.AppContainer
 import com.chmouel.liseur.container
+import com.chmouel.liseur.translate.googleCreditPath
 import com.chmouel.liseur.reader.progress.ResourceAnchor
 import org.readium.r2.shared.publication.Locator
 import com.chmouel.liseur.data.db.Book
@@ -64,8 +66,34 @@ internal class BookEditions(
     val workName = "edition-$workKey"
     val id = book.remoteUuid.orEmpty()
     private val preferences = context.getSharedPreferences("editions", Context.MODE_PRIVATE)
-    val file = File(context.noBackupFilesDir, "editions/$key.epub")
-    val revision get() = preferences.getString("$key-revision", null).takeIf { file.exists() }
+    val serverFile = File(context.noBackupFilesDir, "editions/$key.epub")
+    val localFile = File(context.noBackupFilesDir, "editions/$key-local.epub")
+    // A document provider can replace the bytes without changing the URI or modification time.
+    private val localSource get() = preferences.getString("$key-local-source", null)
+    private var verifiedSource = verifyLocal()
+    val hasLocal get() = verifiedSource != null && verifiedSource == localSource && localFile.isFile
+
+    private fun verifyLocal(): String? = localSource?.takeIf {
+        localFile.isFile && runCatching { matches(it) }.getOrDefault(false)
+    }
+
+    fun localRevisionFor(fingerprint: String): String? =
+        preferences.getString("$key-local-revision", null).takeIf { hasLocal && verifiedSource == fingerprint }
+
+    init {
+        // Sync archives installed before local editions did not store their languages separately.
+        if (serverFile.isFile && !preferences.contains("$key-server-tags")) {
+            val tags = runCatching { languages(serverFile) }.getOrNull()
+            if (!tags.isNullOrEmpty()) preferences.edit { putStringSet("$key-server-tags", tags.toSet()) }
+        }
+    }
+
+    private fun localOnly(tag: String?) = tag != null && hasLocal &&
+        tag in preferences.getStringSet("$key-local-tags", emptySet()).orEmpty() &&
+        (!serverFile.isFile || tag !in preferences.getStringSet("$key-server-tags", emptySet()).orEmpty())
+
+    val file: File get() = if (localOnly(chosen) || (hasLocal && !serverFile.isFile)) localFile else serverFile
+    val revision get() = preferences.getString("$key-revision", null).takeIf { serverFile.exists() }
     val chosen get() = preferences.getString(key, null)
     private val pendingKey = "$key-pending"
 
@@ -76,7 +104,7 @@ internal class BookEditions(
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
             when (changed) {
                 key -> trySend(Change.SELECTION)
-                null, "$key-revision" -> trySend(Change.FILE)
+                null, "$key-revision", "$key-local-revision" -> trySend(Change.FILE)
             }
         }
         preferences.registerOnSharedPreferenceChangeListener(listener)
@@ -87,13 +115,13 @@ internal class BookEditions(
     fun choose(language: String?) = synchronized(preferences) {
         preferences.edit {
             putString(key, language).putString("$key-owner", book.url)
-            putString(pendingKey, workKey.takeIf { language != null && source != null })
+            putString(pendingKey, workKey.takeIf { language != null && source != null && !localOnly(language) })
         }
     }
 
     fun selectLanguage(language: String) {
         choose(language)
-        if (source != null) EditionWorker.schedule(context, this, languageChanged = true)
+        if (source != null && !localOnly(language)) EditionWorker.schedule(context, this, languageChanged = true)
     }
 
     // Only the worker writes to the server. Its requests run in order for this connection.
@@ -117,6 +145,7 @@ internal class BookEditions(
     }
 
     private fun applyServerLanguage(status: EditionStatus) {
+        if (localOnly(chosen)) return
         val language = status.readingLanguage ?: return
         if (status.revision != null && language in status.languages && language != chosen) {
             preferences.edit { putString(key, language).putString("$key-owner", book.url) }
@@ -126,9 +155,28 @@ internal class BookEditions(
     fun install(temp: File, revision: String) {
         // The download endpoint may have advanced since the status check.
         if (temp.inputStream().editionDigest() != revision) throw IOException("Edition revision changed")
-        require(languages(temp).size > 1)
-        check(temp.renameTo(file))
-        preferences.edit { putString("$key-revision", revision).putString("$key-owner", book.url) }
+        val tags = languages(temp)
+        require(tags.size > 1)
+        check(temp.renameTo(serverFile))
+        preferences.edit {
+            putStringSet("$key-server-tags", tags.toSet())
+            putString("$key-revision", revision).putString("$key-owner", book.url)
+        }
+        forget(context, listOf(book.url), except = key)
+    }
+
+    fun installLocal(temp: File, target: String, fingerprint: String) {
+        val tags = languages(temp)
+        require(tags.size > 1 && tags.last() == target)
+        val digest = temp.inputStream().editionDigest()
+        check(matches(fingerprint))
+        check(temp.renameTo(localFile))
+        verifiedSource = fingerprint
+        preferences.edit {
+            putString("$key-local-source", fingerprint)
+            putStringSet("$key-local-tags", tags.drop(1).toSet())
+            putString("$key-local-revision", digest).putString("$key-owner", book.url)
+        }
         forget(context, listOf(book.url), except = key)
     }
 
@@ -138,7 +186,12 @@ internal class BookEditions(
     }
 
     suspend fun languages(retriever: AssetRetriever): List<String> {
-        if (file.exists()) return languages(file)
+        if (verifiedSource != localSource) verifiedSource = verifyLocal()
+        if (serverFile.isFile || hasLocal) {
+            val remote = if (serverFile.isFile) languages(serverFile) else emptyList()
+            val local = if (hasLocal) languages(localFile) else emptyList()
+            return (remote + local).distinctBy { it.lowercase() }
+        }
         val uri = book.openableUri()?.toUri() ?: return emptyList()
         if (uri.scheme == "file") return languages(File(uri.path ?: return emptyList()))
         if (uri.scheme != "content") return emptyList()
@@ -182,6 +235,30 @@ internal class BookEditions(
 
     fun url(original: AbsoluteUrl) = if (file.exists()) Uri.fromFile(file).toAbsoluteUrl() ?: original else original
 
+    // A locator saved before the first edition was installed has no generated block ID.
+    suspend fun originalAnchor(locator: Locator): Locator = withContext(Dispatchers.IO) {
+        if (ResourceAnchor.paragraph(locator) != null || !file.isFile) return@withContext locator
+        val path = ResourceAddress.canonicalPath(locator.href.toString()) ?: return@withContext locator
+        val selectorKey = com.chmouel.liseur.reader.progress.ExactLocatorAnchor.CSS_SELECTOR
+        val fields = locator.locations.otherLocations
+        val selector = fields[selectorKey] as? String
+        val quote = locator.text.highlight?.trim().orEmpty()
+        val id = runCatching {
+            ZipFile(file).use { zip ->
+                val entry = zip.getEntry(path.removePrefix("/")) ?: return@use null
+                if (entry.size !in 1..4194304) return@use null
+                val html = zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                val doc = org.jsoup.Jsoup.parse(html, "", org.jsoup.parser.Parser.xmlParser())
+                val element = selector?.takeIf { it.length < 2048 && structural.matches(it) }?.let { doc.selectFirst(it) }
+                val exact = element?.takeIf { quote.isEmpty() || it.text().contains(quote) }
+                    ?: if (quote.isEmpty()) null else doc.getAllElements()
+                        .filter { it.id().isNotEmpty() && it.ownText().contains(quote) }.singleOrNull()
+                generateSequence(exact) { it.parent() }.firstOrNull { it.id().isNotBlank() }?.id()
+            }
+        }.getOrNull() ?: return@withContext locator
+        locator.copy(locations = locator.locations.copy(otherLocations = fields + (selectorKey to "#$id")))
+    }
+
     private suspend fun Container<Resource>.elementIds(url: Url): MutableSet<String> {
         val ids = mutableSetOf<String>()
         val data = readEntry(url.toString(), 4194304) ?: return ids
@@ -197,11 +274,15 @@ internal class BookEditions(
         return ids
     }
 
+    var googleCredit: Boolean = false
+        private set
+
     var paragraphs: Map<String, Set<String>> = emptyMap()
         private set
 
     suspend fun select(asset: Asset, tags: List<String>, selection: String? = chosen): Asset {
         paragraphs = emptyMap()
+        googleCredit = false
         if (asset !is ContainerAsset || tags.size < 2) return asset
         val language = selection?.takeIf { it in tags.drop(1) }
         val prefixes = (language?.let(::listOf) ?: tags.drop(1)).map { "liseur-$it-" }
@@ -254,6 +335,7 @@ internal class BookEditions(
         paragraphs = mapped
         if (language == null) return asset
         require(aliases.isNotEmpty())
+        googleCredit = Url(googleCreditPath(language)) in container.entries
         val prefix = "liseur-$language-"
         val link = Regex("""(\s(?:href|src|xlink:href)\s*=\s*["'](?:[^"'?#]*/)?)$prefix""")
         for (url in container.entries) {
@@ -276,6 +358,7 @@ internal class BookEditions(
     }
 
     companion object {
+        private val structural = Regex("""body(?: > [a-zA-Z0-9_-]+:nth-of-type\([0-9]+\)){1,64}""")
         private const val MAPPING = "liseur-renditions.xhtml"
 
         internal fun editionKey(book: Book) =
@@ -289,16 +372,21 @@ internal class BookEditions(
                 val id = owner.removeSuffix("-owner")
                 if (id == except || !id.matches(Regex("[a-f0-9]{64}"))) continue
                 File(context.noBackupFilesDir, "editions/$id.epub").delete()
+                File(context.noBackupFilesDir, "editions/$id-local.epub").delete()
+                prefs.edit { remove("$id-local-source").remove("$id-local-revision").remove("$id-local-tags").remove("$id-server-tags") }
                 prefs.edit { remove(owner).remove(id).remove("$id-revision").remove("$id-pending") }
             }
         }
 
-        suspend fun forBook(context: Context, book: Book): BookEditions = withContext(Dispatchers.IO) {
+        suspend fun connection(book: Book, container: AppContainer): Pair<RemoteServer?, EditionSource?> {
+            val server = container.database.remoteServerDao().get(book.browseServerId ?: RemoteServer.SINGLE_ID)
+            return server to (server?.let { container.remoteRouter.catalogFor(it.kind) as? EditionSource })
+        }
+
+        suspend fun forBook(context: Context, book: Book, services: AppContainer? = null): BookEditions = withContext(Dispatchers.IO) {
             val app = context.applicationContext
-            val server = book.remoteUuid?.let {
-                app.container.database.remoteServerDao().get(book.browseServerId ?: RemoteServer.SINGLE_ID)
-            }
-            val source = server?.let { app.container.remoteRouter.catalogFor(it.kind) as? EditionSource }
+            if (book.remoteUuid == null) return@withContext BookEditions(app, book, null, null)
+            val (server, source) = connection(book, services ?: app.container)
             BookEditions(app, book, server, source)
         }
     }

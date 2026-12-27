@@ -26,7 +26,6 @@ import com.chmouel.liseur.data.settings.validateBackupJson
 import com.chmouel.liseur.domain.BackedUpBookFile
 import com.chmouel.liseur.domain.BackedUpBookSessions
 import com.chmouel.liseur.domain.BackedUpReadingPosition
-import com.chmouel.liseur.domain.BackedUpTranslation
 import com.chmouel.liseur.domain.BackupContents
 import com.chmouel.liseur.domain.BookRestorePlan
 import com.chmouel.liseur.domain.CompanionBackupContents
@@ -37,7 +36,6 @@ import com.chmouel.liseur.domain.decodeBookBackup
 import com.chmouel.liseur.domain.decodeCompanionBackup
 import com.chmouel.liseur.domain.decodeReadingPositionBackup
 import com.chmouel.liseur.domain.decodeSessionBackup
-import com.chmouel.liseur.domain.decodeTranslationBackup
 import com.chmouel.liseur.reader.annotations.HighlightTint
 import com.chmouel.liseur.data.remote.ServerKind
 import java.io.File
@@ -103,7 +101,6 @@ data class SettingsBackupPreview(
     val positionCount: Int = 0,
     val companionRecapCount: Int = 0,
     val includesConnections: Boolean = false,
-    val translationBookCount: Int = 0,
     val bookCount: Int = 0,
     val booksInLibrary: Int = 0,
     val booksToImport: Int = 0,
@@ -122,8 +119,6 @@ sealed interface SettingsBackupExportResult {
         val fonts: Int,
         val annotations: Int = 0,
         val liseurSyncNeedsPairing: Boolean = false,
-        val translationBooks: Int = 0,
-        val translationBooksSkipped: Int = 0,
         val books: Int = 0,
         val booksSkipped: Int = 0,
         val sessions: Int = 0,
@@ -138,8 +133,6 @@ data class PreparedExport(
     val fonts: Int,
     val annotations: Int = 0,
     val liseurSyncNeedsPairing: Boolean = false,
-    val translationBooks: Int = 0,
-    val translationBooksSkipped: Int = 0,
     val books: Int = 0,
     val booksSkipped: Int = 0,
     val sessions: Int = 0,
@@ -161,8 +154,6 @@ sealed interface SettingsBackupRestoreResult {
         val positionsRestored: Int = 0,
         val companionRecapsAdded: Int = 0,
         val liseurSyncNeedsPairing: Boolean = false,
-        val translationBooks: Int = 0,
-        val translationBooksSkipped: Int = 0,
         val booksImported: Int = 0,
         val booksAlreadyPresent: Int = 0,
         val bookFailures: Int = 0,
@@ -187,7 +178,6 @@ class SettingsBackupRepository internal constructor(
     private val restoreAppSettings: suspend (JSONObject) -> Unit = { appSettings.restoreBackupValues(it) },
     private val exportConnections: suspend () -> JSONObject = { error("Connection backup unavailable") },
     private val prepareConnectionRestore: (JSONObject, JSONObject) -> (suspend () -> Unit) = { _, _ -> error("Connection restore unavailable") },
-    private val translations: TranslationBackupRepository? = null,
     private val sessions: ReadingSessionBackupRepository? = null,
     private val books: BookBackupRepository? = null,
     private val metadataOverrides: BookMetadataOverrideBackupRepository? = null,
@@ -204,7 +194,6 @@ class SettingsBackupRepository internal constructor(
         restoreAppSettings: suspend (JSONObject) -> Unit = { appSettings.restoreBackupValues(it) },
         exportConnections: suspend () -> JSONObject = { error("Connection backup unavailable") },
         prepareConnectionRestore: (JSONObject, JSONObject) -> (suspend () -> Unit) = { _, _ -> error("Connection restore unavailable") },
-        translations: TranslationBackupRepository? = null,
         sessions: ReadingSessionBackupRepository? = null,
         books: BookBackupRepository? = null,
         metadataOverrides: BookMetadataOverrideBackupRepository? = null,
@@ -219,7 +208,6 @@ class SettingsBackupRepository internal constructor(
         restoreAppSettings = restoreAppSettings,
         exportConnections = exportConnections,
         prepareConnectionRestore = prepareConnectionRestore,
-        translations = translations,
         sessions = sessions,
         books = books,
         metadataOverrides = metadataOverrides,
@@ -233,13 +221,12 @@ class SettingsBackupRepository internal constructor(
     suspend fun exportTo(
         target: Uri,
         password: CharArray? = null,
-        includeTranslations: Boolean = true,
         includeSessions: Boolean = false,
         bookUrls: Set<String> = emptySet(),
         onProgress: (SettingsBackupProgress) -> Unit = {},
     ): SettingsBackupExportResult = withContext(Dispatchers.IO) {
         operationMutex.withLock {
-            when (val preparation = prepareExportLocked(password, includeTranslations, includeSessions, bookUrls, onProgress)) {
+            when (val preparation = prepareExportLocked(password, includeSessions, bookUrls, onProgress)) {
                 is SettingsBackupPreparation.Failed ->
                     SettingsBackupExportResult.Failed(preparation.failure)
                 is SettingsBackupPreparation.Prepared -> try {
@@ -254,7 +241,6 @@ class SettingsBackupRepository internal constructor(
     /** Builds the archive in cache so the document picker never creates an empty destination. */
     suspend fun prepareExport(
         password: CharArray? = null,
-        includeTranslations: Boolean = true,
         includeSessions: Boolean = false,
         bookUrls: Set<String> = emptySet(),
         onProgress: (SettingsBackupProgress) -> Unit = {},
@@ -263,7 +249,7 @@ class SettingsBackupRepository internal constructor(
         try {
             return withContext(Dispatchers.IO) {
                 operationMutex.withLock {
-                    prepareExportLocked(password, includeTranslations, includeSessions, bookUrls, onProgress).also {
+                    prepareExportLocked(password, includeSessions, bookUrls, onProgress).also {
                         if (it is SettingsBackupPreparation.Prepared) prepared = it.export
                     }
                 }
@@ -310,7 +296,6 @@ class SettingsBackupRepository internal constructor(
 
     private suspend fun prepareExportLocked(
         password: CharArray?,
-        includeTranslations: Boolean,
         includeSessions: Boolean,
         bookUrls: Set<String>,
         onProgress: (SettingsBackupProgress) -> Unit,
@@ -321,7 +306,6 @@ class SettingsBackupRepository internal constructor(
         var annotationFile: File? = null
         var positionFile: File? = null
         var companionFile: File? = null
-        var translationFile: File? = null
         var sessionFile: File? = null
         var booksIndexFile: File? = null
         try {
@@ -372,14 +356,6 @@ class SettingsBackupRepository internal constructor(
             companionFile = stagedCompanion
             companion.writeContents(stagedCompanion, MAX_COMPANION_BYTES)
             val companionMetadata = hashFile(COMPANION_PATH, stagedCompanion)
-
-            var translationResult = TranslationBackupResult()
-            val translationMetadata = if (includeTranslations && translations != null) {
-                val staged = File.createTempFile("translations-export-", ".json", context.cacheDir)
-                translationFile = staged
-                translationResult = translations.writeContents(staged, TranslationBackupRepository.MAX_BYTES)
-                hashFile(TRANSLATIONS_PATH, staged)
-            } else null
 
             var sessionCount = 0
             val sessionMetadata = if (includeSessions && sessions != null) {
@@ -437,7 +413,6 @@ class SettingsBackupRepository internal constructor(
             listed += annotationMetadata
             listed += positionMetadata
             listed += companionMetadata
-            translationMetadata?.let { listed += it }
             connectionBytes?.let { listed += EntryMetadata(CONNECTIONS_PATH, it.size.toLong(), sha256(it)) }
             sessionMetadata?.let { listed += it }
             booksIndexMetadata?.let { listed += it }
@@ -448,7 +423,6 @@ class SettingsBackupRepository internal constructor(
                 positionMetadata.size +
                 companionMetadata.size +
                 (connectionBytes?.size ?: 0) +
-                (translationMetadata?.size ?: 0) +
                 (sessionMetadata?.size ?: 0) +
                 (booksIndexMetadata?.size ?: 0) +
                 (metadataOverridesMetadata?.size ?: 0)
@@ -517,7 +491,6 @@ class SettingsBackupRepository internal constructor(
                 writeFileEntry(zip, ANNOTATIONS_PATH, stagedAnnotations)
                 writeFileEntry(zip, POSITIONS_PATH, stagedPositions)
                 writeFileEntry(zip, COMPANION_PATH, stagedCompanion)
-                translationFile?.let { writeFileEntry(zip, TRANSLATIONS_PATH, it) }
                 connectionBytes?.let { writeEntry(zip, CONNECTIONS_PATH, it) }
                 sessionFile?.let { writeFileEntry(zip, SESSIONS_PATH, it) }
                 if (booksIndexMetadata != null && booksIndexFile != null) {
@@ -548,8 +521,6 @@ class SettingsBackupRepository internal constructor(
                     fonts = fonts.size,
                     annotations = annotationCount,
                     liseurSyncNeedsPairing = liseurSyncNeedsPairing,
-                    translationBooks = translationResult.books,
-                    translationBooksSkipped = translationResult.skipped,
                     books = preparedBooks.books,
                     booksSkipped = preparedBooks.skipped,
                     sessions = sessionCount,
@@ -571,7 +542,6 @@ class SettingsBackupRepository internal constructor(
             annotationFile?.delete()
             positionFile?.delete()
             companionFile?.delete()
-            translationFile?.delete()
             sessionFile?.delete()
             booksIndexFile?.delete()
             if (!completed) archiveFile?.delete()
@@ -610,8 +580,6 @@ class SettingsBackupRepository internal constructor(
                     fonts = prepared.fonts,
                     annotations = prepared.annotations,
                     liseurSyncNeedsPairing = prepared.liseurSyncNeedsPairing,
-                    translationBooks = prepared.translationBooks,
-                    translationBooksSkipped = prepared.translationBooksSkipped,
                     books = prepared.books,
                     booksSkipped = prepared.booksSkipped,
                     sessions = prepared.sessions,
@@ -654,8 +622,6 @@ class SettingsBackupRepository internal constructor(
                     fonts = prepared.fonts,
                     annotations = prepared.annotations,
                     liseurSyncNeedsPairing = prepared.liseurSyncNeedsPairing,
-                    translationBooks = prepared.translationBooks,
-                    translationBooksSkipped = prepared.translationBooksSkipped,
                     books = records.size,
                     booksSkipped = prepared.booksSkipped,
                     sessions = prepared.sessions,
@@ -725,7 +691,6 @@ class SettingsBackupRepository internal constructor(
                         val annotationPreview = annotations.previewContents(decodeAnnotations(result.entries), previewAliases)
                         val positionContents = decodePositions(result.entries)
                         val companionContents = decodeCompanion(result.entries)
-                        val translationContents = decodeTranslations(result.entries)
                         val sessionContents = decodeSessions(result.entries)
                         result.entries[CONNECTIONS_PATH]?.let {
                             BackupEncryption.validate(readStagedBytes(it.file, BackupEncryption.MAX_BYTES))
@@ -759,7 +724,6 @@ class SettingsBackupRepository internal constructor(
                                 positionCount = positionContents.size,
                                 companionRecapCount = companionContents.recaps.size,
                                 includesConnections = CONNECTIONS_PATH in result.entries,
-                                translationBookCount = translationContents.size,
                                 bookCount = bookFiles.size,
                                 booksInLibrary = bookPlan.matched.size,
                                 booksToImport = distinctMissingStaged.size,
@@ -833,12 +797,6 @@ class SettingsBackupRepository internal constructor(
 
                 val companionContents = try {
                     decodeCompanion(archive.entries)
-                } catch (e: BackupFailureException) {
-                    return@withContext SettingsBackupRestoreResult.Failed(e.failure)
-                }
-
-                val translationContents = try {
-                    decodeTranslations(archive.entries)
                 } catch (e: BackupFailureException) {
                     return@withContext SettingsBackupRestoreResult.Failed(e.failure)
                 }
@@ -1010,16 +968,6 @@ class SettingsBackupRepository internal constructor(
                     return@withContext SettingsBackupRestoreResult.PartiallyRestored(liseurSyncNeedsPairing)
                 }
 
-                val translationResult = try {
-                    if (translationContents.isEmpty()) TranslationBackupResult()
-                    else translations?.restore(translationContents, aliases) ?: TranslationBackupResult(0, translationContents.size)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "Translation restore stopped after settings were restored", e)
-                    return@withContext SettingsBackupRestoreResult.PartiallyRestored(liseurSyncNeedsPairing)
-                }
-
                 SettingsBackupRestoreResult.Restored(
                     fontsImported = imported,
                     fontsAlreadyPresent = present,
@@ -1029,8 +977,6 @@ class SettingsBackupRepository internal constructor(
                     positionsRestored = restoredPositions,
                     companionRecapsAdded = companionRecapsAdded,
                     liseurSyncNeedsPairing = liseurSyncNeedsPairing,
-                    translationBooks = translationResult.books,
-                    translationBooksSkipped = translationResult.skipped,
                     booksImported = bookOutcome.imported,
                     booksAlreadyPresent = bookOutcome.alreadyPresent,
                     bookFailures = bookOutcome.failures,
@@ -1271,6 +1217,13 @@ class SettingsBackupRepository internal constructor(
                             bookBytes += hashed.size
                             hashedOnlyEntries[path] = hashed
                         }
+                    } else if (path == TRANSLATIONS_PATH) {
+                        val hashed = hashEntry(zip, minOf(entryLimit(path), MAX_TOTAL_BYTES - totalBytes)) { delta ->
+                            totalReadProgressBytes += delta
+                            onProgress(SettingsBackupProgress(SettingsBackupProgress.Phase.READING, totalReadProgressBytes, null))
+                        }
+                        totalBytes += hashed.size
+                        hashedOnlyEntries[path] = hashed
                     } else {
                         val sizeLimit = minOf(entryLimit(path), MAX_TOTAL_BYTES - totalBytes)
                         val staged = stageEntry(
@@ -1339,7 +1292,7 @@ class SettingsBackupRepository internal constructor(
             if (formatVersion < 5 && CONNECTIONS_PATH in entries) {
                 return ArchiveResult.Error(SettingsBackupFailure.INVALID_ARCHIVE)
             }
-            if (formatVersion < 6 && TRANSLATIONS_PATH in entries) {
+            if (formatVersion < 6 && TRANSLATIONS_PATH in allSeenEntries) {
                 return ArchiveResult.Error(SettingsBackupFailure.INVALID_ARCHIVE)
             }
             if (formatVersion < 7 && (SESSIONS_PATH in entries || BOOKS_PATH in entries || bookEntryPaths.isNotEmpty())) {
@@ -1535,18 +1488,6 @@ class SettingsBackupRepository internal constructor(
         }
         return try {
             entry.file.reader(Charsets.UTF_8).buffered().use(::decodeSessionBackup)
-        } catch (e: Exception) {
-            throw BackupFailureException(SettingsBackupFailure.INVALID_ARCHIVE, e)
-        }
-    }
-
-    private fun decodeTranslations(entries: Map<String, StagedEntry>): List<BackedUpTranslation> {
-        val entry = entries[TRANSLATIONS_PATH] ?: return emptyList()
-        if (!entry.file.isFile || entry.file.length() > TranslationBackupRepository.MAX_BYTES) {
-            throw BackupFailureException(SettingsBackupFailure.TOO_LARGE)
-        }
-        return try {
-            entry.file.reader(Charsets.UTF_8).buffered().use(::decodeTranslationBackup)
         } catch (e: Exception) {
             throw BackupFailureException(SettingsBackupFailure.INVALID_ARCHIVE, e)
         }
@@ -1857,7 +1798,7 @@ class SettingsBackupRepository internal constructor(
         path == METADATA_OVERRIDES_PATH -> BookMetadataOverrideBackupRepository.MAX_JSON_BYTES
         path == SESSIONS_PATH -> MAX_SESSIONS_BYTES
         path == BOOKS_PATH -> MAX_BOOK_INDEX_BYTES
-        path == TRANSLATIONS_PATH -> TranslationBackupRepository.MAX_BYTES
+        path == TRANSLATIONS_PATH -> 64L * 1024 * 1024
         else -> MAX_ENTRY_BYTES
     }
 
@@ -1930,7 +1871,7 @@ class SettingsBackupRepository internal constructor(
                 MAX_POSITIONS_BYTES +
                 MAX_COMPANION_BYTES +
                 BackupEncryption.MAX_BYTES +
-                TranslationBackupRepository.MAX_BYTES +
+                64L * 1024 * 1024 +
                 MAX_SESSIONS_BYTES +
                 MAX_BOOK_INDEX_BYTES
         private const val BUFFER_SIZE = 32 * 1024

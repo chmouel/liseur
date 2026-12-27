@@ -1,6 +1,11 @@
 package com.chmouel.liseur.reader
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +30,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +63,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkManager
 import androidx.work.await
@@ -64,8 +73,17 @@ import com.chmouel.liseur.R
 import com.chmouel.liseur.container
 import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.remote.EditionStatus
+import com.chmouel.liseur.translate.BookTranslationPreferencesEditor
+import com.chmouel.liseur.translate.KeptTranslation
 import com.chmouel.liseur.translate.LanguagePicker
+import com.chmouel.liseur.translate.PairState
+import com.chmouel.liseur.translate.ServiceTranslate
+import com.chmouel.liseur.translate.TranslationError
 import com.chmouel.liseur.translate.TranslationLanguages
+import com.chmouel.liseur.translate.WholeBookBusyException
+import com.chmouel.liseur.translate.WholeBookPreview
+import com.chmouel.liseur.translate.stateFor
+import com.chmouel.liseur.translate.wholeBookPauseReason
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
 import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.contentWidthCap
@@ -93,6 +111,8 @@ internal class EditionMenuState {
 
     val available: Boolean
         get() = tags.size > 1 || status?.available == true || status?.active == true || status?.revision != null
+
+    var unavailable by mutableStateOf(false)
 }
 
 // Keep the raw tag for the reader, which uses it in the translated chapter filenames.
@@ -115,6 +135,7 @@ internal fun rememberEditionMenu(book: Book?, installedOnly: Boolean = false): E
     ) { EditionMenuState() }
     LaunchedEffect(menu, menu.refresh) {
         menu.downloadFailed = false
+        menu.unavailable = false
         try {
             val current = BookEditions.forBook(context, book)
             menu.edition = current
@@ -143,7 +164,10 @@ internal fun rememberEditionMenu(book: Book?, installedOnly: Boolean = false): E
             local()
             val server = current.server ?: return@LaunchedEffect
             val source = current.source ?: return@LaunchedEffect
-            if (server.credentials == null || context.container.localNetwork.blocks(server.baseUrl)) return@LaunchedEffect
+            if (server.credentials == null || context.container.localNetwork.blocks(server.baseUrl)) {
+                menu.unavailable = true
+                return@LaunchedEffect
+            }
             menu.declared = context.container.database.bookMetadataDao().forBook(book.url)
                 .flatMap { it.toSnapshot().languages }
             var scheduled = false
@@ -175,18 +199,11 @@ internal fun rememberEditionMenu(book: Book?, installedOnly: Boolean = false): E
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            if (menu.status != null || menu.open) menu.downloadFailed = true
+            if (menu.status != null) menu.downloadFailed = true else menu.unavailable = true
         }
     }
 
-    return menu.takeIf { installedOnly || it.available || it.open }
-}
-
-@Composable
-internal fun EditionMenu(book: Book) {
-    val menu = rememberEditionMenu(book) ?: return
-    TextButton(onClick = { menu.open = true }) { Text(stringResource(R.string.edition_language)) }
-    if (menu.open) EditionSheet(menu, onDismiss = { menu.open = false })
+    return menu
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -212,13 +229,26 @@ internal fun EditionSheet(
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val language = target
+    val jobs = context.container.wholeBookTranslations
+    val records by jobs.records.collectAsStateWithLifecycle(initialValue = emptyList())
+    val record = records.firstOrNull { it.bookUrl == current.book.url }
+    val local = current.source == null
+    LaunchedEffect(jobs, current.book.url) {
+        jobs.startFailures.collect { if (it.bookUrl == current.book.url) failed = true }
+    }
+    val feature = context.container.translate as? ServiceTranslate
+    var from by remember { mutableStateOf<String?>(null) }
+    var detected by remember { mutableStateOf(false) }
+    LaunchedEffect(record?.state, local) {
+        if (installedChoices == null && local && record?.state == "done") menu.refresh++
+    }
 
     fun back() {
         if (busy) return
         when {
             target != null -> target = null
-            adding -> adding = false
-            else -> menu.open = false
+            adding -> { adding = false; detected = false; from = null }
+            else -> { menu.open = false; if (activity == null) onDismiss() }
         }
     }
 
@@ -274,6 +304,37 @@ internal fun EditionSheet(
         Column(Modifier.align(Alignment.CenterHorizontally).widthIn(max = contentWidthCap(windowWidth()))) {
             when {
                 installedChoices != null -> installedChoices(listening, ::choose)
+                adding && local && feature != null -> {
+                    LaunchedEffect(current, detected) {
+                        if (!detected) {
+                            try {
+                                from = jobs.language(current.book.url)
+                                detected = true
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                failed = true
+                                adding = false
+                            }
+                        }
+                    }
+                    val source = from
+                    when {
+                        !detected -> Text(stringResource(R.string.whole_book_opening))
+                        source == null -> LanguagePicker(
+                            stringResource(R.string.translation_picker_source), TranslationLanguages.all(),
+                            emptyList(), null, emptySet(), { from = it }, ::back,
+                        )
+                        else -> LocalEditionPicker(
+                            current, feature, source, language, menu.tags,
+                            onPick = { target = it }, onBack = ::back, onStart = {
+                                target = null
+                                adding = false
+                                failed = false
+                            }, onSettings = { onPage(ReaderTranslateEntry.SetUp) },
+                        )
+                    }
+                }
                 language != null && info != null -> {
                     EditionConfirmation(
                         language, quality, busy, onQuality = { quality = it }, onBack = ::back,
@@ -301,7 +362,39 @@ internal fun EditionSheet(
                 ) {
                     val selected = if (activity == null) current.chosen else activity.readingLanguage
                     BookLanguages(menu.tags, selected, listening, page == ReaderTranslateEntry.Stop, busy, ::choose)
-                    EditionActions(
+                    if (!local && (record?.state == "running" || record?.state == "paused")) {
+                        Text(stringResource(R.string.whole_book_linked))
+                        LocalEditionProgress(record)
+                    }
+                    if (local && feature != null) {
+                        val ready by feature.ready.collectAsStateWithLifecycle()
+                        val active = records.firstOrNull { it.state == "running" }
+                        when {
+                            record?.state == "paused" && active != null -> {
+                                LocalEditionProgress(record)
+                                Text(stringResource(R.string.whole_book_already_running))
+                                LocalEditionProgress(active)
+                            }
+                            record?.state == "running" || record?.state == "paused" -> LocalEditionProgress(record) {
+                                from = record.source
+                                detected = true
+                                target = record.target
+                                adding = true
+                            }
+                            active != null -> {
+                                Text(stringResource(R.string.whole_book_already_running))
+                                LocalEditionProgress(active)
+                            }
+                            !ready -> TextButton(onClick = { onPage(ReaderTranslateEntry.SetUp) }) {
+                                Text(stringResource(R.string.translation_open_settings))
+                            }
+                            else -> TextButton(onClick = { adding = true }) {
+                                Icon(Icons.Outlined.Add, null)
+                                Text(stringResource(R.string.edition_add))
+                            }
+                        }
+                        if (failed) Text(stringResource(R.string.whole_book_scan_failed))
+                    } else EditionActions(
                         menu, current, busy, failed, onAdd = { adding = true },
                         onCancel = { job ->
                             submit { current.source!!.cancelEdition(current.server!!, current.id, job) }
@@ -345,9 +438,9 @@ private fun EditionChoices(
     }
 }
 
-internal fun editionTargets(included: List<String>): List<String> {
+internal fun editionTargets(included: List<String>, offered: Collection<String> = TranslationLanguages.all()): List<String> {
     val spoken = TranslationLanguages.declared(included)
-    return TranslationLanguages.all().filter { tag -> spoken.none { TranslationLanguages.same(it, tag) } }
+    return offered.filter { tag -> spoken.none { TranslationLanguages.same(it, tag) } }
 }
 
 @Composable
@@ -431,6 +524,12 @@ private fun EditionActions(
         Text(stringResource(R.string.edition_failed), color = MaterialTheme.colorScheme.error)
     }
     when {
+        menu.unavailable -> {
+            Text(stringResource(R.string.edition_failed))
+            TextButton(onClick = { menu.status = null; menu.refresh++ }) {
+                Text(stringResource(R.string.whole_book_try_again))
+            }
+        }
         menu.downloadFailed -> {
             Text(stringResource(R.string.audiobook_download_failed), color = MaterialTheme.colorScheme.error)
             TextButton(onClick = { menu.refresh++ }, enabled = !busy) {
@@ -530,6 +629,211 @@ private fun EditionConfirmation(
         }
         Button(onClick = onConfirm, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(8.dp)) {
             Text(stringResource(R.string.whole_book_confirm))
+        }
+    }
+}
+
+@Composable
+private fun LocalEditionProgress(record: KeptTranslation, review: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    val jobs = context.container.wholeBookTranslations
+    val scope = rememberCoroutineScope()
+    val locale = LocalConfiguration.current.locales[0]
+    val running = record.state == "running"
+    var confirm by remember(record.bookUrl, record.generation) { mutableStateOf(false) }
+    val book by remember(record.bookUrl) { context.container.database.bookDao().observeByUrl(record.bookUrl) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val title = book?.takeIf { it.url == record.bookUrl }?.title
+    title?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
+    Text(
+        listOf(
+            stringResource(if (running) R.string.whole_book_running else wholeBookPauseReason(record.reason)),
+            TranslationLanguages.name(record.target, locale),
+            "${record.done} / ${record.total}",
+        ).joinToString(" · "),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    Row {
+        if (running) {
+            TextButton(onClick = { jobs.pause(record.bookUrl) }) { Text(stringResource(R.string.whole_book_pause)) }
+        } else if (review != null) {
+            TextButton(onClick = review) { Text(stringResource(R.string.whole_book_resume)) }
+        }
+        TextButton(enabled = title != null, onClick = { confirm = true }) { Text(stringResource(R.string.cancel)) }
+    }
+    if (confirm && title != null) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(title) },
+            text = { Text(stringResource(R.string.whole_book_cancel_progress)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    scope.launch { jobs.delete(record) }
+                }) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.back)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun LocalEditionPicker(
+    edition: BookEditions,
+    feature: ServiceTranslate,
+    source: String,
+    target: String?,
+    installed: List<String>,
+    onPick: (String) -> Unit,
+    onBack: () -> Unit,
+    onStart: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val jobs = LocalContext.current.container.wholeBookTranslations
+    val service by feature.service.collectAsStateWithLifecycle(initialValue = null)
+    val current = service ?: return
+    val locale = LocalConfiguration.current.locales[0]
+    var revision by remember { mutableIntStateOf(0) }
+    var download by remember { mutableStateOf(false) }
+    var pairs by remember { mutableStateOf<Map<String, PairState>?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<WholeBookPreview?>(null) }
+    var error by remember { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
+    var pending by remember { mutableStateOf<WholeBookPreview?>(null) }
+    fun start(approved: WholeBookPreview) {
+        try {
+            jobs.start(approved)
+            onStart()
+        } catch (_: WholeBookBusyException) {
+            error = R.string.whole_book_already_running
+        } catch (_: RuntimeException) {
+            error = R.string.edition_failed
+        }
+    }
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pending?.let { start(it) }
+        pending = null
+    }
+    fun approve(approved: WholeBookPreview) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pending = approved
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            start(approved)
+        }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!current.supportsPinned) revision++
+    }
+    LaunchedEffect(current, source, target, revision) {
+        loaded = false
+        preview = null
+        error = null
+        try {
+            current.refresh()
+            pairs = current.targets(source)
+            if (target != null) {
+                when (pairs?.stateFor(target)) {
+                    PairState.Unsupported -> error = R.string.translation_unsupported
+                    PairState.NeedsDownload -> Unit
+                    PairState.Ready, null -> preview = jobs.preview(edition.book.url, source, target)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = when (e) {
+                is TranslationError.Unsupported -> R.string.whole_book_file_unsupported
+                is TranslationError.NotSetUp -> R.string.translation_open_settings
+                else -> R.string.whole_book_scan_failed
+            }
+        } finally {
+            loaded = true
+        }
+    }
+    if (loaded && target == null && error == null) {
+        val supported = pairs?.filterValues { it != PairState.Unsupported }?.keys
+        LanguagePicker(
+            title = stringResource(R.string.edition_add),
+            languages = editionTargets(installed + source, supported ?: TranslationLanguages.all()),
+            pinned = emptyList(), selected = null,
+            needsDownload = pairs?.filterValues { it == PairState.NeedsDownload }?.keys.orEmpty(),
+            onPick = onPick, onBack = onBack,
+        )
+        return
+    }
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
+        if (target != null) Text(
+            stringResource(R.string.whole_book_languages, TranslationLanguages.name(source, locale), TranslationLanguages.name(target, locale)),
+            style = MaterialTheme.typography.titleLarge,
+        )
+        Text(stringResource(current.label))
+        if (target != null && current.supportsPinned) {
+            BookTranslationPreferencesEditor(context.container, edition.book.url, target) {
+                preview = null
+                revision++
+            }
+        }
+        val checked = preview
+        when {
+            error != null -> {
+                val message = if (error == R.string.translation_unsupported && target != null) {
+                    stringResource(R.string.translation_unsupported,
+                        TranslationLanguages.name(source, locale), TranslationLanguages.name(target, locale))
+                } else stringResource(requireNotNull(error))
+                Text(message, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { revision++ }) { Text(stringResource(R.string.whole_book_try_again)) }
+                TextButton(onClick = onSettings) { Text(stringResource(R.string.translation_open_settings)) }
+            }
+            !loaded -> Text(stringResource(R.string.whole_book_scanning))
+            target != null && pairs?.stateFor(target) == PairState.NeedsDownload -> {
+                Button(onClick = { download = true }) { Text(stringResource(R.string.translation_download)) }
+                if (download) current.Downloads(source, target, { download = false; revision++ }, { download = false })
+            }
+            checked != null -> {
+                if (current.supportsPinned) {
+                    Text(stringResource(R.string.whole_book_consent, checked.destination ?: stringResource(current.label)))
+                    val cost = checked.cost
+                    if (cost == null) Text(stringResource(R.string.whole_book_price_unknown))
+                    else {
+                        val format = java.text.NumberFormat.getCurrencyInstance(locale).apply {
+                            currency = java.util.Currency.getInstance("USD")
+                            maximumFractionDigits = 4
+                        }
+                        Text(stringResource(R.string.whole_book_cost, format.format(cost.start), format.format(cost.endInclusive)))
+                    }
+                } else {
+                    Text(stringResource(current.summary))
+                    if (current.credited) current.Credit(MaterialTheme.colorScheme.surface, Modifier)
+                }
+                var confirm by remember(checked) { mutableStateOf(false) }
+                val action = stringResource(if (current.credited) current.action else R.string.whole_book_confirm)
+                Button(enabled = pending == null, onClick = {
+                    if (checked.replacesPaused) confirm = true else approve(checked)
+                }) { Text(action) }
+                if (confirm) {
+                    AlertDialog(
+                        onDismissRequest = { confirm = false },
+                        title = { Text(checked.title) },
+                        text = { Text(stringResource(R.string.whole_book_replace_progress)) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                confirm = false
+                                approve(checked.copy(replacementConfirmed = true))
+                            }) { Text(action) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.back)) }
+                        },
+                    )
+                }
+            }
         }
     }
 }

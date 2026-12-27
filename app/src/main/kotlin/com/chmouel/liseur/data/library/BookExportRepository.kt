@@ -7,6 +7,7 @@ import android.provider.DocumentsContract.Document
 import android.util.Log
 import com.chmouel.liseur.data.db.BookDao
 import com.chmouel.liseur.domain.bookExportFileName
+import com.chmouel.liseur.reader.BookEditions
 import java.io.IOException
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -46,7 +47,21 @@ class BookExportRepository(private val context: Context, private val bookDao: Bo
             Log.w(TAG, "Could not read books for export", e)
             return@withContext BookExportResult.Failed(BookExportResult.Failure.LIBRARY)
         }
-        var counts = BookExportProgress(books.size)
+        val copies = books.flatMap { book ->
+            currentCoroutineContext().ensureActive()
+            val edition = BookEditions(context, book, server = null, source = null)
+            val name = bookExportFileName(book.title, book.author)
+            if (edition.hasLocal && edition.serverFile.isFile) {
+                listOf(
+                    name to Uri.fromFile(edition.serverFile),
+                    name.removeSuffix(".epub") + " (local).epub" to Uri.fromFile(edition.localFile),
+                )
+            } else {
+                val uri = edition.file.takeIf { it.isFile }?.let(Uri::fromFile) ?: book.openableUri()?.let(Uri::parse)
+                listOf(name to uri)
+            }
+        }
+        var counts = BookExportProgress(copies.size)
         onProgress(counts)
         if (books.isEmpty()) return@withContext BookExportResult.Empty
 
@@ -79,9 +94,8 @@ class BookExportRepository(private val context: Context, private val bookDao: Bo
             return@withContext BookExportResult.Failed(BookExportResult.Failure.FOLDER)
         }
 
-        for (book in books) {
+        for ((name, uri) in copies) {
             currentCoroutineContext().ensureActive()
-            val name = bookExportFileName(book.title, book.author)
             if (!names.add(name.lowercase(Locale.ROOT))) {
                 counts = counts.copy(skipped = counts.skipped + 1)
                 onProgress(counts)
@@ -91,9 +105,7 @@ class BookExportRepository(private val context: Context, private val bookDao: Bo
             var destination: Uri? = null
             var complete = false
             try {
-                val edition = com.chmouel.liseur.reader.BookEditions.forBook(context, book)
-                val source = edition.file.takeIf { it.isFile }?.let(Uri::fromFile)
-                    ?: book.openableUri()?.let(Uri::parse) ?: throw IOException("Book has no local file")
+                val source = uri ?: throw IOException("Book has no local file")
                 context.contentResolver.openInputStream(source)?.use { input ->
                     currentCoroutineContext().ensureActive()
                     val created = DocumentsContract.createDocument(context.contentResolver, folder, "application/epub+zip", name)
@@ -114,7 +126,7 @@ class BookExportRepository(private val context: Context, private val bookDao: Bo
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Could not export book ${book.url}", e)
+                Log.w(TAG, "Could not export book", e)
                 counts = counts.copy(failed = counts.failed + 1)
             } finally {
                 if (!complete) {

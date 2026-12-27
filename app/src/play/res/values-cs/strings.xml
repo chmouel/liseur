@@ -33,7 +33,6 @@
     <string name="translation_provider_mlkit_summary">Překladač ML Kit od Googlu funguje v telefonu po stažení jazykových balíčků. Pasáže neopouštějí telefon; ML Kit Googlu odesílá diagnostická data o používání.</string>
     <string name="translation_mlkit_action">Přeložit pomocí Googlu</string>
     <string name="translation_mlkit_page_action">Přeložit stránku odtud pomocí Googlu</string>
-    <string name="translation_mlkit_credit">Přeloženo Googlem</string>
     <string name="translation_mlkit_download_title">Stáhnout jazyky?</string>
     <string name="translation_mlkit_download_body">Pro překlad v tomto telefonu potřebuje překladač Google následující jazyky: %1$s. Každý zabírá přibližně 30 MB.</string>
     <string name="translation_mlkit_download_mobile">Stáhnout %1$s přes mobilní data? Každý jazykový model zabírá přibližně 30 MB.</string>

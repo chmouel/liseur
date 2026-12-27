@@ -31,7 +31,6 @@
     <string name="translation_provider_mlkit_summary">Google 的 ML Kit 翻译器，下载语言后在手机上运行。段落保留在手机上；ML Kit 会向 Google 发送使用诊断数据。</string>
     <string name="translation_mlkit_action">使用 Google 翻译</string>
     <string name="translation_mlkit_page_action">使用 Google 从这里开始翻译页面</string>
-    <string name="translation_mlkit_credit">由 Google 翻译</string>
     <string name="translation_mlkit_download_title">下载语言？</string>
     <string name="translation_mlkit_download_body">要在本机上翻译，Google 的翻译器需要：%1$s。每种语言约 30 MB。</string>
     <string name="translation_mlkit_download_mobile">使用移动数据下载%1$s？每个语言模型约 30 MB。</string>

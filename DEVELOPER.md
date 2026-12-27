@@ -174,13 +174,9 @@ leave data they lack unchanged.
   Keystore; sync cursors,
   acknowledgements and pending work are excluded. No encrypted payload:
   accounts and API keys untouched.
-- `translations.json` (optional) carries done or restored whole-book
-  records with rows and failure markers, whole books only under a
-  separate 64 MiB limit (omitted books are counted, never truncated).
-  The payload is validated before anything is applied; books must
-  already be in the library and match like recaps. Imported coverage is
-  `restored` (unverified) until checked, and stays exportable. It is
-  never encrypted.
+- Backups exclude translated sentences, edition jobs and generated EPUBs.
+  An older archive's `translations.json` still counts toward the size
+  limits (64 MiB per entry) and checksum verification. Restore skips it.
 - `sessions.json` (v7, optional) carries closed sittings only: start,
   end, duration, idle time and progressions, grouped by book. Ids,
   checkpoints and upload state stay behind. Restore sets
@@ -202,7 +198,7 @@ Backup and restore previews everything, including matching books, and also
 accepts old annotation-only JSON. Books match by URL or unambiguous title
 and author; ambiguous or duplicate matches never overwrite another book.
 Restore order is settings, connections, fonts, books, then annotations,
-positions, sessions, recaps and translations. Missing books move to
+positions, sessions and recaps. Missing books move to
 `files/books/<sha256>.epub` and are indexed before anything is reattached;
 archived URLs resolve through an alias map and no stored URL is rewritten.
 A failed import keeps its data under the archived URL.
@@ -1774,7 +1770,11 @@ changing reader behavior.
   (`TranslationService.action`/`pageAction`) and the `Credit` badge
   (light, dark, greyscale) shows by every ML Kit result, including the
   page bar and translated-page mark; `PageSwap.by` keeps it while any
-  ML Kit sentence is shown. Cache identity is the service id, no model.
+  ML Kit sentence is shown. Each ML Kit rendition carries its own
+  `META-INF/liseur-credits/google-<language>.txt` entry. The reader
+  checks the selected rendition in the open EPUB, so attribution
+  survives provider changes, additional languages and file transfers.
+  Cache identity is the service id, no model.
   `app/proguard-rules-play.pro` keeps Firebase `ComponentRegistrar`
   no-arg constructors, or release crashes on first use. Smoke-test ML
   Kit on a release build after upgrading it.
@@ -1835,10 +1835,8 @@ changing reader behavior.
   again from the first sentence on screen, remembering the per-book
   languages. While setup or a language choice is needed the ⋮ item
   reads "Translate" and opens Translation settings. On a translated page
-  it becomes "Stop translating" (`ReaderTranslateEntry`). Long-press a
-  cover and choose Manage book > On this device > Translate book.
-  For an existing translation the same row shows "Manage translation"
-  with its status and progress, as in Translation settings.
+  it becomes "Stop translating" (`ReaderTranslateEntry`). The language
+  switcher in the same menu handles whole books independently.
 - `PageTranslation` walks with `PublicationUtteranceCursor`, keeps a
   bounded number ahead of the screen, restarts on a jump, skips walked
   sentences behind the screen, and asks one at a time through a
@@ -1880,51 +1878,42 @@ changing reader behavior.
   Lookup, re-lookup if the service changed, save only under the
   answerer. LRU: 50,000 sentences, 20 million characters. A lookup's
   stamp fences Clear: an earlier reply is shown, not saved.
-- Whole-book translation (`WholeBook*.kt`; see
-  `docs/adr/0062-whole-book-translations-stay-on-the-phone.md`): requests
-  are prepared by the reader's `SentenceRequests`, so keys match. Nothing
-  is scanned until a tap and nothing is sent until the reader confirms;
-  cost ranges use advertised prices and are estimates. Pinned translators
-  (`ServiceTranslate.openPinned`) check settings before every submission,
-  never rebind or fall back, and send one-shot bodies. Invalid envelopes
-  pause the job; only sentence-local refusals become failure markers.
+- `EditionMenu` routes linked books to the Sync edition service, even
+  during an outage. Other books use the configured Android translator.
+  `BookEditions` keeps separate server and local EPUBs for each original.
+  Only the server copy participates in edition downloads. A language
+  available only in the local copy stays private to this device.
+- `EditionArchive` walks the original spine, assigns shared paragraph
+  IDs and adds a language rendition to the EPUB. It uses the same
+  container, mapping and navigation conventions as Sync. Check the
+  fixtures in `EditionArchiveTest` when changing the format.
 - Translation direction is stored per book and terminology per book and
   target language in Room, without deletion when a book is removed. Drafts
   save only on Apply; passage previews send draft preferences only on tap.
   AI runs include preference identity in cache and pinned configurations,
   and send only terms matching the source passage or batch. Companion
   suggestions read a source-valid, complete earlier-chapter cache only.
-- Whole-book preparation lives in the application scope, not its full-screen
-  page: Back leaves it running, Cancel stops it. Reopening reuses a checked
-  result only while the file, pinned configuration, retention stamp and cache
-  eviction revision match. Start/retain checks the revision under the write lock.
-  Progress is approximate by EPUB resource; checks do not survive process death.
-- Bulk runs batch up to 40 sentences of one href and book block per
-  request (`TranslationPrompt.batchUser`/`batchReply`, strict numbering)
-  when `TranslationRun.batches`; a bad batch splits in halves down to
-  single requests. Each answer saves under its own sentence key. Temporary
-  errors (429, 408, 5xx, network) retry with backoff, honouring
-  `Retry-After`, within 30 minutes of a chunk's first failure; offline
-  waits poll `NetworkAvailability` without using an attempt. A wait past
-  the window pauses rather than asking early, as `rate_limited:429:<millis>`
-  or `service:503:<millis>`, and auto-resume waits for that time. The scan
-  estimate follows the same chunk rule (`startsChunk`). See ADR 0062 for auto-resume and
-  fast resume.
-- Bulk and reader misses share admission (`TranslationAdmissions`): bulk
-  waits for submitted reader calls to save and blocks new matching misses
-  until its workers settle. Explicit Pause persists even before service
-  execution or bulk admission, against the approved retained generation;
-  it must not leave an automatically resumable reason or recreate a deleted job.
-  A key or server change (`ServerConnections` listener) turns every
-  automatically resumable pause into `settings_changed`, so a new check
-  and consent come before any further paid request. Screens outside the
-  job read `AppContainer.wholeBookRecords`, which opens no store.
-- `kept_translations`/`kept_failures` are outside the LRU and Clear;
-  writes are generation-fenced and persist before progress advances. A
-  saved row wins over a marker; retrying failures needs confirmation;
-  checks precede replacing metadata or clearing markers. Markers never
-  sync (backup only). Sources must be inside the EPUB archive
-  (network-denying opener).
+- The local preview checks the archive, counts the encoded bytes of
+  the rendition map and estimates missing work against saved requests. Only confirmation starts the foreground
+  service. `ServiceTranslate.openPinned` checks the approved provider,
+  model, language pair and preferences. Device translators run serially.
+  AI requests use numbered batches of up to 40 units. Malformed batches
+  split down to single requests. Temporary failures retry with backoff
+  and respect `Retry-After`.
+- `kept_translations` tracks one job per book. `edition_blocks` stores
+  its answers under the active generation. Starting a job copies the
+  page-cache hits included in the estimate into its checkpoints in the
+  same transaction. Page and voice translation can continue independently.
+  Linking to Sync, removing the download or replacing the source stops
+  the local run. Resume checks the source fingerprint, input edition digest
+  and provider configuration. On completion, replay builds a temporary
+  EPUB. Readium opens it before installation under the book lock.
+  A successful install clears the checkpoints. Pausing preserves them.
+- Room v7 retains sentences from earlier whole-book runs outside the
+  page LRU. Clearing a book removes those sentences. Settings can
+  clear them across the library with explicit consent. Old sentence
+  jobs cannot resume as EPUB jobs. The migration drops their metadata,
+  sync watermarks and pending account clears.
 - Play debug builds log a numeric-only `GeminiCache` summary per bulk
   run: local hits, HTTP attempts, successes and `usageMetadata` token
   totals (input, cached, output, thinking; absent is unknown, not zero),
@@ -1940,29 +1929,6 @@ changing reader behavior.
   are a miss or skipped save, logged by exception class only; only Clear
   reports one. See
   `docs/adr/0046-translated-sentences-are-kept-on-the-phone.md`.
-- liseur-sync carries the cache (`LiseurSyncTranslations`; server
-  ADR-0052): only hash and translation travel. The pass runs in position
-  sync after annotations, pulls before pushing, and opens the store even
-  with no local translations, so a first pull fills the cache before
-  translation is used. Pulled rows keep `saved_at` 0 and are never pushed
-  back; local beats pulled, and a pulled row follows the account's newer
-  text instead of freezing at the first copy. Per peer
-  and book, `translation_sync_state` holds the `(pushed_saved_at,
-  pushed_rowid)` watermark and pull cursor; save stamps never move
-  backward. The watermark moves only on server acknowledgement; a
-  refusal naming one item's shape is written off, any other is a
-  failure. `unknown_work` re-resolution restarts the exchange.
-- Clear keeps the server copy unless the account clear is asked: a
-  `translation_account_clears` row (peer, work id or empty, generation),
-  written with the local clear under the global `cleared` fence and sent
-  before the pass reads. Success or `404` `work not found` settles it; a
-  server without the routes (plain `404` or `405`) drops it; other
-  failures keep it and block its works. A removal's clear moves the push
-  watermark past local rows. Asked by remove/delete dialogs, the reader
-  menu, Settings Clear, and `FinishedState.setFinished` behind
-  `clearTranslationsOnFinish`. Disconnect or rekey carries bookkeeping
-  and owed clears, not sentences. See
-  `docs/adr/0050-clearing-translations-reaches-the-account.md`.
 - A translated book stays so until Stop (`PageTranslationModes`,
   `page_translation_modes`, swept with the book, kept by Clear), through
   one queue in `SavedTranslations` on the application scope; a failed
@@ -2699,18 +2665,6 @@ it can sync a book that came off an SD card.
   reader is in the foreground.
 - Statistics (`/v1/insights/*`) are decoration: every failure is null
   and silent, and a null `eta_seconds` is passed through, never invented.
-- Sentence translations (`/v1/works/{id}/translations`) are keyed by the
-  client cache hash (SHA-256 of service, model, languages, context and
-  sentence), so the sentence never travels. Pull before push; pages of
-  500 ordered by `(updated_at, key)` behind an opaque cursor; pushes in
-  batches of 500, last-writer-wins, identical push writes nothing. A
-  plain-text `404 page not found` means an older server: skip
-  translations for the session. A 400 `unknown_work` (or a 404 with a
-  body on pull) is a stale work name: re-resolve. Each peer records push
-  and pull progress in `translations.db` so interrupted runs repeat. See
-  liseur-sync ADR-0052. Clear a work with
-  `DELETE /v1/works/{id}/translations`, the account with
-  `DELETE /v1/translations` (liseur-sync ADR-0053).
 - Uploading is offered only when `GET /v1/token` advertises the
   `library-upload` scope and `GET /v1/folders` marks the folder as
   taking uploads (no version check needed).

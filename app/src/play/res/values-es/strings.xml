@@ -31,7 +31,6 @@
     <string name="translation_provider_mlkit_summary">El traductor ML Kit de Google, que funciona en el teléfono una vez descargados sus idiomas. Los pasajes se quedan en el teléfono; ML Kit envía a Google diagnósticos de uso.</string>
     <string name="translation_mlkit_action">Traducir con Google</string>
     <string name="translation_mlkit_page_action">Traducir la página desde aquí con Google</string>
-    <string name="translation_mlkit_credit">Traducido por Google</string>
     <string name="translation_mlkit_download_title">¿Descargar idiomas?</string>
     <string name="translation_mlkit_download_body">Para traducir en este teléfono, el traductor de Google necesita: %1$s. Cada idioma ocupa unos 30 MB.</string>
     <string name="translation_mlkit_download_mobile">¿Descargar %1$s con datos móviles? Cada modelo de idioma ocupa unos 30 MB.</string>

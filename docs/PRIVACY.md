@@ -110,11 +110,12 @@ All of this stays in the app's own private storage:
   so a page you read again does not have to be translated again. They are
   kept for the book they came from, at most 50,000 of them, the least
   recently read going first. Deleting the book deletes them, and Settings,
-  Translation, Advanced has a button to clear the disposable cache. Whole-book
-  translations you choose to keep are excluded from that limit and clear;
-  delete them individually from the whole-book translations list. Exported
-  settings backups can include kept translations. Their text is unencrypted,
-  even with a backup password, which protects only accounts and passwords.
+  Translation, Advanced has a button to clear the disposable cache.
+  Sentences saved by earlier whole-book translations stay until you clear
+  that book’s translations or remove the book. Liseur keeps local editions
+  in a separate multilingual EPUB. Saving or sharing this file includes
+  its translations. Settings backups exclude these files and translated
+  sentences. Liseur skips saved translations in older backups.
   A passage translated in the sheet is not saved.
 - Which books you left translated, and between which two languages, so
   they open translated. Tapping Stop or deleting the book removes it.
@@ -159,17 +160,17 @@ your reading position so the same book resumes in the right place on another
 device. Your personal ratings and private reviews also sync with your
 liseur-sync account. They are not published in catalogs or sent to other
 providers. Removing a rating or review sends a deletion marker; old review
-text is not retained in sync receipts. A liseur-sync server also keeps the sentence translations of the
-pages you have translated, so another device reading the same book does not
-have to call a translation service again. What travels is each sentence's
-one-way hash — the same key the local cache uses — and its translation,
-under the account you signed in with. The original sentence is not sent,
-but the translation says what it means, and a hash is for matching, not
-for secrecy: an operator who knows the book can test whether a given
-sentence was translated. You can clear them from the account for one
-book, from the reader's menu or when removing or finishing it, or for
-every book from Settings, Translation, Advanced. Your Vocabulary Builder
-also syncs with your liseur-sync account: saved words, definitions,
+text is not retained in sync receipts.
+
+The reader’s sentence cache stays on this device. Clearing it has no
+effect on copies sent to a server by older versions of Liseur. When you
+add a language to a linked book, liseur-sync translates the book through
+the service configured on that server. The resulting edition and your
+choice of reading language are available to your other devices. Languages
+added only on this device stay here.
+
+Your Vocabulary Builder also syncs with your liseur-sync account. This
+includes saved words, definitions,
 personal notes, the book titles, locations and context sentences where
 you saw them, and your spaced-repetition review ratings and timestamps.
 Removing a word or undoing a review sends a deletion marker so it is
@@ -353,12 +354,14 @@ settings.
 
 ### A server, for translation
 
-“Translate whole book” sends the downloaded EPUB to your chosen AI service
-after you confirm, a few dozen consecutive sentences per request. This can
-include later chapters you have not read. Each request uses the same book
-details and preceding text as page translation, plus your saved translation
-direction and only the names and terms found in that batch. Preparation
-sends no book text; fetching model prices only requests model metadata.
+When you add a language to a local book with an AI service, Liseur sends
+the book’s text to that service in batches after you confirm. This includes
+chapters you have not read. Requests can include book details, preceding
+text, your saved translation direction and matching names and terms.
+Checking the book sends no book text. Fetching prices requests model
+metadata only. With a supported on-device translator, the text stays on
+your device. You may need to download language packs first.
+
 Tapping “Try a passage” sends a short passage at your reading position,
 with the draft direction and matching terminology, to the selected service.
 Previewing saves no preferences and does not approve a whole-book run.
@@ -370,7 +373,7 @@ but a request already received by the provider may still be charged. A
 request that fails on the way, or that a busy server turns down, is sent
 again a few times, so it can be charged twice. A job that Android or a
 passing server or connection problem stopped carries on by itself the
-next time you open Liseur, until you pause it or delete it. A job stopped
+next time you open Liseur, until you pause or cancel it. A job stopped
 by a spent quota or credit limit waits for you.
 
 Liseur can translate a selected passage with any server on the External
@@ -719,9 +722,11 @@ the network.
 Backups exported from Settings include reading data, companion recaps, fonts,
 settings and service addresses. If you tick “Include reading stats”, the ZIP
 also carries your reading sessions, and if you tick “Include book files” it
-carries the offline EPUBs you select. Both travel unencrypted, even when a
-backup password is set: only the connection payload is encrypted. They exclude passwords, tokens and API keys by
-default. If you check “Include accounts, services and passwords”, Liseur also
+carries the original EPUBs you select. Liseur leaves out generated editions,
+translation jobs and cached sentences. Reading sessions and books remain
+unencrypted even when a backup password is set.
+
+Backups exclude passwords, tokens and API keys by default. If you check “Include accounts, services and passwords”, Liseur also
 includes your library account, KOReader pairing, service API keys and, in the
 Google Play build, your Gemini key and Hardcover token. These credentials are encrypted with a
 backup password you choose, using AES-256-GCM and PBKDF2-HMAC-SHA256 with a

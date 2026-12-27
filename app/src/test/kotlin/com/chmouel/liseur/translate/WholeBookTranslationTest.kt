@@ -57,6 +57,20 @@ class WholeBookTranslationTest {
         WholeBookTranslation(translator, SentenceRequests(translator, null, null), store) { it.sentence.text.length }
 
     @Test
+    fun `lost inline boundaries retry the individual text runs before checkpointing`() = runTest {
+        val translator = object : Translator() {
+            override suspend fun translate(sentence: String, context: String?, identity: String, book: BookFacts?): Translated {
+                val result = super.translate(sentence, context, identity, book)
+                return Translated(result.text.replace("⟦1⟧", " "), identity)
+            }
+        }
+        val store = Store()
+        job(translator, store).run(sentences("hello⟦1⟧world"), "test", 1)
+        assertEquals(listOf("hello⟦1⟧world", "hello", "world"), translator.asked)
+        assertEquals("HELLO⟦1⟧WORLD", store.rows.values.single().translation)
+    }
+
+    @Test
     fun `scan and run reuse a chapter opening cached without earlier chapter context`() = runTest {
         val asked = mutableListOf<Pair<String, String?>>()
         val translator = object : Translator() {

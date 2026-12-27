@@ -11,6 +11,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import com.chmouel.liseur.reader.BookEditions
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -98,9 +105,35 @@ internal fun rememberBookFileActions(
         }
     }
 
+    val scope = rememberCoroutineScope()
+    var choice by remember { mutableStateOf<Pair<Book, BookFileAction>?>(null) }
+    fun prepare(book: Book, action: BookFileAction) {
+        if (pendingSave != null) return
+        scope.launch {
+            val edition = BookEditions.forBook(context, book)
+            if (edition.hasLocal && edition.serverFile.isFile) choice = book to action
+            else model.prepare(book, action)
+        }
+    }
+    choice?.let { (book, action) ->
+        AlertDialog(
+            onDismissRequest = { choice = null },
+            title = { Text(stringResource(if (action == BookFileAction.Share) R.string.book_actions_share_epub else R.string.book_actions_save_copy)) },
+            confirmButton = {
+                TextButton(onClick = { choice = null; model.prepare(book, action, local = false) }) {
+                    Text(stringResource(R.string.server_kind_liseur_sync))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { choice = null; model.prepare(book, action, local = true) }) {
+                    Text(stringResource(R.string.state_on_device))
+                }
+            },
+        )
+    }
     return BookFileActions(
-        share = { if (pendingSave == null) model.prepare(it, BookFileAction.Share) },
-        save = { if (pendingSave == null) model.prepare(it, BookFileAction.Save) },
+        share = { prepare(it, BookFileAction.Share) },
+        save = { prepare(it, BookFileAction.Save) },
     )
 }
 
@@ -120,11 +153,11 @@ internal class BookFileTransferViewModel(application: Application) : AndroidView
     val events = event.asStateFlow()
     private var operation: Job? = null
 
-    fun prepare(book: Book, action: BookFileAction) {
+    fun prepare(book: Book, action: BookFileAction, local: Boolean? = null) {
         if (operation?.isActive == true || event.value != null) return
         transfer(action.error) {
             val name = bookExportFileName(book.displayTitle, book.displayAuthor)
-            val staged = stageBookFile(getApplication(), book, directory)
+            val staged = stageBookFile(getApplication(), book, directory, local)
             BookFileEvent.Ready(staged, name, action)
         }
     }
@@ -191,12 +224,18 @@ private fun saveBookFile(context: Context, staged: File, target: Uri) {
     }
 }
 
-private suspend fun stageBookFile(context: Context, book: Book, directory: File): File {
+private suspend fun stageBookFile(context: Context, book: Book, directory: File, local: Boolean?): File {
     var staged: File? = null
     try {
         return withContext(Dispatchers.IO) {
             val edition = com.chmouel.liseur.reader.BookEditions.forBook(context, book)
-            val source = edition.file.takeIf { it.isFile }?.let(Uri::fromFile)
+            val archive = when (local) {
+                true -> if (edition.hasLocal) edition.localFile else throw IOException("Edition unavailable")
+                false -> edition.serverFile
+                null -> edition.file
+            }
+            if (local != null && !archive.isFile) throw IOException("Edition unavailable")
+            val source = archive.takeIf { it.isFile }?.let(Uri::fromFile)
                 ?: book.openableUri()?.let(Uri::parse) ?: throw IOException("Book has no local file")
             val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
             directory.listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.delete() }

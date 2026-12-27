@@ -17,7 +17,6 @@ class RestoreSummaryTest {
             positionCount = 61,
             companionRecapCount = 38,
             includesConnections = false,
-            translationBookCount = 0,
             bookCount = 0,
             sessionCount = 363,
             metadataBookCount = 0,

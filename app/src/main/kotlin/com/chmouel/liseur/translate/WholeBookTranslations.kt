@@ -2,17 +2,23 @@ package com.chmouel.liseur.translate
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.chmouel.liseur.AppContainer
 import com.chmouel.liseur.data.library.openableUri
+import com.chmouel.liseur.reader.BookEditions
 import com.chmouel.liseur.reader.PublicationContext
 import com.chmouel.liseur.reader.ResourceAddress
+import com.chmouel.liseur.reader.editionDigest
+import java.io.File
 import java.io.IOException
-import java.util.Locale
+import java.util.zip.ZipFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -23,11 +29,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.readium.r2.shared.publication.Publication
+import org.readium.r2.shared.util.toAbsoluteUrl
 
 /** One accepted start. Identity, not the book, tells successive runs of the same book apart. */
 internal class WholeBookRun(val preview: WholeBookPreview, val report: (com.chmouel.liseur.insights.UsageEvent) -> Unit = {})
@@ -41,7 +47,6 @@ internal class WholeBookTranslations(
 ) {
     private val saved: SavedTranslations get() = container.savedTranslations
     private val lock = Any()
-    private val preparations = HashMap<String, WholeBookPreparation>()
     private var run: WholeBookRun? = null
     private var pending: WholeBookRun? = null
     private var pausePersistence: Job? = null
@@ -58,23 +63,9 @@ internal class WholeBookTranslations(
         emitAll(saved.kept)
     }
 
-    fun preparation(bookUrl: String): WholeBookPreparation = synchronized(lock) {
-        preparations.getOrPut(bookUrl) {
-            WholeBookPreparation(
-                scope,
-                check = { retry, progress -> preview(bookUrl, retry, progress) },
-                valid = ::validPreview,
-            )
-        }
-    }
-
-    fun invalidatePreparation(bookUrl: String) {
-        synchronized(lock) { preparations[bookUrl] }?.cancel()
-    }
-
     internal suspend fun validPreview(preview: WholeBookPreview): Boolean {
         if (container.database.bookDao().getByUrl(preview.bookUrl) == null) return false
-        if (currentTarget() != preview.target || saved.retentionStamp(preview.bookUrl) != preview.retentionStamp) return false
+        if (saved.retentionStamp(preview.bookUrl) != preview.retentionStamp) return false
         if (saved.evictionRevision() != preview.evictionRevision) return false
         val feature = container.translate as? ServiceTranslate ?: return false
         return try {
@@ -82,83 +73,103 @@ internal class WholeBookTranslations(
             if (configuration != preview.configuration || fingerprint(preview.bookUrl) != preview.sourceFingerprint) return false
             saved.retentionStamp(preview.bookUrl) == preview.retentionStamp &&
                 saved.evictionRevision() == preview.evictionRevision &&
+                (preview.connectionGeneration == null || feature.wholeBookGeneration() == preview.connectionGeneration) &&
                 feature.wholeBookConfiguration(preview.source, preview.target, preview.bookUrl) == configuration
         } catch (_: TranslationError.NotSetUp) {
             false
         }
     }
 
-    suspend fun inspect(bookUrl: String): WholeBookInfo {
-        initialized.await()
-        val book = container.database.bookDao().getByUrl(bookUrl) ?: throw IOException("Book is not in the library")
-        val record = saved.getKept(bookUrl)
-        val settings = container.appSettings.settings.first()
-        val target = TranslationLanguages.target(settings.translationTarget, Locale.getDefault())
-        return container.withTranslationPublication(bookUrl) { publication ->
-            val source = record?.source ?: TranslationLanguages.source(publication.metadata.languages)
-            val identity = try {
-                (container.translate as? ServiceTranslate)?.wholeBookIdentity(source, target, bookUrl)
-            } catch (e: TranslationError.NotSetUp) {
-                null
-            }
-            WholeBookInfo(book.title, source, target, identity != null, record?.let { it.identity == identity })
+    private suspend fun edition(bookUrl: String): BookEditions {
+        val book = container.database.bookDao().getByUrl(bookUrl) ?: throw IOException("Missing book")
+        return BookEditions.forBook(context, book, container).also {
+            if (it.source != null) throw BookLinkedException()
         }
     }
 
-    suspend fun preview(
-        bookUrl: String,
-        retryFailures: Boolean = false,
-        progress: (PreparationProgress) -> Unit = {},
-    ): WholeBookPreview = coroutineScope {
-        initialized.await()
-        progress(PreparationProgress())
-        val feature = container.translate as? ServiceTranslate ?: throw TranslationError.NotSetUp()
-        val book = container.database.bookDao().getByUrl(bookUrl) ?: throw IOException("Book is not in the library")
-        val fingerprint = fingerprint(bookUrl)
-        val retentionStamp = saved.retentionStamp(bookUrl)
-        val evictionRevision = saved.evictionRevision()
-        var result: WholeBookPreview? = null
-        openPublication(bookUrl) { publication ->
-            val source = saved.getKept(bookUrl)?.source ?: TranslationLanguages.source(publication.metadata.languages)
-            val target = currentTarget()
-            val configuration = feature.wholeBookConfiguration(source, target, bookUrl)
-            val translator = feature.openPinned(source, target, bookUrl = bookUrl)
-            try {
-                val price = async { feature.wholeBookPrice() }
-                val identity = translator.answering()
-                val requestCharacters = feature.wholeBookPrompt(source, target, bookUrl)
-                val requests = SentenceRequests(translator, PublicationContext.preceding(publication, source), PublicationContext.bookFacts(publication))
-                val sentences = publication.translationSentences(source) { completed, total ->
-                    progress(PreparationProgress(PreparationStage.VALIDATING, completed, total))
+    // A ZIP stays readable after unlink. Cancel outstanding requests as soon as its library copy changes.
+    private suspend fun whileLocal(edition: BookEditions, work: suspend () -> Unit) = coroutineScope {
+        val original = edition.book
+        val source = original.openableUri() ?: throw IOException("Missing download")
+        val watcher = launch {
+            container.database.bookDao().observeByUrl(original.url).collect { book ->
+                if (book == null || book.id != original.id || book.openableUri() != source ||
+                    BookEditions.editionKey(book) != edition.key
+                ) throw IOException("The source copy is no longer available")
+                if (book.remoteUuid != null && BookEditions.connection(book, container).second != null) {
+                    throw BookLinkedException()
                 }
-                val sections = publication.readingOrder.mapIndexed { index, link ->
-                    ResourceAddress.canonicalPath(link.url().toString()) to index + 1
-                }.toMap()
-                var section = 0
-                progress(PreparationProgress(PreparationStage.SCANNING, 1, publication.readingOrder.size))
-                val coverage = WholeBookTranslation(translator, requests, store(bookUrl), requestCharacters = requestCharacters)
-                    .scan(sentences, retryFailures) { href, checked ->
-                        section = maxOf(section, sections[href] ?: section)
-                        progress(PreparationProgress(PreparationStage.SCANNING, section, publication.readingOrder.size, checked))
-                    }
-                progress(PreparationProgress(PreparationStage.FINISHING, sentences = coverage.total))
-                val cost = translationCost(coverage, price.await())
-                if (fingerprint(bookUrl) != fingerprint) throw IOException("The book changed while scanning")
-                if (translator.answering() != identity || feature.wholeBookConfiguration(source, target, bookUrl) != configuration) {
-                    throw TranslationError.Changed()
-                }
-                if (saved.retentionStamp(bookUrl) != retentionStamp) throw IOException("Saved translations changed while scanning")
-                if (saved.evictionRevision() != evictionRevision) throw IOException("Cached translations changed while scanning")
-                result = WholeBookPreview(
-                    bookUrl, book.title, source, target, identity, coverage.total, coverage.cached, coverage.failed,
-                    coverage.characters, translator.destination, cost,
-                    fingerprint, retryFailures, retentionStamp, configuration = configuration, evictionRevision = evictionRevision,
-                )
-            } finally {
-                translator.close()
             }
         }
-        checkNotNull(result)
+        try {
+            work()
+        } finally {
+            watcher.cancel()
+        }
+    }
+
+    private suspend fun <T> input(edition: BookEditions, work: suspend (File) -> T): T = withContext(Dispatchers.IO) {
+        if (edition.hasLocal) return@withContext work(edition.localFile)
+        val uri = requireNotNull(edition.book.openableUri()).toUri()
+        if (uri.scheme == "file") return@withContext work(File(requireNotNull(uri.path)))
+        require(uri.scheme == "content")
+        val temp = File.createTempFile("edition-", ".epub", context.cacheDir)
+        try {
+            requireNotNull(context.contentResolver.openInputStream(uri)).use { stream ->
+                temp.outputStream().use { output -> stream.copyTo(output) }
+            }
+            work(temp)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    suspend fun language(bookUrl: String) = input(edition(bookUrl)) { editionLanguage(it) }
+
+    private fun editionRequests(translator: SentenceTranslator, publication: Publication) =
+        SentenceRequests(translator, EditionHistory(translator.source), PublicationContext.bookFacts(publication))
+
+    suspend fun preview(bookUrl: String, source: String, target: String): WholeBookPreview {
+        initialized.await()
+        val edition = edition(bookUrl)
+        val feature = container.translate as ServiceTranslate
+        val fingerprint = fingerprint(bookUrl)
+        val stamp = saved.retentionStamp(bookUrl)
+        val eviction = saved.evictionRevision()
+        val generation = feature.wholeBookGeneration()
+        val configuration = feature.wholeBookConfiguration(source, target, bookUrl)
+        val translator = feature.openPinned(source, target, bookUrl = bookUrl)
+        try {
+            val identity = translator.answering()
+            val old = saved.getKept(bookUrl)
+            return input(edition) { file ->
+                val digest = file.inputStream().editionDigest()
+                check(digest == (edition.localRevisionFor(fingerprint) ?: fingerprint))
+                val reuse = old?.canReuse(source, target, identity, configuration, digest) == true
+                container.withTranslationPublication(bookUrl) { publication ->
+                    ZipFile(file).use { zip ->
+                        val archive = EditionArchive(zip, source, target, translator.model != null)
+                        val requests = editionRequests(translator, publication)
+                        val cachedKeys = mutableSetOf<String>()
+                        val coverage = WholeBookTranslation(
+                            translator, requests, store(bookUrl, reuse = reuse, cachedKeys = cachedKeys),
+                            requestCharacters = feature.wholeBookPrompt(source, target, bookUrl),
+                        ).scan(archive.sentences())
+                        check(coverage.total > 0)
+                        val cost = translationCost(coverage, kotlinx.coroutines.withTimeoutOrNull(5_000) { feature.wholeBookPrice() })
+                        WholeBookPreview(
+                            bookUrl, edition.book.title, source, target, identity, coverage.total, coverage.cached, 0,
+                            coverage.characters, translator.destination, cost, fingerprint, retentionStamp = stamp,
+                            configuration = configuration, evictionRevision = eviction, archive = digest,
+                            connectionGeneration = generation, cachedKeys = cachedKeys,
+                            replacesPaused = old?.state == "paused" && !reuse,
+                        ).also { check(validPreview(it)) }
+                    }
+                }
+            }
+        } finally {
+            translator.close()
+        }
     }
 
     /**
@@ -178,7 +189,11 @@ internal class WholeBookTranslations(
         val approved = record.fingerprint ?: return false
         val feature = container.translate as? ServiceTranslate ?: return false
         try {
-            if (currentTarget() != record.target) return false
+            val generation = feature.wholeBookGeneration()
+            if (record.configuration == null ||
+                feature.wholeBookConfiguration(record.source, record.target, bookUrl) != record.configuration
+            ) return false
+            if ((edition(bookUrl).localRevisionFor(approved) ?: approved) != record.archive) return false
             if (feature.wholeBookIdentity(record.source, record.target, bookUrl) != record.identity) return false
             val book = container.database.bookDao().getByUrl(bookUrl) ?: return false
             if (fingerprint(bookUrl) != approved) return false
@@ -187,19 +202,20 @@ internal class WholeBookTranslations(
                 WholeBookPreview(
                     bookUrl, book.title, record.source, record.target, record.identity, record.total, record.done,
                     record.failed, 0, null, null, approved, retentionStamp = stamp, resumed = true,
+                    configuration = record.configuration, archive = record.archive, connectionGeneration = generation,
                 ),
             )
             return true
+        } catch (_: BookLinkedException) {
+            return false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            _startFailures.tryEmit(StartFailure(bookUrl, e))
             Log.w(TAG, "Cannot resume without checking: ${e.javaClass.simpleName}")
             return false
         }
     }
-
-    private suspend fun currentTarget(): String =
-        TranslationLanguages.target(container.appSettings.settings.first().translationTarget, Locale.getDefault())
 
     /** Resumes the most recent job that a passing trouble paused; called when the app comes to the foreground. */
     suspend fun resumeInterrupted() {
@@ -214,8 +230,7 @@ internal class WholeBookTranslations(
         }
     }
 
-    fun start(preview: WholeBookPreview, retryFailures: Boolean = false) {
-        require(retryFailures == preview.retryFailures)
+    fun start(preview: WholeBookPreview) {
         synchronized(lock) {
             if (run != null) throw WholeBookBusyException()
             run = WholeBookRun(preview, container.usageReporting.beginSession()).also { pending = it }
@@ -224,7 +239,6 @@ internal class WholeBookTranslations(
         }
         try {
             ContextCompat.startForegroundService(context, Intent(context, WholeBookTranslationService::class.java))
-            invalidatePreparation(preview.bookUrl)
         } catch (e: RuntimeException) {
             synchronized(lock) {
                 pending = null
@@ -233,6 +247,8 @@ internal class WholeBookTranslations(
             throw e
         }
     }
+
+    fun activeBookUrl(): String? = synchronized(lock) { run?.preview?.bookUrl }
 
     fun pause(bookUrl: String) {
         synchronized(lock) {
@@ -277,10 +293,10 @@ internal class WholeBookTranslations(
         }
     }
 
-    suspend fun delete(bookUrl: String) {
-        invalidatePreparation(bookUrl)
-        pause(bookUrl)
-        saved.remove(bookUrl)
+    suspend fun delete(record: KeptTranslation) {
+        if (saved.getKept(record.bookUrl)?.generation != record.generation) return
+        pause(record.bookUrl)
+        saved.remove(record.bookUrl, record.generation)
     }
 
     internal fun takePending(): WholeBookRun? = synchronized(lock) {
@@ -309,39 +325,45 @@ internal class WholeBookTranslations(
         var record: KeptTranslation? = null
         var translator: SentenceTranslator? = null
         try {
-            container.translationAdmissions.bulk(preview.bookUrl, preview.identity) {
-                initialized.await()
-                if (fingerprint(preview.bookUrl) != preview.sourceFingerprint) throw IOException("The book changed after scanning")
-                val feature = container.translate as? ServiceTranslate ?: throw TranslationError.NotSetUp()
-                if (preview.configuration != null && feature.wholeBookConfiguration(preview.source, preview.target, preview.bookUrl) != preview.configuration) {
-                    throw TranslationError.SettingsChanged()
-                }
-                val pinned = feature.openPinned(preview.source, preview.target, preview.identity, preview.bookUrl)
-                translator = pinned
-                openPublication(preview.bookUrl) { publication ->
-                    if (pinned.answering() != preview.identity) throw TranslationError.SettingsChanged()
-                    if (preview.resumed && currentTarget() != preview.target) throw TranslationError.SettingsChanged()
-                    // Keep the committed generation even if cancellation arrives as Room returns it.
-                    currentCoroutineContext().ensureActive()
-                    withContext(NonCancellable) {
-                        record = saved.begin(
-                            preview.bookUrl, preview.source, preview.target, preview.identity, preview.total,
-                            retryFailures = preview.retryFailures, preview = preview,
+            initialized.await()
+            if (fingerprint(preview.bookUrl) != preview.sourceFingerprint) throw IOException("The book changed after scanning")
+            val feature = container.translate as? ServiceTranslate ?: throw TranslationError.NotSetUp()
+            if (preview.configuration != null && feature.wholeBookConfiguration(preview.source, preview.target, preview.bookUrl) != preview.configuration) {
+                throw TranslationError.SettingsChanged()
+            }
+            val pinned = feature.openPinned(preview.source, preview.target, preview.identity, preview.bookUrl)
+            translator = pinned
+            if (preview.connectionGeneration != null && feature.wholeBookGeneration() != preview.connectionGeneration) {
+                throw TranslationError.SettingsChanged()
+            }
+            openPublication(preview.bookUrl) { publication ->
+                if (pinned.answering() != preview.identity) throw TranslationError.SettingsChanged()
+                val edition = edition(preview.bookUrl)
+                input(edition) { file ->
+                    check((edition.localRevisionFor(preview.sourceFingerprint) ?: preview.sourceFingerprint) == preview.archive)
+                    check(file.inputStream().editionDigest() == preview.archive)
+                    ZipFile(file).use { zip ->
+                        val archive = EditionArchive(
+                            zip, requireNotNull(preview.source), preview.target, pinned.model != null,
+                            googleCredit = pageIdentityService(preview.identity) == ML_KIT_PROVIDER,
                         )
+                        currentCoroutineContext().ensureActive()
+                        val current = withContext(NonCancellable) {
+                            saved.begin(preview.bookUrl, preview.source, preview.target, preview.identity, preview.total,
+                                preview = preview).also { record = it }
+                        }
+                        val requests = editionRequests(pinned, publication)
+                        val store = store(preview.bookUrl, current.generation, total = preview.total, progress = progress)
+                        whileLocal(edition) {
+                            WholeBookTranslation(
+                                pinned, requests, store, online = container.networkAvailability::isAvailable,
+                                requestCharacters = feature.wholeBookPrompt(preview.source, preview.target, preview.bookUrl),
+                            ).run(archive.sentences(validateMap = false), preview.identity, preview.total)
+                        }
+                        publish(edition, archive, editionRequests(pinned, publication), preview, current.generation)
+                        runCatching { report(com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED) }
                     }
-                    currentCoroutineContext().ensureActive()
-                    val current = checkNotNull(record)
-                    val requests = SentenceRequests(
-                        pinned, PublicationContext.preceding(publication, preview.source), PublicationContext.bookFacts(publication),
-                    )
-                    WholeBookTranslation(
-                        pinned, requests,
-                        store(preview.bookUrl, current.generation, preview.sourceFingerprint, preview.total, progress, report),
-                        online = container.networkAvailability::isAvailable,
-                        requestCharacters = feature.wholeBookPrompt(preview.source, preview.target, preview.bookUrl),
-                    ).run(publication.translationSentences(preview.source), preview.identity, preview.total)
                 }
-                saved.modeFor(preview.bookUrl).remember(PageTranslationModes.Mode(preview.source, preview.target))
             }
         } catch (e: CancellationException) {
             withContext(NonCancellable) {
@@ -358,6 +380,7 @@ internal class WholeBookTranslations(
             val current = record
             if (current != null) saved.pause(current.bookUrl, current.generation, reason)
             else {
+                if (preview.resumed) saved.pauseBeforeBegin(preview, reason)
                 _startFailures.tryEmit(StartFailure(preview.bookUrl, e))
                 throw e
             }
@@ -366,75 +389,60 @@ internal class WholeBookTranslations(
         }
     }
 
-    suspend fun retain(preview: WholeBookPreview): Unit =
-        container.translationAdmissions.bulk(preview.bookUrl, preview.identity) {
-            initialized.await()
-            check(preview.total == preview.cached + preview.failed) { "Translation is not complete" }
-            if (fingerprint(preview.bookUrl) != preview.sourceFingerprint) throw IOException("The book changed after scanning")
-            val feature = container.translate as? ServiceTranslate ?: throw TranslationError.NotSetUp()
-            if (preview.configuration != null && feature.wholeBookConfiguration(preview.source, preview.target, preview.bookUrl) != preview.configuration) {
-                throw TranslationError.SettingsChanged()
+    private suspend fun publish(
+        edition: BookEditions,
+        archive: EditionArchive,
+        requests: SentenceRequests,
+        preview: WholeBookPreview,
+        generation: Long,
+    ) {
+        val dir = requireNotNull(edition.localFile.parentFile)
+        dir.mkdirs()
+        val temp = File.createTempFile("edition-", ".epub", dir)
+        try {
+            var previous: PageSentence? = null
+            archive.write(temp) { sentence ->
+                val request = requests.prepare(sentence, previous?.takeIf { it.href == sentence.href }?.text, preview.identity)
+                previous = sentence
+                requireNotNull(saved.block(preview.bookUrl, request.key, true))
             }
-            val pinned = feature.openPinned(preview.source, preview.target, preview.identity, preview.bookUrl)
-            try {
-                container.withTranslationPublication(preview.bookUrl) { publication ->
-                    val requests = SentenceRequests(
-                        pinned, PublicationContext.preceding(publication, preview.source), PublicationContext.bookFacts(publication),
-                    )
-                    saved.retain(preview) {
-                        val coverage = WholeBookTranslation(pinned, requests, store(preview.bookUrl)) { 0 }
-                            .scan(publication.translationSentences(preview.source))
-                        if (fingerprint(preview.bookUrl) != preview.sourceFingerprint) throw IOException("The book changed while checking")
-                        if (pinned.answering() != preview.identity) throw TranslationError.SettingsChanged()
-                        coverage
-                    }
+            container.translationPublicationOpener.withPublication(requireNotNull(Uri.fromFile(temp).toAbsoluteUrl())) { }
+            container.bookDownloads.withBookLock(preview.bookUrl) {
+                val latest = edition(preview.bookUrl)
+                check(latest.key == edition.key && (latest.localRevisionFor(preview.sourceFingerprint) ?: preview.sourceFingerprint) == preview.archive)
+                check(saved.getKept(preview.bookUrl)?.generation == generation)
+                currentCoroutineContext().ensureActive()
+                withContext(NonCancellable) {
+                    latest.installLocal(temp, preview.target, preview.sourceFingerprint)
+                    saved.complete(preview.bookUrl, generation)
                 }
-            } finally {
-                pinned.close()
             }
-        }.also { invalidatePreparation(preview.bookUrl) }
+        } finally {
+            temp.delete()
+        }
+    }
 
     internal fun store(
-        bookUrl: String,
-        generation: Long? = null,
-        sourceFingerprint: String? = null,
-        total: Int = 0,
+        bookUrl: String, generation: Long? = null, total: Int = 0,
         progress: (Int, Int) -> Unit = { _, _ -> },
-        report: (com.chmouel.liseur.insights.UsageEvent) -> Unit = {},
+        reuse: Boolean = true,
+        cachedKeys: MutableSet<String>? = null,
     ): WholeBookStore = object : WholeBookStore {
-        override suspend fun scanLookups(keys: List<String>): List<WholeBookLookup> =
-            saved.scanLookups(bookUrl, keys).map { WholeBookLookup(it.translation, it.failed) }
+        override suspend fun lookup(key: String) = WholeBookLookup(saved.block(bookUrl, key, reuse))
 
-        override suspend fun lookup(key: String): WholeBookLookup {
-            val found = saved.strictLookup(bookUrl, key, generation)
-            if (found.invalidated) throw CancellationException("Translation deleted")
-            return WholeBookLookup(found.translation, found.failed)
-        }
+        override suspend fun scanLookups(keys: List<String>) =
+            saved.blocks(bookUrl, keys, reuse, cachedKeys).map { WholeBookLookup(it) }
 
         override suspend fun commit(key: String, translation: String?, done: Int, failed: Int): Boolean {
-            val current = checkNotNull(generation)
-            val result = if (translation == null) saved.saveFailure(bookUrl, current, key, done, failed)
-            else saved.saveSuccess(bookUrl, current, key, translation, done, failed)
-            if (result == KeptWriteResult.INVALIDATED) throw CancellationException("Translation deleted")
-            val success = translation != null || saved.strictLookup(bookUrl, key, current).translation != null
-            if (success && translation == null) {
-                if (saved.progress(bookUrl, current, done + 1, failed - 1) == KeptWriteResult.INVALIDATED) {
-                    throw CancellationException("Translation deleted")
-                }
-            }
-            progress(done + failed, total)
-            return success
-        }
-
-        override suspend fun finish(done: Int, failed: Int) {
-            if (sourceFingerprint != null && fingerprint(bookUrl) != sourceFingerprint) throw IOException("The book changed while translating")
-            if (saved.complete(bookUrl, checkNotNull(generation)) == KeptWriteResult.INVALIDATED) {
+            if (translation.isNullOrBlank()) throw TranslationError.Empty()
+            if (saved.saveBlock(bookUrl, checkNotNull(generation), key, translation, done) == KeptWriteResult.INVALIDATED) {
                 throw CancellationException("Translation deleted")
             }
-            val event = if (failed == 0) com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED
-                else com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_PARTIAL
-            runCatching { report(event) }
+            progress(done, total)
+            return true
         }
+
+        override suspend fun finish(done: Int, failed: Int) = check(failed == 0 && done == total)
     }
 
     private suspend fun fingerprint(bookUrl: String): String {
@@ -447,6 +455,8 @@ internal class WholeBookTranslations(
         const val TAG = "WholeBookTranslation"
     }
 }
+
+private class BookLinkedException : IllegalStateException("Book linked to Sync")
 
 /** Another book's job holds the single whole-book slot; the reader must wait for it or pause it. */
 internal class WholeBookBusyException : IllegalStateException("Another book is already being translated")
@@ -462,7 +472,11 @@ internal class WholeBookSameLanguageException(val target: String) : IllegalState
  * `rate_limited:429:<millis>` or `service:503:<millis>`.
  */
 internal fun wholeBookPauseReasonFor(e: Exception, now: Long = System.currentTimeMillis()): String = when (e) {
+    is BookLinkedException -> "linked"
     is TranslationError.Changed, is TranslationError.SettingsChanged -> "settings_changed"
+    is TranslationError.NotDownloaded -> "not_downloaded"
+    is TranslationError.Unsupported -> "unsupported"
+    is TranslationError.DeviceFailed -> "device_failed"
     is TranslationError.Network -> "network"
     is TranslationError.RateLimited -> "rate_limited:${e.code}" + (e.retryAfterMillis?.let { ":${now + it}" } ?: "")
     is TranslationError.Service -> "service:${e.code}" + (e.retryAfterMillis?.let { ":${now + it}" } ?: "")
@@ -473,7 +487,7 @@ internal fun wholeBookPauseReasonFor(e: Exception, now: Long = System.currentTim
 /**
  * Whether a job paused for [reason] may go on without a new check: never
  * after changed settings or a storage or book failure, and only after a
- * passing trouble (a killed app, Android's time limit, a lost connection,
+ * passing trouble (a killed app, a lost connection,
  * a busy or failing server) when nobody asked. A 402 waits for the reader.
  */
 internal fun resumable(reason: String?, automatic: Boolean, now: Long = System.currentTimeMillis()): Boolean {

@@ -50,6 +50,7 @@ class ServerTranslationServiceTest {
     private lateinit var settings: AppSettingsRepository
     private lateinit var service: ServerTranslationService
     private lateinit var connections: ServerConnections
+    private lateinit var keys: ServerKeys
     private lateinit var feature: ServiceTranslate
     private lateinit var url: String
     private var failWrites = false
@@ -72,7 +73,8 @@ class ServerTranslationServiceTest {
         val cipher = SecretCipher("test").apply {
             keyForTesting = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         }
-        connections = ServerConnections(settings, ServerKeys(folder.newFolder("keys"), cipher), client = OpenAiTtsClient(), scope = scope)
+        keys = ServerKeys(folder.newFolder("keys"), cipher)
+        connections = ServerConnections(settings, keys, client = OpenAiTtsClient(), scope = scope)
         service = ServerTranslationService(connections, settings, OpenAiChatClient(), scope)
         feature = ServiceTranslate(settings, connections, ServiceAccounts(RuntimeEnvironment.getApplication(), connections), listOf(service), scope = scope)
         val id = (settings.addServer("Home", url) as ServerChange.Saved).id
@@ -144,6 +146,26 @@ class ServerTranslationServiceTest {
     }
 
     @Test
+    fun `checkpoint recipe survives a fresh connection manager after a key was configured`(): Unit = runBlocking {
+        settings.setTranslationServerModel(url, "llama3")
+        val changed = CompletableDeferred<Boolean>()
+        connections.commitKey(ServerConnections.originOf(url)!!, "test-key", done = { changed.complete(it) })
+        assertTrue(changed.await())
+        val approved = feature.wholeBookConfiguration("en", "fr")
+
+        val fresh = ServerConnections(settings, keys, scope = scope)
+        val restarted = ServiceTranslate(
+            settings, fresh, ServiceAccounts(RuntimeEnvironment.getApplication(), fresh),
+            listOf(ServerTranslationService(fresh, settings, OpenAiChatClient(), scope)), scope = scope,
+        )
+        assertFalse(feature.wholeBookGeneration() == restarted.wholeBookGeneration())
+        assertEquals(approved, restarted.wholeBookConfiguration("en", "fr"))
+        settings.editTranslationServer(url) { it.copy(instructions = "Use tu.") }
+        assertFalse(approved == restarted.wholeBookConfiguration("en", "fr"))
+        assertEquals(0, web.requestCount)
+    }
+
+    @Test
     fun `a pinned preview sends no passage and rejects another identity or provider`(): Unit = runBlocking {
         settings.setTranslationServerModel(url, "llama3")
         val pinned = feature.openPinned("en", "fr")
@@ -159,11 +181,12 @@ class ServerTranslationServiceTest {
     }
 
     @Test
-    fun `pinned runs stop at target preference recipe and key changes before cache lookup or submission`(): Unit = runBlocking {
+    fun `pinned runs ignore page targets but stop on recipe and key changes`(): Unit = runBlocking {
         settings.setTranslationServerModel(url, "llama3")
         val target = feature.openPinned("en", "fr")
         settings.setTranslationTarget("de")
-        expect<TranslationError.SettingsChanged> { target.answering() }
+        assertEquals("fr", target.target)
+        target.answering()
         target.close()
 
         val recipe = feature.openPinned("en", "fr")

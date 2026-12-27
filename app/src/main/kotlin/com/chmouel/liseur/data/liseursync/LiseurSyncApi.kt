@@ -24,8 +24,6 @@ object LiseurSyncApi {
     /** Highlights, notes and bookmarks (ADR-0028). */
     const val ANNOTATIONS = "/v1/annotations"
 
-    /** The account's sentence translation cache (ADR-0052). */
-    const val WORK_TRANSLATIONS = "/v1/works/{id}/translations"
 
     /** Per-account key/value settings, synced across devices. */
     const val ME_SETTINGS = "/v1/me/settings"
@@ -114,26 +112,6 @@ object LiseurSyncApi {
      */
     fun workAnnotations(baseUrl: String, workId: String): String =
         url(baseUrl, "/v1/works/${pathSegment(workId)}/annotations")
-
-    /**
-     * One page of a work's sentence translation cache (ADR-0052). The
-     * cursor is the server's opaque string, so it travels quoted — it
-     * contains a space, and a query built by concatenation would not
-     * survive its own first page.
-     */
-    fun workTranslations(baseUrl: String, workId: String, limit: Int, after: String): String =
-        url(
-            baseUrl,
-            "/v1/works/${pathSegment(workId)}/translations?limit=$limit" +
-                (if (after.isEmpty()) "" else "&after=${queryValue(after)}"),
-        )
-
-    /** Where a work's sentence translations are pushed (ADR-0052), and cleared (ADR-0050). */
-    fun pushWorkTranslations(baseUrl: String, workId: String): String =
-        url(baseUrl, "/v1/works/${pathSegment(workId)}/translations")
-
-    /** Every work's sentence translations on the account, for an account-wide clear (ADR-0050). */
-    fun allTranslations(baseUrl: String): String = url(baseUrl, "/v1/translations")
 
     /** Retires one annotation, at the rev the caller believes it holds. */
     fun deleteAnnotation(baseUrl: String, id: String, rev: Long): String =

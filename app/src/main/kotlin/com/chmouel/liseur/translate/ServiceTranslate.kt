@@ -47,10 +47,6 @@ internal class ServiceTranslate(
     val services: List<TranslationService>,
     /** Page translations kept on this phone, shown and cleared in the settings; opened when shown. */
     val saved: Lazy<SavedTranslations>? = null,
-    /** The account's copy of them, which the settings' Clear can take too (ADR-0050). */
-    val accountClears: AccountTranslationClears? = null,
-    /** Has a full sync send a clear just recorded. */
-    val requestFullSync: suspend () -> Unit = {},
     /** Whether the library offers the setup sheet; the Play build's. */
     override val offersSetup: Boolean = false,
     private val database: com.chmouel.liseur.data.db.LiseurDatabase? = null,
@@ -64,6 +60,9 @@ internal class ServiceTranslate(
             BookTranslationPreferences.from(db.bookAiPreferencesDao().get(bookUrl)?.translationDirection.orEmpty(), db.glossaryDao().all(bookUrl), target)
         }
     }
+
+    private suspend fun runPreferences(service: TranslationService, bookUrl: String?, target: String) =
+        if (service.supportsPinned) preferences(bookUrl, target) else BookTranslationPreferences()
 
     private fun preferenceIdentity(identity: String, preferences: BookTranslationPreferences): String =
         identity + preferences.identity.takeIf { it.isNotEmpty() }?.let { "\u0000preferences=$it" }.orEmpty()
@@ -171,7 +170,7 @@ internal class ServiceTranslate(
         return try {
             val result = requests.run({ service.owner(settings.settings.first()) }) {
                 val about = TranslationBookContext.render(bookOf(service, settings.settings.first()), book)
-                val run = service.open(source, target, settings.settings.first(), preferences(bookUrl, target))
+                val run = service.open(source, target, settings.settings.first(), runPreferences(service, bookUrl, target))
                 try { run.translate(passage, null, about) } finally { run.close() }
             }
             runCatching { report(null) }
@@ -182,20 +181,31 @@ internal class ServiceTranslate(
         }
     }
 
-    /** A whole-book run never rebinds or falls back to an on-device translator. */
+    /** A whole-book run stays with the approved provider and language pair. */
     suspend fun wholeBookIdentity(source: String?, target: String, bookUrl: String? = null): String {
         val snapshot = settings.settings.first()
         val service = wholeBookService(snapshot)
         if (!service.configured.first()) throw TranslationError.NotSetUp()
-        return preferenceIdentity(pageIdentity(snapshot, service.id, service.model(snapshot), source, target, contextOf(service, snapshot), bookOf(service, snapshot)), preferences(bookUrl, target))
+        val identity = pageIdentity(snapshot, service.id, service.model(snapshot), source, target,
+            contextOf(service, snapshot), bookOf(service, snapshot))
+        return preferenceIdentity(identity, runPreferences(service, bookUrl, target))
     }
 
     suspend fun wholeBookConfiguration(source: String?, target: String, bookUrl: String? = null): String {
         val snapshot = settings.settings.first()
         val service = wholeBookService(snapshot)
         if (!service.configured.first()) throw TranslationError.NotSetUp()
-        val owner = service.owner(snapshot) ?: throw TranslationError.NotSetUp()
-        return translationKey("${pinnedRecipe(snapshot, service, source, target)}\u0000${connections.generation(owner).value}\u0000${preferences(bookUrl, target).identity}")
+        val recipe = pinnedRecipe(snapshot, service, source, target)
+        val preferences = runPreferences(service, bookUrl, target)
+        // Changing how context is gathered changes checkpoint keys and requires a fresh cost approval.
+        val history = if (contextOf(service, snapshot) == TranslationContextSize.OFF) "" else "\u0000sentences-v1"
+        return translationKey("$recipe\u0000${preferences.identity}$history")
+    }
+
+    // Only compare within the process that prepared a preview. Persist the recipe separately.
+    suspend fun wholeBookGeneration(): Int? {
+        val snapshot = settings.settings.first()
+        return wholeBookService(snapshot).owner(snapshot)?.let { connections.generation(it).value }
     }
 
     suspend fun openPinned(source: String?, target: String, expectedIdentity: String? = null, bookUrl: String? = null): SentenceTranslator {
@@ -203,11 +213,11 @@ internal class ServiceTranslate(
         val snapshot = settings.settings.first()
         val service = wholeBookService(snapshot)
         if (!service.configured.first()) throw TranslationError.NotSetUp()
-        val preferences = preferences(bookUrl, target)
+        val preferences = runPreferences(service, bookUrl, target)
         val identity = preferenceIdentity(pageIdentity(snapshot, service.id, service.model(snapshot), source, target, contextOf(service, snapshot), bookOf(service, snapshot)), preferences)
         if (expectedIdentity != null && identity != expectedIdentity) throw TranslationError.SettingsChanged()
-        val owner = service.owner(snapshot) ?: throw TranslationError.NotSetUp()
-        val generation = connections.generation(owner).value
+        val owner = service.owner(snapshot)
+        val generation = owner?.let { connections.generation(it).value }
         val recipe = pinnedRecipe(snapshot, service, source, target)
         val context = contextOf(service, snapshot)
         val template = bookOf(service, snapshot)
@@ -216,15 +226,24 @@ internal class ServiceTranslate(
             val current = settings.settings.first()
             if (current.translationProvider != service.id ||
                 recipe != pinnedRecipe(current, service, source, target) ||
-                preferences(bookUrl, target) != preferences ||
-                connections.generation(owner).value != generation
+                runPreferences(service, bookUrl, target) != preferences ||
+                owner?.let { connections.generation(it).value } != generation
             ) {
                 throw TranslationError.SettingsChanged()
             }
         }
 
         guard()
-        val run = service.openPinned(source, target, snapshot, ::guard, preferences)
+        val run = if (service.supportsPinned) {
+            service.openPinned(source, target, snapshot, ::guard, preferences)
+        } else {
+            if (source == null) throw TranslationError.Unsupported()
+            when (service.targets(source)?.stateFor(target)) {
+                PairState.Ready -> service.open(source, target, snapshot, preferences)
+                PairState.NeedsDownload -> throw TranslationError.NotDownloaded()
+                else -> throw TranslationError.Unsupported()
+            }
+        }
         try {
             guard()
         } catch (e: Exception) {
@@ -236,6 +255,7 @@ internal class ServiceTranslate(
             override val target = target
             override val destination = service.destination(snapshot)
             override val model = service.model(snapshot)
+            override val serialRequests = !service.supportsPinned
 
             private suspend fun check(wanted: String = identity) {
                 guard()
@@ -295,20 +315,19 @@ internal class ServiceTranslate(
     suspend fun wholeBookPrompt(source: String?, target: String, bookUrl: String? = null): (SentenceRequest) -> Int {
         val s = settings.settings.first()
         val service = wholeBookService(s)
-        val preferences = preferences(bookUrl, target)
+        val preferences = runPreferences(service, bookUrl, target)
         return { request -> service.requestCharacters(s, source, target, request, preferences) }
     }
 
     private fun wholeBookService(s: AppSettings): TranslationService =
-        services.firstOrNull { it.id == s.translationProvider && it.supportsPinned }
-            ?.takeIf { it.model(s) != null && it.owner(s) != null }
+        services.firstOrNull { it.id == s.translationProvider }
+            ?.takeIf { !it.detectsLanguage || (it.supportsPinned && it.model(s) != null && it.owner(s) != null) }
             ?: throw TranslationError.NotSetUp()
 
     private fun pinnedRecipe(s: AppSettings, service: TranslationService, source: String?, target: String): List<Any?> =
         listOf(
             pageIdentity(s, service.id, service.model(s), source, target, contextOf(service, s), bookOf(service, s)),
             s.translationProvider,
-            s.translationTarget,
             service.owner(s),
             s.translationServerConnection?.takeIf { service.id == ServerSettings.SERVER_PROVIDER }?.let {
                 listOf(it.url, s.translationStates[it.id]?.keepAlive)
@@ -344,7 +363,7 @@ internal class ServiceTranslate(
             // One read, so the service and the identity it is known by come from the same settings.
             val s = settings.settings.first()
             val service = resolve(s)
-            val preferences = if (service.supportsPinned) preferences(bookUrl, target) else BookTranslationPreferences()
+            val preferences = runPreferences(service, bookUrl, target)
             val identity = preferenceIdentity(pageIdentity(s, service.id, service.model(s), source, target, contextOf(service, s), bookOf(service, s)), preferences)
             return Wanted(service, identity, s, preferences)
         }

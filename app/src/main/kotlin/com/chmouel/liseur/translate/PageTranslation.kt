@@ -78,6 +78,7 @@ interface SentenceTranslator {
 
     /** The model that answers now, shown after [destination]; null when the service has none. */
     val model: String? get() = null
+    val serialRequests: Boolean get() = false
 
     /**
      * How much of the book's earlier text [identity] takes with a
@@ -154,9 +155,6 @@ sealed interface PageReader<out P> {
  * opening the book again costs nothing. One book's, for one opening of it.
  */
 interface PageTranslationCache {
-    /** Admits a live cache miss only when bulk does not own this configuration. */
-    suspend fun <T> request(identity: String, work: suspend () -> T): T = work()
-
     /** What [key] was translated into, if kept, and the [Lookup.stamp] to keep a new answer under. */
     suspend fun get(key: String): Lookup
 

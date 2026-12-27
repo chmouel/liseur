@@ -435,8 +435,6 @@ data class AppSettings(
     val dictionaryBaseUrl: String = DictionaryUrl.DEFAULT_BASE_URL,
     val dictionaryAltLanguage: String? = null,
     val uploadPolicy: UploadPolicy = UploadPolicy.Default,
-    /** Whether finishing a book clears its saved translations, here and on the liseur-sync account (ADR-0050). */
-    val clearTranslationsOnFinish: Boolean = true,
     val statsRange: StatsRange = StatsRange.Default,
     val weeklyGoalMinutes: Int = DEFAULT_WEEKLY_GOAL_MINUTES,
     val highlightPalette: HighlightPalette = HighlightPalette(),
@@ -656,7 +654,6 @@ class AppSettingsRepository(
         val DICTIONARY_ALT_LANGUAGE = stringPreferencesKey(DICTIONARY_ALT_LANGUAGE_NAME)
         val ACCOUNT_LOST = booleanPreferencesKey("calibre_account_lost_to_restore")
         val UPLOAD_POLICY = stringPreferencesKey("upload_policy")
-        val CLEAR_TRANSLATIONS_ON_FINISH = booleanPreferencesKey("clear_translations_on_finish")
         val STATS_RANGE = stringPreferencesKey("stats_range")
         val WEEKLY_GOAL_MINUTES = intPreferencesKey("weekly_goal_minutes")
         val SELECTION_ACTION_LAYOUT = stringPreferencesKey("selection_action_layout")
@@ -791,7 +788,6 @@ class AppSettingsRepository(
             dictionaryAltLanguage = p[Keys.DICTIONARY_ALT_LANGUAGE]
                 ?.takeIf { it == ALT_LANGUAGE_OFF || TranslationLanguages.of(it) == it },
             uploadPolicy = UploadPolicy.fromId(p[Keys.UPLOAD_POLICY]),
-            clearTranslationsOnFinish = p[Keys.CLEAR_TRANSLATIONS_ON_FINISH] ?: true,
             statsRange = StatsRange.fromId(p[Keys.STATS_RANGE]),
             weeklyGoalMinutes = AppSettings.weeklyGoalMinutes(
                 p[Keys.WEEKLY_GOAL_MINUTES] ?: AppSettings.DEFAULT_WEEKLY_GOAL_MINUTES,
@@ -928,10 +924,6 @@ class AppSettingsRepository(
 
     suspend fun setUploadPolicy(policy: UploadPolicy) {
         store.edit { it[Keys.UPLOAD_POLICY] = policy.id }
-    }
-
-    suspend fun setClearTranslationsOnFinish(enabled: Boolean) {
-        store.edit { it[Keys.CLEAR_TRANSLATIONS_ON_FINISH] = enabled }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
@@ -1626,7 +1618,6 @@ internal val APP_BACKUP_TYPES = mapOf(
     "vocabulary_new_limit" to BackupValueType.INT, "vocabulary_review_limit" to BackupValueType.INT,
     "upload_policy" to BackupValueType.STRING, "stats_range" to BackupValueType.STRING,
     "weekly_goal_minutes" to BackupValueType.INT,
-    "clear_translations_on_finish" to BackupValueType.BOOLEAN,
     "highlight_tints_offered" to BackupValueType.STRING_SET,"lock_footer_on" to BackupValueType.BOOLEAN,
     "highlight_tint_default" to BackupValueType.STRING,
     "selection_action_layout" to BackupValueType.STRING,

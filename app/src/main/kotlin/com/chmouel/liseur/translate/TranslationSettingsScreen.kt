@@ -264,9 +264,6 @@ internal fun TranslationSettingsScreen(feature: ServiceTranslate, onBack: () -> 
                     }
                     TestRow(feature, service, chosen && configured)
                 }
-                Column(Modifier.settingsAnchor(SettingsEntries.WholeBookTranslations)) {
-                    WholeBookTranslationsGroup()
-                }
                 var advancedOpen by remember { mutableStateOf(false) }
                 ExpandForSettingsFocus(Route.Translation) { advancedOpen = true }
                 SettingsExpandableGroup(
@@ -277,7 +274,7 @@ internal fun TranslationSettingsScreen(feature: ServiceTranslate, onBack: () -> 
                     SharedContextSection(feature, onChangeService = { picking = true })
                     feature.saved?.let {
                         RowDivider()
-                        SavedTranslationsGroup(it.value, feature.accountClears, feature.requestFullSync)
+                        SavedTranslationsGroup(it.value)
                     }
                 }
             }
@@ -285,40 +282,6 @@ internal fun TranslationSettingsScreen(feature: ServiceTranslate, onBack: () -> 
     }
 }
 
-@Composable
-private fun WholeBookTranslationsGroup() {
-    val container = (LocalContext.current.applicationContext as LiseurApplication).container
-    val records by container.wholeBookRecords.collectAsState(initial = emptyList())
-    val books by container.libraryRepository.books.collectAsState(initial = emptyList())
-    var selected by rememberSaveable { mutableStateOf<String?>(null) }
-    SettingsGroup(stringResource(R.string.whole_book_title)) {
-        if (records.isEmpty()) {
-            Text(
-                stringResource(
-                    R.string.whole_book_none,
-                    stringResource(R.string.book_actions_manage),
-                    stringResource(R.string.reader_translate_book),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
-        records.forEach { row ->
-            ListItem(
-                modifier = Modifier.clickable(role = Role.Button) { selected = row.bookUrl },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                headlineContent = { Text(books.firstOrNull { it.url == row.bookUrl }?.title ?: row.bookUrl) },
-                supportingContent = {
-                    Text(
-                        stringResource(R.string.whole_book_list_summary, stringResource(wholeBookStateLabel(row.state)), row.done, row.total),
-                    )
-                },
-            )
-        }
-    }
-    selected?.let { WholeBookTranslationScreen(it, onDismiss = { selected = null }) }
-}
 
 private data class StoredBook(val template: String?)
 
@@ -897,24 +860,19 @@ private fun TestRow(feature: ServiceTranslate, service: TranslationService, conf
 @Composable
 private fun SavedTranslationsGroup(
     saved: SavedTranslations,
-    accountClears: AccountTranslationClears?,
-    requestFullSync: suspend () -> Unit,
 ) {
     val context = LocalContext.current
     val stats by saved.stats.collectAsState(initial = null)
-    val accountConnected by remember(accountClears) {
-        accountClears?.observeConnected() ?: flowOf(false)
-    }.collectAsState(initial = false)
     val scope = rememberCoroutineScope()
     var confirming by remember { mutableStateOf(false) }
-    var alsoAccount by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    val retained = (stats?.keptSentences ?: 0) > 0
     AdvancedSection(stringResource(R.string.translation_settings_saved)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val count = stats?.sentences ?: 0
             stats?.let {
-                Text(
+                if (count > 0 || !retained) Text(
                     text = if (count == 0) {
                         stringResource(R.string.translation_settings_saved_none)
                     } else {
@@ -935,14 +893,11 @@ private fun SavedTranslationsGroup(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // With an account connected there may be translations
-                // to clear there even when this phone has none.
                 OutlinedButton(
                     onClick = {
-                        alsoAccount = false
                         confirming = true
                     },
-                    enabled = (count > 0 || accountConnected) && !clearing,
+                    enabled = (count > 0 || retained) && !clearing,
                 ) {
                     Text(stringResource(R.string.translation_settings_saved_clear))
                 }
@@ -964,47 +919,36 @@ private fun SavedTranslationsGroup(
         }
     }
     if (confirming) {
+        var includeRetained by remember { mutableStateOf(false) }
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text(stringResource(R.string.translation_settings_saved_clear_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.translation_settings_saved_clear_body))
-                    if (accountConnected) {
+                    if (retained) {
                         Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .toggleable(includeRetained, role = Role.Checkbox) { includeRetained = it },
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .toggleable(value = alsoAccount, role = Role.Checkbox) { alsoAccount = it },
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Checkbox(checked = alsoAccount, onCheckedChange = null)
-                            Column(Modifier.padding(start = 8.dp)) {
-                                Text(
-                                    stringResource(R.string.translation_settings_saved_clear_account),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Text(
-                                    stringResource(R.string.translation_settings_saved_clear_account_hint),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            Checkbox(checked = includeRetained, onCheckedChange = null)
+                            Text(stringResource(R.string.translation_settings_clear_retained))
                         }
                     }
                 }
             },
             confirmButton = {
                 TextButton(
+                    enabled = (stats?.sentences ?: 0) > 0 || (retained && includeRetained),
                     onClick = {
                         confirming = false
                         clearing = true
                         failed = false
-                        val clearAccount = accountConnected && alsoAccount
                         scope.launch {
                             failed = try {
-                                val clears = if (clearAccount) accountClears?.everyWork().orEmpty() else emptyList()
-                                saved.clear(clears)
-                                if (clears.isNotEmpty()) requestFullSync()
+                                saved.clear(includeRetained)
                                 false
                             } catch (e: CancellationException) {
                                 throw e

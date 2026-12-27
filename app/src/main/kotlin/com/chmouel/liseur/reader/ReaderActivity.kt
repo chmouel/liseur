@@ -242,8 +242,6 @@ class ReaderActivity : FragmentActivity() {
             val appSettings by container.appSettings.settings.collectAsState(initial = null)
             val readerPrefs by container.readerPreferences.prefs
                 .collectAsStateWithLifecycle(initialValue = null)
-            val liseurSyncConnected by container.accountTranslationClears.observeConnected()
-                .collectAsStateWithLifecycle(initialValue = false)
             val settings = appSettings ?: AppSettings()
             val appIsDark = settings.themeMode.isDark()
             val eInkDevice = remember { isEInkDevice(packageManager) }
@@ -614,6 +612,7 @@ class ReaderActivity : FragmentActivity() {
                                 }
                                 ReaderScreen(
                                     alternateLanguage = viewModel.alternateLanguage,
+                                    googleCredit = viewModel.googleCredit,
                                     publication = s.publication,
                                     displayAuthors = s.displayAuthors,
                                     restoreTarget = restoreTarget,
@@ -859,11 +858,7 @@ class ReaderActivity : FragmentActivity() {
                                     pageTranslationModes = remember(target?.id) {
                                         container.pageTranslationMode(checkNotNull(target).id)
                                     },
-                                    onClearTranslations = if (liseurSyncConnected) {
-                                        { container.clearBookTranslationsLater(checkNotNull(target).id) }
-                                    } else {
-                                        null
-                                    },
+                                    onClearTranslations = { target?.let { container.clearBookTranslationsLater(it.id) } },
                                     bookUrl = target?.id,
                                     companion = companion,
                                     foldPosture = foldPosture,

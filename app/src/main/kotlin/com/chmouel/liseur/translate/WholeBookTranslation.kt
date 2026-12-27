@@ -156,7 +156,7 @@ internal class WholeBookTranslation(
                     else -> missing += occurrences
                 }
             }
-            val slots = Semaphore(PARALLEL_REQUESTS)
+            val slots = Semaphore(if (translator.serialRequests) 1 else PARALLEL_REQUESTS)
             coroutineScope {
                 chunks(missing).map { chunk -> async { slots.withPermit { translate(chunk, ::commit) } } }.awaitAll()
             }
@@ -209,7 +209,7 @@ internal class WholeBookTranslation(
     private suspend fun translate(chunk: List<List<SentenceRequest>>, commit: suspend (List<SentenceRequest>, String?) -> Unit) {
         if (chunk.size == 1) {
             val translation = try {
-                translate(chunk[0].first())
+                translate(chunk[0].first()).let { repairMarkers(chunk[0].first(), it) }
             } catch (e: TranslationError) {
                 if (!e.isSentenceFailure()) throw e
                 null
@@ -237,7 +237,20 @@ internal class WholeBookTranslation(
             translate(chunk.subList(half, chunk.size), commit)
             return
         }
-        chunk.forEachIndexed { i, occurrences -> commit(occurrences, answers[i]) }
+        chunk.forEachIndexed { i, occurrences -> commit(occurrences, repairMarkers(occurrences.first(), answers[i])) }
+    }
+
+    private suspend fun repairMarkers(request: SentenceRequest, answer: String): String {
+        val text = request.sentence.text
+        val markers = inlineMarker.findAll(text).map { it.value }.toList()
+        if (markers.isEmpty() || markers == inlineMarker.findAll(answer).map { it.value }.toList() &&
+            inlineMarker.split(answer).none { it.isBlank() }) return answer
+        return buildString {
+            inlineMarker.split(text).forEachIndexed { index, part ->
+                if (index > 0) append(markers[index - 1])
+                if (part.isNotBlank()) append(translate(request.copy(sentence = request.sentence.copy(text = part))))
+            }
+        }
     }
 
     private suspend fun translate(request: SentenceRequest): String = retrying(request.identity) {

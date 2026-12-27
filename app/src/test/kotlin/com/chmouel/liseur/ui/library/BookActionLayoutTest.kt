@@ -160,7 +160,6 @@ class BookActionLayoutTest {
         assertEquals(
             listOf(
                 BookAction.ToggleArchive,
-                BookAction.Translation,
                 BookAction.RemoveFromLibrary,
                 BookAction.DeleteFile,
             ),
@@ -179,7 +178,6 @@ class BookActionLayoutTest {
         assertEquals(
             listOf(
                 BookAction.ToggleArchive,
-                BookAction.Translation,
                 BookAction.RemoveCopy,
                 BookAction.RemoveFromLibrary,
             ),
@@ -215,14 +213,6 @@ class BookActionLayoutTest {
     }
 
     @Test
-    fun `translation shows for a file on this device or a translation already made`() {
-        assertFalse(BookAction.Translation in allManageActions(BookActionState(onServer = true)))
-        assertTrue(BookAction.Translation in allManageActions(BookActionState(hasTranslation = true)))
-        assertTrue(BookAction.Translation in allManageActions(localOnly))
-        assertFalse(BookAction.Translation in allInitialActions(localOnly))
-    }
-
-    @Test
     fun `archive translation and removal actions live only in manage book`() {
         val initial = allInitialActions(downloadedFromServer)
         assertTrue(initial.none { it in manageOnlyActions })
@@ -235,7 +225,6 @@ class BookActionLayoutTest {
                 BookAction.ShareFile,
                 BookAction.SaveCopy,
                 BookAction.ToggleArchive,
-                BookAction.Translation,
                 BookAction.RemoveCopy,
                 BookAction.RemoveFromLibrary,
                 BookAction.DeleteFile,

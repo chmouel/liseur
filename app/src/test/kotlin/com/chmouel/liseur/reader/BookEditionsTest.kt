@@ -6,8 +6,12 @@ import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.library.BookRemovalTest
 import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.reader.progress.ResourceAnchor
+import com.chmouel.liseur.translate.EditionArchive
+import com.chmouel.liseur.translate.PairState
+import com.chmouel.liseur.translate.stateFor
 import java.io.IOException
 import java.io.File
+import java.util.zip.ZipFile
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.flow.produceIn
@@ -93,6 +97,15 @@ class BookEditionsTest {
     }
 
     @Test
+    fun deviceTargetsKeepTheProvidersGenericPortugueseModel() {
+        val pairs = mapOf("pt" to PairState.NeedsDownload, "en" to PairState.Ready, "de" to PairState.Ready)
+        assertEquals(listOf("pt"), editionTargets(listOf("en-GB", "de"), pairs.keys))
+        assertEquals(PairState.NeedsDownload, pairs.stateFor("pt-BR"))
+        assertEquals(PairState.Ready, (pairs + ("pt" to PairState.Ready)).stateFor("pt-PT"))
+        assertTrue(editionTargets(listOf("pt-BR"), listOf("pt")).isEmpty())
+    }
+
+    @Test
     fun onlyDistinctNamedRenditionsAreOfferedWithTheirOriginalFileTags() {
         assertEquals(listOf("eng", "fr-CA"), installedTags(listOf("eng", "en", "und", "fr-CA", "fr-ca", "qq")))
     }
@@ -157,6 +170,121 @@ class BookEditionsTest {
         BookEditions.forget(context, listOf(copy.url))
         assertFalse(offline.file.exists())
         assertEquals(null, offline.chosen)
+    }
+
+    @Test
+    fun previouslyInstalledSyncLanguageStillWinsWhenALocalCopyExists() = runBlocking {
+        val original = File(context.cacheDir, "source.epub").apply { writeText("Source") }
+        val copy = book(android.net.Uri.fromFile(original).toString())
+        val edition = BookEditions.forBook(context, copy)
+        edition.serverFile.parentFile!!.mkdirs()
+        multilingualBook().copyTo(edition.serverFile)
+        edition.installLocal(multilingualBook(), "fr", original.inputStream().editionDigest())
+        val reopened = BookEditions.forBook(context, copy)
+        reopened.choose("fr")
+        assertTrue(reopened.hasLocal)
+        assertEquals(reopened.serverFile, reopened.file)
+    }
+
+    @Test
+    fun replacingAnOriginalInPlaceInvalidatesItsLocalEdition() = runBlocking {
+        val original = File(context.cacheDir, "original.epub").apply { writeText("First") }
+        val copy = book(android.net.Uri.fromFile(original).toString())
+        val editions = BookEditions.forBook(context, copy)
+        editions.localFile.parentFile!!.mkdirs()
+        val local = File(context.cacheDir, "translation.epub")
+        javaClass.getResourceAsStream("/editions/fr.epub")!!.use { input ->
+            local.outputStream().use { input.copyTo(it) }
+        }
+        val fingerprint = original.inputStream().editionDigest()
+        val revision = local.inputStream().editionDigest()
+        editions.installLocal(local, "fr", fingerprint)
+        val reopened = BookEditions.forBook(context, copy)
+        assertEquals(revision, reopened.localRevisionFor(fingerprint))
+        assertEquals(editions.localFile, reopened.file)
+
+        val timestamp = original.lastModified()
+        original.writeText("Other")
+        original.setLastModified(timestamp)
+        val replacement = BookEditions.forBook(context, copy)
+        assertEquals(editions.key, replacement.key)
+        assertFalse(replacement.hasLocal)
+        assertFalse(replacement.file.exists())
+        assertEquals(null, replacement.localRevisionFor(fingerprint))
+        assertEquals(null, reopened.localRevisionFor(original.inputStream().editionDigest()))
+    }
+
+    @Test
+    fun firstSwitchResolvesAnOriginalStructuralLocatorAndKeepsLocalOnlyLanguages() = runBlocking {
+        val original = File(context.cacheDir, "original.epub").apply { writeText("Original") }
+        val copy = book(android.net.Uri.fromFile(original).toString())
+        val editions = BookEditions.forBook(context, copy)
+        editions.localFile.parentFile!!.mkdirs()
+        val local = File(context.cacheDir, "local.epub")
+        javaClass.getResourceAsStream("/editions/fr.epub")!!.use { input ->
+            local.outputStream().use { input.copyTo(it) }
+        }
+        editions.installLocal(local, "fr", original.inputStream().editionDigest())
+        val locator = Locator(
+            href = Url("Book/ch.xhtml")!!,
+            mediaType = MediaType.XHTML,
+            locations = Locator.Locations(otherLocations = mapOf("cssSelector" to "body > p:nth-of-type(2)")),
+            text = Locator.Text(highlight = "Again"),
+        )
+        val resolved = editions.originalAnchor(locator)
+        assertEquals(listOf("liseur-p2"), editionParagraph(resolved, mapOf("Book/ch.xhtml" to setOf("liseur-p2")))?.locations?.fragments)
+        editions.choose("fr")
+        val remote = multilingualBook()
+        val server = File(context.cacheDir, "server.epub")
+        ZipFile(remote).use { zip ->
+            ZipOutputStream(server.outputStream()).use { output ->
+                for (entry in zip.entries()) {
+                    output.putNextEntry(ZipEntry(entry.name.replace("liseur-fr-", "liseur-es-")))
+                    val text = zip.getInputStream(entry).bufferedReader().use { it.readText() }
+                    output.write(text.replace("liseur-fr-", "liseur-es-").replace("\"fr\"", "\"es\"").toByteArray())
+                    output.closeEntry()
+                }
+            }
+        }
+        val revision = server.inputStream().editionDigest()
+        editions.install(server, revision)
+        editions.syncServerLanguage(
+            com.chmouel.liseur.data.remote.EditionStatus(true, "source", revision, null, null, null, null,
+                languages = listOf("en", "es"), readingLanguage = "es"),
+            "fr",
+        )
+        assertEquals("fr", editions.chosen)
+        assertEquals(editions.localFile, editions.file)
+        editions.choose("es")
+        assertEquals(editions.serverFile, editions.file)
+        BookEditions.forget(context, listOf(copy.url))
+        assertFalse(editions.localFile.exists())
+        assertFalse(editions.serverFile.exists())
+    }
+
+    @Test
+    fun onlyTheGoogleRenditionIsCreditedAfterAppendingAndReopening() = runBlocking {
+        val source = File(context.cacheDir, "source.epub")
+        javaClass.getResourceAsStream("/editions/source.epub")!!.use { input ->
+            source.outputStream().use { input.copyTo(it) }
+        }
+        suspend fun append(input: File, tag: String, google: Boolean): File {
+            val result = File(context.cacheDir, "$tag.epub")
+            ZipFile(input).use { zip ->
+                EditionArchive(zip, "en", tag, markers = false, googleCredit = google).write(result) { it.text }
+            }
+            return result
+        }
+        val file = append(append(source, "fr", true), "es", false)
+        val book = book(file.toURI().toString())
+        val retriever = AssetRetriever(context.contentResolver, DefaultHttpClient())
+        val editions = BookEditions.forBook(context, book)
+        for (language in listOf("fr", "es", "fr", "en")) {
+            val asset = retriever.retrieve(requireNotNull(AbsoluteUrl(book.url))).getOrElse { error(it.toString()) }
+            editions.select(asset, editions.languages(asset), language).use {
+                assertEquals(language, language == "fr", editions.googleCredit)
+            }
+        }
     }
 
     @Test

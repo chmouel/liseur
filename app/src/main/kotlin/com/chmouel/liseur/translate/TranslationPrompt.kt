@@ -85,7 +85,8 @@ internal object TranslationPrompt {
             references(context, book) +
             "Preserve the source perspective and grammatical person, including first-person narration. " +
             reader(instructions) +
-            "Reply with the translation only: no notes, no quotation marks, no markers. Keep its line breaks."
+            (if (inlineMarker.containsMatchIn(passage)) "Keep every ⟦number⟧ boundary exactly once in order. Reply with only the translation."
+            else "Reply with the translation only: no notes, no quotation marks, no markers. Keep its line breaks.")
     }
 
     /**
@@ -111,7 +112,8 @@ internal object TranslationPrompt {
             reader(instructions) +
             "Reply with exactly one line for each sentence, in the same order: its number in square brackets, " +
             "then the translation of that sentence only. Never merge, split, skip or add a sentence, even a " +
-            "very short one. No notes, no quotation marks, no markers."
+            (if (sentences.any(inlineMarker::containsMatchIn)) "very short one. Keep every ⟦number⟧ boundary exactly once in order."
+            else "very short one. No notes, no quotation marks, no markers.")
     }
 
     private fun direction(source: String?, target: String): String {

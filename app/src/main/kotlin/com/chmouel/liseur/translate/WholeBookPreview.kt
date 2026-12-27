@@ -1,13 +1,5 @@
 package com.chmouel.liseur.translate
 
-internal data class WholeBookInfo(
-    val title: String,
-    val source: String?,
-    val target: String,
-    val eligible: Boolean,
-    val identityMatches: Boolean?,
-)
-
 internal data class WholeBookPreview(
     val bookUrl: String,
     val title: String,
@@ -21,12 +13,22 @@ internal data class WholeBookPreview(
     val destination: String?,
     val cost: ClosedFloatingPointRange<Double>?,
     val sourceFingerprint: String,
-    val retryFailures: Boolean = false,
     val retentionStamp: RetentionStamp? = null,
     /** Built from a paused record without a check; it only goes on while that very pause is still there. */
     val resumed: Boolean = false,
     val configuration: String? = null,
+    val archive: String? = null,
     val evictionRevision: Long? = null,
+    val connectionGeneration: Int? = null,
+    /** Hashed page-cache keys counted as free, copied to checkpoints at approval. */
+    val cachedKeys: Set<String> = emptySet(),
+    val replacesPaused: Boolean = false,
+    val replacementConfirmed: Boolean = false,
 )
 
 internal data class RetentionStamp(val cleared: Long, val epoch: Long, val generation: Long?)
+
+internal fun KeptTranslation.canReuse(
+    source: String?, target: String, identity: String, configuration: String?, archive: String?,
+): Boolean = this.source == source && this.target == target && this.identity == identity &&
+    this.configuration == configuration && this.archive == archive

@@ -448,7 +448,7 @@ internal class MlKitTranslationService(
     }
 
     companion object {
-        const val ID = "mlkit"
+        const val ID = ML_KIT_PROVIDER
 
         // ML Kit ships English and keeps it; asking to delete it does nothing.
         internal const val BUILT_IN = "en"

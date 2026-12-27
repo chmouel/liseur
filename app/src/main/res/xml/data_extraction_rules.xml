@@ -21,6 +21,7 @@
         <exclude domain="file" path="datastore/mobile_downloads.preferences_pb" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="offline_dictionary.xml" />
+        <exclude domain="sharedpref" path="editions.xml" />
         <!-- ML Kit's own instance id (Google Play build) is not the reader's to carry. -->
         <exclude domain="sharedpref" path="com.google.mlkit.internal.xml" />
     </cloud-backup>
@@ -30,6 +31,7 @@
         <exclude domain="file" path="datastore/mobile_downloads.preferences_pb" />
         <include domain="sharedpref" path="." />
         <exclude domain="sharedpref" path="offline_dictionary.xml" />
+        <exclude domain="sharedpref" path="editions.xml" />
         <!-- ML Kit's own instance id (Google Play build) is not the reader's to carry. -->
         <exclude domain="sharedpref" path="com.google.mlkit.internal.xml" />
         <!-- Fonts the reader imported; nothing else can supply them. -->

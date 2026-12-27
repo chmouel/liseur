@@ -35,7 +35,6 @@
     <string name="translation_provider_mlkit_summary">Google\'s ML Kit translator, run on the phone once its languages are downloaded. Passages stay on the phone; ML Kit sends Google usage diagnostics.</string>
     <string name="translation_mlkit_action">Translate with Google</string>
     <string name="translation_mlkit_page_action">Translate the page from here with Google</string>
-    <string name="translation_mlkit_credit">Translated by Google</string>
     <string name="translation_mlkit_download_title">Download languages?</string>
     <string name="translation_mlkit_download_body">To translate on this phone, Google\'s translator needs: %1$s. Each language is about 30 MB.</string>
     <string name="translation_mlkit_download_mobile">Download %1$s over mobile data? Each language model is about 30 MB.</string>
