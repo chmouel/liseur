@@ -2549,4 +2549,26 @@
     <string name="edition_literary">Letteraria</string>
     <string name="edition_ready">Traduzione disponibile offline</string>
     <string name="edition_failed">Impossibile tradurre il libro.</string>
+    <string name="edition_mine">Le mie traduzioni</string>
+    <string name="edition_translate_book">Traduci libro</string>
+    <string name="edition_checked">%1$d brani verificati</string>
+    <string name="edition_coverage">%1$d brani · %2$d salvati · %3$d rimanenti\n%4$d caratteri</string>
+    <string name="edition_guide">Preparazione guida di stile</string>
+    <string name="edition_review">Traduzione e revisione</string>
+    <string name="edition_pack">Preparazione EPUB</string>
+    <string name="edition_verify">Verifica EPUB</string>
+    <string name="edition_changed">Libro modificato. Verifica di nuovo.</string>
+    <string name="edition_full">Libera spazio per continuare.</string>
+    <string name="edition_refused">Il servizio ha rifiutato il brano.</string>
+    <string name="edition_response">Traduzione incompleta o non valida.</string>
+    <string name="edition_auth">Controlla la chiave API.</string>
+    <string name="edition_credit">Controlla il saldo del conto.</string>
+    <string name="edition_remove_local">Elimina traduzioni locali</string>
+    <string name="edition_remove_body">Eliminare %1$s (%2$s)? Originale, note e copie Sync resteranno disponibili.</string>
+    <string name="edition_in_use">Chiudi il libro e interrompi la riproduzione prima di eliminare.</string>
+    <string name="edition_background">Puoi chiudere questo pannello. Segui i progressi in Le mie traduzioni.</string>
+    <string name="edition_standard_only">La modalità letteraria richiede un modello compatibile con contesto. Controlla la stima standard.</string>
+    <string name="edition_retry_at">Riprova dopo %1$s</string>
+    <string name="edition_location">Sezione %1$d · Brano %2$s</string>
+    <string name="edition_none">Apri Gestisci libro dalla copertina o aggiungi una lingua durante la lettura.</string>
 </resources>

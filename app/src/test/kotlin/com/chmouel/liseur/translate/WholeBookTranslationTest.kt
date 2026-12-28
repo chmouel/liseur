@@ -427,15 +427,9 @@ class WholeBookTranslationTest {
     @Test
     fun `only a passing trouble resumes on its own, and a check is needed after changes`() {
         listOf("interrupted", "timeout", "network", "rate_limited:429", "service:503", "service:408")
-            .forEach { assertTrue(it, resumable(it, automatic = true)) }
+            .forEach { assertTrue(it, resumable(it)) }
         listOf("paused", "service:401", "service:400", "service", null, "settings_changed", "storage", "rate_limited:402", "rate_limited")
-            .forEach { assertFalse("$it", resumable(it, automatic = true)) }
-        assertTrue(resumable("paused", automatic = false))
-        assertTrue(resumable("service:401", automatic = false))
-        assertTrue(resumable("rate_limited:402", automatic = false))
-        assertTrue(resumable("rate_limited", automatic = false))
-        assertFalse(resumable("settings_changed", automatic = false))
-        assertFalse(resumable("storage", automatic = false))
+            .forEach { assertFalse("$it", resumable(it)) }
     }
 
     @Test

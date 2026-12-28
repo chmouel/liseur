@@ -373,12 +373,11 @@ class SavedTranslations(
     internal suspend fun evictionRevision(): Long = writes.withLock { evictions }
 
     private fun checkPreview(preview: WholeBookPreview, old: KeptTranslation?) {
-        check(preview.retentionStamp == RetentionStamp(cleared.get(), epochs[preview.bookUrl] ?: 0L, old?.generation)) {
-            "Saved translation changed; check the book again"
-        }
-        check(preview.evictionRevision == null || preview.evictionRevision == evictions) {
-            "Cached translations changed; check the book again"
-        }
+        val current = RetentionStamp(cleared.get(), epochs[preview.bookUrl] ?: 0L, old?.generation)
+        if (preview.retentionStamp != current ||
+            (preview.evictionRevision != null && preview.evictionRevision != evictions) ||
+            retryDeadline(old?.reason) > now()
+        ) throw StaleEstimate()
     }
 
     internal suspend fun block(bookUrl: String, rawKey: String, reuse: Boolean): String? {
@@ -474,7 +473,7 @@ class SavedTranslations(
      */
     suspend fun requireCheck() = writes.withLock {
         database.withTransaction {
-            keptDao.all().filter { it.state == "paused" && resumable(it.reason, automatic = true, now = Long.MAX_VALUE) }.forEach {
+            keptDao.all().filter { it.state == "paused" && resumable(it.reason, now = Long.MAX_VALUE) }.forEach {
                 keptDao.put(it.copy(reason = "settings_changed"))
             }
         }
@@ -722,3 +721,5 @@ class SavedTranslations(
         private fun hash(key: String): String = translationKey(key)
     }
 }
+
+internal class StaleEstimate : IllegalStateException("Translation estimate expired")

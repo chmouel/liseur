@@ -1924,6 +1924,12 @@ changing reader behavior.
   and provider configuration. On completion, replay builds a temporary
   EPUB. Readium opens it before installation under the book lock.
   A successful install clears the checkpoints. Pausing preserves them.
+- The reader, library and My translations share a single in-memory
+  estimate. Dismissing a sheet leaves the scan available. Starting a
+  different scan cancels it. Manual resume rechecks the estimate before
+  approval. My translations reads edition metadata separately from job
+  progress to avoid opening EPUBs on every update. Removing a local
+  edition requires an idle book and leaves Sync and the source intact.
 - Room v7 retains sentences from earlier whole-book runs outside the
   page LRU. Clearing a book removes those sentences. Settings can
   clear them across the library with explicit consent. Old sentence

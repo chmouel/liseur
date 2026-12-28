@@ -2,6 +2,11 @@ package com.chmouel.liseur.ui.library
 
 import androidx.activity.compose.BackHandler
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.chmouel.liseur.reader.BookEditions
+import com.chmouel.liseur.reader.EditionInventory
+import com.chmouel.liseur.reader.EditionSheet
+import com.chmouel.liseur.reader.rememberEditionMenu
+import com.chmouel.liseur.translate.TranslationLanguages
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -230,6 +235,7 @@ internal fun LibraryScreen(
     onOpenVocabulary: () -> Unit,
     /** Opens the sheet that turns translation on; shown in the menu only when set. */
     onSetUpTranslation: (() -> Unit)? = null,
+    onTranslationSettings: () -> Unit = {},
     onOpenBookStats: (Book) -> Unit,
     onOpenBookDetails: (Book) -> Unit,
     onEditBookDetails: (Book) -> Unit = onOpenBookDetails,
@@ -1430,6 +1436,7 @@ internal fun LibraryScreen(
             onOpenStats = { onOpenBookStats(book); sheetBook = null },
             onOpenDetails = { onOpenBookDetails(book); sheetBook = null },
             onEditDetails = { onEditBookDetails(book); sheetBook = null },
+            onTranslationSettings = onTranslationSettings,
             onShareFile = { onShareBookFile(book); sheetBook = null },
             onSaveCopy = { onSaveBookCopy(book); sheetBook = null },
             onEditSeries = null,
@@ -1674,6 +1681,7 @@ internal fun BookActionsSheet(
     onOpenStats: () -> Unit,
     onOpenDetails: () -> Unit,
     onEditDetails: () -> Unit,
+    onTranslationSettings: () -> Unit,
     onShareFile: () -> Unit,
     onSaveCopy: () -> Unit,
     onEditSeries: (() -> Unit)? = null,
@@ -1688,7 +1696,19 @@ internal fun BookActionsSheet(
     val externalRedownloadable by produceState(false, book) {
         value = externalOwned && container.librarySync.canDownloadAgain(book)
     }
+    var translating by remember(book.url) { mutableStateOf(false) }
+    if (translating) {
+        val menu = rememberEditionMenu(book)
+        if (menu != null) {
+            EditionSheet(menu, reviewOnOpen = true, onPage = {
+                onDismiss()
+                onTranslationSettings()
+            }, onDismiss = onDismiss)
+            return
+        }
+    }
     val actionState = BookActionState(
+        canTranslate = true,
         downloading = downloading,
         downloadedCopy = book.downloadState == DownloadState.DOWNLOADED && (book.remoteUuid != null || externalOwned),
         canRemoveCopy = book.downloadState == DownloadState.DOWNLOADED && (book.remoteUuid != null || externalRedownloadable),
@@ -1714,6 +1734,7 @@ internal fun BookActionsSheet(
             BookAction.ToggleArchive -> onSetArchived(!book.archived)
             BookAction.Details -> onOpenDetails()
             BookAction.EditDetails -> onEditDetails()
+            BookAction.Translate -> translating = true
             BookAction.ShareFile -> onShareFile()
             BookAction.SaveCopy -> onSaveCopy()
             BookAction.Stats -> onOpenStats()
@@ -1894,6 +1915,7 @@ private fun ManageBookSheetContent(
         SheetSectionHeader(
             title = stringResource(
                 when (section.id) {
+                    ManageBookSectionId.Translation -> R.string.translation_settings_title
                     ManageBookSectionId.Export -> R.string.book_actions_manage_export
                     ManageBookSectionId.Device -> R.string.book_actions_manage_device
                     ManageBookSectionId.Server -> R.string.book_actions_manage_server
@@ -1969,6 +1991,7 @@ private fun actionLabel(action: BookAction, book: Book): String =
                 if (book.archived) R.string.unarchive_book else R.string.archive_book
             BookAction.Details -> R.string.book_details
             BookAction.EditDetails -> R.string.book_metadata_edit_title
+            BookAction.Translate -> R.string.edition_translate_book
             BookAction.ShareFile -> R.string.book_actions_share_epub
             BookAction.SaveCopy -> R.string.book_actions_save_copy
             BookAction.Stats -> R.string.reading_stats
@@ -2036,6 +2059,34 @@ private fun BookActionRow(
             onClick = onClick,
             color = MaterialTheme.colorScheme.error,
         )
+
+        BookAction.Translate -> {
+            val context = LocalContext.current
+            val app = (context.applicationContext as LiseurApplication).container
+            val records by app.wholeBookTranslations.records.collectAsStateWithLifecycle(initialValue = emptyList())
+            val job = records.firstOrNull { it.bookUrl == book.url }
+            val copy by produceState<EditionInventory?>(null, book, job?.state) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    BookEditions.inventory(context, book)
+                }
+            }
+            val linked by produceState(true, book) {
+                value = book.remoteUuid != null && BookEditions.connection(book, app).second != null
+            }
+            val ready by app.translate.ready.collectAsStateWithLifecycle()
+            val title = when {
+                job?.state == "running" -> R.string.whole_book_running
+                job?.state == "paused" && !linked -> R.string.whole_book_resume
+                copy != null -> R.string.edition_languages
+                !linked && !ready -> R.string.translation_open_settings
+                else -> R.string.edition_translate_book
+            }
+            val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+            val detail = if (job != null && job.state != "done") {
+                TranslationLanguages.name(job.target, locale) + " · " + (job.done * 100 / job.total.coerceAtLeast(1)) + "%"
+            } else copy?.let { (it.local + it.server).joinToString { tag -> TranslationLanguages.name(tag, locale) } }
+            SheetActionRow(label = stringResource(title), supportingText = detail, onClick = onClick)
+        }
 
         BookAction.ShareFile -> SheetActionRow(
             label = label,

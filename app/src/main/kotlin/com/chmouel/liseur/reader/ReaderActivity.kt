@@ -1087,6 +1087,24 @@ class ReaderActivity : FragmentActivity() {
 
     internal val readingLanguage get() = viewModel.readingLanguage
 
+    internal suspend fun closeForRemoval() {
+        if (viewModel.savePlaceNow()) finish()
+        else Toast.makeText(this, R.string.reader_position_not_saved, Toast.LENGTH_SHORT).show()
+    }
+
+    internal fun reading(bookId: String) = target?.id == bookId
+
+    internal suspend fun leaveForEdition(bookId: String, open: () -> Unit) {
+        if (target != null && !viewModel.savePlaceNow()) {
+            Toast.makeText(this, R.string.reader_position_not_saved, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!isFinishing && !reading(bookId)) {
+            open()
+            finish()
+        }
+    }
+
     internal suspend fun switchEdition(edition: BookEditions, tag: String) {
         val open = target ?: return
         fun listening() = container.readAloud.session.value?.bookId == open.id

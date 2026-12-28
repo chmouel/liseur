@@ -33,6 +33,7 @@ class OpenBookHandle internal constructor(
     internal var googleCredit = false
     internal var alternateLanguage = false
     internal var paragraphs: Map<String, Set<String>> = emptyMap()
+    internal var localEdition = false
     private val lock = Any()
     private var holders = 1
     private var closed = false
@@ -174,8 +175,11 @@ class OpenBookHandle internal constructor(
             closed = true
             closings.toList()
         }
-        onClosed(this)
-        publication.close()
+        try {
+            publication.close()
+        } finally {
+            onClosed(this)
+        }
         run.forEach { it() }
     }
 }
@@ -189,6 +193,14 @@ data class ListeningSettlement(
 class OpenBookHandles {
     private val lock = Mutex()
     private val open = mutableMapOf<String, OpenBookHandle>()
+    // Detached publications can still be held by the outgoing reader or narration.
+    private val local = mutableSetOf<OpenBookHandle>()
+
+    internal suspend fun withoutLocalReader(bookId: String, block: suspend () -> Unit): Boolean = lock.withLock {
+        if (synchronized(open) { local.any { it.bookId == bookId } }) return@withLock false
+        block()
+        true
+    }
 
     // The outgoing reader still owns its publication until it closes.
     internal fun detach(bookId: String) { synchronized(open) { open.remove(bookId) } }
@@ -212,8 +224,16 @@ class OpenBookHandles {
     ): OpenBookHandle? = lock.withLock {
         val handle = acquire(bookId) ?: openBook()?.let { publication ->
             OpenBookHandle(bookId, publication) { closed ->
-                synchronized(open) { if (open[bookId] === closed) open.remove(bookId) }
-            }.also(onCreated).also { synchronized(open) { open[bookId] = it } }
+                synchronized(open) {
+                    local.remove(closed)
+                    if (open[bookId] === closed) open.remove(bookId)
+                }
+            }.also(onCreated).also {
+                synchronized(open) {
+                    open[bookId] = it
+                    if (it.localEdition) local.add(it)
+                }
+            }
         } ?: return@withLock null
         if (keep(handle)) handle else null.also { handle.release() }
     }

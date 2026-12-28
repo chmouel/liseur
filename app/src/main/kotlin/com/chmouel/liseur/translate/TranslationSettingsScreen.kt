@@ -44,6 +44,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -140,6 +141,13 @@ internal fun TranslationSettingsEntry(feature: ServiceTranslate, onClick: () -> 
 @Composable
 internal fun TranslationSettingsScreen(feature: ServiceTranslate, onBack: () -> Unit, services: Boolean) {
     // Opened in place, so it works the same from the reader.
+    val inventory = androidx.lifecycle.viewmodel.compose.viewModel<MyTranslationsModel>()
+    val items by inventory.items.collectAsStateWithLifecycle()
+    var library by rememberSaveable { mutableStateOf(false) }
+    if (library) {
+        NestedPage { MyTranslations(items) { library = false } }
+        return
+    }
     var managing by rememberSaveable { mutableStateOf(services) }
     if (managing) {
         // Opened straight onto the Services page, back leaves altogether.
@@ -264,6 +272,11 @@ internal fun TranslationSettingsScreen(feature: ServiceTranslate, onBack: () -> 
                     }
                     TestRow(feature, service, chosen && configured)
                 }
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.edition_mine)) },
+                    supportingContent = { TranslationSummary(items) },
+                    modifier = Modifier.settingsAnchor(SettingsEntries.MyTranslations).clickable { library = true },
+                )
                 var advancedOpen by remember { mutableStateOf(false) }
                 ExpandForSettingsFocus(Route.Translation) { advancedOpen = true }
                 SettingsExpandableGroup(

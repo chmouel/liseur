@@ -24,7 +24,7 @@ private val blocks = "p li div h1 h2 h3 h4 h5 h6 section article blockquote pre 
 internal val inlineMarker = Regex("⟦[0-9]+⟧")
 
 private fun supported(ok: Boolean) {
-    if (!ok) throw TranslationError.Unsupported()
+    if (!ok) throw TranslationError.Unsupported(archive = true)
 }
 
 private fun String.sibling(tag: String) = dropLast(substringAfterLast('/').length) + "liseur-$tag-" + substringAfterLast('/')
@@ -46,7 +46,7 @@ private fun xml(text: String): Document {
 }
 
 private fun ZipFile.document(path: String): Document {
-    val entry = getEntry(path) ?: throw TranslationError.Unsupported()
+    val entry = getEntry(path) ?: throw TranslationError.Unsupported(archive = true)
     supported(entry.size in 1..8_388_608)
     val bytes = ByteArray(entry.size.toInt())
     getInputStream(entry).use { java.io.DataInputStream(it).readFully(bytes) }
@@ -144,7 +144,7 @@ internal class EditionArchive(
             val identifiers = pkg.named("identifier")
             val identifier = identifiers.singleOrNull { it.id() == uid }
                 ?: identifiers.singleOrNull()?.attr("id", uid)
-            originalId = identifier?.text() ?: throw TranslationError.Unsupported()
+            originalId = identifier?.text() ?: throw TranslationError.Unsupported(archive = true)
             pkg.getAllElements().forEach { el ->
                 el.attributes().asList().filter { it.key.startsWith("opf:") }.forEach { el.removeAttr(it.key) }
             }
@@ -179,8 +179,8 @@ internal class EditionArchive(
         fun populate(parent: Element, points: Element, depth: Int) {
             supported(depth < 64)
             for (point in points.children().filter { it.tagName() == "navPoint" }) {
-                val href = point.getElementsByTag("content").first()?.attr("src") ?: throw TranslationError.Unsupported()
-                val dest = resolve(name, href) ?: throw TranslationError.Unsupported()
+                val href = point.getElementsByTag("content").first()?.attr("src") ?: throw TranslationError.Unsupported(archive = true)
+                val dest = resolve(name, href) ?: throw TranslationError.Unsupported(archive = true)
                 supported(dest in docs)
                 val entry = parent.appendElement("li")
                 entry.appendElement("a")
@@ -275,6 +275,10 @@ internal class EditionArchive(
         val inHead = generateSequence(group.first().node.parent()) { it.parent() }.any { it.normalName() == "head" }
         return PageSentence(text, path, if (inHead) "head" else null, null)
     }
+
+    private val sectionNumbers by lazy { docs.withIndex().associate { it.value to it.index + 1 } }
+    val sections get() = docs.size - 1 // The package document has no translation units.
+    fun section(href: String) = sectionNumbers[href] ?: 0
 
     fun sentences(validateMap: Boolean = true): PageSentences {
         val iterator = sequence {

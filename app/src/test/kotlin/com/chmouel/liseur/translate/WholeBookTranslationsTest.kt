@@ -282,7 +282,7 @@ class WholeBookTranslationsTest {
                 val error = runCatching { coordinator.execute(resumed) { _, _ -> } }.exceptionOrNull()
                 assertTrue(error is TranslationError.NotDownloaded)
                 assertEquals("not_downloaded", saved.getKept(url)?.reason)
-                assertFalse(coordinator.resume(url, automatic = true))
+                assertFalse(coordinator.resumeAutomatically(url))
                 assertEquals("un", saved.block(url, "one", true))
                 assertEquals(0, server.requestCount)
             }
@@ -345,12 +345,12 @@ class WholeBookTranslationsTest {
                 }
                 if (stage == "cancelled") {
                     assertEquals("interrupted", saved.getKept(book)?.reason)
-                    assertTrue(resumable(saved.getKept(book)?.reason, automatic = true))
+                    assertTrue(resumable(saved.getKept(book)?.reason))
                 } else {
                     // Foreground resume waits for the application-scoped pause write.
                     coordinator.resumeInterrupted()
                     assertEquals("$stage pause reason", "paused", saved.getKept(book)?.reason)
-                    assertFalse(coordinator.resume(book, automatic = true))
+                    assertFalse(coordinator.resumeAutomatically(book))
                 }
                 assertNull(shadowOf(context).nextStartedService)
             }
@@ -438,7 +438,14 @@ class WholeBookTranslationsTest {
                 } finally {
                     page.close()
                 }
-                val preview = jobs.preview(url, "en", "es")
+                val preview = jobs.prepare(url, "en", "es", literary = false)
+                val analysis = checkNotNull(jobs.analysis.value)
+                assertTrue(analysis.progress.value.isNotBlank())
+                assertEquals(preview, jobs.prepare(url, "en", "es", literary = false))
+                assertFalse(jobs.validPreview(preview.copy(archive = "changed")))
+                assertFalse(jobs.validPreview(preview.copy(identity = "other")))
+                jobs.cancelAnalysis(analysis)
+                assertEquals(null, jobs.analysis.value)
                 assertEquals(preview.total, preview.cached)
                 val before = server.requestCount
                 jobs.execute(preview) { _, _ -> }
@@ -469,14 +476,14 @@ class WholeBookTranslationsTest {
 
     @Test
     fun `removing a download cancels a provider request even with the archive still open`() = runBlocking {
-        checkSourceChange("storage") { container, url ->
+        checkSourceChange("source_changed") { container, url ->
             container.database.bookDao().setDownloadState(url, DownloadState.REMOTE, null)
         }
     }
 
     @Test
     fun `replacing the file generation cancels the previous run`() = runBlocking {
-        checkSourceChange("storage") { container, url ->
+        checkSourceChange("source_changed") { container, url ->
             container.database.bookDao().markDownloaded(url, url, 42, 42)
         }
     }
@@ -544,7 +551,7 @@ class WholeBookTranslationsTest {
                     val paused = checkNotNull(saved.getKept(url))
                     assertEquals("paused", paused.state)
                     assertEquals(reason, paused.reason)
-                    assertFalse(resumable(paused.reason, automatic = true))
+                    assertFalse(resumable(paused.reason))
                     assertEquals("un", saved.block(url, "one", true))
                     coordinator.delete(paused)
                     assertNull(saved.block(url, "one", true))
@@ -581,6 +588,6 @@ class WholeBookTranslationsTest {
                 kotlinx.coroutines.delay(20)
             }
         }
-        assertFalse(resumable(saved.getKept(book)?.reason, automatic = true))
+        assertFalse(resumable(saved.getKept(book)?.reason))
     }
 }

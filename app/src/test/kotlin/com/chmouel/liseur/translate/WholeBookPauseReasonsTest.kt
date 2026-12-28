@@ -17,6 +17,7 @@ import org.junit.Test
 class WholeBookPauseReasonsTest {
     /** Every exception shape execute's catch can see, with the reason it must keep. */
     private val reasons = listOf(
+        StaleEstimate() to "settings_changed",
         TranslationError.Changed() to "settings_changed",
         TranslationError.SettingsChanged() to "settings_changed",
         TranslationError.Network(IOException("offline")) to "network",
@@ -24,7 +25,10 @@ class WholeBookPauseReasonsTest {
         TranslationError.RateLimited(402) to "rate_limited:402",
         TranslationError.Service(503) to "service:503",
         TranslationError.Service(401) to "service:401",
-        TranslationError.Refused() to "service",
+        TranslationError.Refused() to "refused",
+        TranslationError.InvalidKey(401) to "auth:401",
+        PassageFailure(TranslationError.Truncated(), 3, 32) to "truncated@3@32",
+        PassageFailure(TranslationError.Malformed("missing line"), 3, 32, 38) to "malformed@3@32–38",
         IOException("disk full") to "storage",
     )
 
@@ -51,13 +55,10 @@ class WholeBookPauseReasonsTest {
             "storage" to false,
         )
         automatic.forEach { (reason, expected) ->
-            assertEquals(reason, expected, resumable(reason, automatic = true))
+            assertEquals(reason, expected, resumable(reason))
         }
-        // Asked for by the reader, every pause but a changed setting or a
-        // storage failure may go on without the check.
         reasons.forEach { (_, reason) ->
-            val expected = reason != "settings_changed" && reason != "storage"
-            assertEquals(reason, expected, resumable(reason, automatic = false))
+            if (reason !in listOf("network", "rate_limited:429", "service:503")) assertFalse(resumable(reason))
         }
     }
 
@@ -66,9 +67,8 @@ class WholeBookPauseReasonsTest {
         val error = TranslationError.RateLimited(429).retryingAfter("3600", now = 1_000)
         val reason = wholeBookPauseReasonFor(error, now = 1_000)
         assertEquals("rate_limited:429:3601000", reason)
-        assertFalse(resumable(reason, automatic = true, now = 3_600_999))
-        assertTrue(resumable(reason, automatic = true, now = 3_601_000))
-        assertTrue(resumable(reason, automatic = false, now = 1_000))
+        assertFalse(resumable(reason, now = 3_600_999))
+        assertTrue(resumable(reason, now = 3_601_000))
         assertEquals(429, wholeBookPauseCode(reason))
         assertEquals(R.string.whole_book_reason_rate, wholeBookPauseReason(reason))
     }
@@ -77,13 +77,12 @@ class WholeBookPauseReasonsTest {
     fun `a failing server that asked to wait longer resumes alone only once the wait is over`() {
         val reason = wholeBookPauseReasonFor(TranslationError.Service(503).retryingAfter("3600", now = 1_000), now = 1_000)
         assertEquals("service:503:3601000", reason)
-        assertFalse(resumable(reason, automatic = true, now = 3_600_999))
-        assertTrue(resumable(reason, automatic = true, now = 3_601_000))
-        assertTrue(resumable(reason, automatic = false, now = 1_000))
+        assertFalse(resumable(reason, now = 3_600_999))
+        assertTrue(resumable(reason, now = 3_601_000))
         assertEquals(503, wholeBookPauseCode(reason))
         assertEquals(R.string.whole_book_reason_service, wholeBookPauseReason(reason))
         // A deadline never makes a reader-only pause resume alone.
-        assertFalse(resumable("service:401:0", automatic = true, now = 1_000))
+        assertFalse(resumable("service:401:0", now = 1_000))
     }
 
     @Test

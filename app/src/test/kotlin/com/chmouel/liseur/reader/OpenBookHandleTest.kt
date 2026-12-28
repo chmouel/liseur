@@ -31,6 +31,17 @@ class OpenBookHandleTest {
     private val containers = mutableListOf<CountingContainer>()
     private val handles = OpenBookHandles()
 
+    @Test
+    fun localRemovalWaitsForDetachedListeners() = runTest {
+        val handle = handles.open("book", { true }, { it.localEdition = true }) { publication() }!!
+        val listener = handles.acquire("book")!!
+        handles.detach("book")
+        handle.release()
+        assertEquals(false, handles.withoutLocalReader("book") { error("Still open") })
+        listener.release()
+        assertEquals(true, handles.withoutLocalReader("book") {})
+    }
+
     private fun publication(): Publication {
         val container = CountingContainer().also(containers::add)
         return Publication(Manifest(metadata = Metadata(localizedTitle = LocalizedString("Book"))), container)

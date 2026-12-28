@@ -187,6 +187,22 @@ class BookEditionsTest {
     }
 
     @Test
+    fun interruptedLocalRemovalResetsOnlyTheMissingEdition() = runBlocking {
+        val original = File(context.cacheDir, "interrupted.epub").apply { writeText("Source") }
+        val copy = book(android.net.Uri.fromFile(original).toString())
+        val edition = BookEditions.forBook(context, copy)
+        edition.localFile.parentFile!!.mkdirs()
+        edition.installLocal(multilingualBook(), "fr", original.inputStream().editionDigest())
+        edition.choose("fr")
+        assertFalse(BookEditions.reconcileMissingLocal(context, copy))
+        assertEquals("fr", edition.chosen)
+        assertTrue(edition.localFile.delete())
+        assertTrue(BookEditions.reconcileMissingLocal(context, copy))
+        assertEquals("en", edition.chosen)
+        assertEquals("Source", original.readText())
+    }
+
+    @Test
     fun replacingAnOriginalInPlaceInvalidatesItsLocalEdition() = runBlocking {
         val original = File(context.cacheDir, "original.epub").apply { writeText("First") }
         val copy = book(android.net.Uri.fromFile(original).toString())
@@ -255,6 +271,23 @@ class BookEditionsTest {
         )
         assertEquals("fr", editions.chosen)
         assertEquals(editions.localFile, editions.file)
+        val index = checkNotNull(BookEditions.inventory(context, copy))
+        assertEquals(setOf("fr"), index.local)
+        assertEquals(setOf("es"), index.server)
+        assertEquals("en", index.original)
+        assertThrows(IllegalStateException::class.java) { editions.removeLocal(index.copy(localRevision = "stale")) }
+        assertTrue(editions.hasLocal)
+        editions.removeLocal(index)
+        assertEquals("en", editions.chosen)
+        assertFalse(editions.localFile.exists())
+        assertEquals(revision, editions.serverFile.inputStream().editionDigest())
+        assertEquals("Original", original.readText())
+        editions.syncServerLanguage(
+            com.chmouel.liseur.data.remote.EditionStatus(true, "source", revision, null, null, null, null,
+                languages = listOf("en", "es"), readingLanguage = "es"),
+            "en",
+        )
+        assertEquals("en", editions.chosen)
         editions.choose("es")
         assertEquals(editions.serverFile, editions.file)
         BookEditions.forget(context, listOf(copy.url))

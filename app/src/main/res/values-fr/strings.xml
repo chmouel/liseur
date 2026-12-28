@@ -2549,4 +2549,26 @@
     <string name="edition_literary">Littéraire</string>
     <string name="edition_ready">Traduction disponible hors ligne</string>
     <string name="edition_failed">Impossible de traduire le livre.</string>
+    <string name="edition_mine">Mes traductions</string>
+    <string name="edition_translate_book">Traduire le livre</string>
+    <string name="edition_checked">%1$d passages vérifiés</string>
+    <string name="edition_coverage">%1$d passages · %2$d enregistrés · %3$d restants\n%4$d caractères</string>
+    <string name="edition_guide">Création du guide de style</string>
+    <string name="edition_review">Traduction et relecture</string>
+    <string name="edition_pack">Préparation de l’EPUB</string>
+    <string name="edition_verify">Vérification de l’EPUB</string>
+    <string name="edition_changed">Livre modifié. Relancez la vérification.</string>
+    <string name="edition_full">Libérez de l’espace pour continuer.</string>
+    <string name="edition_refused">Le service a refusé ce passage.</string>
+    <string name="edition_response">Traduction incomplète ou invalide.</string>
+    <string name="edition_auth">Vérifiez votre clé API.</string>
+    <string name="edition_credit">Vérifiez le solde de votre compte.</string>
+    <string name="edition_remove_local">Supprimer les traductions locales</string>
+    <string name="edition_remove_body">Supprimer %1$s (%2$s) ? L’original, les notes et les copies Sync seront conservés.</string>
+    <string name="edition_in_use">Fermez le livre et arrêtez la lecture audio avant la suppression.</string>
+    <string name="edition_background">Vous pouvez fermer ce panneau. Suivez la progression dans Mes traductions.</string>
+    <string name="edition_standard_only">Le mode littéraire nécessite un modèle compatible avec le contexte activé. Vérifiez le devis standard.</string>
+    <string name="edition_retry_at">Réessayez après %1$s</string>
+    <string name="edition_location">Section %1$d · Passage %2$s</string>
+    <string name="edition_none">Pour préparer une traduction, ouvrez Gérer le livre depuis sa couverture ou ajoutez une langue pendant la lecture.</string>
 </resources>

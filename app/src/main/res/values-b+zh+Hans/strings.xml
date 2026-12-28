@@ -2462,4 +2462,26 @@
     <string name="edition_literary">文学</string>
     <string name="edition_ready">译文可离线阅读</string>
     <string name="edition_failed">无法翻译此书。</string>
+    <string name="edition_mine">我的翻译</string>
+    <string name="edition_translate_book">翻译全书</string>
+    <string name="edition_checked">已检查 %1$d 段</string>
+    <string name="edition_coverage">共 %1$d 段 · 已保存 %2$d 段 · 剩余 %3$d 段\n%4$d 个字符</string>
+    <string name="edition_guide">正在创建风格指南</string>
+    <string name="edition_review">翻译和校对</string>
+    <string name="edition_pack">正在生成 EPUB</string>
+    <string name="edition_verify">正在检查 EPUB</string>
+    <string name="edition_changed">图书已更改，请重新检查。</string>
+    <string name="edition_full">请释放存储空间。</string>
+    <string name="edition_refused">服务拒绝翻译此段。</string>
+    <string name="edition_response">翻译不完整或无效。</string>
+    <string name="edition_auth">请检查 API 密钥。</string>
+    <string name="edition_credit">请检查账户余额。</string>
+    <string name="edition_remove_local">删除本地翻译</string>
+    <string name="edition_remove_body">删除 %1$s（%2$s）？将保留原书、笔记和 Sync 副本。</string>
+    <string name="edition_in_use">删除前请关闭图书并停止播放。</string>
+    <string name="edition_background">可以关闭此面板。在“我的翻译”中查看进度。</string>
+    <string name="edition_standard_only">文学模式需要启用上下文的兼容模型。请查看标准模式估算。</string>
+    <string name="edition_retry_at">请在 %1$s 后重试</string>
+    <string name="edition_location">第 %1$d 节 · 第 %2$s 段</string>
+    <string name="edition_none">从封面打开“管理图书”，或在阅读时添加语言。</string>
 </resources>

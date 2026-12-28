@@ -2754,4 +2754,26 @@
     <string name="edition_literary">Literární</string>
     <string name="edition_ready">Překlad je dostupný offline</string>
     <string name="edition_failed">Knihu se nepodařilo přeložit.</string>
+    <string name="edition_mine">Moje překlady</string>
+    <string name="edition_translate_book">Přeložit knihu</string>
+    <string name="edition_checked">Zkontrolováno pasáží: %1$d</string>
+    <string name="edition_coverage">Pasáží %1$d · uloženo %2$d · zbývá %3$d\nZnaků %4$d</string>
+    <string name="edition_guide">Příprava stylistické příručky</string>
+    <string name="edition_review">Překlad a kontrola</string>
+    <string name="edition_pack">Příprava EPUB</string>
+    <string name="edition_verify">Kontrola EPUB</string>
+    <string name="edition_changed">Kniha se změnila. Zkontrolujte ji znovu.</string>
+    <string name="edition_full">Uvolněte místo v úložišti.</string>
+    <string name="edition_refused">Služba odmítla tuto pasáž.</string>
+    <string name="edition_response">Neúplný nebo neplatný překlad.</string>
+    <string name="edition_auth">Zkontrolujte klíč API.</string>
+    <string name="edition_credit">Zkontrolujte zůstatek na účtu.</string>
+    <string name="edition_remove_local">Smazat místní překlady</string>
+    <string name="edition_remove_body">Smazat %1$s (%2$s)? Originál, poznámky a kopie Sync zůstanou.</string>
+    <string name="edition_in_use">Nejdřív zavřete knihu a zastavte přehrávání.</string>
+    <string name="edition_background">Panel můžete zavřít. Průběh najdete v Moje překlady.</string>
+    <string name="edition_standard_only">Literární režim vyžaduje kompatibilní model s kontextem. Ověřte standardní odhad.</string>
+    <string name="edition_retry_at">Zkuste znovu po %1$s</string>
+    <string name="edition_location">Oddíl %1$d · Pasáž %2$s</string>
+    <string name="edition_none">Na obálce otevřete správu knihy nebo při čtení přidejte jazyk.</string>
 </resources>
