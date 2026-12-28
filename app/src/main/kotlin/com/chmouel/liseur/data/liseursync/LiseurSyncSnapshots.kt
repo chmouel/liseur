@@ -15,6 +15,7 @@ import com.chmouel.liseur.domain.ComparisonSpans
 import com.chmouel.liseur.domain.DateSpan
 import com.chmouel.liseur.domain.StatsRange
 import com.chmouel.liseur.domain.calendarChunks
+import com.chmouel.liseur.domain.countsForReadingStreak
 import java.io.IOException
 import java.time.DateTimeException
 import java.time.DayOfWeek
@@ -131,7 +132,7 @@ class LiseurSyncSnapshots(
             val days = sortedSetOf<LocalDate>()
             val workByUrl = aliases.associate { it.bookUrl to it.workId }
             for (session in recorded) {
-                if (session.durationMs <= 0) continue
+                if (!countsForReadingStreak(session.durationMs, session.endProgression)) continue
                 val day = Instant.ofEpochMilli(session.endedAt ?: session.lastCheckpointAt)
                     .atZone(capabilities.timezone).toLocalDate()
                 if (day <= today) days += day

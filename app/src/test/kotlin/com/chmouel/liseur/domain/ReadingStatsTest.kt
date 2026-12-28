@@ -353,6 +353,21 @@ class ReadingStatsTest {
     // --- The streak ---------------------------------------------------
 
     @Test
+    fun `a quick glance keeps its time but cannot bridge a gap in the streak`() {
+        val glance = SessionSpan("a", noonOn(today.minusDays(1)), 9_999)
+        val sessions = listOf(
+            SessionSpan("a", noonOn(today.minusDays(2)), 10_000),
+            glance,
+            SessionSpan("a", noonOn(today), 1_380, startProgression = 0.01, endProgression = 0.01),
+        )
+        val stats = readingStats(sessions, emptyMap(), zone, today, StatsRange.ALL_TIME)
+        assertEquals(1, stats.streakDays)
+        assertEquals(21_379L, stats.totalMs)
+        val longer = sessions + glance.copy(durationMs = 10_000)
+        assertEquals(3, readingStats(longer, emptyMap(), zone, today).streakDays)
+    }
+
+    @Test
     fun `the streak counts back to the first day without reading`() {
         val sessions = (0..4).map { SessionSpan("a", noonOn(today.minusDays(it.toLong())), 60_000) } +
             // A gap on day five, then more reading that must not join on.

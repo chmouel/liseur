@@ -290,6 +290,10 @@ class LibraryLayoutTest {
 
         assertEquals(ReadingPulse(minutesToday = 42, streakDays = 2), pulse)
         assertEquals(null, readingPulseOf(emptyList(), today, zone))
+        val glance = at(today, 0).copy(durationMs = 1_380)
+        assertEquals(null, readingPulseOf(listOf(glance), today, zone))
+        val turned = glance.copy(startProgression = 0.01, endProgression = 0.01)
+        assertEquals(ReadingPulse(0, 1), readingPulseOf(listOf(glance, turned), today, zone))
     }
 
     @Test

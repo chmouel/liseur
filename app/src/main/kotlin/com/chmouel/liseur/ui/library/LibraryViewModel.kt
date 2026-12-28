@@ -457,19 +457,16 @@ internal fun matchingSeries(
  * unread: "Continue reading" over a bar would be the one place left that
  * disagrees with the filters.
  *
- * [override] is null while no progress row has arrived yet. Nothing is
- * known about the book then, and the card it had while the row loads is
- * the card it keeps, rather than blinking out and back.
+ * Opening a book sets lastOpenedAt even if no progress row is ever saved.
  */
 internal fun continueReadingFor(
     book: Book,
     progression: Double?,
     override: FinishedOverride?,
 ): ContinueReading? {
-    val eligible = override == null || (
-        shelfStateFor(book, progression, override) != LibraryFilterOption.UNREAD &&
-            !book.finished && readingStatusFor(null, override).isNextUp()
-        )
+    val status = override ?: FinishedOverride.NONE
+    val eligible = shelfStateFor(book, progression, status) == LibraryFilterOption.IN_PROGRESS &&
+        readingStatusFor(null, status).isNextUp()
     return ContinueReading(book, progression).takeIf { eligible }
 }
 
