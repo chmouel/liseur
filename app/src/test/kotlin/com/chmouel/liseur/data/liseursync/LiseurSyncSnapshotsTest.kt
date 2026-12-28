@@ -222,6 +222,17 @@ class LiseurSyncSnapshotsTest {
     }
 
     @Test
+    fun `a brief open without a turn is absent from local active days`() = runTest {
+        val end = today.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        db.readingSessionDao().insert(ReadingSession(
+            bookUrl = "book", startedAt = end - 1_380, endedAt = end,
+            lastCheckpointAt = end, durationMs = 1_380,
+        ))
+        assertNotNull(read())
+        assertEquals(0, requests.single().getJSONArray("local_active_days").length())
+    }
+
+    @Test
     fun `unattempted local reading is not claimed as a server candidate`() = runTest {
         sitting()
         assertNotNull(read())

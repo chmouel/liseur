@@ -69,8 +69,8 @@ class LibraryViewModelTest {
         assertNull(continueReadingFor(started, 0.4, FinishedOverride.DID_NOT_FINISH))
         assertNotNull(continueReadingFor(started, 0.99, FinishedOverride.NONE))
         assertNull(continueReadingFor(started, 0.001, FinishedOverride.NONE))
-        // No row yet: the card it had while the row loads is the card it keeps.
-        assertNotNull(continueReadingFor(started, null, null))
+        assertNull(continueReadingFor(started, null, null))
+        assertNotNull(continueReadingFor(started, null, FinishedOverride.READING))
     }
 
     @Test
@@ -81,8 +81,8 @@ class LibraryViewModelTest {
 
         val current = continueReadingFrom(
             books = listOf(peeked, active, untouched),
-            progressions = mapOf(peeked.url to 0.001, active.url to 0.35),
-            overrides = mapOf(peeked.url to FinishedOverride.NONE, active.url to FinishedOverride.NONE),
+            progressions = mapOf(active.url to 0.35),
+            overrides = mapOf(active.url to FinishedOverride.NONE),
             readAt = emptyMap(),
         )
 

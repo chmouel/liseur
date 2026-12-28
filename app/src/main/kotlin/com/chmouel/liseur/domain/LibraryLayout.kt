@@ -506,9 +506,11 @@ fun readingPulseOf(
         .filter { it.durationMs > 0 }
         // Same rule as the statistics: a sitting that runs past midnight counts on the day it ended.
         .groupBy { Instant.ofEpochMilli(it.endedAt ?: it.lastCheckpointAt).atZone(zone).toLocalDate() }
-        .mapValues { (_, day) -> day.sumOf { it.durationMs } }
-    val minutes = ((byDay[today] ?: 0L) / 60_000L).toInt()
-    val streak = activeDayStreak(byDay.keys, today)
+    val minutes = (byDay[today].orEmpty().sumOf { it.durationMs } / 60_000L).toInt()
+    val activeDays = byDay.filterValues { day ->
+        day.any { countsForReadingStreak(it.durationMs, it.endProgression) }
+    }
+    val streak = activeDayStreak(activeDays.keys, today)
     return ReadingPulse(minutes, streak).takeIf { minutes > 0 || streak > 0 }
 }
 

@@ -195,8 +195,7 @@ data class SessionSpan(
      * How far into the book the stretch began and ended.
      *
      * Both null for sessions recorded before progressions were captured
-     * and for a stretch in which no page turned. Only pace uses them,
-     * and it simply has less to divide by when they are missing.
+     * and for a stretch in which no page turned.
      */
     val startProgression: Double? = null,
     val endProgression: Double? = null,
@@ -452,6 +451,10 @@ internal fun dailyWindowSeries(
     }
 }
 
+/** A quick glance earns no streak day. One turn can record the same start and end position. */
+internal fun countsForReadingStreak(durationMs: Long, endProgression: Double?): Boolean =
+    durationMs > 0 && (endProgression != null || durationMs >= 10_000L)
+
 /**
  * Consecutive days with reading, ending today or yesterday.
  *
@@ -461,7 +464,10 @@ internal fun dailyWindowSeries(
  * cannot contradict each other about the same reader.
  */
 private fun streakDays(sessions: List<SessionSpan>, zone: ZoneId, today: LocalDate): Int {
-    return activeDayStreak(sessions.mapTo(mutableSetOf()) { it.day(zone) }, today)
+    val days = sessions.mapNotNullTo(mutableSetOf()) {
+        if (countsForReadingStreak(it.durationMs, it.endProgression)) it.day(zone) else null
+    }
+    return activeDayStreak(days, today)
 }
 
 /**
