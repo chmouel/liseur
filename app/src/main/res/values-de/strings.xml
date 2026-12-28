@@ -2560,4 +2560,26 @@
     <string name="edition_literary">Literarisch</string>
     <string name="edition_ready">Übersetzung offline verfügbar</string>
     <string name="edition_failed">Das Buch konnte nicht übersetzt werden.</string>
+    <string name="edition_mine">Meine Übersetzungen</string>
+    <string name="edition_translate_book">Buch übersetzen</string>
+    <string name="edition_checked">%1$d Abschnitte geprüft</string>
+    <string name="edition_coverage">%1$d Abschnitte · %2$d gespeichert · %3$d übrig\n%4$d Zeichen</string>
+    <string name="edition_guide">Stilleitfaden erstellen</string>
+    <string name="edition_review">Übersetzung und Prüfung</string>
+    <string name="edition_pack">EPUB erstellen</string>
+    <string name="edition_verify">EPUB prüfen</string>
+    <string name="edition_changed">Buch geändert. Erneut prüfen.</string>
+    <string name="edition_full">Speicherplatz freigeben.</string>
+    <string name="edition_refused">Der Dienst hat diese Passage abgelehnt.</string>
+    <string name="edition_response">Unvollständige oder ungültige Übersetzung.</string>
+    <string name="edition_auth">API-Schlüssel prüfen.</string>
+    <string name="edition_credit">Kontoguthaben prüfen.</string>
+    <string name="edition_remove_local">Lokale Übersetzungen löschen</string>
+    <string name="edition_remove_body">%1$s (%2$s) löschen? Original, Notizen und Sync-Kopien bleiben erhalten.</string>
+    <string name="edition_in_use">Vor dem Löschen Buch schließen und Wiedergabe stoppen.</string>
+    <string name="edition_background">Dieses Fenster kann geschlossen werden. Fortschritt unter Meine Übersetzungen.</string>
+    <string name="edition_standard_only">Der Literaturmodus erfordert ein kompatibles Modell mit Kontext. Standardkosten prüfen.</string>
+    <string name="edition_retry_at">Erneut versuchen nach %1$s</string>
+    <string name="edition_location">Abschnitt %1$d · Passage %2$s</string>
+    <string name="edition_none">Öffne über das Cover „Buch verwalten“ oder füge beim Lesen eine Sprache hinzu.</string>
 </resources>

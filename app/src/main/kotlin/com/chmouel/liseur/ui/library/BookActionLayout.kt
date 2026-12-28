@@ -10,6 +10,7 @@ internal enum class BookAction {
     EditDetails,
     Stats,
     Series,
+    Translate,
     ShareFile,
     SaveCopy,
     RemoveCopy,
@@ -25,6 +26,7 @@ internal enum class BookActionSectionId {
 }
 
 internal enum class ManageBookSectionId {
+    Translation,
     Export,
     Device,
     Server,
@@ -36,6 +38,7 @@ internal data class BookActionState(
     val canRemoveCopy: Boolean = downloadedCopy,
     val onServer: Boolean = false,
     val inLibrary: Boolean = false,
+    val canTranslate: Boolean = false,
     val canUpload: Boolean = false,
     val canDeleteFromServer: Boolean = false,
     val serverDeleteNeedsReconnect: Boolean = false,
@@ -111,6 +114,9 @@ internal fun bookActionLayout(state: BookActionState): BookActionLayout {
 
     val manageSections =
         listOf(
+            ManageBookSection(ManageBookSectionId.Translation, listOfNotNull(
+                BookAction.Translate.takeIf { state.canTranslate && state.inLibrary && !state.downloading },
+            )),
             ManageBookSection(ManageBookSectionId.Export, exportActions),
             ManageBookSection(ManageBookSectionId.Device, deviceActions),
             ManageBookSection(ManageBookSectionId.Server, serverRemoval),

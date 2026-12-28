@@ -1558,6 +1558,7 @@ class ReaderViewModel(
             var alternate = false
             var credited = false
             var paragraphs = emptyMap<String, Set<String>>()
+            var localEdition = false
             var verifiedEditions: BookEditions? = null
             suspend fun editionsForOpen(): BookEditions? {
                 verifiedEditions?.let { return it }
@@ -1566,6 +1567,7 @@ class ReaderViewModel(
                 return BookEditions.forBook(context, book).also { verifiedEditions = it }
             }
             val opened = openBookHandles.open(bookId, keep = ::holdOpened, onCreated = {
+                it.localEdition = localEdition
                 it.alternateLanguage = alternate
                 it.googleCredit = alternate && credited
                 it.readingLanguage = selection.takeIf { alternate }
@@ -1576,7 +1578,9 @@ class ReaderViewModel(
                     EditionWorker.schedule(checkNotNull(editionContext), editions)
                 }
                 selection = editions?.chosen
-                val retrieved = assetRetriever.retrieve(editions?.url(bookUrl) ?: bookUrl).getOrElse {
+                val (openUrl, local) = editions?.url(bookUrl) ?: (bookUrl to false)
+                localEdition = local
+                val retrieved = assetRetriever.retrieve(openUrl).getOrElse {
                     _state.value = UiState.Failure(it.message)
                     return@open null
                 }

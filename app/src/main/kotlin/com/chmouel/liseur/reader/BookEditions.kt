@@ -53,6 +53,11 @@ internal fun InputStream.editionDigest(): String = use {
     digest.digest().joinToString("") { "%02x".format(it) }
 }
 
+internal data class EditionInventory(
+    val key: String, val original: String?, val local: Set<String>, val server: Set<String>,
+    val localRevision: String?, val localBytes: Long, val serverBytes: Long, val modified: Long,
+)
+
 internal class BookEditions(
     private val context: Context,
     val book: Book,
@@ -88,7 +93,9 @@ internal class BookEditions(
         }
     }
 
-    private fun localOnly(tag: String?) = tag != null && hasLocal &&
+    private fun localOnly(tag: String?) = hasLocal && localTag(tag)
+
+    private fun localTag(tag: String?) = tag != null &&
         tag in preferences.getStringSet("$key-local-tags", emptySet()).orEmpty() &&
         (!serverFile.isFile || tag !in preferences.getStringSet("$key-server-tags", emptySet()).orEmpty())
 
@@ -114,6 +121,7 @@ internal class BookEditions(
 
     fun choose(language: String?) = synchronized(preferences) {
         preferences.edit {
+            remove("$key-original-only")
             putString(key, language).putString("$key-owner", book.url)
             putString(pendingKey, workKey.takeIf { language != null && source != null && !localOnly(language) })
         }
@@ -145,7 +153,7 @@ internal class BookEditions(
     }
 
     private fun applyServerLanguage(status: EditionStatus) {
-        if (localOnly(chosen)) return
+        if (localOnly(chosen) || preferences.getBoolean("$key-original-only", false)) return
         val language = status.readingLanguage ?: return
         if (status.revision != null && language in status.languages && language != chosen) {
             preferences.edit { putString(key, language).putString("$key-owner", book.url) }
@@ -160,6 +168,7 @@ internal class BookEditions(
         check(temp.renameTo(serverFile))
         preferences.edit {
             putStringSet("$key-server-tags", tags.toSet())
+            putString("$key-original-tag", tags.first())
             putString("$key-revision", revision).putString("$key-owner", book.url)
         }
         forget(context, listOf(book.url), except = key)
@@ -175,9 +184,34 @@ internal class BookEditions(
         preferences.edit {
             putString("$key-local-source", fingerprint)
             putStringSet("$key-local-tags", tags.drop(1).toSet())
+            putString("$key-original-tag", tags.first())
             putString("$key-local-revision", digest).putString("$key-owner", book.url)
         }
         forget(context, listOf(book.url), except = key)
+    }
+
+    // A local removal must never queue a language change on the account.
+    internal fun removeLocal(expected: EditionInventory) {
+        check(expected.key == key && hasLocal && expected.localRevision != null &&
+            expected.localRevision == preferences.getString("$key-local-revision", null) &&
+            localFile.inputStream().editionDigest() == expected.localRevision)
+        synchronized(preferences) {
+            if (!localFile.delete()) throw IOException("Could not remove local edition")
+            clearLocalMetadata()
+        }
+    }
+
+    private fun clearLocalMetadata() {
+        val reset = localTag(chosen)
+        val original = preferences.getString("$key-original-tag", null)
+        preferences.edit(commit = true) {
+            remove("$key-local-source").remove("$key-local-revision").remove("$key-local-tags")
+            if (reset) {
+                putString(key, original).remove(pendingKey)
+                putBoolean("$key-original-only", true)
+            }
+        }
+        verifiedSource = null
     }
 
     fun matches(digest: String): Boolean {
@@ -199,12 +233,6 @@ internal class BookEditions(
         return asset.use { languages(it) }
     }
 
-    private fun languages(epub: File): List<String> = ZipFile(epub).use { zip ->
-        val control = zip.getEntry("META-INF/container.xml") ?: return emptyList()
-        if (control.size !in 1..1048576 || zip.getEntry(MAPPING) == null) return emptyList()
-        zip.getInputStream(control).use { input -> parseLanguages(input) { zip.getEntry(it) != null } }
-    }
-
     private suspend fun Container<Resource>.readEntry(path: String, limit: Long): ByteArray? =
         get(requireNotNull(Url(path)))?.use { resource ->
             val length = resource.length().getOrNull() ?: return@use null
@@ -218,22 +246,11 @@ internal class BookEditions(
         return parseLanguages(control.inputStream()) { Url(it) in asset.container.entries }
     }
 
-    private fun parseLanguages(stream: InputStream, exists: (String) -> Boolean): List<String> {
-        val tags = mutableListOf<String>()
-        val xml = Xml.newPullParser()
-        xml.setInput(stream, "UTF-8")
-        while (xml.next() != XmlPullParser.END_DOCUMENT) {
-            if (xml.eventType != XmlPullParser.START_TAG || xml.name != "rootfile") continue
-            val lang = xml.getAttributeValue("http://www.idpf.org/2013/rendition", "language") ?: return emptyList()
-            if (!lang.matches(Regex("[a-zA-Z0-9-]{1,63}")) ||
-                !exists(xml.getAttributeValue(null, "full-path") ?: return emptyList())
-            ) return emptyList()
-            tags.add(lang)
-        }
-        return tags
+    fun url(original: AbsoluteUrl): Pair<AbsoluteUrl, Boolean> {
+        val selected = file
+        val url = selected.takeIf { it.isFile }?.let { Uri.fromFile(it).toAbsoluteUrl() }
+        return (url ?: original) to (url != null && selected == localFile)
     }
-
-    fun url(original: AbsoluteUrl) = if (file.exists()) Uri.fromFile(file).toAbsoluteUrl() ?: original else original
 
     // A locator saved before the first edition was installed has no generated block ID.
     suspend fun originalAnchor(locator: Locator): Locator = withContext(Dispatchers.IO) {
@@ -358,6 +375,71 @@ internal class BookEditions(
     }
 
     companion object {
+        // A process death can separate the file deletion, preference update and Room cleanup.
+        fun reconcileMissingLocal(context: Context, book: Book): Boolean {
+            val key = editionKey(book)
+            if (File(context.noBackupFilesDir, "editions/$key-local.epub").exists()) return false
+            val prefs = context.getSharedPreferences("editions", Context.MODE_PRIVATE)
+            synchronized(prefs) {
+                if (prefs.getString("$key-owner", null) == book.url && prefs.contains("$key-local-revision")) {
+                    BookEditions(context, book, null, null).clearLocalMetadata()
+                }
+            }
+            return true
+        }
+
+        // List views read file metadata only. Opening a copy still verifies its source.
+        fun inventory(context: Context, book: Book): EditionInventory? {
+            val key = editionKey(book)
+            val prefs = context.getSharedPreferences("editions", Context.MODE_PRIVATE)
+            val dir = File(context.noBackupFilesDir, "editions")
+            val local = File(dir, "$key-local.epub")
+            val server = File(dir, "$key.epub")
+            if (!local.isFile && !server.isFile) return null
+            var original = prefs.getString("$key-original-tag", null)
+            fun tags(file: File, kind: String): Set<String> {
+                if (!file.isFile) return emptySet()
+                val name = "$key-$kind-tags"
+                val known = prefs.getStringSet(name, null)
+                if (original != null && known != null) return known - original.orEmpty()
+                val all = runCatching { languages(file) }.getOrNull().orEmpty()
+                if (all.isEmpty()) return emptySet()
+                original = all.first()
+                prefs.edit {
+                    putString("$key-original-tag", original)
+                    putStringSet(name, (if (file == local) all.drop(1) else all).toSet())
+                }
+                return all.drop(1).toSet()
+            }
+            val localTags = tags(local, "local")
+            val serverTags = tags(server, "server")
+            return EditionInventory(key, original, localTags, serverTags,
+                prefs.getString("$key-local-revision", null).takeIf { local.isFile },
+                local.length(), server.length(), maxOf(local.lastModified(), server.lastModified()))
+        }
+
+        private fun languages(epub: File): List<String> = ZipFile(epub).use { zip ->
+            val control = zip.getEntry("META-INF/container.xml") ?: return emptyList()
+            if (control.size !in 1..1048576 || zip.getEntry(MAPPING) == null) return emptyList()
+            zip.getInputStream(control).use { input -> parseLanguages(input) { zip.getEntry(it) != null } }
+        }
+
+        private fun parseLanguages(stream: InputStream, exists: (String) -> Boolean): List<String> {
+            val tags = mutableListOf<String>()
+            val xml = Xml.newPullParser()
+            xml.setInput(stream, "UTF-8")
+            while (xml.next() != XmlPullParser.END_DOCUMENT) {
+                if (xml.eventType != XmlPullParser.START_TAG || xml.name != "rootfile") continue
+                val lang = xml.getAttributeValue("http://www.idpf.org/2013/rendition", "language") ?: return emptyList()
+                if (!lang.matches(Regex("[a-zA-Z0-9-]{1,63}")) ||
+                    !exists(xml.getAttributeValue(null, "full-path") ?: return emptyList())
+                ) return emptyList()
+                tags.add(lang)
+            }
+            return tags
+        }
+
+
         private val structural = Regex("""body(?: > [a-zA-Z0-9_-]+:nth-of-type\([0-9]+\)){1,64}""")
         private const val MAPPING = "liseur-renditions.xhtml"
 
@@ -374,7 +456,8 @@ internal class BookEditions(
                 File(context.noBackupFilesDir, "editions/$id.epub").delete()
                 File(context.noBackupFilesDir, "editions/$id-local.epub").delete()
                 prefs.edit { remove("$id-local-source").remove("$id-local-revision").remove("$id-local-tags").remove("$id-server-tags") }
-                prefs.edit { remove(owner).remove(id).remove("$id-revision").remove("$id-pending") }
+                prefs.edit { remove("$id-original-only").remove("$id-original-tag")
+                    remove(owner).remove(id).remove("$id-revision").remove("$id-pending") }
             }
         }
 

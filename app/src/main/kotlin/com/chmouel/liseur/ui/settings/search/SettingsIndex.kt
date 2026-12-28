@@ -253,6 +253,7 @@ object SettingsEntries {
     )
 
     // Translation
+    val MyTranslations = entry("my_translations", Route.Translation, R.string.edition_mine)
     val TranslationProvider = entry("translation_provider", Route.Translation, R.string.translation_settings_provider)
     val TranslationTarget = entry("translation_target", Route.Translation, R.string.translation_settings_target)
     val TranslationContext = advanced("translation_context", Route.Translation, R.string.translation_settings_context)

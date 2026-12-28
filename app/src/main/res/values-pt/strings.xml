@@ -2618,4 +2618,26 @@
     <string name="edition_literary">Literária</string>
     <string name="edition_ready">Tradução disponível offline</string>
     <string name="edition_failed">Não foi possível traduzir o livro.</string>
+    <string name="edition_mine">Minhas traduções</string>
+    <string name="edition_translate_book">Traduzir livro</string>
+    <string name="edition_checked">%1$d trechos verificados</string>
+    <string name="edition_coverage">%1$d trechos · %2$d salvos · %3$d restantes\n%4$d caracteres</string>
+    <string name="edition_guide">Preparando guia de estilo</string>
+    <string name="edition_review">Tradução e revisão</string>
+    <string name="edition_pack">Preparando EPUB</string>
+    <string name="edition_verify">Verificando EPUB</string>
+    <string name="edition_changed">Livro alterado. Verifique novamente.</string>
+    <string name="edition_full">Libere espaço para continuar.</string>
+    <string name="edition_refused">O serviço recusou este trecho.</string>
+    <string name="edition_response">Tradução incompleta ou inválida.</string>
+    <string name="edition_auth">Verifique sua chave API.</string>
+    <string name="edition_credit">Verifique o saldo da conta.</string>
+    <string name="edition_remove_local">Excluir traduções locais</string>
+    <string name="edition_remove_body">Excluir %1$s (%2$s)? O original, as notas e as cópias do Sync serão mantidos.</string>
+    <string name="edition_in_use">Feche o livro e pare a reprodução antes de excluir.</string>
+    <string name="edition_background">Pode fechar este painel. Acompanhe em Minhas traduções.</string>
+    <string name="edition_standard_only">O modo literário requer um modelo compatível com contexto. Confira a estimativa padrão.</string>
+    <string name="edition_retry_at">Tente após %1$s</string>
+    <string name="edition_location">Seção %1$d · Trecho %2$s</string>
+    <string name="edition_none">Abra Gerenciar livro pela capa ou adicione um idioma durante a leitura.</string>
 </resources>

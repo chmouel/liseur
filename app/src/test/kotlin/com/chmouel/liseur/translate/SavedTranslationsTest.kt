@@ -79,7 +79,7 @@ class SavedTranslationsTest {
         assertEquals("paused", paused.reason)
         assertTrue(paused.generation > run.generation)
         assertEquals(1, paused.done)
-        assertEquals(false, resumable(paused.reason, automatic = true))
+        assertEquals(false, resumable(paused.reason))
         assertEquals("un", store.block(BOOK, "one", true))
         assertEquals(KeptWriteResult.INVALIDATED, store.pauseBeforeBegin(approved, "interrupted"))
         assertEquals("paused", store.getKept(BOOK)?.reason)

@@ -19,6 +19,15 @@ class BookActionLayoutTest {
     private fun allActions(state: BookActionState): List<BookAction> =
         allInitialActions(state) + allManageActions(state)
 
+    @Test
+    fun translateFromManageIncludesLocalImportsAndDownloadedCopies() {
+        val local = BookActionState(inLibrary = true, canTranslate = true)
+        assertTrue(BookAction.Translate in allManageActions(local))
+        assertTrue(BookAction.Translate in allManageActions(local.copy(onServer = true, downloadedCopy = true)))
+        assertFalse(BookAction.Translate in allManageActions(local.copy(downloading = true)))
+        assertFalse(BookAction.Translate in allManageActions(local.copy(inLibrary = false)))
+    }
+
     private val downloadedFromServer =
         BookActionState(
             downloadedCopy = true,

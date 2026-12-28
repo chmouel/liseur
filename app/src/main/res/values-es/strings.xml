@@ -2549,4 +2549,26 @@
     <string name="edition_literary">Literaria</string>
     <string name="edition_ready">Traducción disponible sin conexión</string>
     <string name="edition_failed">No se pudo traducir el libro.</string>
+    <string name="edition_mine">Mis traducciones</string>
+    <string name="edition_translate_book">Traducir libro</string>
+    <string name="edition_checked">%1$d pasajes revisados</string>
+    <string name="edition_coverage">%1$d pasajes · %2$d guardados · %3$d pendientes\n%4$d caracteres</string>
+    <string name="edition_guide">Preparando guía de estilo</string>
+    <string name="edition_review">Traducción y revisión</string>
+    <string name="edition_pack">Preparando EPUB</string>
+    <string name="edition_verify">Verificando EPUB</string>
+    <string name="edition_changed">El libro cambió. Vuelve a verificarlo.</string>
+    <string name="edition_full">Libera espacio para continuar.</string>
+    <string name="edition_refused">El servicio rechazó este pasaje.</string>
+    <string name="edition_response">Traducción incompleta o inválida.</string>
+    <string name="edition_auth">Revisa tu clave API.</string>
+    <string name="edition_credit">Comprueba el saldo de tu cuenta.</string>
+    <string name="edition_remove_local">Eliminar traducciones locales</string>
+    <string name="edition_remove_body">¿Eliminar %1$s (%2$s)? Se conservarán el original, las notas y las copias de Sync.</string>
+    <string name="edition_in_use">Cierra el libro y detén la reproducción antes de eliminar.</string>
+    <string name="edition_background">Puedes cerrar este panel. Consulta el progreso en Mis traducciones.</string>
+    <string name="edition_standard_only">El modo literario requiere un modelo compatible con contexto. Revisa el coste estándar.</string>
+    <string name="edition_retry_at">Reintentar después de %1$s</string>
+    <string name="edition_location">Sección %1$d · Pasaje %2$s</string>
+    <string name="edition_none">Abre Gestionar libro desde la portada o añade un idioma mientras lees.</string>
 </resources>

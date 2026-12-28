@@ -2628,4 +2628,26 @@
     <string name="edition_literary">Literary</string>
     <string name="edition_ready">Translation available offline</string>
     <string name="edition_failed">Could not translate the book.</string>
+    <string name="edition_mine">My translations</string>
+    <string name="edition_translate_book">Translate book</string>
+    <string name="edition_checked">%1$d passages checked</string>
+    <string name="edition_coverage">%1$d passages · %2$d saved · %3$d remaining\n%4$d characters</string>
+    <string name="edition_guide">Preparing style guide</string>
+    <string name="edition_review">Translating and reviewing</string>
+    <string name="edition_pack">Preparing EPUB</string>
+    <string name="edition_verify">Verifying EPUB</string>
+    <string name="edition_changed">Book changed. Check again.</string>
+    <string name="edition_full">Free up storage to continue.</string>
+    <string name="edition_refused">The service declined this passage.</string>
+    <string name="edition_response">Incomplete or invalid translation.</string>
+    <string name="edition_auth">Check your API key.</string>
+    <string name="edition_credit">Check your account balance.</string>
+    <string name="edition_remove_local">Delete local translations</string>
+    <string name="edition_remove_body">Remove %1$s (%2$s)? The original, notes and Sync copies will be kept.</string>
+    <string name="edition_in_use">Close the book and stop playback before deleting.</string>
+    <string name="edition_background">You can close this panel. Follow progress in My translations.</string>
+    <string name="edition_standard_only">Literary mode needs a compatible model with context enabled. Review the Standard estimate.</string>
+    <string name="edition_retry_at">Retry after %1$s</string>
+    <string name="edition_location">Section %1$d · Passage %2$s</string>
+    <string name="edition_none">To prepare a translation, open Manage book from a book’s cover or add a language while reading.</string>
 </resources>

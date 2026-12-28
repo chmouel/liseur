@@ -29,6 +29,7 @@ internal interface WholeBookStore {
     suspend fun lookup(key: String): WholeBookLookup
     suspend fun scanLookups(keys: List<String>): List<WholeBookLookup> = keys.map { lookup(it) }
     suspend fun commit(key: String, translation: String?, done: Int, failed: Int): Boolean
+    fun failed(request: SentenceRequest, error: TranslationError, last: Int = request.ordinal) = Unit
     suspend fun finish(done: Int, failed: Int)
 }
 
@@ -139,7 +140,7 @@ internal class WholeBookTranslation(
                 val sentence = sentences.next() ?: break
                 check(++read <= total) { "The book changed after scanning" }
                 if (translator.answering() != identity) throw TranslationError.Changed()
-                batch += requests.prepare(sentence, previous?.takeIf { it.href == sentence.href }?.text, identity)
+                batch += requests.prepare(sentence, previous?.takeIf { it.href == sentence.href }?.text, identity).copy(ordinal = read)
                 previous = sentence
             }
             if (batch.isEmpty()) break
@@ -224,6 +225,7 @@ internal class WholeBookTranslation(
                 }
             } catch (e: TranslationError) {
                 if (!e.isSentenceFailure()) throw e
+                store.failed(chunk[0].first(), e)
                 null
             }
             commit(chunk[0], translation)
@@ -249,7 +251,16 @@ internal class WholeBookTranslation(
             translate(chunk.subList(half, chunk.size), commit)
             return
         }
-        chunk.forEachIndexed { i, occurrences -> commit(occurrences, repairMarkers(occurrences.first(), answers[i])) }
+        chunk.forEachIndexed { i, occurrences ->
+            val item = occurrences.first()
+            val text = try {
+                repairMarkers(item, answers[i])
+            } catch (e: TranslationError) {
+                if (e.isSentenceFailure()) store.failed(item, e)
+                throw e
+            }
+            commit(occurrences, text)
+        }
     }
 
     private suspend fun translateInline(request: SentenceRequest): String {

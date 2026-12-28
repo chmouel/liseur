@@ -1836,6 +1836,7 @@ private fun LibraryRoute(
                 onOpenStats = { onOpenBookStats(book); seriesSheetBook = null },
                 onOpenDetails = { onOpenBookDetails(book); seriesSheetBook = null },
                 onEditDetails = { onEditBookDetails(book); seriesSheetBook = null },
+                onTranslationSettings = onOpenTranslation,
                 onShareFile = { bookFiles.share(book); seriesSheetBook = null },
                 onSaveCopy = { bookFiles.save(book); seriesSheetBook = null },
                 // Refiling from inside a series is chiefly how a volume
@@ -1979,6 +1980,7 @@ private fun LibraryRoute(
                 onEdit = { editingVocabularyId = it },
             )
         },
+        onTranslationSettings = onOpenTranslation,
         onSetUpTranslation = { settingUpTranslation = true }.takeIf {
             com.chmouel.liseur.translate.shouldOfferTranslationSetup(
                 translate.offersSetup,

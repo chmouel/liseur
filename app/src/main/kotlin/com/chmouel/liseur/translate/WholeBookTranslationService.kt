@@ -80,13 +80,15 @@ class WholeBookTranslationService : Service() {
         synchronized(this) { wakeLock = held }
         val job = scope.launch(start = CoroutineStart.LAZY) {
             var lastNotification = 0L
+            var lastStage: Int? = null
             try {
                 coordinator.execute(preview, run.report) { done, total ->
                     val now = SystemClock.elapsedRealtime()
                     val allowed = Build.VERSION.SDK_INT < 33 ||
                         ContextCompat.checkSelfPermission(this@WholeBookTranslationService, Manifest.permission.POST_NOTIFICATIONS) ==
                         PackageManager.PERMISSION_GRANTED
-                    if (allowed && (done == total || now - lastNotification >= 500)) {
+                    if (allowed && (lastStage != coordinator.stage.value || done == total || now - lastNotification >= 500)) {
+                        lastStage = coordinator.stage.value
                         getSystemService(NotificationManager::class.java).notify(ID, notification(preview.title, done, total))
                         lastNotification = now
                     }
@@ -163,7 +165,8 @@ class WholeBookTranslationService : Service() {
             builder = builder,
             title = title,
             fallbackTitle = getString(R.string.whole_book_notification_channel),
-            progressText = getString(R.string.whole_book_notification_progress, done, total),
+            progressText = listOfNotNull(coordinator.stage.value?.let { getString(it) },
+                getString(R.string.whole_book_notification_progress, done, total)).joinToString(" · "),
             done = done,
             total = total,
         ).build()

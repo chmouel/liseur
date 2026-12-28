@@ -25,6 +25,8 @@ internal data class WholeBookPreview(
     val replacesPaused: Boolean = false,
     val replacementConfirmed: Boolean = false,
     val offersLiterary: Boolean = false,
+    val model: String? = null,
+    val editionKey: String? = null,
 )
 
 internal data class RetentionStamp(val cleared: Long, val epoch: Long, val generation: Long?)

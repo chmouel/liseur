@@ -69,7 +69,7 @@ sealed class TranslationError(message: String, cause: Throwable? = null) : Excep
     class NotDownloaded : TranslationError("The language pair is not downloaded")
 
     /** The device's translator has no such pair. */
-    class Unsupported : TranslationError("The language pair is not supported")
+    class Unsupported(val archive: Boolean = false) : TranslationError("The language pair is not supported")
 
     /** The device's translator did not answer, or answered without a translation. */
     class DeviceFailed(reason: String) : TranslationError("The device's translator failed: $reason")

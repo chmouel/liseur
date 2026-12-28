@@ -24,6 +24,7 @@ internal data class SentenceRequest(
     val context: String?,
     val facts: BookFacts?,
     val book: String?,
+    val ordinal: Int = 0,
 ) {
     private val input = if ('—' in sentence.text && pageIdentityService(identity) == ML_KIT_PROVIDER) {
         mlKitInput(sentence.text)
