@@ -23,18 +23,37 @@ import org.readium.r2.navigator.R2BasicWebView
  * a root-level name with a colon (`a:b.png` relativizes to what Android
  * reads as a URI with scheme `a`), or a path with `[` or `]`. It throws
  * on a WebView thread inside Readium's own client, where nothing else
- * can catch it. Each page web view's listener is wrapped as its
- * fragment's view is created, so such a request gets an empty 404 and
- * the rest of the book stays readable. [onBlocked] runs on that WebView
- * thread.
+ * can catch it. [onBlocked] runs on that WebView thread.
+ *
+ * Readium hands every page one shared listener and starts loading before
+ * any fragment callback gives the view a chance to see it, so the shared
+ * listener object is swapped for a guarded one while the navigator is
+ * still being created. If that swap is refused (a Readium upgrade that
+ * compiles the field away, say) the per-view wrap in
+ * [onFragmentViewCreated] remains as a backstop.
  */
 internal class UnservableRequests(
     private val onBlocked: () -> Unit,
 ) : FragmentManager.FragmentLifecycleCallbacks() {
+    override fun onFragmentPreCreated(fm: FragmentManager, f: Fragment, savedInstanceState: Bundle?) {
+        wrapSharedListener(f)
+    }
+
     override fun onFragmentViewCreated(fm: FragmentManager, f: Fragment, v: View, savedInstanceState: Bundle?) {
         v.forEachReadiumWebView { web ->
             val listener = web.listener ?: return@forEachReadiumWebView
             if (listener !is Guarded) web.listener = Guarded(listener, onBlocked)
+        }
+    }
+
+    private fun wrapSharedListener(fragment: Fragment) {
+        val field = fragment.javaClass.declaredFields.firstOrNull { it.name == "webViewListener" } ?: return
+        try {
+            field.isAccessible = true
+            val listener = field.get(fragment) as? R2BasicWebView.Listener ?: return
+            if (listener !is Guarded) field.set(fragment, Guarded(listener, onBlocked))
+        } catch (error: Exception) {
+            Log.w("reader", "Readium's shared page listener could not be guarded early", error)
         }
     }
 
