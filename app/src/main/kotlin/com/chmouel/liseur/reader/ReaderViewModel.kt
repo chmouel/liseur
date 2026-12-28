@@ -1619,7 +1619,7 @@ class ReaderViewModel(
                                 // could otherwise shadow a font.
                                 container = CompositeContainer(
                                     UserFontsContainer { userFonts.fonts.value },
-                                    container,
+                                    ReaderContainer(container),
                                 )
                                 headingTableOfContents(openJob)
                             },
