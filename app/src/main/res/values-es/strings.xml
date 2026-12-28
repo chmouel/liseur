@@ -1405,6 +1405,7 @@
     <string name="reader_external_link_body">Este enlace abre %1$s en tu navegador. Liseur no lo seguirá por ti.</string>
     <string name="reader_external_link_open">Abrir</string>
     <string name="reader_external_link_failed">Ninguna app de este dispositivo puede abrir ese enlace.</string>
+    <string name="reader_unsupported_resource">Este libro tiene un archivo que Liseur no puede mostrar.</string>
     <string name="server_sync_bookorbit">Las posiciones de lectura y el estado de leído se sincronizan para los EPUB verificados. Las anotaciones no.</string>
     <string name="server_sync_off_bookorbit">Las posiciones de lectura no se sincronizan con BookOrbit.</string>
     <string name="browse_libraries">Explorar bibliotecas remotas</string>

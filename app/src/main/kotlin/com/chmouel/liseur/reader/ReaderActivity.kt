@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.media.AudioManager
 import android.view.KeyEvent
 import android.widget.Toast
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -170,6 +171,17 @@ class ReaderActivity : FragmentActivity() {
         // recreation via android:configChanges.
         super.onCreate(null)
         if (savedInstanceState == null) LaunchRequests.shared.supersede()
+        val unsupportedShown = AtomicBoolean(false)
+        supportFragmentManager.registerFragmentLifecycleCallbacks(
+            UnservableRequests {
+                if (unsupportedShown.compareAndSet(false, true)) {
+                    runOnUiThread {
+                        Toast.makeText(this, R.string.reader_unsupported_resource, Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
+            true,
+        )
 
         val fromLibrary = intent.getStringExtra(EXTRA_URL)
         val incoming = fromLibrary?.toUri() ?: intent.data
