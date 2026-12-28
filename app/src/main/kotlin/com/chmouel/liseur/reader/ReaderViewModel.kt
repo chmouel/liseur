@@ -3164,6 +3164,9 @@ class ReaderViewModel(
         val existing = existingId?.let { id -> annotations.value.firstOrNull { it.id == id } }
         val opened = (_state.value as? UiState.Ready)?.openedBookOrbit
         val sync = bookOrbitAnnotationSync
+        if (existingId != null && existing == null && note == openedNote &&
+            (tint == null || tint.name == openedTint)
+        ) return null
         if (note.isBlank()) {
             if (existing == null) return null
             val cleared = NoteText.cleared(existing, tint)

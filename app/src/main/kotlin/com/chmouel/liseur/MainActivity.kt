@@ -971,7 +971,7 @@ private fun LiseurApp(
                                     // has no open EPUB. The push is flushed after that.
                                     val ctx = bookOrbitBindingOf(context.container, note.bookId)
                                     val bookId = if (ctx != null) {
-                                        sync.editOrDeleteWithPendingOp(ctx, note.id, change)
+                                        sync.editOrDeleteWithPendingOp(ctx, note.id, note, change)
                                     } else {
                                         dao.editOrDelete(note.id, change)
                                     }
