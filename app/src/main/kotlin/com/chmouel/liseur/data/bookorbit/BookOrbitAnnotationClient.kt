@@ -188,9 +188,9 @@ class BookOrbitAnnotationClient(
         data object Uncertain : CreateBookmarkOutcome
     }
 
-    suspend fun deleteBookmark(context: BookOrbitCfiContext, id: Long): Boolean = checked(context) {
+    suspend fun deleteBookmark(context: BookOrbitCfiContext, id: Long): BookOrbitHttp.MutationResult = checked(context) {
         val url = BookOrbitUrl.api(context.request.baseUrl, "/books/${context.bookId}/bookmarks/$id")
-        http.send(context.request, url, "DELETE", rejected = setOf(404)).let { it in 200..299 || it == 404 }
+        http.deleteOnce(context.request, url)
     }
 
     private suspend fun <T> checked(context: BookOrbitCfiContext, block: suspend () -> T): T =

@@ -6675,11 +6675,12 @@ internal fun ReaderScreen(
         }
 
         noteFor?.let { active ->
+            val initialTint = active.existing?.tint?.let(HighlightTint::fromName)
+                ?: highlightPalette.passageNoteTint
             NoteEditor(
                 passage = active.text,
                 initialNote = active.existing?.note.orEmpty(),
-                initialTint = active.existing?.tint?.let(HighlightTint::fromName)
-                    ?: highlightPalette.passageNoteTint,
+                initialTint = initialTint,
                 theme = readingTheme,
                 palette = highlightPalette,
                 titleRes = R.string.annotation_note_title,
@@ -6692,7 +6693,7 @@ internal fun ReaderScreen(
                         active.existing?.id,
                         tint,
                         active.existing?.note,
-                        active.existing?.tint,
+                        initialTint.name,
                         active.bookOrbitCfi,
                     )
                     noteFor = null

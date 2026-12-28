@@ -18,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -115,6 +116,19 @@ class BookOrbitAnnotationClientTest {
             BookOrbitAnnotationRecovery.Settlement.Adopted(9),
             BookOrbitAnnotationRecovery.settle(attempt, after, mapped = setOf(7)),
         )
+    }
+
+    @Test
+    fun `a bookmark delete with a lost answer is sent only once`() = runBlocking {
+        val context = cfis.capture(bookUrl)
+        web.enqueue(MockResponse(code = 503))
+
+        assertEquals(BookOrbitHttp.MutationResult.Uncertain, client().deleteBookmark(context, 7))
+
+        assertEquals(1, web.requestCount)
+        val request = web.takeRequest()
+        assertEquals("DELETE /api/v1/books/2272/bookmarks/7", "${request.method} ${request.target}")
+        assertNull(request.headers["Content-Type"])
     }
 
     @Test

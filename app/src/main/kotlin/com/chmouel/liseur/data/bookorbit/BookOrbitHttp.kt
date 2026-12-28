@@ -137,6 +137,19 @@ class BookOrbitHttp(
         bytes: ByteArray,
     ): MutationResult = mutate(context, url, "PATCH", bytes)
 
+    /** A delete is sent once; an uncertain result is settled by a later listing. */
+    internal suspend fun deleteOnce(
+        context: BookOrbitRequestContext,
+        url: String,
+    ): MutationResult {
+        val answer = oneShot(context, url, "DELETE", null) ?: return MutationResult.Uncertain
+        return when {
+            answer.code in 200..299 || answer.code == 404 -> MutationResult.ReadBackRequired
+            answer.code == 401 || answer.code == 403 -> MutationResult.Rejected(answer.code)
+            else -> MutationResult.Uncertain
+        }
+    }
+
     /** The answer to a create that must not be replayed merely because its response was lost. */
     sealed interface CreateResult {
         data class Created(val body: JSONObject) : CreateResult
@@ -192,16 +205,18 @@ class BookOrbitHttp(
         context: BookOrbitRequestContext,
         url: String,
         method: String,
-        bytes: ByteArray,
+        bytes: ByteArray?,
     ): OneShot? = withContext(Dispatchers.IO) {
         val token = session.token(context)
         val bearer = RemoteCredentials.Bearer(token)
-        val body = object : RequestBody() {
-            override fun contentType() = JSON
-            override fun contentLength() = bytes.size.toLong()
-            override fun isOneShot() = true
-            override fun writeTo(sink: BufferedSink) {
-                sink.write(bytes)
+        val body = bytes?.let { payload ->
+            object : RequestBody() {
+                override fun contentType() = JSON
+                override fun contentLength() = payload.size.toLong()
+                override fun isOneShot() = true
+                override fun writeTo(sink: BufferedSink) {
+                    sink.write(payload)
+                }
             }
         }
         val request = signed(context, url, bearer)

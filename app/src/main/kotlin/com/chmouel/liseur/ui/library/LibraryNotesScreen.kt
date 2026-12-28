@@ -119,8 +119,8 @@ internal fun LibraryNotesScreen(
     var collapsed by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var editingSnapshot by remember { mutableStateOf<LibraryNote?>(null) }
-    val editing = notes?.firstOrNull { it.id == editingId }
-        ?: editingSnapshot?.takeIf { it.id == editingId }
+    val editing = editingSnapshot?.takeIf { it.id == editingId }
+        ?: notes?.firstOrNull { it.id == editingId }
     var overflowOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(query) {

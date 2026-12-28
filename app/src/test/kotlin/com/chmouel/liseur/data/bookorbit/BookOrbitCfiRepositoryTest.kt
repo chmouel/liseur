@@ -213,6 +213,27 @@ class BookOrbitCfiRepositoryTest {
     }
 
     @Test
+    fun `missing spine chapter is treated as unplaceable`() = runBlocking {
+        val file = folder.newFile("missing-chapter.epub")
+        writeEpub(file, "", includeChapter = false)
+        val uri = Uri.fromFile(file).toString()
+        db.bookDao().upsert(
+            Book(
+                url = binding.bookUrl, title = "Test book", author = null, coverPath = null,
+                source = null, addedAt = 1, lastOpenedAt = null, localUri = uri,
+                remoteUuid = "selected", downloadHref = BookOrbitUrl.downloadHref(34),
+                downloadState = DownloadState.DOWNLOADED,
+            ),
+        )
+        db.bookOrbitBindingDao().write(binding.copy(fileSize = file.length()))
+        val context = repository.capture(binding.bookUrl)
+        val fileFor: (String) -> File = { file }
+        val opened = repository.openedPackage(context, uri, fileFor)
+
+        assertNull(repository.originalDocument(opened, "OPS/chapter.xhtml", fileFor))
+    }
+
+    @Test
     fun `a download kept from a saved catalog is opened where it lies`(): Unit = runBlocking {
         val books = folder.newFolder("books")
         val file = File(books, "browse_0123abcd.epub")
@@ -377,16 +398,19 @@ class BookOrbitCfiRepositoryTest {
         )
     }
 
-    private fun writeEpub(file: java.io.File, text: String) {
+    private fun writeEpub(file: java.io.File, text: String, includeChapter: Boolean = true) {
+        val resources = mutableMapOf(
+            "META-INF/container.xml" to
+                """<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""",
+            "OPS/book.opf" to
+                """<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="one" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/></spine></package>""",
+        )
+        if (includeChapter) {
+            resources["OPS/chapter.xhtml"] =
+                """<html xmlns="http://www.w3.org/1999/xhtml"><body><p>$text</p></body></html>"""
+        }
         ZipOutputStream(file.outputStream()).use { zip ->
-            for ((name, xml) in mapOf(
-                "META-INF/container.xml" to
-                    """<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>""",
-                "OPS/book.opf" to
-                    """<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="one" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="one"/></spine></package>""",
-                "OPS/chapter.xhtml" to
-                    """<html xmlns="http://www.w3.org/1999/xhtml"><body><p>$text</p></body></html>""",
-            )) {
+            for ((name, xml) in resources) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(xml.toByteArray())
                 zip.closeEntry()

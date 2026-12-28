@@ -117,7 +117,11 @@ class BookOrbitCfiRepository(
     ): org.w3c.dom.Document? = withContext(Dispatchers.IO) {
         if (opened.sourceStamp != null) {
             checkAdopted(opened)
-            val document = BookOrbitEpubPackage.spineDocument(opened.file, opened.publication, href)
+            val document = try {
+                BookOrbitEpubPackage.spineDocument(opened.file, opened.publication, href)
+            } catch (_: BookOrbitEpubPackage.ParseException) {
+                null
+            }
             checkAdopted(opened)
             return@withContext document
         }
@@ -125,7 +129,11 @@ class BookOrbitCfiRepository(
         if (current != opened.file || current.length() != opened.length ||
             current.lastModified() != opened.modifiedAt
         ) stale()
-        val document = BookOrbitEpubPackage.spineDocument(current, opened.publication, href)
+        val document = try {
+            BookOrbitEpubPackage.spineDocument(current, opened.publication, href)
+        } catch (_: BookOrbitEpubPackage.ParseException) {
+            null
+        }
         if (openedFile(opened.context, opened.openedUrl, fileFor) != current ||
             current.length() != opened.length || current.lastModified() != opened.modifiedAt
         ) stale()
