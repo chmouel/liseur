@@ -125,7 +125,7 @@ object LocalNetworkAddress {
     /**
      * The host an address will actually be dialled at.
      *
-     * Taken from [RemoteUrl.normaliseBase], because the form takes
+     * Taken from [RemoteUrl.addressWithScheme], because the form takes
      * `books.lan:8083` with no scheme and every setup client adds one
      * before dialling; reading the typed text as a URL answers null and
      * would call a LAN address public. The setup clients disagree about
@@ -133,7 +133,7 @@ object LocalNetworkAddress {
      * serves them all.
      */
     private fun hostOf(url: String): String? {
-        val base = RemoteUrl.normaliseBase(url) ?: return null
+        val base = RemoteUrl.addressWithScheme(url) ?: return null
         val authority = base.substringAfter("://")
             .substringBefore('/')
             .substringBefore('?')

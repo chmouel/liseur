@@ -15,25 +15,10 @@ object CalibreUrl {
      *
      * Returns null when the input cannot be a URL at all.
      */
-    fun normaliseBaseUrl(input: String, defaultScheme: String = "https"): String? {
-        val trimmed = input.trim()
-        if (trimmed.isEmpty()) return null
+    fun normaliseBaseUrl(input: String, defaultScheme: String = "https"): String? =
+        RemoteUrl.normaliseBase(input, defaultScheme)
 
-        val withScheme = when {
-            trimmed.startsWith("http://", ignoreCase = true) -> trimmed
-            trimmed.startsWith("https://", ignoreCase = true) -> trimmed
-            trimmed.contains("://") -> return null
-            else -> "$defaultScheme://$trimmed"
-        }
-
-        val schemeEnd = withScheme.indexOf("://") + 3
-        val host = withScheme.substring(schemeEnd).substringBefore('/')
-        if (host.isEmpty() || host.startsWith(":")) return null
-
-        return withScheme.trimEnd('/')
-    }
-
-        /** Swaps `https` for `http`, used only after the user asks for it. */
+    /** Swaps `https` for `http`, used only after the user asks for it. */
     fun withHttp(baseUrl: String): String =
         if (baseUrl.startsWith("https://")) "http://" + baseUrl.removePrefix("https://") else baseUrl
 

@@ -1,5 +1,7 @@
 package com.chmouel.liseur.data.remote
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
 /**
  * Joining a link from a server onto the address we reach that server at.
  *
@@ -38,6 +40,25 @@ object RemoteUrl {
         keepQuery: Boolean = false,
         keepTrailingSlash: Boolean = false,
     ): String? {
+        val withScheme = addressWithScheme(input, defaultScheme, keepQuery) ?: return null
+
+        // A trailing slash is noise on a path a request is built onto,
+        // but it is not the last character when a query follows it, and
+        // it is not noise at all where the whole address names the
+        // document to fetch.
+        val query = withScheme.substringAfter('?', "")
+        val path = if (query.isEmpty()) withScheme else withScheme.substringBefore('?')
+        val tidied = if (keepTrailingSlash) path else path.trimEnd('/')
+        val base = if (query.isEmpty()) tidied else "$tidied?$query"
+        return base.takeIf { it.toHttpUrlOrNull() != null }
+    }
+
+    // Local network checks also need to recognize scoped IPv6 hosts that OkHttp rejects.
+    internal fun addressWithScheme(
+        input: String,
+        defaultScheme: String = "https",
+        keepQuery: Boolean = false,
+    ): String? {
         val whole = input.trim().substringBefore('#')
         val trimmed = if (keepQuery) whole else whole.substringBefore('?')
         if (trimmed.isEmpty()) return null
@@ -56,16 +77,9 @@ object RemoteUrl {
         val host = withScheme.substring(schemeEnd)
             .substringBefore('/')
             .substringBefore('?')
-        if (host.isEmpty() || host.startsWith(":")) return null
-
-        // A trailing slash is noise on a path a request is built onto,
-        // but it is not the last character when a query follows it, and
-        // it is not noise at all where the whole address names the
-        // document to fetch.
-        val query = withScheme.substringAfter('?', "")
-        val path = if (query.isEmpty()) withScheme else withScheme.substringBefore('?')
-        val tidied = if (keepTrailingSlash) path else path.trimEnd('/')
-        return if (query.isEmpty()) tidied else "$tidied?$query"
+        // OkHttp trims trailing whitespace on a bare URL but rejects it once a path is appended.
+        if (host.isEmpty() || host.startsWith(":") || host.last().isWhitespace()) return null
+        return withScheme
     }
 
     /**

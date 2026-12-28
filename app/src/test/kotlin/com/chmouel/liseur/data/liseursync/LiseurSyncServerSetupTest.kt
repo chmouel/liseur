@@ -44,6 +44,15 @@ class LiseurSyncServerSetupTest {
     }
 
     @Test
+    fun `rejects invalid hosts and ports before signing in`() = runTest {
+        val setup = LiseurSyncServerSetup(deviceName = { "Test phone" })
+        val credentials = RemoteCredentials.Basic("ada", "secret")
+        for (address in listOf("bad host", "books.example:65536", "books.example /", "books.example:8080 /")) {
+            assertEquals(SetupResult.Failure(SetupFailure.WrongServer), setup.connect(address, credentials))
+        }
+    }
+
+    @Test
     fun `a password buys one device token with the full scope set`() = runTest {
         server.enqueue(json("""{"auth_token":"hour-token"}"""))
         server.enqueue(
