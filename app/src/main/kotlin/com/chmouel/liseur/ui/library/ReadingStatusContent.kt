@@ -53,6 +53,8 @@ import com.chmouel.liseur.domain.ReadingStatusChoice
 import com.chmouel.liseur.ui.LocalEInk
 import kotlin.math.roundToInt
 
+internal fun readingProgressPercent(progression: Double): Int = (progression * 100).roundToInt()
+
 @Composable
 internal fun ReadingStatusContent(
     book: Book,
@@ -86,7 +88,7 @@ internal fun ReadingStatusContent(
             }
             if (progression != null) {
                 Text(
-                    stringResource(R.string.reading_stats_progress, (progression * 100).roundToInt()),
+                    stringResource(R.string.reading_stats_progress, readingProgressPercent(progression)),
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.primary,
                 )

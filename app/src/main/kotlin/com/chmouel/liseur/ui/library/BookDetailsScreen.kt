@@ -948,7 +948,10 @@ private fun ReadingStatusCard(
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
-                            stringResource(R.string.reading_stats_progress, (progress.fraction * 100).toInt()),
+                            stringResource(
+                                R.string.reading_stats_progress,
+                                readingProgressPercent(progress.fraction),
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -995,7 +998,11 @@ private fun ReadingStatusCard(
                     is StatusLine.UnreadWithPlace -> {
                         StatusNoteRow(
                             icon = Icons.Outlined.BookmarkBorder,
-                            text = stringResource(R.string.book_details_unread_with_place, (line.fraction * 100).toInt()),
+                            text =
+                                stringResource(
+                                    R.string.book_details_unread_with_place,
+                                    readingProgressPercent(line.fraction),
+                                ),
                         )
                     }
 

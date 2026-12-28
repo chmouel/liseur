@@ -25,6 +25,12 @@ import java.util.Locale
 
 class BookDetailsTest {
     @Test
+    fun readingProgressPercentRoundsToTheNearestWholePercent() {
+        assertEquals(1, readingProgressPercent(0.0149))
+        assertEquals(2, readingProgressPercent(0.015))
+    }
+
+    @Test
     fun listeningPrefersThisBooksSessionOverAnOlderRecording() {
         assertEquals(ListeningRequest.Resume, detailsListeningRequest("a", "a", false, "recording"))
         assertEquals(ListeningRequest.Resume, detailsListeningRequest("a", null, true, "recording"))
