@@ -1549,6 +1549,7 @@
     <string name="reader_external_link_body">Tento odkaz otevře adresu %1$s v prohlížeči. Liseur ji nebude sledovat.</string>
     <string name="reader_external_link_open">Otevřít</string>
     <string name="reader_external_link_failed">Tento odkaz neumí otevřít žádná aplikace v zařízení.</string>
+    <string name="reader_unsupported_resource">Kniha obsahuje soubor, který Liseur neumí zobrazit.</string>
     <string name="server_sync_bookorbit">U ověřených knih EPUB se synchronizují pozice čtení a stav přečteno, anotace ne.</string>
     <string name="server_sync_off_bookorbit">Pozice čtení se s BookOrbit nesynchronizují.</string>
     <string name="browse_libraries">Procházet vzdálené knihovny</string>
