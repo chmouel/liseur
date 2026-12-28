@@ -683,7 +683,7 @@ internal fun LanguagePicker(
             }
             return@Column
         }
-        LazyColumn(Modifier.heightIn(max = height).selectableGroup()) {
+        LazyColumn(Modifier.height(height).selectableGroup()) {
             item { header() }
             if (shown.isEmpty()) {
                 item {
