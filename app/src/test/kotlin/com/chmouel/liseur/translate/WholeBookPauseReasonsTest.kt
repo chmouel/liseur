@@ -17,7 +17,7 @@ import org.junit.Test
 class WholeBookPauseReasonsTest {
     /** Every exception shape execute's catch can see, with the reason it must keep. */
     private val reasons = listOf(
-        StaleEstimate() to "settings_changed",
+        StaleEstimate() to "stale_estimate",
         TranslationError.Changed() to "settings_changed",
         TranslationError.SettingsChanged() to "settings_changed",
         TranslationError.Network(IOException("offline")) to "network",
@@ -88,6 +88,9 @@ class WholeBookPauseReasonsTest {
     @Test
     fun `the sheet names every kept reason and reads back its HTTP code`() {
         val labels = listOf(
+            "stale_estimate" to R.string.edition_stale,
+            "settings_changed:5000" to R.string.whole_book_settings_changed,
+            "cache_only_interrupted:5000" to R.string.whole_book_reason_interrupted,
             "settings_changed" to R.string.whole_book_settings_changed,
             "network" to R.string.whole_book_reason_network,
             "rate_limited:429" to R.string.whole_book_reason_rate,
@@ -100,6 +103,11 @@ class WholeBookPauseReasonsTest {
         )
         labels.forEach { (reason, label) ->
             assertEquals(reason, label, wholeBookPauseReason(reason))
+        }
+        for (reason in listOf("stale_estimate", "settings_changed:5000", "cache_only_interrupted:5000")) {
+            assertEquals(reason, if (reason == "stale_estimate") 0L else 5000L, retryDeadline(reason))
+            assertFalse(reason, resumable(reason, now = 5001))
+            assertNull(wholeBookPauseCode(reason))
         }
         // Only a service or rate-limit pause keeps the HTTP status it failed on.
         listOf(

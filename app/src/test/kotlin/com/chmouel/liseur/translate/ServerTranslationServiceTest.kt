@@ -188,13 +188,16 @@ class ServerTranslationServiceTest {
         }
         val scan = job().scan(open())
         assertEquals(5, scan.requests)
+        assertEquals(LiteraryWork(true, 2, 2), scan.literary)
         assertEquals(0, web.requestCount)
         web.enqueue(completion("Keep the narrator formal."))
         web.enqueue(completion("[1] Je vois⟦1⟧Jean⟦2⟧aujourd’hui.\n[2] Salut."))
         web.enqueue(completion("[0] Friends.\n[1] Je vois⟦1⟧Jean⟦2⟧aujourd’hui. => Missing the italic boundaries."))
         expect<TranslationError.Malformed> { job().run(::open, scan.total) }
         assertEquals(3, web.requestCount)
-        assertEquals(3, job().scan(open()).requests)
+        val retry = job().scan(open())
+        assertEquals(3, retry.requests)
+        assertEquals(LiteraryWork(false, 1, 2), retry.literary)
         web.enqueue(completion("[0] They use vous.\n[1] Je vois⟦1⟧Jean⟦2⟧aujourd’hui. => J’ai vu⟦1⟧Jean⟦2⟧aujourd’hui.\n[2] Salut. => Bonjour."))
         web.enqueue(completion("Bonsoir."))
         web.enqueue(completion("[0] It is evening.\n[1] Bonjour. => Salut."))
@@ -211,9 +214,17 @@ class ServerTranslationServiceTest {
         body()
         val next = body().getJSONArray("messages").getJSONObject(1).getString("content")
         assertTrue(next, "They use vous." in next && "Keep the narrator formal." in next && "Bonjour." in next)
-        assertEquals(0, job().scan(open()).requests)
+        val complete = job().scan(open())
+        assertEquals(0, complete.requests)
+        assertEquals(3, complete.cached)
+        assertEquals(LiteraryWork(false, 0, 0), complete.literary)
         job().run(::open, scan.total)
         assertEquals(6, web.requestCount)
+        for (key in listOf("$identity\u0000guide", "$identity\u0000draft=0+2")) {
+            val value = checkNotNull(rows.remove(key))
+            expect<IncompleteLiteraryHistory> { job().scan(open()) }
+            rows[key] = value
+        }
         pinned.close()
     }
 

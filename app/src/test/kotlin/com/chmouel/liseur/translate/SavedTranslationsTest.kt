@@ -67,6 +67,56 @@ class SavedTranslationsTest {
         )
 
     @Test
+    fun localReconstructionDoesNotAuthorizeAutomaticRequestsAfterRestart() = runTest {
+        val store = saved()
+        val run = store.begin(BOOK, null, "fr", "identity", 1, preview(store).copy(missing = 0))
+        store.saveBlock(BOOK, run.generation, "one", "un", 1)
+        store.begin(OTHER, null, "fr", "identity", 1)
+        val restarted = saved()
+        restarted.reconcileRunning(emptySet())
+        assertEquals(false, resumable(restarted.getKept(BOOK)?.reason))
+        assertTrue(resumable(restarted.getKept(OTHER)?.reason))
+        assertEquals("un", restarted.block(BOOK, "one", true))
+        val next = restarted.begin(BOOK, null, "fr", "identity", 1, preview(restarted).copy(missing = 0))
+        restarted.pause(BOOK, next.generation, "service:503:5000")
+        assertEquals(5000L, retryDeadline(restarted.getKept(BOOK)?.reason))
+        assertEquals(false, resumable(restarted.getKept(BOOK)?.reason, Long.MAX_VALUE))
+    }
+
+    @Test
+    fun staleReasonAndMissingSnapshotsKeepThePausedJob() = runTest {
+        val store = saved()
+        val run = store.begin(BOOK, null, "fr", "identity", 1)
+        store.pause(BOOK, run.generation, "network")
+        val old = preview(store)
+        store.requireCheck()
+        assertTrue(runCatching { store.begin(BOOK, null, "fr", "identity", 1, old) }.exceptionOrNull() is StaleEstimate)
+        assertEquals(KeptWriteResult.INVALIDATED, store.pauseBeforeBegin(old, "interrupted"))
+        val missing = preview(store).copy(cachedKeys = setOf("evicted"), missing = 0)
+        assertTrue(runCatching { store.begin(BOOK, null, "fr", "identity", 1, missing) }.exceptionOrNull() is StaleEstimate)
+        assertEquals(run.generation, store.getKept(BOOK)?.generation)
+        assertEquals("settings_changed", store.getKept(BOOK)?.reason)
+    }
+
+    @Test
+    fun onlyConfirmedProviderChangesBypassRetryDeadlines() = runTest {
+        val store = saved()
+        val remote = "v1\u0000prompt\u0000server\u0000server-a\u0000model"
+        val device = "v1\u0000prompt\u0000mlkit"
+        val first = store.begin(BOOK, null, "fr", remote, 1)
+        store.pause(BOOK, first.generation, "rate_limited:429:5000")
+        store.requireCheck()
+        val replacement = preview(store).copy(identity = device, replacesPaused = true)
+        suspend fun tryBegin(p: WholeBookPreview) = store.begin(BOOK, null, "fr", p.identity, 1, p)
+        assertTrue(runCatching { tryBegin(replacement) }.exceptionOrNull() is RetryPending)
+        val approved = replacement.copy(replacementConfirmed = true)
+        assertTrue(runCatching { tryBegin(approved.copy(identity = remote + "2")) }.exceptionOrNull() is RetryPending)
+        val anotherServer = approved.copy(identity = remote.replace("server-a", "server-b"))
+        assertTrue(runCatching { tryBegin(anotherServer) }.exceptionOrNull() is RetryPending)
+        assertEquals(device, tryBegin(approved).identity)
+    }
+
+    @Test
     fun `startup pause preserves progress and disables automatic resume`() = runTest {
         val store = saved()
         val run = store.begin(BOOK, null, "fr", "identity", 2)
@@ -96,7 +146,7 @@ class SavedTranslationsTest {
         val store = saved()
         val reasons = mapOf(
             "network" to "settings_changed",
-            "rate_limited:429:${Long.MAX_VALUE - 1}" to "settings_changed",
+            "rate_limited:429:${Long.MAX_VALUE - 1}" to "settings_changed:${Long.MAX_VALUE - 1}",
             "service:503" to "settings_changed",
             "paused" to "paused",
             "rate_limited:402" to "rate_limited:402",

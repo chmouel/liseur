@@ -78,6 +78,11 @@ import com.chmouel.liseur.data.remote.EditionStatus
 import com.chmouel.liseur.translate.BookTranslationPreferencesEditor
 import com.chmouel.liseur.translate.KeptTranslation
 import com.chmouel.liseur.translate.LanguagePicker
+import com.chmouel.liseur.translate.ML_KIT_PROVIDER
+import com.chmouel.liseur.translate.RetryPending
+import com.chmouel.liseur.translate.StaleEstimate
+import com.chmouel.liseur.translate.WholeBookTranslations
+import com.chmouel.liseur.translate.pageIdentityService
 import com.chmouel.liseur.translate.PageLanguagePicker
 import com.chmouel.liseur.translate.PageTranslationSetup
 import com.chmouel.liseur.translate.PairState
@@ -247,8 +252,17 @@ internal fun EditionSheet(
     val task = analysis?.takeIf { it.bookUrl == current.book.url }
     val record = records.firstOrNull { it.bookUrl == current.book.url }
     val local = current.source == null
-    LaunchedEffect(jobs, current.book.url) {
-        jobs.startFailures.collect { if (it.bookUrl == current.book.url) failed = true }
+    val attempts by jobs.attempts.collectAsStateWithLifecycle()
+    val attempt = attempts[current.book.url] ?: 0L
+    var failure by remember(current.book.url, record?.generation, record?.state, record?.reason) {
+        mutableStateOf<WholeBookTranslations.StartFailure?>(null)
+    }
+    LaunchedEffect(jobs, current.book.url, record?.generation, record?.state, record?.reason) {
+        jobs.startFailures.collect {
+            if (it.bookUrl == current.book.url && it.appliesTo(jobs.attempts.value[it.bookUrl] ?: 0L, record)) {
+                failure = it
+            }
+        }
     }
     val feature = context.container.translate as? ServiceTranslate
     var from by remember { mutableStateOf<String?>(null) }
@@ -257,7 +271,7 @@ internal fun EditionSheet(
     LaunchedEffect(record, task, local) {
         if (!reviewRequested || !local || record == null && task == null) return@LaunchedEffect
         reviewRequested = false
-        if (task != null || record?.state == "paused" && retryDeadline(record.reason) <= System.currentTimeMillis()) {
+        if (task != null || record?.state == "paused") {
             from = task?.source ?: record?.source
             target = task?.target ?: record?.target
             detected = from != null
@@ -357,7 +371,7 @@ internal fun EditionSheet(
                             emptyList(), null, emptySet(), { from = it }, ::back,
                         )
                         else -> LocalEditionPicker(
-                            current, feature, source, language, menu.tags,
+                            current, feature, source, language, menu.tags, record,
                             resumeLiterary = task?.takeIf { it.target == language }?.literary
                                 ?: (record?.target == language && record?.identity?.isLiteraryEdition() == true),
                             onPick = { target = it }, onBack = ::back, onStart = {
@@ -441,7 +455,12 @@ internal fun EditionSheet(
                                 Text(stringResource(R.string.edition_add))
                             }
                         }
-                        if (failed) Text(stringResource(R.string.whole_book_scan_failed))
+                        when (failure?.takeIf { it.appliesTo(attempt, record) }?.error) {
+                            null -> if (failed) Text(stringResource(R.string.whole_book_scan_failed))
+                            is RetryPending -> Unit // The pause banner shows the deadline.
+                            is StaleEstimate, is TranslationError.SettingsChanged -> Text(stringResource(R.string.edition_stale))
+                            else -> Text(stringResource(R.string.edition_failed))
+                        }
                     } else EditionActions(
                         menu, current, busy, failed, onAdd = { adding = true },
                         onCancel = { job ->
@@ -714,6 +733,25 @@ private fun EditionConfirmation(
 }
 
 @Composable
+private fun RetryNotice(deadline: Long) {
+    val time = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(deadline))
+    Text(stringResource(R.string.edition_retry_at, time))
+}
+
+@Composable
+private fun retryPending(deadline: Long): Boolean {
+    var waiting by remember(deadline) { mutableStateOf(deadline > System.currentTimeMillis()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { waiting = deadline > System.currentTimeMillis() }
+    LaunchedEffect(deadline, waiting) {
+        while (waiting) {
+            val remaining = deadline - System.currentTimeMillis()
+            if (remaining <= 0) waiting = false else delay(remaining.coerceAtMost(60_000))
+        }
+    }
+    return waiting
+}
+
+@Composable
 internal fun LocalEditionProgress(record: KeptTranslation, showTitle: Boolean = true, review: (() -> Unit)? = null) {
     val context = LocalContext.current
     val jobs = context.container.wholeBookTranslations
@@ -721,12 +759,6 @@ internal fun LocalEditionProgress(record: KeptTranslation, showTitle: Boolean = 
     val locale = LocalConfiguration.current.locales[0]
     val running = record.state == "running"
     val stage by jobs.stage.collectAsStateWithLifecycle()
-    val deadline = retryDeadline(record.reason)
-    var waiting by remember(deadline) { mutableStateOf(deadline > System.currentTimeMillis()) }
-    LaunchedEffect(deadline) {
-        delay((deadline - System.currentTimeMillis()).coerceAtLeast(0))
-        waiting = false
-    }
     var confirm by remember(record.bookUrl, record.generation) { mutableStateOf(false) }
     val book by remember(record.bookUrl) { context.container.database.bookDao().observeByUrl(record.bookUrl) }
         .collectAsStateWithLifecycle(initialValue = null)
@@ -753,14 +785,19 @@ internal fun LocalEditionProgress(record: KeptTranslation, showTitle: Boolean = 
     } else {
         wholeBookPauseCode(record.reason)?.takeIf { it > 0 }?.let { Text("HTTP $it") }
         val parts = record.reason.orEmpty().split('@')
-        if (parts.size == 3) Text(stringResource(R.string.edition_location, parts[1].toIntOrNull() ?: 0, parts[2]))
-        if (waiting) Text(stringResource(R.string.edition_retry_at, java.text.DateFormat.getDateTimeInstance().format(java.util.Date(deadline))))
+        if (parts.size == 3) {
+            Text(stringResource(R.string.edition_location, parts[1].toIntOrNull() ?: 0, parts[2]))
+            val device = pageIdentityService(record.identity) == ML_KIT_PROVIDER
+            Text(stringResource(if (device) R.string.edition_retry_local else R.string.edition_retry_remote))
+        }
+        val deadline = retryDeadline(record.reason)
+        if (retryPending(deadline)) RetryNotice(deadline)
     }
     Row {
         if (running) {
             TextButton(onClick = { jobs.pause(record.bookUrl) }) { Text(stringResource(R.string.whole_book_pause)) }
         } else if (review != null) {
-            TextButton(enabled = !waiting, onClick = review) { Text(stringResource(R.string.whole_book_resume)) }
+            TextButton(onClick = review) { Text(stringResource(R.string.whole_book_resume)) }
         }
         TextButton(enabled = title != null, onClick = { confirm = true }) { Text(stringResource(R.string.cancel)) }
     }
@@ -789,6 +826,7 @@ private fun LocalEditionPicker(
     source: String,
     target: String?,
     installed: List<String>,
+    record: KeptTranslation?,
     resumeLiterary: Boolean,
     onPick: (String) -> Unit,
     onBack: () -> Unit,
@@ -805,9 +843,9 @@ private fun LocalEditionPicker(
     var loaded by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val analysis by jobs.analysis.collectAsStateWithLifecycle()
-    var standardOnly by remember(current, target) { mutableStateOf(false) }
-    var literary by remember(current, target) { mutableStateOf(resumeLiterary) }
-    var offersLiterary by remember(current, target) { mutableStateOf(resumeLiterary) }
+    var standardOnly by remember(current, target) { mutableStateOf(resumeLiterary && !current.supportsPinned) }
+    var literary by remember(current, target) { mutableStateOf(resumeLiterary && current.supportsPinned) }
+    var offersLiterary by remember(current, target) { mutableStateOf(resumeLiterary && current.supportsPinned) }
     var preview by remember(current, target, literary) { mutableStateOf<WholeBookPreview?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
@@ -821,8 +859,10 @@ private fun LocalEditionPicker(
                 onStart()
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: RetryPending) {
+                revision++
             } catch (_: TranslationError.SettingsChanged) {
-                error = R.string.whole_book_settings_changed
+                error = R.string.edition_stale
                 preview = null
             } catch (_: WholeBookBusyException) {
                 error = R.string.whole_book_already_running
@@ -852,7 +892,7 @@ private fun LocalEditionPicker(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (!current.supportsPinned) revision++
     }
-    LaunchedEffect(current, source, target, revision, literary) {
+    LaunchedEffect(current, source, target, revision, literary, record?.generation, record?.state, record?.reason) {
         loaded = false
         preview = null
         error = null
@@ -959,7 +999,18 @@ private fun LocalEditionPicker(
                 Text(checked.title, style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.edition_coverage, checked.total, checked.cached,
                     checked.total - checked.cached, checked.characters))
-                if (current.supportsPinned) {
+                val work = checked.literaryWork
+                if (checked.cacheOnly) {
+                    Text(stringResource(R.string.edition_no_send))
+                    if (current.credited) current.Credit(MaterialTheme.colorScheme.surface, Modifier)
+                } else if (work != null) {
+                    Text(stringResource(R.string.edition_work,
+                        stringResource(if (work.guideMissing) R.string.edition_guide_needed else R.string.edition_guide_saved),
+                        work.drafts, work.reviews))
+                } else if (checked.missing != null && (checked.cached > 0 || checked.missing < checked.total)) {
+                    Text(stringResource(R.string.edition_unique, checked.missing))
+                }
+                if (!checked.cacheOnly && current.supportsPinned) {
                     checked.model?.let {
                         Text(listOfNotNull(checked.destination, it).joinToString(" · "), style = MaterialTheme.typography.labelLarge)
                     }
@@ -973,20 +1024,33 @@ private fun LocalEditionPicker(
                         }
                         Text(stringResource(R.string.whole_book_cost, format.format(cost.start), format.format(cost.endInclusive)))
                     }
-                } else {
+                } else if (!checked.cacheOnly) {
                     Text(stringResource(current.summary))
                     if (current.credited) current.Credit(MaterialTheme.colorScheme.surface, Modifier)
                 }
                 var confirm by remember(checked) { mutableStateOf(false) }
-                val action = stringResource(if (current.credited) current.action else R.string.whole_book_confirm)
-                Button(enabled = pending == null && !starting, onClick = {
+                val action = stringResource(when {
+                    checked.cacheOnly -> R.string.edition_rebuild
+                    current.credited -> current.action
+                    else -> R.string.whole_book_confirm
+                })
+                val deadline = checked.waitUntil(confirmed = true)
+                val waiting = retryPending(deadline)
+                if (waiting) {
+                    RetryNotice(deadline)
+                    TextButton(onClick = onSettings) { Text(stringResource(R.string.translation_choose_service)) }
+                }
+                Button(enabled = !waiting && pending == null && !starting, onClick = {
                     if (checked.replacesPaused) confirm = true else approve(checked)
                 }) { Text(action) }
-                if (confirm) {
+                if (confirm && !waiting) {
                     AlertDialog(
                         onDismissRequest = { confirm = false },
                         title = { Text(checked.title) },
-                        text = { Text(stringResource(R.string.whole_book_replace_progress)) },
+                        text = { Text(stringResource(
+                            if (checked.cacheOnly || !current.supportsPinned) R.string.edition_replace_local
+                            else R.string.whole_book_replace_progress,
+                        )) },
                         confirmButton = {
                             TextButton(onClick = {
                                 confirm = false

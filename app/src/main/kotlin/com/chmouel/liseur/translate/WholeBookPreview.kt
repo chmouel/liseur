@@ -27,9 +27,28 @@ internal data class WholeBookPreview(
     val offersLiterary: Boolean = false,
     val model: String? = null,
     val editionKey: String? = null,
-)
+    val missing: Int? = null,
+    val literaryWork: LiteraryWork? = null,
+) {
+    // Automatic resumes have no scan and must never infer coverage from the progress counter.
+    val cacheOnly get() = missing == 0 && cached == total && failed == 0
 
-internal data class RetentionStamp(val cleared: Long, val epoch: Long, val generation: Long?)
+    fun waitUntil(confirmed: Boolean = replacementConfirmed): Long {
+        val old = retentionStamp ?: return 0
+        val service = pageIdentityService(identity)
+        if (replacesPaused && confirmed && !service.isNullOrBlank() &&
+            !old.service.isNullOrBlank() && old.service != service) return 0
+        return retryDeadline(old.reason)
+    }
+}
+
+internal data class RetentionStamp(
+    val cleared: Long, val epoch: Long, val generation: Long?,
+    val state: String?, val reason: String?, val service: String?,
+) {
+    fun matches(record: KeptTranslation?) = generation == record?.generation &&
+        state == record?.state && reason == record?.reason
+}
 
 internal fun KeptTranslation.canReuse(
     source: String?, target: String, identity: String, configuration: String?, archive: String?,

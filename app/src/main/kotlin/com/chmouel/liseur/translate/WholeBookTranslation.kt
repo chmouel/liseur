@@ -21,6 +21,7 @@ internal data class WholeBookCoverage(
     val inputCharacters: Long,
     val outputCharacters: Long,
     val requests: Int,
+    val literary: LiteraryWork? = null,
 )
 
 internal data class WholeBookLookup(val translation: String? = null, val refused: Boolean = false)

@@ -173,6 +173,12 @@ class WholeBookTranslationsTest {
                 assertFalse(coordinator.validPreview(preview))
                 val keptPreview = preview.copy(retentionStamp = saved.retentionStamp(book))
                 assertTrue(coordinator.validPreview(keptPreview))
+                val failure = WholeBookTranslations.StartFailure(book, keptPreview.retentionStamp, 1, StaleEstimate())
+                assertTrue(failure.appliesTo(1, saved.getKept(book)))
+                assertFalse(failure.appliesTo(2, saved.getKept(book)))
+                saved.pauseBeforeBegin(keptPreview, "timeout")
+                assertFalse(failure.appliesTo(1, saved.getKept(book)))
+                assertFalse(coordinator.validPreview(keptPreview))
                 saved.remove(book)
                 assertFalse(coordinator.validPreview(keptPreview))
                 val beforeClear = preview.copy(retentionStamp = saved.retentionStamp(book))
@@ -381,7 +387,11 @@ class WholeBookTranslationsTest {
             // The worker finished and freed the slot; the old service's onDestroy has not run yet.
             coordinator.release(first)
             assertNull(coordinator.activeBookUrl())
+            coordinator.start(preview.copy(bookUrl = "file:///other.epub"))
+            coordinator.release(checkNotNull(coordinator.takePending()))
+            assertEquals(first.attempt, coordinator.attempts.value[book])
             coordinator.start(preview)
+            assertTrue(first.attempt < coordinator.attempts.value.getValue(book))
             coordinator.stopActive("timeout", first)
             coordinator.stopActive("interrupted", first)
             val second = checkNotNull(coordinator.takePending())
@@ -438,7 +448,10 @@ class WholeBookTranslationsTest {
                 } finally {
                     page.close()
                 }
+                val beforeScan = server.requestCount
                 val preview = jobs.prepare(url, "en", "es", literary = false)
+                assertTrue(preview.cacheOnly)
+                assertEquals(beforeScan, server.requestCount)
                 val analysis = checkNotNull(jobs.analysis.value)
                 assertTrue(analysis.progress.value.isNotBlank())
                 assertEquals(preview, jobs.prepare(url, "en", "es", literary = false))
@@ -453,6 +466,12 @@ class WholeBookTranslationsTest {
                 assertEquals("done", container.savedTranslations.getKept(url)?.state)
                 val local = BookEditions.forBook(context, book)
                 val next = jobs.preview(url, "en", "de")
+                assertEquals(local.localRevisionFor(preview.sourceFingerprint), next.archive)
+                // Force the recovery path to encounter missing work after a no-send approval.
+                val requestsBeforeMiss = server.requestCount
+                jobs.execute(next.copy(missing = 0, cached = next.total)) { _, _ -> }
+                assertEquals(requestsBeforeMiss, server.requestCount)
+                assertEquals("stale_estimate", container.savedTranslations.getKept(url)?.reason)
                 assertEquals(local.localRevisionFor(preview.sourceFingerprint), next.archive)
                 val timestamp = file.lastModified()
                 copyFixture("fr")

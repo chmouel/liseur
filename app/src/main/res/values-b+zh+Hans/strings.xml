@@ -2026,7 +2026,7 @@
     <string name="whole_book_price_unknown">价格未知。AI 服务可能会收取翻译费用。</string>
     <string name="whole_book_cost">粗略费用：%1$s–%2$s。实际费用可能有所不同。</string>
     <string name="whole_book_literary_help">文学模式会生成风格指南，并逐段校对，确保各章风格一致。额外请求可能会增加费用。</string>
-    <string name="whole_book_consent">整本书的文本将发送给 %1$s。重新打开 Liseur 时，翻译可能会自动继续。重试请求可能会产生额外费用。</string>
+    <string name="whole_book_consent">完成剩余翻译所需的原文和上下文将发送给 %1$s。重新打开 Liseur 时，翻译可能会自动继续。重试请求可能会产生额外费用。</string>
     <string name="whole_book_confirm">翻译并保存</string>
     <string name="whole_book_running">正在后台翻译</string>
     <string name="translation_mlkit_credit">由 Google 翻译</string>
@@ -2484,4 +2484,14 @@
     <string name="edition_retry_at">请在 %1$s 后重试</string>
     <string name="edition_location">第 %1$d 节 · 第 %2$s 段</string>
     <string name="edition_none">从封面打开“管理图书”，或在阅读时添加语言。</string>
+    <string name="edition_stale">估算已过期。请重新检查图书。</string>
+    <string name="edition_no_send">所有译文均已保存。不会发送书中内容。</string>
+    <string name="edition_rebuild">重新生成 EPUB</string>
+    <string name="edition_unique">待译的不重复段落 · %1$d</string>
+    <string name="edition_guide_needed">待生成指南</string>
+    <string name="edition_guide_saved">指南已保存</string>
+    <string name="edition_work">%1$s · 待起草 %2$d · 待校对 %3$d</string>
+    <string name="edition_retry_local">继续后将重试未完成的段落。</string>
+    <string name="edition_retry_remote">继续后将重试未完成的段落，可能会额外收费。</string>
+    <string name="edition_replace_local">替换已暂停的翻译并删除已保存的进度？</string>
 </resources>

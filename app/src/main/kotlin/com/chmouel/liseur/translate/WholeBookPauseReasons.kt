@@ -3,6 +3,7 @@ package com.chmouel.liseur.translate
 import com.chmouel.liseur.R
 
 internal fun wholeBookPauseReason(reason: String?): Int = when (reason?.substringBefore('@')) {
+    "stale_estimate" -> R.string.edition_stale
     "source_changed" -> R.string.edition_changed
     "archive" -> R.string.whole_book_file_unsupported
     "full" -> R.string.edition_full
@@ -20,6 +21,8 @@ internal fun wholeBookPauseReason(reason: String?): Int = when (reason?.substrin
         401, 403 -> R.string.edition_auth
         402 -> R.string.edition_credit
         else -> when (reason?.substringBefore(':')) {
+            "settings_changed" -> R.string.whole_book_settings_changed
+            "cache_only_interrupted" -> R.string.whole_book_reason_interrupted
             "auth" -> R.string.edition_auth
             "rate_limited" -> R.string.whole_book_reason_rate
             "service" -> R.string.whole_book_reason_service
@@ -33,4 +36,6 @@ internal fun wholeBookPauseCode(reason: String?): Int? =
     reason?.takeIf { it.startsWith("auth:") || it.startsWith("service:") || it.startsWith("rate_limited:") }?.split(':')?.getOrNull(1)?.toIntOrNull()
 
 internal fun retryDeadline(reason: String?): Long =
-    reason?.takeIf { wholeBookPauseCode(it) != null }?.split(':')?.getOrNull(2)?.toLongOrNull() ?: 0L
+    if (reason != null && (reason.startsWith("cache_only_interrupted:") || reason.startsWith("settings_changed:")))
+        reason.substringAfter(':').toLongOrNull() ?: 0L
+    else reason?.takeIf { wholeBookPauseCode(it) != null }?.split(':')?.getOrNull(2)?.toLongOrNull() ?: 0L

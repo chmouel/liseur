@@ -82,7 +82,7 @@ class WholeBookTranslationService : Service() {
             var lastNotification = 0L
             var lastStage: Int? = null
             try {
-                coordinator.execute(preview, run.report) { done, total ->
+                coordinator.execute(preview, run.report, run.attempt) { done, total ->
                     val now = SystemClock.elapsedRealtime()
                     val allowed = Build.VERSION.SDK_INT < 33 ||
                         ContextCompat.checkSelfPermission(this@WholeBookTranslationService, Manifest.permission.POST_NOTIFICATIONS) ==
