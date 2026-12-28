@@ -45,6 +45,15 @@ class CalibreSetupClientTest {
     }
 
     @Test
+    fun `rejects invalid hosts and ports before probing the catalog`() = runBlocking {
+        val client = CalibreSetupClient()
+        for (address in listOf("bad host", "books.example:65536", "books.example /", "books.example:8080 /")) {
+            val result = client.connect(address, reader("secret"))
+            assertEquals(SetupResult.Failure(SetupFailure.WrongServer), result)
+        }
+    }
+
+    @Test
     fun `offers plain http when https cannot be reached`() = runBlocking {
         val result = CalibreSetupClient().connect(typedAddress(), reader("secret"))
 
