@@ -339,7 +339,7 @@ class SavedTranslations(
             database.withTransaction {
                 val old = keptDao.find(bookUrl)
                 if (preview?.resumed == true &&
-                    (old?.state != "paused" || preview.retentionStamp != RetentionStamp(cleared.get(), epochs[bookUrl] ?: 0L, old.generation))
+                    (old?.state != "paused" || preview.retentionStamp != stamp(bookUrl, old))
                 ) {
                     // Deleted or replaced since the resume was asked: end quietly, never bring it back.
                     throw CancellationException("Translation deleted")
@@ -347,37 +347,43 @@ class SavedTranslations(
                 if (preview != null) checkPreview(preview, old)
                 val generation = maxOf(now(), generations.incrementAndGet(), (old?.generation ?: 0) + 1)
                 generations.set(generation)
-                if (old != null && !old.canReuse(source, target, identity, preview?.configuration, preview?.archive)) {
+                if (old != null && (preview?.replacesPaused == true ||
+                        !old.canReuse(source, target, identity, preview?.configuration, preview?.archive))) {
                     check(old.state != "paused" ||
                         (preview != null && !preview.resumed && preview.replacesPaused && preview.replacementConfirmed)
                     ) { "Replacing paused translation requires confirmation" }
                     keptDao.clearBlocks(bookUrl)
                 }
                 KeptTranslation(bookUrl, source, target, identity, generation, total, 0, 0,
-                    "running", null, now(), now(), preview?.sourceFingerprint ?: old?.fingerprint,
+                    "running", CACHE_ONLY.takeIf { preview?.cacheOnly == true }, now(), now(), preview?.sourceFingerprint ?: old?.fingerprint,
                     preview?.configuration, preview?.archive).also { job ->
                     keptDao.put(job)
                     // Commit the approved hits and the running job together, before the first request.
                     preview?.cachedKeys?.chunked(500)?.forEach { keys ->
                         keptDao.snapshot(bookUrl, keys)
-                        check(keptDao.countBlocks(bookUrl, keys) == keys.size) { "Cached translations changed" }
+                        if (keptDao.countBlocks(bookUrl, keys) != keys.size) throw StaleEstimate()
                     }
                 }
             }
         }
 
     internal suspend fun retentionStamp(bookUrl: String): RetentionStamp = writes.withLock {
-        RetentionStamp(cleared.get(), epochs[bookUrl] ?: 0L, keptDao.find(bookUrl)?.generation)
+        stamp(bookUrl, keptDao.find(bookUrl))
     }
 
     internal suspend fun evictionRevision(): Long = writes.withLock { evictions }
 
+    private fun stamp(url: String, job: KeptTranslation?) = RetentionStamp(
+        cleared.get(), epochs[url] ?: 0L, job?.generation, job?.state, job?.reason,
+        job?.identity?.let(::pageIdentityService),
+    )
+
     private fun checkPreview(preview: WholeBookPreview, old: KeptTranslation?) {
-        val current = RetentionStamp(cleared.get(), epochs[preview.bookUrl] ?: 0L, old?.generation)
+        val current = stamp(preview.bookUrl, old)
         if (preview.retentionStamp != current ||
-            (preview.evictionRevision != null && preview.evictionRevision != evictions) ||
-            retryDeadline(old?.reason) > now()
+            (preview.evictionRevision != null && preview.evictionRevision != evictions)
         ) throw StaleEstimate()
+        if (preview.waitUntil() > now()) throw RetryPending()
     }
 
     internal suspend fun block(bookUrl: String, rawKey: String, reuse: Boolean): String? {
@@ -423,14 +429,20 @@ class SavedTranslations(
     internal suspend fun pauseBeforeBegin(preview: WholeBookPreview, reason: String): KeptWriteResult = writes.withLock {
         database.withTransaction {
             val record = keptDao.find(preview.bookUrl)
-            if (record == null || record.state != "paused" ||
-                preview.retentionStamp != RetentionStamp(cleared.get(), epochs[preview.bookUrl] ?: 0L, record.generation)
+            // A replacement owns no checkpoints until begin commits. Leave the prior job intact.
+            if (preview.replacesPaused) return@withTransaction KeptWriteResult.INVALIDATED
+            val current = stamp(preview.bookUrl, record)
+            // An explicit stop can follow a timeout for the same starter.
+            val stopAfterTimeout = reason == "paused" && current.reason == "timeout" &&
+                preview.retentionStamp?.copy(reason = "timeout") == current
+            if (record == null || record.state != "paused" || retryDeadline(record.reason) > now() ||
+                (preview.retentionStamp != current && !stopAfterTimeout)
             ) {
                 return@withTransaction KeptWriteResult.INVALIDATED
             }
             // Explicit intent also fences the cancelled starter and its late automatic pause.
             val generation = if (reason == "paused") record.generation + 1 else record.generation
-            keptDao.put(record.copy(generation = generation, reason = reason, updatedAt = now()))
+            keptDao.put(record.copy(generation = generation, reason = pauseReason(preview.cacheOnly, reason), updatedAt = now()))
             KeptWriteResult.SAVED
         }
     }
@@ -449,7 +461,8 @@ class SavedTranslations(
                     require(record.done == record.total)
                     keptDao.clearBlocks(bookUrl)
                 }
-                keptDao.put(record.copy(state = state, reason = reason, updatedAt = now()))
+                val next = if (reason == null) null else pauseReason(record.reason == CACHE_ONLY, reason)
+                keptDao.put(record.copy(state = state, reason = next, updatedAt = now()))
                 KeptWriteResult.SAVED
             }
         }
@@ -461,7 +474,7 @@ class SavedTranslations(
     suspend fun reconcileRunning(live: Set<String>) = writes.withLock {
         database.withTransaction {
             keptDao.all().filter { it.state == "running" && it.bookUrl !in live }.forEach {
-                keptDao.put(it.copy(state = "paused", reason = "interrupted", updatedAt = now()))
+                keptDao.put(it.copy(state = "paused", reason = pauseReason(it.reason == CACHE_ONLY, "interrupted"), updatedAt = now()))
             }
         }
     }
@@ -474,7 +487,8 @@ class SavedTranslations(
     suspend fun requireCheck() = writes.withLock {
         database.withTransaction {
             keptDao.all().filter { it.state == "paused" && resumable(it.reason, now = Long.MAX_VALUE) }.forEach {
-                keptDao.put(it.copy(reason = "settings_changed"))
+                val deadline = retryDeadline(it.reason)
+                keptDao.put(it.copy(reason = if (deadline > now()) "settings_changed:$deadline" else "settings_changed"))
             }
         }
     }
@@ -722,4 +736,11 @@ class SavedTranslations(
     }
 }
 
+private const val CACHE_ONLY = "cache_only"
+
+private fun pauseReason(localOnly: Boolean, reason: String): String =
+    if (localOnly && resumable(reason, Long.MAX_VALUE)) "cache_only_interrupted:" + retryDeadline(reason)
+    else reason
+
+internal class RetryPending : IllegalStateException("Retry deadline has not passed")
 internal class StaleEstimate : IllegalStateException("Translation estimate expired")

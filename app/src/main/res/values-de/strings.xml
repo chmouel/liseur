@@ -2117,7 +2117,7 @@
     <string name="whole_book_price_unknown">Preis unbekannt. Dein KI-Dienst kann die Übersetzung berechnen.</string>
     <string name="whole_book_cost">Grobe Kostenschätzung: %1$s–%2$s. Die tatsächlichen Kosten können abweichen.</string>
     <string name="whole_book_literary_help">Der literarische Modus erstellt einen Stilleitfaden und prüft jeden Abschnitt auf Konsistenz über Kapitel hinweg. Zusätzliche Anfragen können mehr kosten.</string>
-    <string name="whole_book_consent">Der Text des gesamten Buchs wird an %1$s gesendet. Beim nächsten Öffnen von Liseur kann die Übersetzung fortgesetzt werden. Wiederholte Anfragen können zusätzliche Kosten verursachen.</string>
+    <string name="whole_book_consent">Für die restliche Arbeit werden Buchtext und Kontext an %1$s gesendet. Beim nächsten Öffnen von Liseur kann die Übersetzung fortgesetzt werden. Wiederholte Anfragen können zusätzliche Kosten verursachen.</string>
     <string name="whole_book_confirm">Übersetzen und speichern</string>
     <string name="whole_book_running">Übersetzung im Hintergrund</string>
     <string name="translation_mlkit_credit">Übersetzt von Google</string>
@@ -2582,4 +2582,14 @@
     <string name="edition_retry_at">Erneut versuchen nach %1$s</string>
     <string name="edition_location">Abschnitt %1$d · Passage %2$s</string>
     <string name="edition_none">Öffne über das Cover „Buch verwalten“ oder füge beim Lesen eine Sprache hinzu.</string>
+    <string name="edition_stale">Diese Schätzung ist abgelaufen. Prüfe das Buch erneut.</string>
+    <string name="edition_no_send">Alle Übersetzungen sind gespeichert. Es wird kein Buchtext gesendet.</string>
+    <string name="edition_rebuild">EPUB neu erstellen</string>
+    <string name="edition_unique">Verschiedene zu übersetzende Passagen · %1$d</string>
+    <string name="edition_guide_needed">Leitfaden fehlt</string>
+    <string name="edition_guide_saved">Leitfaden gespeichert</string>
+    <string name="edition_work">%1$s · Entwürfe offen %2$d · Prüfungen offen %3$d</string>
+    <string name="edition_retry_local">Setze fort, um unfertige Passagen erneut zu versuchen.</string>
+    <string name="edition_retry_remote">Beim Fortsetzen werden unfertige Passagen erneut angefragt. Das kann Kosten verursachen.</string>
+    <string name="edition_replace_local">Pausierte Übersetzung ersetzen und gespeicherten Fortschritt löschen?</string>
 </resources>

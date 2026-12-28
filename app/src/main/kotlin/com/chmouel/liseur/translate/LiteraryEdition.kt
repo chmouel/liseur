@@ -28,6 +28,9 @@ internal class LiteraryModel(
 internal fun literaryBlock(identity: String, index: Int, sentence: PageSentence) =
     "$identity\u0000paragraph=$index\u0000${sentence.href}\u0000${sentence.text}"
 
+internal data class LiteraryWork(val guideMissing: Boolean, val drafts: Int, val reviews: Int)
+internal class IncompleteLiteraryHistory : Exception()
+
 /** Sequential batches share a guide and the preceding editor's continuity note, even across chapters. */
 internal class LiteraryEdition(
     private val translator: PinnedTranslator,
@@ -73,7 +76,9 @@ internal class LiteraryEdition(
     }
 
     suspend fun scan(sentences: PageSentences, progress: (String, Int) -> Unit = { _, _ -> }): WholeBookCoverage {
-        val guideMissing = store.lookup(guideKey).translation == null
+        val guideMissing = store.scanLookups(listOf(guideKey)).single().translation == null
+        var drafts = 0
+        var reviews = 0
         var input = if (guideMissing) 8500L else 0L
         var output = if (guideMissing) 2500L else 0L
         var calls = if (guideMissing) 1 else 0
@@ -85,21 +90,27 @@ internal class LiteraryEdition(
             chars += length
             val keys = listOf("draft", "review").map { stageKey(it, batch) }
             val (draft, review) = store.scanLookups(keys)
+            // Later batches depend on the guide and the preceding review.
+            if ((draft.translation != null && (guideMissing || reviews > 0)) ||
+                (review.translation != null && draft.translation == null)
+            ) throw IncompleteLiteraryHistory()
             // Budget for the style guide, continuity, reference pairs and numbered text on both passes.
             val common = length + (batch.book?.length ?: 0) + editor.direction(batch.texts).length +
                 (batch.items.first().context?.length ?: 0) + 6000L
             if (draft.translation == null) {
+                drafts++
                 input += common
                 output += length
                 calls++
             }
             if (review.translation == null) {
+                reviews++
                 input += common + length
                 output += length * 2 + 600
                 calls++
             } else cached += batch.items.size
         }
-        return WholeBookCoverage(total, cached, 0, chars, input, output, calls)
+        return WholeBookCoverage(total, cached, 0, chars, input, output, calls, LiteraryWork(guideMissing, drafts, reviews))
     }
 
     private fun stageKey(stage: String, batch: Batch) = "$identity\u0000$stage=${batch.id}"

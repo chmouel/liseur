@@ -2105,7 +2105,7 @@
     <string name="whole_book_price_unknown">Prix inconnu. Votre service d’IA peut facturer la traduction.</string>
     <string name="whole_book_cost">Coût approximatif : %1$s–%2$s. Le montant réel peut varier.</string>
     <string name="whole_book_literary_help">Le mode littéraire crée un guide de style et relit chaque passage pour assurer la cohérence entre les chapitres. Ces requêtes supplémentaires peuvent coûter plus cher.</string>
-    <string name="whole_book_consent">Le texte du livre entier est envoyé à %1$s. La traduction peut reprendre à la réouverture de Liseur. Les requêtes répétées peuvent entraîner des frais supplémentaires.</string>
+    <string name="whole_book_consent">Le texte et le contexte nécessaires à la suite de la traduction sont envoyés à %1$s. La traduction peut reprendre à la réouverture de Liseur. Les requêtes répétées peuvent entraîner des frais supplémentaires.</string>
     <string name="whole_book_confirm">Traduire et conserver</string>
     <string name="whole_book_running">Traduction en arrière-plan</string>
     <string name="translation_mlkit_credit">Traduit par Google</string>
@@ -2571,4 +2571,14 @@
     <string name="edition_retry_at">Réessayez après %1$s</string>
     <string name="edition_location">Section %1$d · Passage %2$s</string>
     <string name="edition_none">Pour préparer une traduction, ouvrez Gérer le livre depuis sa couverture ou ajoutez une langue pendant la lecture.</string>
+    <string name="edition_stale">Ce devis a expiré. Vérifiez à nouveau le livre.</string>
+    <string name="edition_no_send">Tout est enregistré. Aucun texte du livre ne sera envoyé.</string>
+    <string name="edition_rebuild">Reconstruire l’EPUB</string>
+    <string name="edition_unique">Passages distincts à traduire · %1$d</string>
+    <string name="edition_guide_needed">Guide à créer</string>
+    <string name="edition_guide_saved">Guide enregistré</string>
+    <string name="edition_work">%1$s · Brouillons restants %2$d · Relectures restantes %3$d</string>
+    <string name="edition_retry_local">Reprenez pour réessayer les passages inachevés.</string>
+    <string name="edition_retry_remote">La reprise relance les passages inachevés et peut entraîner des frais.</string>
+    <string name="edition_replace_local">Remplacer la traduction en pause et supprimer sa progression enregistrée ?</string>
 </resources>

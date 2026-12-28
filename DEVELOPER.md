@@ -1930,6 +1930,16 @@ changing reader behavior.
   approval. My translations reads edition metadata separately from job
   progress to avoid opening EPUBs on every update. Removing a local
   edition requires an idle book and leaves Sync and the source intact.
+- A fully cached estimate authorizes EPUB reconstruction only. The
+  running job stores `cache_only` in its reason. A missing checkpoint
+  stops the run before any translation request. Interrupted rebuilds
+  require a fresh estimate, even after process death. Literary coverage
+  requires the style guide and both stages of each completed batch.
+- Retry-After belongs to the paused job for one book. A settings change
+  preserves the deadline. Only a confirmed switch to another service
+  bypasses it. Two OpenAI-compatible connections count as the same
+  service because they may share a quota. Cancelling deletes the job
+  and its deadline. Other books have independent jobs.
 - Room v7 retains sentences from earlier whole-book runs outside the
   page LRU. Clearing a book removes those sentences. Settings can
   clear them across the library with explicit consent. Old sentence
