@@ -296,6 +296,7 @@ import com.chmouel.liseur.reader.chrome.resolveScreenBrightness
 import com.chmouel.liseur.reader.chrome.FootnoteCard
 import com.chmouel.liseur.reader.chrome.ReaderFoldPosture
 import com.chmouel.liseur.reader.chrome.ReaderAdaptivePane
+import com.chmouel.liseur.reader.chrome.ReaderSidePaneBounds
 import com.chmouel.liseur.reader.chrome.effectiveFor
 import com.chmouel.liseur.reader.chrome.resolveReaderSidePane
 import com.chmouel.liseur.reader.chrome.GestureClaim
@@ -424,6 +425,12 @@ private const val ANCHOR_ARRIVAL_MS = 2_000L
 // How long read aloud waits for a translated page to show the book's
 // words again; past it, it says it cannot start and does not read.
 private const val RESTORE_WAIT_MS = 2_000L
+
+// A pinned place is worth waiting for, but never long enough to keep
+// saves paused after a page that did not finish loading.
+private const val PINNED_BOOKMARK_WAIT_MS = 8_000L
+private const val POSITION_CAPTURE_WAIT_MS = 5_000L
+private const val RETURN_VIEWPORT_CHECK_MS = 1_000L
 
 // The look the last lines of a chapter get before the page moves on,
 // however fast or slow the reader has it set.
@@ -636,6 +643,7 @@ internal fun ReaderScreen(
     val chromeTransition = remember { MutableTransitionState(false) }
     val chromeDrawn = { chromeTransition.currentState || chromeTransition.targetState || !chromeTransition.isIdle }
     var contentsTab by rememberSaveable { mutableStateOf<ContentsTab?>(null) }
+    var contentsPaneBounds by remember { mutableStateOf<ReaderSidePaneBounds?>(null) }
     var searchFor by remember { mutableStateOf<String?>(null) }
     var goToOpening by remember { mutableStateOf<GoToOpening?>(null) }
     var clearingTranslations by remember { mutableStateOf(false) }
@@ -868,7 +876,7 @@ internal fun ReaderScreen(
     // reason the mode keeps a manual override (ADR 22).
     val eInk = LocalEInk.current
     val eInkNow by rememberUpdatedState(eInk)
-    val pinchToResizeNow by rememberUpdatedState(pinchToResize && !eInk)
+    val pinchToResizeNow by rememberUpdatedState(pinchToResize && !eInk && contentsTab == null)
     val fontSizeNow by rememberUpdatedState(prefs.fontSize)
     val setFontSizeNow by rememberUpdatedState(onPrefsAction.setFontSize)
     val touch = remember { TouchProbe() }
@@ -966,6 +974,10 @@ internal fun ReaderScreen(
     val effectScope = rememberCoroutineScope()
     var pendingPositionEvent by remember { mutableStateOf<NavigatorPositionEvent?>(null) }
     var pendingPositionEventAt by remember { mutableLongStateOf(0L) }
+    var capturedPosition by remember(navigator) { mutableStateOf<Locator?>(null) }
+    var observedPosition by remember(navigator) { mutableStateOf<Locator?>(null) }
+    var captureInFlight by remember(navigator) { mutableIntStateOf(0) }
+    var pendingReaderTurn by remember(navigator) { mutableStateOf<Pair<Int, RestorePoint?>?>(null) }
     // A scroll the poll has held but nobody has reported to the view
     // model yet. Only this, not any held place, makes the toolbar's
     // refresh the reader's movement: a held jump is not reading on.
@@ -978,6 +990,16 @@ internal fun ReaderScreen(
         // The returning phase and its settling window cover zero or more emissions.
         pendingPositionEvent = event.takeUnless { it == NavigatorPositionEvent.PEEK_RETURN }
         pendingPositionEventAt = SystemClock.elapsedRealtime()
+    }
+
+    suspend fun awaitPositionCapture(nav: EpubNavigatorFragment): Boolean {
+        val captured = withTimeoutOrNull(POSITION_CAPTURE_WAIT_MS) {
+            snapshotFlow {
+                capturedPosition.takeIf { it != null && it == observedPosition && captureInFlight == 0 }
+            }.first { it != null }
+        } ?: return false
+        return navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            nav.currentLocator.value == captured && observedPosition == captured
     }
 
     fun scrollOffset(nav: EpubNavigatorFragment, web: WebView?): Int? =
@@ -1336,11 +1358,15 @@ internal fun ReaderScreen(
     // issued move is in the air, and the page has stopped: the same web
     // view, scrolled the same, in the same place on screen, on two looks
     // in a row. A fling and a swipe animation both keep it waiting.
-    suspend fun awaitPageAtRest(nav: EpubNavigatorFragment) {
+    suspend fun awaitPageAtRest(
+        nav: EpubNavigatorFragment,
+        shouldContinue: () -> Boolean = { true },
+    ): Boolean {
         val origin = IntArray(2)
         var last: List<Int>? = null
-        while (true) {
+        while (shouldContinue()) {
             delay(PAGE_REST_POLL_MS)
+            if (!shouldContinue()) return false
             val now = SystemClock.elapsedRealtime()
             val web = nav.publicationViewOrNull?.let(::visibleWebView)
             val here = web?.let {
@@ -1348,9 +1374,10 @@ internal fun ReaderScreen(
                 listOf(System.identityHashCode(it), it.scrollX, it.scrollY, origin[0], origin[1])
             }
             val fingerStill = lastDragAt == Long.MIN_VALUE || now - lastDragAt >= DRAG_QUIET_MS
-            if (fingerStill && moves.mark(now) != IssuedMoves.NONE && here != null && here == last) return
+            if (fingerStill && moves.mark(now) != IssuedMoves.NONE && here != null && here == last) return true
             last = here
         }
+        return false
     }
 
     // Waits for the WebView to finish reflowing after a preference lands.
@@ -1529,8 +1556,10 @@ internal fun ReaderScreen(
     // reader who removed animations never asked to stop.
     val motionRemoved = rememberMotionRemoved()
     val motionRemovedNow by rememberUpdatedState(motionRemoved)
+    val contentsPaneOpenNow by rememberUpdatedState(contentsTab != null)
+    val sidePaneMetrics = resolveReaderSidePane(windowWidth().value, foldPosture, LocalDensity.current.density)
+    val contentsPaneBoundsNow by rememberUpdatedState(contentsPaneBounds)
     fun onUserTurn() {
-        peekReturn.clear()
         companion?.onUserTurn?.invoke()
     }
 
@@ -1555,7 +1584,7 @@ internal fun ReaderScreen(
             showingEnd = { showingEndNow },
             // A picture over the page takes the book out of reach of
             // every way of turning it, keys and volume included.
-            isSuspended = { viewedImageNow != null || openingImageNow },
+            isSuspended = { viewedImageNow != null || openingImageNow || contentsPaneOpenNow },
             onReachedEnd = {
                 endpaperRtl = navigatorNow?.overflow?.value?.readingProgression ==
                     ReadingProgression.RTL
@@ -1574,14 +1603,18 @@ internal fun ReaderScreen(
                 // following the voice and the move is saved once the
                 // voice is paused.
                 followedAt = Long.MIN_VALUE
+                pendingPositionEvent = positionEventAfterReaderMovement(pendingPositionEvent)
                 onUserTurn()
                 moves.issue(
                     from = from?.restorePoint(),
                     to = to?.destination(),
                     nowMs = SystemClock.elapsedRealtime(),
-                )
+                ).also { pendingReaderTurn = it to from?.restorePoint() }
             },
-            onMoveDropped = moves::cancel,
+            onMoveDropped = { token ->
+                if (pendingReaderTurn?.first == token) pendingReaderTurn = null
+                moves.cancel(token)
+            },
         )
     }
 
@@ -1599,7 +1632,7 @@ internal fun ReaderScreen(
     // every other way of turning it. Chrome up means the scrubber is on
     // the page, and a drag across it is a seek, not a turn.
     val pageGesturesFree = {
-        contentsTab == null && !focusReadingActiveNow && !chromeDrawn() && !effectiveScrollingNow && reflowableTextNow &&
+        !contentsPaneOpenNow && !focusReadingActiveNow && !chromeDrawn() && !effectiveScrollingNow && reflowableTextNow &&
             !isPinching() && !selectionActive && selection == null &&
             tappedSelection == null &&
             viewedImageNow == null && !openingImageNow
@@ -1772,11 +1805,35 @@ internal fun ReaderScreen(
         val nav = navigator ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // The navigator replays its current locator on subscription.
-            // Subscribe afresh on every resume so a layout/restoration
-            // emission is discarded too: merely bringing the reader back
-            // must not look like this device turned a page and turn a
-            // one-sided remote update into a conflict.
-            nav.currentLocator.drop(1).collect { native ->
+            // Record that baseline without treating it as movement; later
+            // arrivals are marked captured only after they have been saved.
+            var firstEmission = true
+            var nextCaptureSequence = 0
+            nav.currentLocator.collect { native ->
+                if (firstEmission) {
+                    firstEmission = false
+                    captureInFlight = 0
+                    observedPosition = native
+                    capturedPosition = native
+                    return@collect
+                }
+                observedPosition = native
+                val captureSequence = ++nextCaptureSequence
+                captureInFlight = captureSequence
+                val turn = pendingReaderTurn
+                if (turn?.second != null && native.restorePoint() != turn.second) {
+                    peekReturn.clear()
+                    if (pendingReaderTurn == turn) pendingReaderTurn = null
+                }
+                val returnOrigin = peekReturn.origin
+                if (returnOrigin != null && peekReturn.settling(SystemClock.elapsedRealtime(), native) &&
+                    native.restorePoint() != returnOrigin.restorePoint()
+                ) {
+                    val originStillVisible = withTimeoutOrNull(RETURN_VIEWPORT_CHECK_MS) {
+                        showsSyncedPlace(nav, returnOrigin, effectiveScrollingNow)
+                    } == true
+                    if (!originStillVisible) peekReturn.clear()
+                }
                 // Capturing the page can finish after the return has been verified.
                 val returning = companion?.peek?.value?.phase == SourcePeek.Phase.RETURNING ||
                     peekReturn.settling(SystemClock.elapsedRealtime(), native)
@@ -1846,7 +1903,6 @@ internal fun ReaderScreen(
                 val captured = try {
                     capture(nav, native)
                 } finally {
-                    // A cancelled capture names no landing: the next sample starts afresh.
                     automaticMove?.let {
                         scrollMovement.endAutomaticMove(it, landing.takeIf { currentCoroutineContext().isActive })
                     }
@@ -1885,6 +1941,8 @@ internal fun ReaderScreen(
                 }
                 scrollHeldUnreported = false
                 publishCaptured(nav, captured, event, expectedNative = native)
+                capturedPosition = native
+                captureInFlight = 0
             }
         }
     }
@@ -4014,7 +4072,7 @@ internal fun ReaderScreen(
                 // that move has not been reported yet.
                 val moved = scrollMovement.sample(
                     offset,
-                    automatic = gate.isGated || pageMovingForReader(),
+                    automatic = gate.isGated || (pageMovingForReader() && !fingerDown),
                 )
                 // Auto-scroll keeps the same place on its own clock, and
                 // it is the one moving the page: asking twice would be
@@ -4025,6 +4083,8 @@ internal fun ReaderScreen(
                 // whose place is listening's to save, nor while peeking
                 // at a source.
                 if (moved && !autoScrollRunning && !listeningPlayingNow && companion?.peek?.value == null) {
+                    peekReturn.clear()
+                    pendingPositionEvent = positionEventAfterReaderMovement(pendingPositionEvent)
                     // A finger on a scrolled page moves the reader
                     // without a `go` for anything to count, so the one
                     // place that notices says so. Held open for as long
@@ -4173,7 +4233,7 @@ internal fun ReaderScreen(
                         // the slop decides whether a finger on the edge
                         // is a brightness swipe, which moves no page.
                         if (touch.edgeCandidate || touch.edgeSwipe != null) return false
-                        if (!isPinching()) {
+                        if (!contentsPaneOpenNow && !isPinching()) {
                             lastDragAt = SystemClock.elapsedRealtime()
                             onUserTurn()
                             if (listeningPlayingNow) {
@@ -4220,9 +4280,16 @@ internal fun ReaderScreen(
             navigatorNow?.let { nav ->
                 effectScope.launch {
                     heldPlace.retire()
-                    returnFromSource(lookups, nav, ::go, ::settleLayout) { origin ->
-                        peekReturn.arrived(origin, SystemClock.elapsedRealtime())
-                    }
+                    returnFromSource(
+                        lookups,
+                        nav,
+                        ::go,
+                        ::settleLayout,
+                        scrolling = effectiveScrollingNow,
+                        canContinue = {
+                            navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        },
+                    ) { origin -> peekReturn.arrived(origin, SystemClock.elapsedRealtime()) }
                 }
             }
         }
@@ -4611,6 +4678,21 @@ internal fun ReaderScreen(
                         val was = touch.pointers
                         touch.pointers = down.size
 
+                        val contentsPaneBounds = contentsPaneBoundsNow
+                        fun behindContentsPane(x: Float): Boolean =
+                            contentsPaneBounds?.contains(x) != true
+                        val startsBehindContents = contentsPaneOpenNow && down.isNotEmpty() && (
+                            event.changes.any { it.pressed && !it.previousPressed &&
+                                behindContentsPane(it.position.x)
+                            } || was > 0 &&
+                                behindContentsPane(touch.downAt.x)
+                        )
+                        if (touch.contentsBlocked || startsBehindContents) {
+                            touch.contentsBlocked = down.isNotEmpty()
+                            event.changes.forEach { it.consume() }
+                            continue
+                        }
+
                         // A swipe up or down the brightness edge, claimed
                         // below on the same event the page turn decides on,
                         // ahead of it. It keeps the touch until every
@@ -4714,7 +4796,7 @@ internal fun ReaderScreen(
                                 pinchHeld = false
                                 pageTurnDrag.reset()
                                 velocity.resetTracking()
-                                probeUnderFinger(down[0].position)
+                                if (!contentsPaneOpenNow) probeUnderFinger(down[0].position)
                             }
 
                             (down[0].position - touch.downAt).getDistance() > slop ->
@@ -4784,7 +4866,7 @@ internal fun ReaderScreen(
                         // that came too late to take a running resize is
                         // written down all the same, and without this the
                         // next movement would act on it anyway.
-                        if (down.size >= 2 && touch.hit != null && imageMayWin()) {
+                        if (!contentsPaneOpenNow && down.size >= 2 && touch.hit != null && imageMayWin()) {
                             touch.hit?.let(::showImage)
                             event.changes.forEach { it.consume() }
                             continue
@@ -5361,7 +5443,7 @@ internal fun ReaderScreen(
         val openingBookmark = remember { Mutex() }
         val footerReturns = companionPeek?.bookmark != null ||
             (companionPeek != null && footerTap == FooterTap.PINNED_BOOKMARK)
-        val openBookmarks = {
+        val openBookmarks: () -> Unit = {
             effectScope.launch {
                 holdReaderScrolledPlace()
                 contentsTab = ContentsTab.BOOKMARKS
@@ -5389,7 +5471,82 @@ internal fun ReaderScreen(
                 footerTap == FooterTap.PINNED_BOOKMARK -> pinnedBookmarkTap(
                     effectScope, openingBookmark, { navigatorNow },
                     { footerPages(reflowableText, sectionScreens, progressFlow.value, bookScreens)?.page },
-                    companion, onAnnotationAction, onProgressAction, ::go, openBookmarks, returnToAsking,
+                    companion,
+                    onAnnotationAction,
+                    scrolling = { effectiveScrollingNow },
+                    captureOrigin = { nav ->
+                        withTimeoutOrNull(PINNED_BOOKMARK_WAIT_MS) {
+                            if (navigatorNow !== nav || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                                return@withTimeoutOrNull null
+                            }
+                            if (!awaitPageAtRest(nav) {
+                                    navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                                }
+                            ) return@withTimeoutOrNull null
+                            if (!awaitPositionCapture(nav) || navigatorNow !== nav ||
+                                !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                            ) return@withTimeoutOrNull null
+                            val origin = if (effectiveScrollingNow) {
+                                holdReaderScrolledPlace()
+                                scrolledPlace(nav) ?: capture(nav, nav.currentLocator.value)
+                            } else {
+                                capture(nav, nav.currentLocator.value)
+                            }
+                            origin.takeIf {
+                                navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                            }
+                        }
+                    },
+                    navigate = { nav, target, event, visit ->
+                        val visitActive = {
+                            companion?.peek?.value?.let {
+                                it.bookmark === visit && it.phase == SourcePeek.Phase.PEEKING
+                            } == true
+                        }
+                        when {
+                            !visitActive() -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
+                            navigatorNow !== nav || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ->
+                                PinnedBookmarkVisitResult.REFUSED
+                            else -> {
+                                val before = nav.currentLocator.value.restorePoint()
+                                val beforeWeb = nav.publicationViewOrNull?.let(::visibleWebView)
+                                val beforeUrl = beforeWeb?.url
+                                val beforeOffset = scrollOffset(nav, beforeWeb)
+                                if (!go(nav, target, event)) {
+                                    if (visitActive()) PinnedBookmarkVisitResult.REFUSED
+                                    else PinnedBookmarkVisitResult.RETURN_AVAILABLE
+                                } else {
+                                    val markerAt = pendingPositionEventAt
+                                    val arrived = withTimeoutOrNull(PINNED_BOOKMARK_WAIT_MS) {
+                                        if (!awaitPageAtRest(nav) {
+                                                navigatorNow === nav &&
+                                                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && visitActive()
+                                            }
+                                        ) return@withTimeoutOrNull false
+                                        awaitPositionCapture(nav) && navigatorNow === nav &&
+                                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                            visitActive() && showsSyncedPlace(nav, target, effectiveScrollingNow)
+                                    } == true
+                                    val stillVisiting = visitActive()
+                                    if (!arrived && navigatorNow === nav && pendingPositionEvent == event &&
+                                        pendingPositionEventAt == markerAt
+                                    ) pendingPositionEvent = null
+                                    val afterWeb = nav.publicationViewOrNull?.let(::visibleWebView)
+                                    val moved = nav.currentLocator.value.restorePoint() != before ||
+                                        afterWeb !== beforeWeb || afterWeb?.url != beforeUrl ||
+                                        scrollOffset(nav, afterWeb) != beforeOffset
+                                    when {
+                                        !stillVisiting -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
+                                        arrived -> PinnedBookmarkVisitResult.ARRIVED
+                                        !moved -> PinnedBookmarkVisitResult.REFUSED
+                                        else -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    openBookmarks = openBookmarks,
+                    onReturn = returnToAsking,
                 )
                 shortcut -> openBookmarks
                 else -> null
@@ -6840,8 +6997,6 @@ internal fun ReaderScreen(
             onLeftEndpaper()
         }
 
-        val sidePane = resolveReaderSidePane(windowWidth().value, foldPosture, LocalDensity.current.density)
-
         searchFor?.let { initial ->
             val closeSearch = {
                 searchFor = null
@@ -6864,7 +7019,7 @@ internal fun ReaderScreen(
                         navigateLater(hit, NavigatorPositionEvent.LOCAL_JUMP)
                     },
                     onClose = closeSearch,
-                    sidePane = sidePane.enabled,
+                    sidePane = sidePaneMetrics.enabled,
                     onCodex = if ((codexEnabled || storyAvailable) && companion != null) {
                         { query ->
                             searchFor = null
@@ -6892,7 +7047,7 @@ internal fun ReaderScreen(
                 )
             }
             ReaderAdaptivePane(
-                sidePane = sidePane,
+                sidePane = sidePaneMetrics,
                 theme = readingTheme,
                 onDismiss = closeSearch,
                 content = searchContent,
@@ -6956,7 +7111,7 @@ internal fun ReaderScreen(
                     onExport = { context.shareText(onAnnotationAction.notebookMarkdown(), publication.metadata.title) },
                     onClose = { contentsTab = null },
                     onSyncBook = if (syncable) onBookSyncAction.start else null,
-                    sidePane = sidePane.enabled,
+                    sidePane = sidePaneMetrics.enabled,
                     onOpenPlace = { place, refreshOrigin ->
                         contentsTab = null
                         chromeVisible = false
@@ -6994,9 +7149,10 @@ internal fun ReaderScreen(
                 )
             }
             ReaderAdaptivePane(
-                sidePane = sidePane,
+                sidePane = sidePaneMetrics,
                 theme = readingTheme,
                 onDismiss = { contentsTab = null },
+                onPaneBoundsChanged = { contentsPaneBounds = it },
                 content = tocContent,
             )
         }
@@ -7914,7 +8070,7 @@ internal fun settleCapture(
     }
 
 // Verify the passage on the visible page in the resource it names.
-private suspend fun showsExactPlace(nav: EpubNavigatorFragment, locator: Locator): Boolean {
+internal suspend fun showsExactPlace(nav: EpubNavigatorFragment, locator: Locator): Boolean {
     val root = nav.publicationViewOrNull ?: return false
     val web = visibleWebView(root) ?: return false
     val origin = IntArray(2)
@@ -7929,7 +8085,7 @@ private suspend fun showsExactPlace(nav: EpubNavigatorFragment, locator: Locator
     return isCurrent() && ExactLocatorAnchor.verify(web, locator) && isCurrent()
 }
 
-private suspend fun showsSyncedPlace(nav: EpubNavigatorFragment, target: Locator, scrolling: Boolean): Boolean {
+internal suspend fun showsSyncedPlace(nav: EpubNavigatorFragment, target: Locator, scrolling: Boolean): Boolean {
     if (ExactLocatorAnchor.isExact(target)) return showsExactPlace(nav, target)
     val wanted = target.locations.progression ?: return false
     val root = nav.publicationViewOrNull ?: return false
@@ -8067,6 +8223,7 @@ private class PendingLookup(
 private class TouchProbe {
     var serial = 0
     var pointers = 0
+    var contentsBlocked = false
     var downAt = Offset.Zero
     var startedAt = 0L
     var moved = false

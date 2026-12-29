@@ -37,6 +37,16 @@ class NavigatorPositionEventTest {
     }
 
     @Test
+    fun `confirmed reader movement replaces a pending local jump`() {
+        assertEquals(null, positionEventAfterReaderMovement(NavigatorPositionEvent.LOCAL_JUMP))
+        assertEquals(
+            NavigatorPositionEvent.AUDIO_BOOKMARK,
+            positionEventAfterReaderMovement(NavigatorPositionEvent.AUDIO_BOOKMARK),
+        )
+        assertEquals(null, positionEventAfterReaderMovement(null))
+    }
+
+    @Test
     fun `returning from a peek and remote and layout events only update the display`() {
         listOf(
             NavigatorPositionEvent.PEEK_RETURN,

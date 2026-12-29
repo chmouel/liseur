@@ -7,9 +7,12 @@ import com.chmouel.liseur.reader.annotations.locator
 import com.chmouel.liseur.reader.progress.ResourceAnchor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.shared.publication.Locator
+
+private const val PINNED_VISIT_WAIT_MS = 8_000L
 
 internal fun pinnedTarget(
     bookmark: BookAnnotation?,
@@ -24,6 +27,14 @@ internal fun pinnedTarget(
     return target?.withoutListeningMetadata()
 }
 
+internal enum class PinnedBookmarkVisitResult { REFUSED, ARRIVED, RETURN_AVAILABLE }
+internal typealias PinnedBookmarkNavigate = suspend (
+    EpubNavigatorFragment,
+    Locator,
+    NavigatorPositionEvent,
+    SourcePeek.BookmarkVisit,
+) -> PinnedBookmarkVisitResult
+
 internal fun pinnedBookmarkTap(
     scope: CoroutineScope,
     opening: Mutex,
@@ -31,8 +42,9 @@ internal fun pinnedBookmarkTap(
     page: () -> Int?,
     companion: ReaderCompanion?,
     annotations: ReaderAnnotationActions,
-    progress: ReaderProgressActions,
-    go: ReaderGo,
+    scrolling: () -> Boolean,
+    captureOrigin: suspend (EpubNavigatorFragment) -> Locator?,
+    navigate: PinnedBookmarkNavigate,
     openBookmarks: () -> Unit,
     onReturn: () -> Unit,
 ): () -> Unit = {
@@ -43,15 +55,43 @@ internal fun pinnedBookmarkTap(
     } else if (opening.tryLock()) {
         scope.launch {
             try {
-                val visit = SourcePeek.BookmarkVisit(page())
-                val opened = visitPinnedBookmark(
-                    target = annotations.pinnedTarget(),
-                    capture = progress.prepareCatchUp,
-                    start = { companion.peek.value == null && companion.startPeek(visit) != null },
-                    navigate = { target -> navigator()?.let { go(it, target, NavigatorPositionEvent.LOCAL_JUMP) } == true },
-                    end = { if (companion.peek.value?.bookmark === visit) companion.endPeek() },
-                )
-                if (!opened && companion.peek.value == null) openBookmarks()
+                val nav = navigator() ?: return@launch
+                val target = annotations.pinnedTarget()
+                if (target == null) {
+                    openBookmarks()
+                    return@launch
+                }
+                val result = withTimeoutOrNull(PINNED_VISIT_WAIT_MS) {
+                    // Check whether the pin is already shown before taking
+                    // the return origin. The origin is captured last, so a
+                    // turn during this WebView check cannot leave it stale.
+                    if (showsSyncedPlace(nav, target, scrolling())) {
+                        PinnedBookmarkVisitResult.ARRIVED
+                    } else {
+                        val origin = captureOrigin(nav)
+                        if (origin == null) {
+                            PinnedBookmarkVisitResult.REFUSED
+                        } else {
+                            val visit = SourcePeek.BookmarkVisit(page())
+                            visitPinnedBookmark(
+                                target = target,
+                                origin = origin,
+                                start = { place -> companion.peek.value == null && companion.startPeek(visit, place) != null },
+                                navigate = { place ->
+                                    navigator()?.takeIf { it === nav }?.let {
+                                        navigate(it, place, NavigatorPositionEvent.LOCAL_JUMP, visit)
+                                    } ?: PinnedBookmarkVisitResult.REFUSED
+                                },
+                                end = {
+                                    companion.peek.value?.takeIf {
+                                        it.bookmark === visit && it.phase == SourcePeek.Phase.PEEKING
+                                    }?.let { companion.endPeek() }
+                                },
+                            )
+                        }
+                    }
+                } ?: PinnedBookmarkVisitResult.REFUSED
+                if (result == PinnedBookmarkVisitResult.REFUSED && companion.peek.value == null) openBookmarks()
             } finally {
                 opening.unlock()
             }
@@ -59,20 +99,21 @@ internal fun pinnedBookmarkTap(
     }
 }
 
-/** Capture the scrolled origin before suspending saves, and resume them if the jump fails. */
+/** Use the settled origin before suspending saves, and resume them if the jump fails. */
 internal suspend fun visitPinnedBookmark(
     target: Locator?,
-    capture: suspend () -> Boolean,
-    start: () -> Boolean,
-    navigate: suspend (Locator) -> Boolean,
+    origin: Locator?,
+    start: (Locator) -> Boolean,
+    navigate: suspend (Locator) -> PinnedBookmarkVisitResult,
     end: () -> Unit,
-): Boolean {
-    if (target == null || !capture() || !start()) return false
-    var opened = false
-    try {
-        opened = navigate(target)
-        return opened
-    } finally {
-        if (!opened) end()
+): PinnedBookmarkVisitResult {
+    if (target == null || origin == null || !start(origin)) return PinnedBookmarkVisitResult.REFUSED
+    return when (navigate(target)) {
+        PinnedBookmarkVisitResult.REFUSED -> {
+            end()
+            PinnedBookmarkVisitResult.REFUSED
+        }
+        PinnedBookmarkVisitResult.ARRIVED -> PinnedBookmarkVisitResult.ARRIVED
+        PinnedBookmarkVisitResult.RETURN_AVAILABLE -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
     }
 }

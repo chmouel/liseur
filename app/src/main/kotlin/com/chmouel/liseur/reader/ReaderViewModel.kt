@@ -2837,17 +2837,18 @@ class ReaderViewModel(
      * Starts showing a character source or a pinned bookmark.
      *
      * The place the reader asked from is the one last shown, which the
-     * screen settles first when scrolling. A source followed from another
-     * source keeps the first origin. Returns the origin and whether this
-     * call began the peek, so a navigation that fails can undo just that;
-     * null when no place is known yet.
+     * screen settles before a pinned bookmark visit. An explicit captured
+     * origin takes precedence over the last published place. A source
+     * followed from another source keeps the first origin. Returns the
+     * origin and whether this call began the peek, so a failed navigation
+     * can undo just that; null when no place is known yet.
      */
-    fun startPeek(bookmark: SourcePeek.BookmarkVisit?): Pair<Locator, Boolean>? {
+    fun startPeek(bookmark: SourcePeek.BookmarkVisit?, originOverride: Locator? = null): Pair<Locator, Boolean>? {
         _peek.value?.let { current ->
             _peek.value = current.followingSource()
             return current.origin to false
         }
-        val origin = lastLocator ?: return null
+        val origin = originOverride ?: lastLocator ?: return null
         dismissJumpBack()
         speed.forgetLastPosition()
         sessions.suspendForPeek()

@@ -68,9 +68,27 @@ class SourcePeekTest {
             retry = { true },
             success = { returned = true },
             failed = { error("passage arrived") },
+            waitMs = 1L,
         )
         assertTrue(returned)
         assertEquals(2, jumps)
+    }
+
+    @Test
+    fun `return waits for the destination page instead of giving up after a few frames`() = runTest {
+        var checks = 0
+        var returned = false
+        verifyReturn(
+            current = { true },
+            navigate = { true },
+            arrived = { ++checks >= 8 },
+            retry = { false },
+            success = { returned = true },
+            failed = { error("destination arrived within the wait") },
+            waitMs = 1_000L,
+        )
+        assertTrue(returned)
+        assertEquals(8, checks)
     }
 
     @Test
@@ -101,13 +119,16 @@ class SourcePeekTest {
     @Test
     fun `missing bookmark or stale scroll capture never suspends reading`() = runTest {
         for (target in listOf(null, origin)) {
-            assertFalse(visitPinnedBookmark(
-                target,
-                capture = { false },
-                start = { error("must not start") },
-                navigate = { error("must not navigate") },
-                end = { error("must not end a different visit") },
-            ))
+            assertEquals(
+                PinnedBookmarkVisitResult.REFUSED,
+                visitPinnedBookmark(
+                    target = target,
+                    origin = null,
+                    start = { error("must not start") },
+                    navigate = { error("must not navigate") },
+                    end = { error("must not end a different visit") },
+                ),
+            )
         }
     }
 
@@ -118,24 +139,27 @@ class SourcePeekTest {
         var reading = origin
         for (attempt in 1..3) {
             val opened = visitPinnedBookmark(
-                target,
-                capture = {
+                target = target,
+                origin = run {
                     reading = origin.copy(locations = Locator.Locations(progression = 0.1 * attempt))
-                    true
+                    reading
                 },
-                start = {
+                start = { place ->
                     check(peek == null)
-                    peek = SourcePeek(reading, bookmark = SourcePeek.BookmarkVisit(attempt))
+                    peek = SourcePeek(place, bookmark = SourcePeek.BookmarkVisit(attempt))
                     true
                 },
-                navigate = { it == target && attempt > 1 },
+                navigate = {
+                    if (it == target && attempt > 1) PinnedBookmarkVisitResult.ARRIVED
+                    else PinnedBookmarkVisitResult.REFUSED
+                },
                 end = { peek = null },
             )
             if (attempt == 1) {
-                assertFalse(opened)
+                assertEquals(PinnedBookmarkVisitResult.REFUSED, opened)
                 assertEquals(null, peek)
             } else {
-                assertTrue(opened)
+                assertEquals(PinnedBookmarkVisitResult.ARRIVED, opened)
                 val returning = checkNotNull(peek).returningNow()
                 assertEquals(reading, returning.origin)
                 assertEquals(attempt, returning.bookmark?.page)
@@ -143,6 +167,25 @@ class SourcePeekTest {
                 peek = null
             }
         }
+    }
+
+    @Test
+    fun `an unconfirmed visit keeps its origin available for Return`() = runTest {
+        var peek: SourcePeek? = null
+        var ended = false
+        val result = visitPinnedBookmark(
+            target = origin.copy(href = Url("map.xhtml")!!),
+            origin = origin,
+            start = { place ->
+                peek = SourcePeek(place, bookmark = SourcePeek.BookmarkVisit(3))
+                true
+            },
+            navigate = { PinnedBookmarkVisitResult.RETURN_AVAILABLE },
+            end = { ended = true; peek = null },
+        )
+        assertEquals(PinnedBookmarkVisitResult.RETURN_AVAILABLE, result)
+        assertFalse(ended)
+        assertEquals(origin, peek?.origin)
     }
 
     @Test

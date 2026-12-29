@@ -34,6 +34,10 @@ enum class NavigatorPositionEvent(
     internal val retargetsNarration get() = this == READER_MOVEMENT || this == LOCAL_JUMP
 }
 
+/** Confirmed reader movement replaces a pending jump that emitted no position. */
+internal fun positionEventAfterReaderMovement(event: NavigatorPositionEvent?): NavigatorPositionEvent? =
+    event.takeUnless { it == NavigatorPositionEvent.LOCAL_JUMP }
+
 /**
  * What an emission means, and whether it spends the marker that labels it.
  *
