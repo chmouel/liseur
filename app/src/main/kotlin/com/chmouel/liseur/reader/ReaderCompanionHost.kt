@@ -85,7 +85,7 @@ internal fun CompanionPanelHost(
             // In scrolled reading the place on screen may be newer
             // than the one saved; it is the place to come back to.
             if (!progress.prepareCatchUp()) return@launch
-            val (_, fresh) = companion.startPeek() ?: return@launch
+            val (_, fresh) = companion.startPeek(null) ?: return@launch
             companion.codex.hide()
             if (!go(nav, place, NavigatorPositionEvent.LOCAL_JUMP)) {
                 companion.codex.reveal()
@@ -162,26 +162,58 @@ internal suspend fun returnFromSource(
     navigator: EpubNavigatorFragment,
     go: ReaderGo,
     settle: suspend () -> Unit,
+    onVerified: (Locator) -> Unit,
 ) {
+    val peek = companion.peek.value ?: return
+    if (peek.phase == SourcePeek.Phase.RETURNING) return
     val (origin, generation) = companion.returnFromPeek() ?: return
-    if (!go(navigator, origin, NavigatorPositionEvent.LOCAL_JUMP)) {
-        companion.returnFailed(generation)
-        return
-    }
-    repeat(RETURN_CHECKS) {
-        settle()
-        val arrived = if (ExactLocatorAnchor.isExact(origin)) {
-            ExactLocatorAnchor.verify(navigator, origin)
-        } else {
-            companion.showsPlace(origin, navigator.currentLocator.value)
-        }
-        if (arrived) {
-            companion.codex.reveal()
+    val returning = companion.peek.value ?: return
+    verifyReturn(
+        current = { companion.peek.value === returning },
+        navigate = { go(navigator, origin, NavigatorPositionEvent.PEEK_RETURN) },
+        arrived = {
+            settle()
+            if (ExactLocatorAnchor.isExact(origin)) {
+                ExactLocatorAnchor.verify(navigator, origin)
+            } else {
+                companion.showsPlace(origin, navigator.currentLocator.value)
+            }
+        },
+        retry = { peek.bookmark != null && navigator.currentLocator.value.href == origin.href },
+        success = {
+            if (peek.bookmark == null) companion.codex.reveal()
+            onVerified(origin)
             companion.returnArrived(generation)
-            return
+        },
+        failed = { companion.returnFailed(generation) },
+    )
+}
+
+internal suspend fun verifyReturn(
+    current: () -> Boolean,
+    navigate: suspend () -> Boolean,
+    arrived: suspend () -> Boolean,
+    retry: () -> Boolean,
+    success: () -> Unit,
+    failed: () -> Unit,
+) {
+    var verified = false
+    try {
+        // Readium can open the chapter before its WebView can resolve the passage.
+        repeat(2) { attempt ->
+            if (!current() || (attempt > 0 && !retry()) || !navigate()) return
+            repeat(RETURN_CHECKS) {
+                if (!current()) return
+                if (arrived() && current()) {
+                    success()
+                    verified = true
+                    return
+                }
+            }
         }
+    } finally {
+        if (!verified && current()) failed()
     }
-    companion.returnFailed(generation)
 }
 
 private const val RETURN_CHECKS = 6

@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.vocabulary.VocabularyBook
 import com.chmouel.liseur.vocabulary.VocabularyRepository
 import com.chmouel.liseur.vocabulary.VocabularyScreen
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import org.readium.r2.shared.publication.Locator
@@ -47,6 +48,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -129,6 +132,8 @@ internal enum class ContentsTab(val labelRes: Int) {
 @Composable
 internal fun ContentsScreen(
     initialTab: ContentsTab,
+    pinnedBookmarkId: String?,
+    onTogglePin: (String) -> Unit,
     publication: Publication,
     theme: ReaderTheme,
     currentHref: String?,
@@ -320,6 +325,8 @@ internal fun ContentsScreen(
                         },
                         theme = theme,
                         emptyRes = R.string.reader_no_bookmarks,
+                        pinnedBookmarkId = pinnedBookmarkId,
+                        onTogglePin = onTogglePin,
                         expandedIds = expandedIds,
                         onSelected = onAnnotationSelected,
                         onToggleExpanded = toggleExpanded,
@@ -434,6 +441,8 @@ private fun AnnotationList(
     onToggleExpanded: (BookAnnotation) -> Unit,
     onDeleted: (BookAnnotation) -> Unit,
     bottomInset: Dp,
+    pinnedBookmarkId: String? = null,
+    onTogglePin: ((String) -> Unit)? = null,
     header: (@Composable () -> Unit)? = null,
 ) {
     if (annotations.isEmpty() && header == null) {
@@ -455,6 +464,8 @@ private fun AnnotationList(
                 annotation = annotation,
                 theme = theme,
                 expanded = annotation.id in expandedIds,
+                pinned = annotation.id == pinnedBookmarkId,
+                onTogglePin = onTogglePin,
                 onClick = { onSelected(annotation) },
                 onToggleExpanded = { onToggleExpanded(annotation) },
                 onDelete = { onDeleted(annotation) },
@@ -493,6 +504,8 @@ internal fun showsExpandToggle(
 @Composable
 private fun AnnotationRow(
     annotation: BookAnnotation,
+    pinned: Boolean,
+    onTogglePin: ((String) -> Unit)?,
     theme: ReaderTheme,
     expanded: Boolean,
     onClick: () -> Unit,
@@ -616,6 +629,15 @@ private fun AnnotationRow(
                 }
             }
         }
+        if (onTogglePin != null) {
+            IconButton(onClick = { onTogglePin(annotation.id) }) {
+                Icon(
+                    if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                    contentDescription = stringResource(if (pinned) R.string.bookmark_unpin else R.string.bookmark_pin),
+                    tint = if (pinned) theme.chromeForeground else theme.faded(0.6f),
+                )
+            }
+        }
         IconButton(onClick = onDelete) {
             Icon(
                 Icons.Outlined.Delete,
@@ -709,6 +731,8 @@ private val ExpandedIdsSaver = listSaver<SnapshotStateList<String>, String>(
 @Composable
 internal fun ReaderContents(
     initialTab: ContentsTab,
+    pinnedBookmarkId: Flow<String?>,
+    onTogglePin: (String) -> Unit,
     publication: Publication,
     theme: ReaderTheme,
     currentLocator: StateFlow<Locator>?,
@@ -749,8 +773,11 @@ internal fun ReaderContents(
             val here = currentLocator?.collectAsStateWithLifecycle()
             val stats by remember(vocabulary, book.bookUrl) { vocabulary.dao.statistics(book.bookUrl) }
                 .collectAsStateWithLifecycle(initialValue = null)
+            val pinnedId by pinnedBookmarkId.collectAsStateWithLifecycle(initialValue = null)
             ContentsScreen(
                 initialTab = initialTab,
+                pinnedBookmarkId = pinnedId,
+                onTogglePin = onTogglePin,
                 publication = publication,
                 theme = theme,
                 currentHref = here?.value?.href?.toString(),

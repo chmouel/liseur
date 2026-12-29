@@ -1013,6 +1013,9 @@
     <string name="footer_tap_disabled">Disattivato</string>
     <string name="footer_tap_cycle">Scorri le statistiche</string>
     <string name="footer_tap_bookmarks">Apri segnalibri</string>
+    <string name="footer_tap_pinned">Apri segnalibro fissato</string>
+    <string name="bookmark_pin">Fissa segnalibro</string>
+    <string name="bookmark_unpin">Rimuovi segnalibro dai fissati</string>
     <string name="settings_eink">Schermo e-ink</string>
     <string name="settings_eink_detail">Disattiva le animazioni che si vedono male su e-ink. Rilevato automaticamente.</string>
     <string name="settings_color_eink">E-ink a colori</string>

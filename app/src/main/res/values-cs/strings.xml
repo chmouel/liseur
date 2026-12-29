@@ -1089,6 +1089,9 @@
     <string name="footer_tap_disabled">Vypnuto</string>
     <string name="footer_tap_cycle">Střídat statistiky</string>
     <string name="footer_tap_bookmarks">Otevřít záložky</string>
+    <string name="footer_tap_pinned">Otevřít připnutou záložku</string>
+    <string name="bookmark_pin">Připnout záložku</string>
+    <string name="bookmark_unpin">Odepnout záložku</string>
     <string name="settings_eink">E-ink displej</string>
     <string name="settings_eink_detail">Vypne animace, které se na elektronickém inkoustu zobrazují špatně. Rozpozná se automaticky.</string>
     <string name="settings_color_eink">Barevný E-ink</string>

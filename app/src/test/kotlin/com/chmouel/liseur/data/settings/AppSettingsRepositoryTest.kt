@@ -366,6 +366,29 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
+    fun `one local pin per book survives unrelated deletions and never enters a backup`() = runTest {
+        val app = AppSettingsRepository(store())
+        app.toggleBookmarkPin("first", "map")
+        app.toggleBookmarkPin("second", "index")
+        app.toggleBookmarkPin("first", "glossary")
+        app.clearBookmarkPin("first", "map")
+        assertEquals("glossary", app.pinnedBookmark("first").first())
+        assertEquals("index", app.pinnedBookmark("second").first())
+        assertEquals(0, app.backupValues().length())
+
+        app.clearBookmarkPin("first", "glossary")
+        assertNull(app.pinnedBookmark("first").first())
+        app.toggleBookmarkPin("second", "index")
+        assertNull(app.pinnedBookmark("second").first())
+
+        app.toggleBookmarkPin("first", "new")
+        app.toggleBookmarkPin("second", "kept")
+        app.clearBookmarkPins(listOf("first", "third"))
+        assertNull(app.pinnedBookmark("first").first())
+        assertEquals("kept", app.pinnedBookmark("second").first())
+    }
+
+    @Test
     fun `read aloud asks for one sentence at a time until changed`() = runTest {
         val repo = AppSettingsRepository(store())
         assertEquals(1, repo.settings.first().readAloudSentencesPerRequest)

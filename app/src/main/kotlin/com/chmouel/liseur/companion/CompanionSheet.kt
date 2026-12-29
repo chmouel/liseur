@@ -215,6 +215,7 @@ internal fun CharacterProfile(
 /** Shown over the book while a source is on screen, with the two ways back. */
 @Composable
 internal fun CompanionPeekBar(
+    returnLabel: String,
     theme: ReaderTheme,
     returning: Boolean,
     onReturn: () -> Unit,
@@ -231,7 +232,7 @@ internal fun CompanionPeekBar(
             TextButton(onClick = onReturn, enabled = !returning, modifier = Modifier.weight(1f, fill = false)) {
                 Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = null, tint = theme.background)
                 Text(
-                    stringResource(R.string.companion_peek_return),
+                    returnLabel,
                     color = theme.background,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

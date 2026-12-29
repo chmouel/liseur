@@ -1,9 +1,10 @@
 package com.chmouel.liseur.reader
 
 import org.readium.r2.shared.publication.Locator
+import org.readium.r2.shared.util.Url
 
 /**
- * The reader following a character profile's source to an earlier page.
+ * A temporary visit to a character source or a pinned bookmark.
  *
  * Looking at a source is not reading there. While a peek lasts, the page
  * shown is not saved, synced, timed or taken as the furthest place: the
@@ -22,7 +23,12 @@ data class SourcePeek(
     val phase: Phase = Phase.PEEKING,
     val returning: Int = 0,
     val userTurned: Boolean = false,
+    val bookmark: BookmarkVisit? = null,
 ) {
+    data class BookmarkVisit(val page: Int?)
+
+    fun followingSource(): SourcePeek = copy(phase = Phase.PEEKING, userTurned = false, bookmark = null)
+
     enum class Phase { PEEKING, RETURNING }
 
     /**
@@ -46,4 +52,24 @@ data class SourcePeek(
 
     /** Whether a Return answered as arrived ends this peek. */
     fun returnedBy(generation: Int): Boolean = phase == Phase.RETURNING && returning == generation
+}
+
+/** A chapter can report its page start after the returned word is already visible. */
+internal class PeekReturnWindow {
+    private var resource: Url? = null
+    private var until = 0L
+
+    fun arrived(origin: Locator, now: Long) {
+        resource = origin.href
+        until = now + 1_500L
+    }
+
+    fun clear() {
+        resource = null
+    }
+
+    fun settling(now: Long, here: Locator? = null): Boolean {
+        if (now >= until || (here != null && here.href != resource)) clear()
+        return resource != null
+    }
 }

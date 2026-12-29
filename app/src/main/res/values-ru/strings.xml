@@ -1065,6 +1065,9 @@
     <string name="footer_tap_disabled">Отключено</string>
     <string name="footer_tap_cycle">Переключать статистику</string>
     <string name="footer_tap_bookmarks">Открыть закладки</string>
+    <string name="footer_tap_pinned">Открыть закреплённую закладку</string>
+    <string name="bookmark_pin">Закрепить закладку</string>
+    <string name="bookmark_unpin">Открепить закладку</string>
     <string name="settings_eink">Экран электронных чернил</string>
     <string name="settings_eink_detail">Отключает анимации, которые плохо выглядят на электронных чернилах. Определяется автоматически.</string>
     <string name="settings_color_eink">Цветные электронные чернила</string>

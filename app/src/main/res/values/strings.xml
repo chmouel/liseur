@@ -1051,6 +1051,9 @@
     <string name="footer_tap_disabled">Disabled</string>
     <string name="footer_tap_cycle">Cycle statistics</string>
     <string name="footer_tap_bookmarks">Open bookmarks</string>
+    <string name="footer_tap_pinned">Open pinned bookmark</string>
+    <string name="bookmark_pin">Pin bookmark</string>
+    <string name="bookmark_unpin">Unpin bookmark</string>
     <string name="settings_eink">E-ink screen</string>
     <string name="settings_eink_detail">Turns off animations that render badly on e-ink. Detected automatically.</string>
     <string name="settings_color_eink">Colour E-ink</string>

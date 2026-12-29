@@ -10,6 +10,8 @@ enum class NavigatorPositionEvent(
     LISTENING_CAPTURE(persists = true, teachesPace = false, recordsReadingTime = false),
     AUDIO_BOOKMARK(persists = true, teachesPace = false, recordsReadingTime = false),
     LOCAL_JUMP(persists = true, teachesPace = false, recordsReadingTime = false),
+    /** The verified word may be mid-page. Its page start must not overwrite it. */
+    PEEK_RETURN(persists = false, teachesPace = false, recordsReadingTime = false),
     REMOTE_ADOPTION(persists = false, teachesPace = false, recordsReadingTime = false),
     /** Showing an uncommitted BookOrbit offer or returning to the local place. */
     BOOKORBIT_RELOCATION(persists = false, teachesPace = false, recordsReadingTime = false),
