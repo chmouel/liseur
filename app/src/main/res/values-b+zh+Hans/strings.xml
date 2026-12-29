@@ -2589,4 +2589,13 @@
     <string name="shortcut_customize_footer">自定义页脚</string>
     <string name="shortcut_customize_footer_short">页脚</string>
     <string name="shortcut_customize_footer_detail">选择底栏显示的内容。</string>
+
+    <string name="shortcut_top_left">左上角</string>
+    <string name="shortcut_top_right">右上角</string>
+    <string name="shortcut_bottom_left">左下角</string>
+    <string name="shortcut_bottom_right">右下角</string>
+    <string name="shortcut_size">角落大小</string>
+    <string name="shortcut_reset">重置快捷操作</string>
+    <string name="shortcut_hint">点按角落以自定义操作。</string>
+    <string name="shortcut_title">阅读快捷操作</string>
 </resources>

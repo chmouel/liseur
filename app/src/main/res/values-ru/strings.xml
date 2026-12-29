@@ -2849,4 +2849,13 @@
     <string name="shortcut_customize_footer">Настроить нижнюю панель</string>
     <string name="shortcut_customize_footer_short">Панель</string>
     <string name="shortcut_customize_footer_detail">Выбрать данные для нижней панели.</string>
+
+    <string name="shortcut_top_left">Верхний левый угол</string>
+    <string name="shortcut_top_right">Верхний правый угол</string>
+    <string name="shortcut_bottom_left">Нижний левый угол</string>
+    <string name="shortcut_bottom_right">Нижний правый угол</string>
+    <string name="shortcut_size">Размер углов</string>
+    <string name="shortcut_reset">Сбросить действия</string>
+    <string name="shortcut_hint">Нажмите на угол, чтобы настроить его.</string>
+    <string name="shortcut_title">Быстрые действия при чтении</string>
 </resources>

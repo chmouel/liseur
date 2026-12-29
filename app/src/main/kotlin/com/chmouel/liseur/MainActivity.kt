@@ -1332,6 +1332,10 @@ private fun LiseurApp(
                     Route.PageTaps -> {
                         NestedPage {
                             PageTapsScreen(
+                                corners = settings.corners,
+                                onCorner = { corner, action -> scope.launch { repository.setCorner(corner, action) } },
+                                onSize = { scope.launch { repository.setCornerSize(it) } },
+                                onReset = { scope.launch { repository.resetCorners() } },
                                 tapZones = settings.tapZones,
                                 tapSideWidth = settings.tapSideWidth,
                                 onTapZones = { scope.launch { repository.setTapZones(it) } },

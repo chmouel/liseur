@@ -2755,4 +2755,13 @@
     <string name="shortcut_customize_footer">Customize footer</string>
     <string name="shortcut_customize_footer_short">Footer</string>
     <string name="shortcut_customize_footer_detail">Choose what the bottom bar shows.</string>
+
+    <string name="shortcut_top_left">Top left corner</string>
+    <string name="shortcut_top_right">Top right corner</string>
+    <string name="shortcut_bottom_left">Bottom left corner</string>
+    <string name="shortcut_bottom_right">Bottom right corner</string>
+    <string name="shortcut_size">Corner size</string>
+    <string name="shortcut_reset">Reset shortcuts</string>
+    <string name="shortcut_hint">Tap a corner to customize it.</string>
+    <string name="shortcut_title">Reader shortcuts</string>
 </resources>

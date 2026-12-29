@@ -2,6 +2,7 @@ package com.chmouel.liseur.ui.settings.search
 
 import androidx.annotation.StringRes
 import com.chmouel.liseur.R
+import com.chmouel.liseur.data.settings.PageCorner
 import com.chmouel.liseur.ui.navigation.Route
 
 /**
@@ -236,6 +237,17 @@ object SettingsEntries {
     )
 
     // Page taps
+    val Corners = PageCorner.entries.associateWith { corner ->
+        val title = when (corner) {
+            PageCorner.TOP_LEFT -> R.string.shortcut_top_left
+            PageCorner.TOP_RIGHT -> R.string.shortcut_top_right
+            PageCorner.BOTTOM_LEFT -> R.string.shortcut_bottom_left
+            PageCorner.BOTTOM_RIGHT -> R.string.shortcut_bottom_right
+        }
+        entry(corner.key, Route.PageTaps, title, section = R.string.shortcut_title)
+    }
+    val CornerSize = entry("corner_size", Route.PageTaps, R.string.shortcut_size)
+    val ResetCorners = entry("reset_corners", Route.PageTaps, R.string.shortcut_reset)
     val TapZones = entry("tap_zones", Route.PageTaps, R.string.settings_tap_zones, R.string.settings_tap_zones_detail)
     val TapSideWidth = entry(
         "tap_side_width", Route.PageTaps, R.string.settings_tap_side_width, R.string.settings_tap_side_width_detail,

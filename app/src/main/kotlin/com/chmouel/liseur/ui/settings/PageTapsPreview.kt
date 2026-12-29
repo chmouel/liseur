@@ -1,6 +1,9 @@
 package com.chmouel.liseur.ui.settings
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,17 +11,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,9 +41,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chmouel.liseur.R
+import com.chmouel.liseur.data.settings.CornerShortcuts
+import com.chmouel.liseur.data.settings.PageCorner
+import com.chmouel.liseur.data.settings.ReaderAction
+import com.chmouel.liseur.reader.shortcuts.info
+import com.chmouel.liseur.ui.settings.search.SettingsEntries
 import com.chmouel.liseur.data.settings.TapLayout
 import com.chmouel.liseur.data.settings.TapSideWidth
 import com.chmouel.liseur.data.settings.TapZones
@@ -158,17 +172,14 @@ private val TapLayout.previewDescription: Int
         }
     }
 
-/**
- * A drawing of this window's page under [layout]: which parts go back,
- * go forward, open the menu or do nothing. It follows the setting as it
- * changes, the width slider included while it is dragged, and is not
- * itself tappable: it shows the page, it is not one.
- *
- * Each region carries its name where it fits, and the legend under it
- * names the colours, so the picture does not rely on colour alone.
- */
 @Composable
-internal fun PageTapsPreview(layout: TapLayout, modifier: Modifier = Modifier) {
+internal fun PageTapsPreview(
+    layout: TapLayout,
+    corners: CornerShortcuts,
+    selected: PageCorner?,
+    onSelect: (PageCorner) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val window = LocalWindowInfo.current.containerSize
     val densityScope = LocalDensity.current
     val density = densityScope.density
@@ -205,47 +216,117 @@ internal fun PageTapsPreview(layout: TapLayout, modifier: Modifier = Modifier) {
 
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         val shape = RoundedCornerShape(16.dp)
-        Box(
-            Modifier
-                .height(216.dp)
-                .aspectRatio(width / height)
-                .clip(shape)
-                .border(2.dp, outline, shape)
-                .clearAndSetSemantics { contentDescription = description },
+        Column(
+            Modifier.widthIn(max = 224.dp).fillMaxWidth().clip(shape).border(2.dp, outline, shape).padding(2.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Canvas(Modifier.fillMaxSize()) {
-                rects.forEach { rect ->
-                    drawRect(
-                        color = colors.getValue(rect.area),
-                        topLeft = Offset(rect.left * size.width, rect.top * size.height),
-                        size = Size((rect.right - rect.left) * size.width, (rect.bottom - rect.top) * size.height),
-                    )
+            BoxWithConstraints(Modifier.fillMaxWidth().height(300.dp)) {
+                val side = maxWidth * (corners.size / 100f)
+                Canvas(Modifier.fillMaxSize().clearAndSetSemantics { contentDescription = description }) {
+                    rects.forEach { rect ->
+                        drawRect(
+                            color = colors.getValue(rect.area),
+                            topLeft = Offset(rect.left * size.width, rect.top * size.height),
+                            size = Size((rect.right - rect.left) * size.width, (rect.bottom - rect.top) * size.height),
+                        )
+                    }
+                    // Keep the labels in the middle band, clear of the editable corners.
+                    rects.groupBy { it.area }.forEach { (area, group) ->
+                        val rect = group.filter { it.bottom > 0.3f && it.top < 0.7f }
+                            .maxByOrNull { (it.right - it.left) * (it.bottom - it.top) } ?: return@forEach
+                        val boxWidth = (rect.right - rect.left) * size.width
+                        val boxHeight = (rect.bottom - rect.top) * size.height
+                        val text = measurer.measure(
+                            labels.getValue(area),
+                            style = labelStyle.copy(color = onColors.getValue(area)),
+                            softWrap = false,
+                            maxLines = 1,
+                        )
+                        val centre = Offset(
+                            rect.left * size.width + boxWidth / 2f,
+                            rect.top * size.height + boxHeight / 2f,
+                        )
+                        val topLeft = centre - Offset(text.size.width / 2f, text.size.height / 2f)
+                        if (text.size.width <= boxWidth && text.size.height <= boxHeight) {
+                            drawText(text, topLeft = topLeft)
+                        } else if (text.size.width <= boxHeight && text.size.height <= boxWidth) {
+                            rotate(-90f, pivot = centre) { drawText(text, topLeft = topLeft) }
+                        }
+                    }
                 }
-                // One label per kind of area, in the largest rectangle of
-                // that kind, turned on its side in a tall narrow strip, and
-                // only where it fits whole.
-                rects.groupBy { it.area }.forEach { (area, group) ->
-                    val rect = group.maxBy { (it.right - it.left) * (it.bottom - it.top) }
-                    val boxWidth = (rect.right - rect.left) * size.width
-                    val boxHeight = (rect.bottom - rect.top) * size.height
-                    val text = measurer.measure(
-                        labels.getValue(area),
-                        style = labelStyle.copy(color = onColors.getValue(area)),
-                        softWrap = false,
-                        maxLines = 1,
+                Text(
+                    stringResource(R.string.reader_low_light_sample),
+                    Modifier.align(Alignment.TopCenter).padding(top = 81.dp).widthIn(max = 136.dp)
+                        .clearAndSetSemantics {},
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Serif,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                PageCorner.entries.forEach { corner ->
+                    val alignment = when (corner) {
+                        PageCorner.TOP_LEFT -> AbsoluteAlignment.TopLeft
+                        PageCorner.TOP_RIGHT -> AbsoluteAlignment.TopRight
+                        PageCorner.BOTTOM_LEFT -> AbsoluteAlignment.BottomLeft
+                        PageCorner.BOTTOM_RIGHT -> AbsoluteAlignment.BottomRight
+                    }
+                    val left = corner == PageCorner.TOP_LEFT || corner == PageCorner.BOTTOM_LEFT
+                    val top = corner == PageCorner.TOP_LEFT || corner == PageCorner.TOP_RIGHT
+                    val assigned = corners[corner]
+                    val info = when {
+                        assigned != ReaderAction.DEFAULT -> assigned
+                        corner == PageCorner.TOP_RIGHT -> ReaderAction.TOGGLE_BOOKMARK
+                        else -> when (val tap = ReaderTapZones.actionAt(
+                            if (left) 0f else width, if (top) 0f else height,
+                            width, height, density, false, layout, false,
+                        )) {
+                            Action.Chrome -> ReaderAction.MENU
+                            Action.Inert -> ReaderAction.DISABLED
+                            is Action.Turn -> if (!tap.forward) {
+                                ReaderAction.PREVIOUS_PAGE
+                            } else ReaderAction.NEXT_PAGE
+                        }
+                    }.info
+                    val active = selected == corner
+                    val scheme = MaterialTheme.colorScheme
+                    val name = stringResource(SettingsEntries.Corners.getValue(corner).title)
+                    val action = stringResource(assigned.info.title)
+                    val background = if (active) scheme.primary else scheme.surface
+                    val foreground = if (active) scheme.onPrimary else scheme.primary
+                    Box(
+                        Modifier.align(alignment).size(side).background(background, RoundedCornerShape(12.dp))
+                            .border(if (active) 3.dp else 1.dp, scheme.primary, RoundedCornerShape(12.dp)),
                     )
-                    val centre = Offset(
-                        rect.left * size.width + boxWidth / 2f,
-                        rect.top * size.height + boxHeight / 2f,
-                    )
-                    val topLeft = centre - Offset(text.size.width / 2f, text.size.height / 2f)
-                    if (text.size.width <= boxWidth && text.size.height <= boxHeight) {
-                        drawText(text, topLeft = topLeft)
-                    } else if (text.size.width <= boxHeight && text.size.height <= boxWidth) {
-                        rotate(-90f, pivot = centre) { drawText(text, topLeft = topLeft) }
+                    Column(
+                        Modifier.align(alignment).widthIn(min = side.coerceAtLeast(60.dp), max = 96.dp)
+                            .clickable { onSelect(corner) }
+                            .semantics { contentDescription = "$name, $action" }
+                            .padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Icon(
+                            info.icon, null,
+                            Modifier.background(background, RoundedCornerShape(6.dp)).padding(2.dp).size(20.dp),
+                            tint = foreground,
+                        )
+                        Text(
+                            stringResource(info.shortLabel),
+                            Modifier.background(background, RoundedCornerShape(4.dp)).padding(horizontal = 3.dp)
+                                .clearAndSetSemantics {},
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = foreground,
+                        )
                     }
                 }
             }
+            Text(
+                stringResource(R.string.reader_sync_percent, 42) + " · " + stringResource(R.string.reader_page_short, 128),
+                Modifier.padding(vertical = 4.dp).clearAndSetSemantics {},
+                style = MaterialTheme.typography.labelSmall,
+            )
         }
         FlowRow(
             modifier = Modifier.padding(top = 8.dp).semantics(mergeDescendants = true) {},

@@ -2881,4 +2881,13 @@
     <string name="shortcut_customize_footer">Upravit zápatí</string>
     <string name="shortcut_customize_footer_short">Zápatí</string>
     <string name="shortcut_customize_footer_detail">Vybrat údaje na spodní liště.</string>
+
+    <string name="shortcut_top_left">Levý horní roh</string>
+    <string name="shortcut_top_right">Pravý horní roh</string>
+    <string name="shortcut_bottom_left">Levý dolní roh</string>
+    <string name="shortcut_bottom_right">Pravý dolní roh</string>
+    <string name="shortcut_size">Velikost rohů</string>
+    <string name="shortcut_reset">Obnovit zkratky</string>
+    <string name="shortcut_hint">Klepnutím na roh ho upravíte.</string>
+    <string name="shortcut_title">Zkratky při čtení</string>
 </resources>

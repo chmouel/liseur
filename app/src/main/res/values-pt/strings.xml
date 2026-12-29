@@ -2745,4 +2745,13 @@
     <string name="shortcut_customize_footer">Personalizar rodapé</string>
     <string name="shortcut_customize_footer_short">Rodapé</string>
     <string name="shortcut_customize_footer_detail">Escolher o que aparece na barra inferior.</string>
+
+    <string name="shortcut_top_left">Canto superior esquerdo</string>
+    <string name="shortcut_top_right">Canto superior direito</string>
+    <string name="shortcut_bottom_left">Canto inferior esquerdo</string>
+    <string name="shortcut_bottom_right">Canto inferior direito</string>
+    <string name="shortcut_size">Tamanho dos cantos</string>
+    <string name="shortcut_reset">Redefinir atalhos</string>
+    <string name="shortcut_hint">Toque em um canto para personalizá-lo.</string>
+    <string name="shortcut_title">Atalhos de leitura</string>
 </resources>
