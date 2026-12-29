@@ -1,5 +1,9 @@
 package com.chmouel.liseur.data.settings.fonts
 
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
+
 /**
  * What Liseur needs to know about a font file it has been handed.
  *
@@ -28,46 +32,75 @@ enum class SfntFormat(val extension: String) {
  * Just enough OpenType to answer "is this a font, and what is it called".
  *
  * Reads the `name`, `head`, `OS/2` and `fvar` tables and nothing else.
- * Deliberately pure Kotlin over a [ByteArray]: it is fed a file the reader
- * picked out of a file manager, which is to say a hostile byte string, and
- * being testable off a device is what makes it possible to say so with
- * confidence.
+ * Deliberately pure Kotlin: it is fed a file the reader picked out of a
+ * file manager, which is to say a hostile byte string, and being testable
+ * off a device is what makes it possible to say so with confidence.
+ *
+ * Only the table directory and those four tables are ever read, never the
+ * glyph data, so a CJK font of tens of megabytes costs a few kilobytes of
+ * heap to identify.
  *
  * Every read is bounds-checked and every malformed input returns null. It
- * never throws — the caller is a file picker callback, and a
+ * never throws on bad bytes — the caller is a file picker callback, and a
  * [ArrayIndexOutOfBoundsException] there would take down the reader
  * because someone chose the wrong file.
  */
 object SfntFont {
 
     /** Collections, WOFF and WOFF2 are recognised only so they can be refused. */
-    fun parse(bytes: ByteArray): SfntMetadata? {
-        val format = formatOf(bytes) ?: return null
+    fun parse(bytes: ByteArray): SfntMetadata? =
+        parse(bytes.size.toLong()) { offset, length -> bytes.copyOfRange(offset, offset + length) }
 
-        val numTables = bytes.u16(4) ?: return null
+    /** As [parse] over bytes; throws [IOException] only when [file] itself cannot be read. */
+    fun parse(file: File): SfntMetadata? = RandomAccessFile(file, "r").use { source ->
+        parse(source.length()) { offset, length ->
+            ByteArray(length).also {
+                source.seek(offset.toLong())
+                source.readFully(it)
+            }
+        }
+    }
+
+    /** [read] is only ever asked for a range already checked against [size]. */
+    private fun parse(size: Long, read: (offset: Int, length: Int) -> ByteArray): SfntMetadata? {
+        if (size < TABLE_DIRECTORY) return null
+        val header = read(0, TABLE_DIRECTORY)
+        val format = formatOf(header) ?: return null
+
+        val numTables = header.u16(4) ?: return null
         if (numTables == 0 || numTables > MAX_TABLES) return null
+        val directoryLength = TABLE_DIRECTORY + numTables * TABLE_RECORD
+        if (directoryLength > size) return null
+        val directory = read(0, directoryLength)
 
-        val tables = HashMap<String, IntRange>(numTables)
+        val tables = HashMap<String, Pair<Int, Int>>(numTables)
         for (i in 0 until numTables) {
             val record = TABLE_DIRECTORY + i * TABLE_RECORD
-            val tag = bytes.ascii(record, 4) ?: return null
-            val offset = bytes.u32(record + 8) ?: return null
-            val length = bytes.u32(record + 12) ?: return null
+            val tag = directory.ascii(record, 4) ?: return null
+            val offset = directory.u32(record + 8) ?: return null
+            val length = directory.u32(record + 12) ?: return null
             // Not a failure: a font is allowed tables Liseur has no use
             // for, and one of those being out of bounds says nothing about
             // the ones it does read. The tables that matter are checked
             // where they are used.
-            if (!bytes.holds(offset, length)) continue
-            tables.putIfAbsent(tag, offset until offset + length)
+            if (offset.toLong() + length > size) continue
+            tables.putIfAbsent(tag, offset to length)
         }
 
-        val head = tables["head"]?.let { readHead(bytes, it) }
-        val os2 = tables["OS/2"]?.let { readOs2(bytes, it) }
-        val fvar = tables["fvar"]?.let { readWeightAxis(bytes, it) }
+        // Each table is parsed on its own bytes; every offset inside one is
+        // relative to its start. A table claiming more than any real font
+        // needs is read only up to the cap, and the bounds checks inside
+        // treat the rest as absent.
+        fun table(tag: String): ByteArray? =
+            tables[tag]?.let { (offset, length) -> read(offset, minOf(length, MAX_TABLE_BYTES)) }
+
+        val head = table("head")?.let { readHead(it, it.indices) }
+        val os2 = table("OS/2")?.let { readOs2(it, it.indices) }
+        val fvar = table("fvar")?.let { readWeightAxis(it, it.indices) }
 
         // A font with no readable name table is still a usable font; it
         // just has to borrow the name of the file it came in.
-        val family = tables["name"]?.let { readFamilyName(bytes, it) }
+        val family = table("name")?.let { readFamilyName(it, it.indices) }
 
         val italic = os2?.italic ?: head?.italic ?: false
         val bold = os2?.bold ?: head?.bold ?: false
@@ -270,6 +303,7 @@ object SfntFont {
     private const val TABLE_DIRECTORY = 12
     private const val TABLE_RECORD = 16
     private const val MAX_TABLES = 512
+    private const val MAX_TABLE_BYTES = 1024 * 1024
 
     private const val NAME_RECORD_START = 6
     private const val NAME_RECORD = 12
