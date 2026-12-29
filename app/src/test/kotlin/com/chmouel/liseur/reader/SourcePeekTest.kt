@@ -40,6 +40,38 @@ class SourcePeekTest {
     }
 
     @Test
+    fun `bookmark capture cannot publish after Return changes or ends its visit`() {
+        val visit = SourcePeek(origin, bookmark = SourcePeek.BookmarkVisit(23))
+
+        assertTrue(bookmarkVisitCaptureIsCurrent(visit, visit))
+        assertFalse(bookmarkVisitCaptureIsCurrent(visit, visit.returningNow()))
+        assertFalse(bookmarkVisitCaptureIsCurrent(visit, null))
+    }
+
+    @Test
+    fun `bookmark origin capture is refused after movement or layout changes`() {
+        val snapshot = PinnedBookmarkOriginSnapshot(
+            nativeLocator = origin,
+            observedLocator = origin,
+            layoutGeneration = 2,
+            moveGeneration = 4,
+            dragAt = 6,
+            webView = Any(),
+            webUrl = origin.href.toString(),
+            scrollOffset = 120,
+        )
+
+        assertTrue(snapshot.stillMatches(snapshot.copy()))
+        val moved = snapshot.copy(nativeLocator = origin.copy(href = Url("chapter6.xhtml")!!))
+        assertFalse(snapshot.stillMatches(moved))
+        assertFalse(snapshot.stillMatches(snapshot.copy(layoutGeneration = 3)))
+        assertFalse(snapshot.stillMatches(snapshot.copy(moveGeneration = 5)))
+        assertFalse(snapshot.stillMatches(snapshot.copy(dragAt = 7)))
+        assertFalse(snapshot.stillMatches(snapshot.copy(webView = Any())))
+        assertFalse(snapshot.stillMatches(snapshot.copy(scrollOffset = 121)))
+    }
+
+    @Test
     fun `late page reports and scrolling settle together until the next turn or timeout`() {
         val window = PeekReturnWindow()
         window.arrived(origin, 100)

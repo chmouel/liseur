@@ -28,6 +28,29 @@ internal fun pinnedTarget(
 }
 
 internal enum class PinnedBookmarkVisitResult { REFUSED, ARRIVED, RETURN_AVAILABLE }
+
+internal data class PinnedBookmarkOriginSnapshot(
+    val nativeLocator: Locator,
+    val observedLocator: Locator?,
+    val layoutGeneration: Int,
+    val moveGeneration: Int,
+    val dragAt: Long,
+    val webView: Any?,
+    val webUrl: String?,
+    val scrollOffset: Int?,
+) {
+    fun stillMatches(current: PinnedBookmarkOriginSnapshot): Boolean =
+        nativeLocator == current.nativeLocator && observedLocator == current.observedLocator &&
+            layoutGeneration == current.layoutGeneration && moveGeneration == current.moveGeneration &&
+            dragAt == current.dragAt && webView === current.webView && webUrl == current.webUrl &&
+            scrollOffset == current.scrollOffset
+}
+
+internal fun bookmarkVisitCaptureIsCurrent(captured: SourcePeek?, current: SourcePeek?): Boolean =
+    captured == null || (
+        captured.bookmark != null && captured.phase == SourcePeek.Phase.PEEKING && current === captured
+    )
+
 internal typealias PinnedBookmarkNavigate = suspend (
     EpubNavigatorFragment,
     Locator,
