@@ -1013,6 +1013,9 @@
     <string name="footer_tap_disabled">Desactivado</string>
     <string name="footer_tap_cycle">Alternar estadísticas</string>
     <string name="footer_tap_bookmarks">Abrir marcadores</string>
+    <string name="footer_tap_pinned">Abrir marcador fijado</string>
+    <string name="bookmark_pin">Fijar marcador</string>
+    <string name="bookmark_unpin">Desfijar marcador</string>
     <string name="settings_eink">Pantalla de tinta electrónica</string>
     <string name="settings_eink_detail">Desactiva animaciones que se ven mal en tinta electrónica. Se detecta automáticamente.</string>
     <string name="settings_color_eink">Tinta electrónica en color</string>

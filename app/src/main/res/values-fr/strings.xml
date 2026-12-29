@@ -1013,6 +1013,9 @@
     <string name="footer_tap_disabled">Désactivé</string>
     <string name="footer_tap_cycle">Faire défiler les statistiques</string>
     <string name="footer_tap_bookmarks">Ouvrir les signets</string>
+    <string name="footer_tap_pinned">Ouvrir le signet épinglé</string>
+    <string name="bookmark_pin">Épingler le signet</string>
+    <string name="bookmark_unpin">Détacher le signet</string>
     <string name="settings_eink">Écran e-ink</string>
     <string name="settings_eink_detail">Désactive les animations mal rendues sur e-ink. Détecté automatiquement.</string>
     <string name="settings_color_eink">E-ink couleur</string>

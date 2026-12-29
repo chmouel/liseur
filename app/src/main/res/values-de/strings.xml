@@ -1024,6 +1024,9 @@
     <string name="footer_tap_disabled">Deaktiviert</string>
     <string name="footer_tap_cycle">Statistiken wechseln</string>
     <string name="footer_tap_bookmarks">Lesezeichen öffnen</string>
+    <string name="footer_tap_pinned">Angeheftetes Lesezeichen öffnen</string>
+    <string name="bookmark_pin">Lesezeichen anheften</string>
+    <string name="bookmark_unpin">Lesezeichen lösen</string>
     <string name="settings_eink">E-Ink-Bildschirm</string>
     <string name="settings_eink_detail">Schaltet Animationen ab, die auf E-Ink schlecht aussehen. Wird automatisch erkannt.</string>
     <string name="settings_color_eink">Farb-E-Ink</string>

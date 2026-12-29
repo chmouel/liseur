@@ -119,6 +119,7 @@ enum class FooterTap(val id: String) {
     DISABLED("disabled"),
     CYCLE("cycle"),
     BOOKMARKS("bookmarks"),
+    PINNED_BOOKMARK("pinned_bookmark"),
     ;
 
     companion object {
@@ -634,6 +635,7 @@ class AppSettingsRepository(
         val RESUME_LAST_BOOK = booleanPreferencesKey("resume_last_book")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SCROLL_MODE = booleanPreferencesKey("scroll_mode")
+        fun pinnedBookmark(bookId: String) = stringPreferencesKey("pinned_bookmark:$bookId")
         val FOOTER_TAP = stringPreferencesKey("footer_tap")
         val LEGACY_LOCK_FOOTER = booleanPreferencesKey("lock_footer_on")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
@@ -1004,6 +1006,25 @@ class AppSettingsRepository(
 
     suspend fun setScrollMode(enabled: Boolean) {
         store.edit { it[Keys.SCROLL_MODE] = enabled }
+    }
+
+    // Only the footer action travels. The bookmark ID belongs to this local book.
+    fun pinnedBookmark(bookId: String): Flow<String?> = store.data.map { it[Keys.pinnedBookmark(bookId)] }
+
+    suspend fun toggleBookmarkPin(bookId: String, id: String) {
+        val key = Keys.pinnedBookmark(bookId)
+        store.edit {
+            if (it[key] == id) it.remove(key) else it[key] = id
+        }
+    }
+
+    suspend fun clearBookmarkPins(bookIds: List<String>) {
+        store.edit { values -> bookIds.forEach { values.remove(Keys.pinnedBookmark(it)) } }
+    }
+
+    suspend fun clearBookmarkPin(bookId: String, deletedId: String) {
+        val key = Keys.pinnedBookmark(bookId)
+        store.edit { if (it[key] == deletedId) it.remove(key) }
     }
 
     suspend fun setFooterTap(action: FooterTap) {

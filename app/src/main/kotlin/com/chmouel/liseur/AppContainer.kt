@@ -245,6 +245,8 @@ class AppContainer(
                         runCatching {
                             withContext(Dispatchers.IO) { com.chmouel.liseur.reader.BookEditions.forget(appContext, urls) }
                         }.onFailure { android.util.Log.e("book-removal", "Could not remove downloaded editions", it) }
+                        runCatching { appSettings.clearBookmarkPins(urls) }
+                            .onFailure { android.util.Log.e("book-removal", "Could not clear bookmark pins", it) }
                         // Anyone mid-listen on a forgotten book goes with it, so no late playback callback can re-mark it.
                         runCatching {
                             // Stops happen on the main thread: the audio session talks to ExoPlayer there, and the place heard is not saved.

@@ -1087,6 +1087,9 @@
     <string name="footer_tap_disabled">已停用</string>
     <string name="footer_tap_cycle">切换统计信息</string>
     <string name="footer_tap_bookmarks">打开书签</string>
+    <string name="footer_tap_pinned">打开置顶书签</string>
+    <string name="bookmark_pin">置顶书签</string>
+    <string name="bookmark_unpin">取消置顶书签</string>
     <string name="settings_eink">墨水屏</string>
     <string name="settings_eink_detail">关闭在墨水屏上显示不佳的动画。会自动检测。</string>
     <string name="settings_color_eink">彩色墨水屏</string>

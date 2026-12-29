@@ -703,6 +703,7 @@ private val FooterTap.label: Int
         FooterTap.DISABLED -> R.string.footer_tap_disabled
         FooterTap.CYCLE -> R.string.footer_tap_cycle
         FooterTap.BOOKMARKS -> R.string.footer_tap_bookmarks
+        FooterTap.PINNED_BOOKMARK -> R.string.footer_tap_pinned
     }
 
 private val VolumeKeyMode.label: Int

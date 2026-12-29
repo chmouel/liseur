@@ -37,8 +37,9 @@ class NavigatorPositionEventTest {
     }
 
     @Test
-    fun `remote and layout events only update the display`() {
+    fun `returning from a peek and remote and layout events only update the display`() {
         listOf(
+            NavigatorPositionEvent.PEEK_RETURN,
             NavigatorPositionEvent.REMOTE_ADOPTION,
             NavigatorPositionEvent.PREFERENCE_REFLOW,
             NavigatorPositionEvent.FRAGMENT_RECREATION,

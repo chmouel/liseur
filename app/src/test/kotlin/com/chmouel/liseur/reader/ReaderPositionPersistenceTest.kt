@@ -158,6 +158,19 @@ class ReaderPositionPersistenceTest {
             assertEquals(2, writes)
 
             reader.onReaderResumed()
+            val origin = reader.lastLocator
+            val beforeVisit = reader.progress.value
+            reader.startPeek(SourcePeek.BookmarkVisit(8))
+            reader.onLocatorChanged(place(0.8), NavigatorPositionEvent.LOCAL_JUMP)
+            val (_, generation) = checkNotNull(reader.returnFromPeek())
+            reader.onLocatorChanged(place(0.0), NavigatorPositionEvent.PEEK_RETURN)
+            reader.returnArrived(generation)
+            reader.onLocatorChanged(place(0.28), NavigatorPositionEvent.PEEK_RETURN)
+            assertEquals(origin, reader.lastLocator)
+            assertEquals(beforeVisit, reader.progress.value)
+            assertTrue(publisher.flush(url))
+            assertEquals(2, writes)
+
             val reflow = place(0.31)
             reader.onLocatorChanged(reflow, NavigatorPositionEvent.PREFERENCE_REFLOW)
             assertTrue(publisher.flush(url))

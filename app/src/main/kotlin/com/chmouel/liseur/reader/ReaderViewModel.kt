@@ -456,7 +456,7 @@ class ReaderViewModel(
 
     private val _peek = MutableStateFlow<SourcePeek?>(null)
 
-    /** A character profile's source being looked at; see [SourcePeek]. */
+    /** A temporary visit to a source or a bookmark. */
     val peek: StateFlow<SourcePeek?> = _peek.asStateFlow()
 
     /**
@@ -624,6 +624,20 @@ class ReaderViewModel(
 
     /** Raised when another device is further along than this page. */
     val catchUp: StateFlow<CatchUp?> = _catchUp.asStateFlow()
+
+    val pinnedBookmarkId = appSettings.pinnedBookmark(bookId).distinctUntilChanged()
+
+    fun toggleBookmarkPin(id: String) {
+        viewModelScope.launch { appSettings.toggleBookmarkPin(bookId, id) }
+    }
+
+    suspend fun pinnedBookmarkTarget(): Locator? {
+        val id = pinnedBookmarkId.first() ?: return null
+        val paths = readingOrderPaths().ifEmpty { return null }
+        val target = pinnedTarget(annotationDao.byId(id), bookId, paths, ::locatorAtOrBeforeProgression)
+        if (target == null) appSettings.clearBookmarkPin(bookId, id)
+        return target
+    }
 
     /** Book notes first, then the anchored marks in reading order. */
     val annotations: StateFlow<List<BookAnnotation>> = annotationDao.observe(bookId)
@@ -2144,6 +2158,8 @@ class ReaderViewModel(
         // page turn makes this device dirty just as another device's
         // position arrives, manufacturing a sync conflict.
         if (!readerActive && effectiveEvent == NavigatorPositionEvent.READER_MOVEMENT) return
+        // Verification already restored the original word, which can be mid-page.
+        if (effectiveEvent == NavigatorPositionEvent.PEEK_RETURN && _peek.value?.phase != SourcePeek.Phase.RETURNING) return
         val prepared = prepareLocator(locator)
         _peek.value?.let { peek ->
             val moved = lastLocator?.sameReadingPositionAs(prepared) != true
@@ -2818,7 +2834,7 @@ class ReaderViewModel(
     }
 
     /**
-     * Starts showing a character profile's source.
+     * Starts showing a character source or a pinned bookmark.
      *
      * The place the reader asked from is the one last shown, which the
      * screen settles first when scrolling. A source followed from another
@@ -2826,16 +2842,16 @@ class ReaderViewModel(
      * call began the peek, so a navigation that fails can undo just that;
      * null when no place is known yet.
      */
-    fun startPeek(): Pair<Locator, Boolean>? {
+    fun startPeek(bookmark: SourcePeek.BookmarkVisit?): Pair<Locator, Boolean>? {
         _peek.value?.let { current ->
-            _peek.value = current.copy(phase = SourcePeek.Phase.PEEKING, userTurned = false)
+            _peek.value = current.followingSource()
             return current.origin to false
         }
         val origin = lastLocator ?: return null
         dismissJumpBack()
         speed.forgetLastPosition()
         sessions.suspendForPeek()
-        _peek.value = SourcePeek(origin)
+        _peek.value = SourcePeek(origin, bookmark = bookmark)
         return origin to true
     }
 
@@ -3447,6 +3463,9 @@ class ReaderViewModel(
             } else {
                 annotationDao.delete(annotation)
                 requestBookSync(annotation.bookId)
+            }
+            if (annotation.kind == AnnotationKind.BOOKMARK.name) {
+                appSettings.clearBookmarkPin(annotation.bookId, annotation.id)
             }
         }
     }

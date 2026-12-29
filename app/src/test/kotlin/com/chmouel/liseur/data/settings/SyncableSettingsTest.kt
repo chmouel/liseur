@@ -150,8 +150,10 @@ class SyncableSettingsTest {
             assertEquals(action, a.current().footerTap)
             assertEquals(wire, tap.read())
         }
+        assertTrue(tap.write("pinned_bookmark"))
+        assertEquals("pinned_bookmark", tap.read())
         assertFalse(tap.write("unknown"))
-        assertEquals(FooterTap.BOOKMARKS, a.current().footerTap)
+        assertEquals(FooterTap.PINNED_BOOKMARK, a.current().footerTap)
     }
 
     @Test

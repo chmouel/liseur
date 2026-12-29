@@ -1039,6 +1039,9 @@
     <string name="footer_tap_disabled">Desativado</string>
     <string name="footer_tap_cycle">Alternar estatísticas</string>
     <string name="footer_tap_bookmarks">Abrir marcadores</string>
+    <string name="footer_tap_pinned">Abrir marcador fixado</string>
+    <string name="bookmark_pin">Fixar marcador</string>
+    <string name="bookmark_unpin">Desafixar marcador</string>
     <string name="settings_eink">Tela e-ink</string>
     <string name="settings_eink_detail">Desativa animações que ficam ruins em e-ink. Detectado automaticamente.</string>
     <string name="settings_color_eink">E-ink colorido</string>

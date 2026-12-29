@@ -780,6 +780,9 @@ class ReaderActivity : FragmentActivity() {
                                     vendorRefresh = settings.vendorRefresh,
                                     onAnnotationAction = remember {
                                         ReaderAnnotationActions(
+                                            pinnedBookmarkId = viewModel.pinnedBookmarkId,
+                                            togglePin = viewModel::toggleBookmarkPin,
+                                            pinnedTarget = viewModel::pinnedBookmarkTarget,
                                             highlight = viewModel::highlight,
                                             pushAnnotationToBookOrbit = viewModel::pushAnnotationToBookOrbit,
                                             addNote = viewModel::addNote,

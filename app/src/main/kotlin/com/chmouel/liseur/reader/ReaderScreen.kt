@@ -36,6 +36,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.displayCutout
@@ -49,6 +50,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -356,6 +358,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -370,6 +373,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.readium.r2.navigator.DecorableNavigator
 import org.readium.r2.navigator.Decoration
@@ -967,8 +971,12 @@ internal fun ReaderScreen(
     // refresh the reader's movement: a held jump is not reading on.
     var scrollHeldUnreported by remember { mutableStateOf(false) }
 
+    val peekReturn = remember { PeekReturnWindow() }
+
     fun markPendingPositionEvent(event: NavigatorPositionEvent) {
-        pendingPositionEvent = event
+        peekReturn.clear()
+        // The returning phase and its settling window cover zero or more emissions.
+        pendingPositionEvent = event.takeUnless { it == NavigatorPositionEvent.PEEK_RETURN }
         pendingPositionEventAt = SystemClock.elapsedRealtime()
     }
 
@@ -978,8 +986,11 @@ internal fun ReaderScreen(
     // A move to the place already on screen is never reported, so its
     // marker can outlive it: past the time a move gets to land, the
     // page scrolling is the reader again.
-    fun pageMovingForReader(): Boolean = pendingPositionEvent?.persists == false &&
-        SystemClock.elapsedRealtime() - pendingPositionEventAt < IssuedMoves.SETTLE_TIMEOUT_MS
+    fun pageMovingForReader(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        return companion?.peek?.value?.phase == SourcePeek.Phase.RETURNING || peekReturn.settling(now) ||
+            (pendingPositionEvent?.persists == false && now - pendingPositionEventAt < IssuedMoves.SETTLE_TIMEOUT_MS)
+    }
 
     // Closed while the book is still being reopened. One per navigator,
     // because a column or scroll mode change builds a new one and it
@@ -1518,6 +1529,11 @@ internal fun ReaderScreen(
     // reader who removed animations never asked to stop.
     val motionRemoved = rememberMotionRemoved()
     val motionRemovedNow by rememberUpdatedState(motionRemoved)
+    fun onUserTurn() {
+        peekReturn.clear()
+        companion?.onUserTurn?.invoke()
+    }
+
     val turnStyle: () -> PageTurnStyle = {
         pageTurnStyleOnScreen(
             chosen = prefsFlow.value.pageTurnStyle,
@@ -1558,7 +1574,7 @@ internal fun ReaderScreen(
                 // following the voice and the move is saved once the
                 // voice is paused.
                 followedAt = Long.MIN_VALUE
-                companion?.onUserTurn?.invoke()
+                onUserTurn()
                 moves.issue(
                     from = from?.restorePoint(),
                     to = to?.destination(),
@@ -1702,7 +1718,7 @@ internal fun ReaderScreen(
     ).dp
     // Scrolling normally uses the full viewport. An opted-in shortcut needs
     // a band outside the text, resized under the same reflow guard as audio.
-    val shortcut = footerTap == FooterTap.BOOKMARKS
+    val shortcut = footerTap == FooterTap.BOOKMARKS || footerTap == FooterTap.PINNED_BOOKMARK
     val scrollFooter = pageContainerScrolls && footerShowing && shortcut
     val bottomReserve = when {
         listening?.player != null && playerHeight > 0.dp -> playerHeight
@@ -1761,10 +1777,14 @@ internal fun ReaderScreen(
             // must not look like this device turned a page and turn a
             // one-sided remote update into a conflict.
             nav.currentLocator.drop(1).collect { native ->
-                val requested = pendingPositionEvent ?: NavigatorPositionEvent.TTS_FOLLOW.takeIf {
-                    listeningPlayingNow && followedAt != Long.MIN_VALUE &&
-                        SystemClock.elapsedRealtime() - followedAt < FOLLOW_SETTLE_MS
-                }
+                // Capturing the page can finish after the return has been verified.
+                val returning = companion?.peek?.value?.phase == SourcePeek.Phase.RETURNING ||
+                    peekReturn.settling(SystemClock.elapsedRealtime(), native)
+                val requested = pendingPositionEvent ?: NavigatorPositionEvent.PEEK_RETURN.takeIf { returning }
+                    ?: NavigatorPositionEvent.TTS_FOLLOW.takeIf {
+                        listeningPlayingNow && followedAt != Long.MIN_VALUE &&
+                            SystemClock.elapsedRealtime() - followedAt < FOLLOW_SETTLE_MS
+                    }
                 // Only paid for while the gate is closed, which is a
                 // handful of emissions at the start of a session.
                 val wasGated = gate.isGated
@@ -4155,7 +4175,7 @@ internal fun ReaderScreen(
                         if (touch.edgeCandidate || touch.edgeSwipe != null) return false
                         if (!isPinching()) {
                             lastDragAt = SystemClock.elapsedRealtime()
-                            companion?.onUserTurn?.invoke()
+                            onUserTurn()
                             if (listeningPlayingNow) {
                                 followDetached = true
                                 returnRequested = false
@@ -4200,7 +4220,9 @@ internal fun ReaderScreen(
             navigatorNow?.let { nav ->
                 effectScope.launch {
                     heldPlace.retire()
-                    returnFromSource(lookups, nav, ::go, ::settleLayout)
+                    returnFromSource(lookups, nav, ::go, ::settleLayout) { origin ->
+                        peekReturn.arrived(origin, SystemClock.elapsedRealtime())
+                    }
                 }
             }
         }
@@ -5151,24 +5173,26 @@ internal fun ReaderScreen(
         // On short screens the two panels together would cover the playback controls.
         val scrubberShown = !showingEnd && !focusReadingActive && chromeVisible && progress != null &&
             (listening == null || (presentation?.collapsed != false && effectivePlayerHeight >= READ_ALOUD_SCRUBBER_MIN_HEIGHT))
-        val tabletopBottomModifier = tabletopBottomModifier(foldPosture)
-        Column(
-            Modifier
+        val footerDrawn = listening == null && footerShowing && !showingEnd && !focusReadingActive &&
+            !chromeVisible && extending == null && contentsTab == null &&
+            (!effectiveScrolling || (scrollFooter && !verticalText && appliedBottomReserve == footerReserve)) &&
+            jumpBack == null && catchUp == null && !translationResumedCue
+        val returnLabel = companionPeek?.bookmark?.page?.let {
+            stringResource(R.string.jump_back_to_page, it)
+        } ?: stringResource(R.string.companion_peek_return)
+        ReaderBottomControls(
+            modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .then(tabletopBottomModifier)
+                .then(tabletopBottomModifier(foldPosture))
                 .then(behindViewer),
+            peek = companionPeek.takeUnless { showingEnd },
+            returnLabel = returnLabel,
+            theme = readingTheme,
+            onReturn = returnToAsking,
+            onShow = codexPanel?.let { { companion.codex.reveal() } },
         ) {
             if (!showingEnd) {
-                companionPeek?.let { peek ->
-                    CompanionPeekBar(
-                        theme = readingTheme,
-                        returning = peek.phase == SourcePeek.Phase.RETURNING,
-                        onReturn = returnToAsking,
-                        onShow = codexPanel?.let { { companion?.codex?.reveal() } },
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
-                }
                 if (!extensionAtTop || chromeVisible) extensionPill(Modifier.align(Alignment.CenterHorizontally))
                 jumpBack?.takeIf { extending == null }?.let { target ->
                     JumpBackPill(
@@ -5311,7 +5335,10 @@ internal fun ReaderScreen(
             // The panel's own paper covers the bar when the panel is
             // there; this is the same lift for the times it is not.
             if (!scrubberShown) {
-                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                val bottom = if (footerDrawn && companionPeek != null) {
+                    WindowInsets.navigationBars.union(WindowInsets(bottom = footerReserve))
+                } else WindowInsets.navigationBars
+                Spacer(Modifier.windowInsetsBottomHeight(bottom))
             }
         }
 
@@ -5331,10 +5358,15 @@ internal fun ReaderScreen(
         // the figures are lost, which is the graceful half of that
         // trade, where floating the footer up a bar it cannot predict
         // would print it through the page's last line instead.
-        val footerDrawn = listening == null && footerShowing && !showingEnd && !focusReadingActive &&
-            !chromeVisible && extending == null && contentsTab == null &&
-            (!effectiveScrolling || (scrollFooter && !verticalText && appliedBottomReserve == footerReserve)) &&
-            jumpBack == null && catchUp == null && !translationResumedCue
+        val openingBookmark = remember { Mutex() }
+        val footerReturns = companionPeek?.bookmark != null ||
+            (companionPeek != null && footerTap == FooterTap.PINNED_BOOKMARK)
+        val openBookmarks = {
+            effectScope.launch {
+                holdReaderScrolledPlace()
+                contentsTab = ContentsTab.BOOKMARKS
+            }
+        }
         ReaderLiveFooterOverlay(
             navigator = { navigator },
             footerDrawn = { footerDrawn },
@@ -5346,13 +5378,22 @@ internal fun ReaderScreen(
             left = prefs.footerLeft,
             right = prefs.footerRight,
             footerLocked = footerTap == FooterTap.DISABLED,
-            shortcutLabel = if (shortcut) stringResource(R.string.footer_tap_bookmarks) else null,
-            onShortcut = if (shortcut) ({
-                effectScope.launch {
-                    holdReaderScrolledPlace()
-                    contentsTab = ContentsTab.BOOKMARKS
-                }
-            }) else null,
+            shortcutLabel = when {
+                footerReturns -> returnLabel
+                footerTap == FooterTap.PINNED_BOOKMARK -> stringResource(R.string.footer_tap_pinned)
+                shortcut -> stringResource(R.string.footer_tap_bookmarks)
+                else -> null
+            },
+            onShortcut = when {
+                footerReturns -> returnToAsking
+                footerTap == FooterTap.PINNED_BOOKMARK -> pinnedBookmarkTap(
+                    effectScope, openingBookmark, { navigatorNow },
+                    { footerPages(reflowableText, sectionScreens, progressFlow.value, bookScreens)?.page },
+                    companion, onAnnotationAction, onProgressAction, ::go, openBookmarks, returnToAsking,
+                )
+                shortcut -> openBookmarks
+                else -> null
+            },
             footerReserve = footerReserve,
             theme = readingTheme,
             footerPickOpen = { footerPick != null },
@@ -5574,6 +5615,7 @@ internal fun ReaderScreen(
                                     returnFrom,
                                     note.mayFallbackToPublishedPlace,
                                 )
+                                peekReturn.clear()
                                 val noteToken = moves.issue(
                                     from = from,
                                     to = publication.locatorFromLink(note.link)?.destination(),
@@ -6901,6 +6943,8 @@ internal fun ReaderScreen(
             val tocContent: @Composable () -> Unit = {
                 ReaderContents(
                     initialTab = initialTab,
+                    pinnedBookmarkId = onAnnotationAction.pinnedBookmarkId,
+                    onTogglePin = onAnnotationAction.togglePin,
                     publication = publication,
                     theme = readingTheme,
                     currentLocator = navigator?.currentLocator,
@@ -7358,6 +7402,31 @@ private const val POPUP_GAP_PX = 24f
  */
 private const val TAPPED_SETTLE_GRACE_MS = 250L
 
+@Composable
+private fun ReaderBottomControls(
+    modifier: Modifier,
+    peek: SourcePeek?,
+    returnLabel: String,
+    theme: ReaderTheme,
+    onReturn: () -> Unit,
+    onShow: (() -> Unit)?,
+    controls: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier) {
+        if (peek != null) {
+            CompanionPeekBar(
+                returnLabel = returnLabel,
+                theme = theme,
+                returning = peek.phase == SourcePeek.Phase.RETURNING,
+                onReturn = onReturn,
+                onShow = onShow,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+        controls()
+    }
+}
+
 /** Bundle of in-book search actions passed down to the reader chrome. */
 class ReaderSearchActions(
     val search: (String) -> Unit,
@@ -7366,6 +7435,9 @@ class ReaderSearchActions(
 
 /** Bundle of annotation actions passed down to the reader chrome. */
 class ReaderAnnotationActions(
+    val pinnedBookmarkId: Flow<String?>,
+    val togglePin: (String) -> Unit,
+    val pinnedTarget: suspend () -> Locator?,
     val highlight: (Locator, HighlightTint, String?) -> String,
     val pushAnnotationToBookOrbit: (String, String, String, String?, String?, String?) -> Unit = { _, _, _, _, _, _ -> },
     val addNote: (
