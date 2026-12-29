@@ -2676,4 +2676,13 @@
     <string name="shortcut_customize_footer">Personalizar el pie de página</string>
     <string name="shortcut_customize_footer_short">Pie</string>
     <string name="shortcut_customize_footer_detail">Elegir qué se muestra en la barra inferior.</string>
+
+    <string name="shortcut_top_left">Esquina superior izquierda</string>
+    <string name="shortcut_top_right">Esquina superior derecha</string>
+    <string name="shortcut_bottom_left">Esquina inferior izquierda</string>
+    <string name="shortcut_bottom_right">Esquina inferior derecha</string>
+    <string name="shortcut_size">Tamaño de las esquinas</string>
+    <string name="shortcut_reset">Restablecer atajos</string>
+    <string name="shortcut_hint">Toca una esquina para personalizarla.</string>
+    <string name="shortcut_title">Atajos de lectura</string>
 </resources>

@@ -2676,4 +2676,13 @@
     <string name="shortcut_customize_footer">Personnaliser le pied de page</string>
     <string name="shortcut_customize_footer_short">Pied</string>
     <string name="shortcut_customize_footer_detail">Choisir les informations en bas de page.</string>
+
+    <string name="shortcut_top_left">Coin supérieur gauche</string>
+    <string name="shortcut_top_right">Coin supérieur droit</string>
+    <string name="shortcut_bottom_left">Coin inférieur gauche</string>
+    <string name="shortcut_bottom_right">Coin inférieur droit</string>
+    <string name="shortcut_size">Taille des coins</string>
+    <string name="shortcut_reset">Réinitialiser les raccourcis</string>
+    <string name="shortcut_hint">Touchez un coin pour le personnaliser.</string>
+    <string name="shortcut_title">Raccourcis de lecture</string>
 </resources>

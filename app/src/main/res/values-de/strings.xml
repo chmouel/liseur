@@ -2687,4 +2687,13 @@
     <string name="shortcut_customize_footer">Fußzeile anpassen</string>
     <string name="shortcut_customize_footer_short">Fußzeile</string>
     <string name="shortcut_customize_footer_detail">Anzeigen in der unteren Leiste auswählen.</string>
+
+    <string name="shortcut_top_left">Oben links</string>
+    <string name="shortcut_top_right">Oben rechts</string>
+    <string name="shortcut_bottom_left">Unten links</string>
+    <string name="shortcut_bottom_right">Unten rechts</string>
+    <string name="shortcut_size">Eckengröße</string>
+    <string name="shortcut_reset">Kurzbefehle zurücksetzen</string>
+    <string name="shortcut_hint">Tippe auf eine Ecke, um sie anzupassen.</string>
+    <string name="shortcut_title">Kurzbefehle beim Lesen</string>
 </resources>

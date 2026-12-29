@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,6 +40,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.R
+import com.chmouel.liseur.data.settings.CornerShortcuts
+import com.chmouel.liseur.data.settings.PageCorner
+import com.chmouel.liseur.data.settings.ReaderAction
+import com.chmouel.liseur.reader.shortcuts.ActionPicker
+import com.chmouel.liseur.reader.shortcuts.info
 import com.chmouel.liseur.data.settings.TapLayout
 import com.chmouel.liseur.data.settings.TapSideWidth
 import com.chmouel.liseur.data.settings.TapZones
@@ -45,7 +55,7 @@ import com.chmouel.liseur.ui.windowHeight
 import com.chmouel.liseur.ui.windowWidth
 import kotlin.math.roundToInt
 
-private val PINNED_PREVIEW_MIN_HEIGHT = 600.dp
+private val PINNED_PREVIEW_MIN_HEIGHT = 720.dp
 
 /**
  * Which sides of the page turn it and how much of the page they take,
@@ -60,6 +70,10 @@ private val PINNED_PREVIEW_MIN_HEIGHT = 600.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PageTapsScreen(
+    corners: CornerShortcuts,
+    onCorner: (PageCorner, ReaderAction) -> Unit,
+    onSize: (Int) -> Unit,
+    onReset: () -> Unit,
     tapZones: TapZones,
     tapSideWidth: Int,
     onTapZones: (TapZones) -> Unit,
@@ -76,6 +90,29 @@ fun PageTapsScreen(
     val width = windowWidth()
     val height = windowHeight()
     val pinPreview = height >= PINNED_PREVIEW_MIN_HEIGHT && height > width
+
+    var selected by rememberSaveable { mutableStateOf<PageCorner?>(null) }
+    var size by remember(corners.size) { mutableFloatStateOf(corners.size.toFloat()) }
+    val preview = @Composable {
+        PageTapsPreview(
+            layout = TapLayout(tapZones, previewWidth),
+            corners = corners.copy(size = size.roundToInt()),
+            selected = selected,
+            onSelect = { selected = it },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        )
+    }
+    selected?.let { corner ->
+        ActionPicker(
+            title = stringResource(SettingsEntries.Corners.getValue(corner).title),
+            selected = corners[corner],
+            onSelect = {
+                onCorner(corner, it)
+                selected = null
+            },
+            onDismiss = { selected = null },
+        )
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -97,23 +134,51 @@ fun PageTapsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) {
-                if (pinPreview) {
-                    PageTapsPreview(
-                        layout = TapLayout(tapZones, previewWidth),
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
-                    )
-                }
+                if (pinPreview) preview()
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 32.dp),
                 ) {
-                    if (!pinPreview) {
-                        PageTapsPreview(
-                            layout = TapLayout(tapZones, previewWidth),
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        )
+                    if (!pinPreview) preview()
+                    Text(stringResource(R.string.shortcut_hint), style = MaterialTheme.typography.bodyMedium)
+                    Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                        val title = stringResource(R.string.shortcut_size)
+                        Column(Modifier.settingsAnchor(SettingsEntries.CornerSize).padding(16.dp)) {
+                            Row {
+                                Text(title, Modifier.weight(1f))
+                                Text(tapSideWidthText(size.roundToInt()))
+                            }
+                            Slider(
+                                value = size,
+                                onValueChange = { size = it },
+                                onValueChangeFinished = { onSize(size.roundToInt()) },
+                                valueRange = CornerShortcuts.sizes.run { first.toFloat()..last.toFloat() },
+                                steps = CornerShortcuts.sizes.count() - 2,
+                                modifier = Modifier.semantics { contentDescription = title },
+                            )
+                        }
+                        PageCorner.entries.forEach { corner ->
+                            val entry = SettingsEntries.Corners.getValue(corner)
+                            val info = corners[corner].info
+                            RowDivider()
+                            Row(
+                                Modifier.fillMaxWidth().settingsAnchor(entry)
+                                    .clickable { selected = corner }.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(info.icon, null)
+                                Column(Modifier.padding(start = 16.dp)) {
+                                    Text(stringResource(entry.title), style = MaterialTheme.typography.bodyLarge)
+                                    Text(stringResource(info.title), style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                        TextButton(
+                            onClick = onReset,
+                            modifier = Modifier.settingsAnchor(SettingsEntries.ResetCorners).padding(horizontal = 8.dp),
+                        ) { Text(stringResource(R.string.shortcut_reset)) }
                     }
                     PageTapsControls(
                         tapZones = tapZones,

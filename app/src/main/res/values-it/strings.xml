@@ -2676,4 +2676,13 @@
     <string name="shortcut_customize_footer">Personalizza il piè di pagina</string>
     <string name="shortcut_customize_footer_short">In basso</string>
     <string name="shortcut_customize_footer_detail">Scegli cosa mostrare nella barra inferiore.</string>
+
+    <string name="shortcut_top_left">Angolo in alto a sinistra</string>
+    <string name="shortcut_top_right">Angolo in alto a destra</string>
+    <string name="shortcut_bottom_left">Angolo in basso a sinistra</string>
+    <string name="shortcut_bottom_right">Angolo in basso a destra</string>
+    <string name="shortcut_size">Dimensione degli angoli</string>
+    <string name="shortcut_reset">Ripristina scorciatoie</string>
+    <string name="shortcut_hint">Tocca un angolo per personalizzarlo.</string>
+    <string name="shortcut_title">Scorciatoie di lettura</string>
 </resources>
