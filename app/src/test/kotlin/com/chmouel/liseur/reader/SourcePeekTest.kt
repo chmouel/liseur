@@ -2,6 +2,9 @@ package com.chmouel.liseur.reader
 
 import com.chmouel.liseur.data.db.AnnotationKind
 import com.chmouel.liseur.data.db.BookAnnotation
+import com.chmouel.liseur.data.settings.ReaderAction
+import com.chmouel.liseur.reader.chrome.PageTurnMoveType
+import com.chmouel.liseur.reader.chrome.ScrollMovement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -37,6 +40,18 @@ class SourcePeekTest {
         assertEquals(null, target(mark.copy(kind = "HIGHLIGHT")))
         assertEquals(null, target(mark.copy(locatorJson = "")))
         assertEquals(origin, target(mark.copy(locatorJson = "", totalProgression = 0.4)))
+    }
+
+    @Test
+    fun `a reference opened from a corner leaves unrelated footer assignments alone`() {
+        val reference = SourcePeek(origin)
+        val bookmark = SourcePeek(origin, bookmark = SourcePeek.BookmarkVisit(23))
+        assertTrue(footerReturnsToReading(ReaderAction.PINNED_BOOKMARK, bookmark))
+        assertTrue(footerReturnsToReading(ReaderAction.PINNED_BOOKMARK, reference))
+        assertTrue(footerReturnsToReading(ReaderAction.BOOKMARKS, bookmark))
+        assertFalse(footerReturnsToReading(ReaderAction.BOOKMARKS, reference))
+        assertFalse(footerReturnsToReading(ReaderAction.PICKER, bookmark))
+        assertFalse(footerReturnsToReading(ReaderAction.PINNED_BOOKMARK, null))
     }
 
     @Test
@@ -115,12 +130,22 @@ class SourcePeekTest {
     }
 
     @Test
+    fun `a curl arrives even when consecutive screens share the book position`() {
+        val from = origin.copy(locations = Locator.Locations(position = 4, progression = 0.43, totalProgression = 0.43))
+        val next = from.copy(locations = from.locations.copy(progression = 0.57))
+        val turn = PendingReaderTurn(5, from, PageTurnMoveType.TENTATIVE, markerAt = null, navigationGeneration = 4)
+        assertEquals(from.restorePoint(), next.restorePoint())
+        assertFalse(turn.arrived(from, arrivedMove = null))
+        assertTrue(turn.arrived(next, arrivedMove = null))
+    }
+
+    @Test
     fun `a synced jump during suspended footer capture keeps Bookmarks closed`() = runTest {
         val capture = CompletableDeferred<Unit>()
         var navigationGeneration = 0
         var opened = false
         val pending = launch(start = CoroutineStart.UNDISPATCHED) {
-            openBookmarksAfterCapture(
+            runShortcutAfterCapture(
                 stillCurrent = { navigationGeneration == 0 },
                 capture = { capture.await() },
                 open = { opened = true },
@@ -135,31 +160,35 @@ class SourcePeekTest {
     }
 
     @Test
-    fun `completed scroll bookkeeping does not invalidate a footer tap`() = runTest {
-        var navigationGeneration = 0
-        var scrollGeneration = 4
+    fun `polling an earlier scroll during capture keeps the shortcut but a new drag cancels it`() = runTest {
+        val moves = IssuedMoves()
+        val scroll = ScrollMovement()
+        scroll.sample(0, automatic = false)
+        moves.readerNavigated()
+        val tapped = moves.readerNavigationGeneration()
+        val capture = CompletableDeferred<Unit>()
         var opened = false
+        val pending = launch(start = CoroutineStart.UNDISPATCHED) {
+            runShortcutAfterCapture(
+                stillCurrent = { moves.readerNavigationGeneration() == tapped },
+                capture = { capture.await() },
+                open = { opened = true },
+            )
+        }
 
-        openBookmarksAfterCapture(
-            stillCurrent = { navigationGeneration == 0 },
-            capture = { scrollGeneration++ },
+        assertTrue(scroll.sample(120, automatic = false))
+        moves.scrolled(nowMs = 2_000)
+        capture.complete(Unit)
+        pending.join()
+        assertTrue(opened)
+
+        opened = false
+        runShortcutAfterCapture(
+            stillCurrent = { moves.readerNavigationGeneration() == tapped },
+            capture = { moves.readerNavigated() },
             open = { opened = true },
         )
-
-        assertEquals(5, scrollGeneration)
-        assertTrue(opened)
-    }
-
-    @Test
-    fun `reader navigation generation ignores scroll bookkeeping`() {
-        val moves = IssuedMoves()
-        val initial = moves.readerNavigationGeneration()
-
-        moves.scrolled(nowMs = 1)
-        assertEquals(initial, moves.readerNavigationGeneration())
-
-        moves.readerNavigated()
-        assertEquals(initial + 1, moves.readerNavigationGeneration())
+        assertFalse(opened)
     }
 
     @Test

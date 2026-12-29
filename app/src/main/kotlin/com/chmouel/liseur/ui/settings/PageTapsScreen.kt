@@ -71,6 +71,8 @@ private val PINNED_PREVIEW_MIN_HEIGHT = 720.dp
 @Composable
 fun PageTapsScreen(
     corners: CornerShortcuts,
+    footerTap: ReaderAction,
+    onFooterTap: (ReaderAction) -> Unit,
     onCorner: (PageCorner, ReaderAction) -> Unit,
     onSize: (Int) -> Unit,
     onReset: () -> Unit,
@@ -91,26 +93,31 @@ fun PageTapsScreen(
     val height = windowHeight()
     val pinPreview = height >= PINNED_PREVIEW_MIN_HEIGHT && height > width
 
-    var selected by rememberSaveable { mutableStateOf<PageCorner?>(null) }
+    val shortcuts = SettingsEntries.Corners.map { (corner, entry) -> entry to corners[corner] } +
+        (SettingsEntries.FooterTap to footerTap)
+    var selectedKey by rememberSaveable { mutableStateOf<String?>(null) }
     var size by remember(corners.size) { mutableFloatStateOf(corners.size.toFloat()) }
     val preview = @Composable {
         PageTapsPreview(
             layout = TapLayout(tapZones, previewWidth),
             corners = corners.copy(size = size.roundToInt()),
-            selected = selected,
-            onSelect = { selected = it },
+            footerTap = footerTap,
+            selectedKey = selectedKey,
+            onSelect = { selectedKey = it },
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         )
     }
-    selected?.let { corner ->
+    shortcuts.firstOrNull { it.first.key == selectedKey }?.let { (entry, action) ->
+        val corner = PageCorner.entries.firstOrNull { it.key == entry.key }
         ActionPicker(
-            title = stringResource(SettingsEntries.Corners.getValue(corner).title),
-            selected = corners[corner],
+            title = stringResource(entry.title),
+            selected = action,
+            actions = if (corner == null) ReaderAction.footerActions else ReaderAction.entries,
             onSelect = {
-                onCorner(corner, it)
-                selected = null
+                if (corner == null) onFooterTap(it) else onCorner(corner, it)
+                selectedKey = null
             },
-            onDismiss = { selected = null },
+            onDismiss = { selectedKey = null },
         )
     }
 
@@ -159,13 +166,12 @@ fun PageTapsScreen(
                                 modifier = Modifier.semantics { contentDescription = title },
                             )
                         }
-                        PageCorner.entries.forEach { corner ->
-                            val entry = SettingsEntries.Corners.getValue(corner)
-                            val info = corners[corner].info
+                        shortcuts.forEach { (entry, action) ->
+                            val info = action.info
                             RowDivider()
                             Row(
                                 Modifier.fillMaxWidth().settingsAnchor(entry)
-                                    .clickable { selected = corner }.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .clickable { selectedKey = entry.key }.padding(horizontal = 16.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(info.icon, null)

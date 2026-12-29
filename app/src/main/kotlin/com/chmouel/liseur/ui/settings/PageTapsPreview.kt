@@ -176,8 +176,9 @@ private val TapLayout.previewDescription: Int
 internal fun PageTapsPreview(
     layout: TapLayout,
     corners: CornerShortcuts,
-    selected: PageCorner?,
-    onSelect: (PageCorner) -> Unit,
+    footerTap: ReaderAction,
+    selectedKey: String?,
+    onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val window = LocalWindowInfo.current.containerSize
@@ -277,18 +278,12 @@ internal fun PageTapsPreview(
                     val info = when {
                         assigned != ReaderAction.DEFAULT -> assigned
                         corner == PageCorner.TOP_RIGHT -> ReaderAction.TOGGLE_BOOKMARK
-                        else -> when (val tap = ReaderTapZones.actionAt(
+                        else -> ReaderTapZones.pageAction(
                             if (left) 0f else width, if (top) 0f else height,
                             width, height, density, false, layout, false,
-                        )) {
-                            Action.Chrome -> ReaderAction.MENU
-                            Action.Inert -> ReaderAction.DISABLED
-                            is Action.Turn -> if (!tap.forward) {
-                                ReaderAction.PREVIOUS_PAGE
-                            } else ReaderAction.NEXT_PAGE
-                        }
+                        )
                     }.info
-                    val active = selected == corner
+                    val active = selectedKey == corner.key
                     val scheme = MaterialTheme.colorScheme
                     val name = stringResource(SettingsEntries.Corners.getValue(corner).title)
                     val action = stringResource(assigned.info.title)
@@ -300,7 +295,7 @@ internal fun PageTapsPreview(
                     )
                     Column(
                         Modifier.align(alignment).widthIn(min = side.coerceAtLeast(60.dp), max = 96.dp)
-                            .clickable { onSelect(corner) }
+                            .clickable { onSelect(corner.key) }
                             .semantics { contentDescription = "$name, $action" }
                             .padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -322,11 +317,32 @@ internal fun PageTapsPreview(
                     }
                 }
             }
-            Text(
-                stringResource(R.string.reader_sync_percent, 42) + " · " + stringResource(R.string.reader_page_short, 128),
-                Modifier.padding(vertical = 4.dp).clearAndSetSemantics {},
-                style = MaterialTheme.typography.labelSmall,
-            )
+            val footer = SettingsEntries.FooterTap
+            val active = selectedKey == footer.key
+            val scheme = MaterialTheme.colorScheme
+            val info = footerTap.info
+            val label = stringResource(footer.title)
+            val action = stringResource(info.title)
+            Row(
+                Modifier.fillMaxWidth().height(48.dp)
+                    .background(if (active) scheme.primary else scheme.surface)
+                    .clickable { onSelect(footer.key) }
+                    .semantics { contentDescription = "$label, $action" }
+                    .padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val color = if (active) scheme.onPrimary else scheme.primary
+                Icon(info.icon, null, Modifier.size(20.dp), tint = color)
+                Text(
+                    stringResource(R.string.shortcut_footer) + " · " + stringResource(info.shortLabel),
+                    Modifier.clearAndSetSemantics {},
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = color,
+                )
+            }
         }
         FlowRow(
             modifier = Modifier.padding(top = 8.dp).semantics(mergeDescendants = true) {},

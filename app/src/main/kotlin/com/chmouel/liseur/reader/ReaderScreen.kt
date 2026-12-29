@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
@@ -96,6 +97,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -115,6 +117,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -222,7 +225,12 @@ import com.chmouel.liseur.reader.footnotes.SameDocumentClicks
 import com.chmouel.liseur.reader.footnotes.SameDocumentLinks
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
-import com.chmouel.liseur.data.settings.FooterTap
+import com.chmouel.liseur.data.settings.ReaderAction
+import com.chmouel.liseur.data.settings.PageCorner
+import com.chmouel.liseur.reader.progress.PendingChapterStep
+import com.chmouel.liseur.reader.progress.chapterStep
+import com.chmouel.liseur.reader.shortcuts.ActionPicker
+import com.chmouel.liseur.reader.shortcuts.info
 import com.chmouel.liseur.data.settings.FooterSlot
 import com.chmouel.liseur.data.settings.footerHasAnythingToSay
 import com.chmouel.liseur.data.settings.ColumnMode
@@ -326,6 +334,7 @@ import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import com.chmouel.liseur.reader.progress.OpeningRestoration
 import com.chmouel.liseur.reader.progress.OpeningRestorationVerdict
 import com.chmouel.liseur.reader.progress.RestorePoint
+import com.chmouel.liseur.reader.progress.samePage
 import com.chmouel.liseur.reader.progress.ScrollProgression
 import com.chmouel.liseur.reader.search.SearchScreen
 import com.chmouel.liseur.ui.LocalEInk
@@ -492,12 +501,21 @@ private const val SCROLL_PLACE_POLL_MS = 2_000L
 // from a slow one by reporting nothing rather than a guess.
 private const val SCREEN_SETTLE_POLLS = 12
 
-private data class PendingReaderTurn(
+internal data class PendingReaderTurn(
     val token: Int,
-    val from: RestorePoint?,
+    val from: Locator?,
     val type: PageTurnMoveType,
     val markerAt: Long?,
     val navigationGeneration: Int,
+) {
+    // Adjacent screens can share the same whole-book progression.
+    fun arrived(native: Locator, arrivedMove: Int?): Boolean =
+        arrivedMove == token || from != null && !samePage(from, native)
+}
+
+private class ReaderShortcuts(
+    val execute: (ReaderAction) -> Unit,
+    val unavailable: (ReaderAction) -> Int?,
 )
 
 /**
@@ -508,7 +526,7 @@ private data class PendingReaderTurn(
  * modal sheets composed at once is a state the reader can neither see
  * nor get out of cleanly.
  */
-private enum class ReaderSheet { NONE, TYPOGRAPHY, ADVANCED, SELECTION_TOOLBAR, MORE, BOOK_INFO }
+private enum class ReaderSheet { NONE, TYPOGRAPHY, ADVANCED, SELECTION_TOOLBAR, MORE, BOOK_INFO, ACTIONS }
 
 @OptIn(
     androidx.compose.ui.ExperimentalComposeUiApi::class,
@@ -603,7 +621,7 @@ internal fun ReaderScreen(
     footnoteFlow: StateFlow<ReaderViewModel.Footnote?>,
     onDismissFootnote: () -> Unit,
     keepScreenOnFlow: StateFlow<Boolean>,
-    footerTapFlow: StateFlow<FooterTap>,
+    footerTapFlow: StateFlow<ReaderAction>,
     onKeepScreenOnChanged: (Boolean) -> Unit,
     scrollModeFlow: StateFlow<Boolean>,
     onScrollModeChanged: (Boolean) -> Unit,
@@ -1023,7 +1041,7 @@ internal fun ReaderScreen(
             nativeLocator = nav.currentLocator.value,
             observedLocator = observedPosition,
             layoutGeneration = layoutGeneration,
-            moveGeneration = moves.generation(),
+            moveGeneration = moves.readerNavigationGeneration(),
             dragAt = lastDragAt,
             webView = web,
             webUrl = web?.url,
@@ -1651,7 +1669,7 @@ internal fun ReaderScreen(
                 )
                 pendingReaderTurn = PendingReaderTurn(
                     token = token,
-                    from = from?.restorePoint(),
+                    from = from,
                     type = type,
                     markerAt = markerAt,
                     navigationGeneration = moves.readerNavigationGeneration(),
@@ -1826,7 +1844,7 @@ internal fun ReaderScreen(
     ).dp
     // Scrolling normally uses the full viewport. An opted-in shortcut needs
     // a band outside the text, resized under the same reflow guard as audio.
-    val shortcut = footerTap == FooterTap.BOOKMARKS || footerTap == FooterTap.PINNED_BOOKMARK
+    val shortcut = footerTap != ReaderAction.DISABLED && footerTap != ReaderAction.CYCLE
     val scrollFooter = pageContainerScrolls && footerShowing && shortcut
     val bottomReserve = when {
         listening?.player != null && playerHeight > 0.dp -> playerHeight
@@ -1904,41 +1922,28 @@ internal fun ReaderScreen(
                 val arrivedMove = moves.onPosition(native.restorePoint(), SystemClock.elapsedRealtime())
                 var readerTurnArrived = false
                 var restorationTurnArrived = false
-                if (turn != null && (
-                        arrivedMove == turn.token || turn.from != null && native.restorePoint() != turn.from
-                    )
-                ) {
-                    if (turn.type == PageTurnMoveType.RESTORATION) {
-                        restorationTurnArrived = true
-                        if (pendingReaderTurn == turn) pendingReaderTurn = null
-                    } else {
-                        val tentativeResult = pendingCurlTurn?.takeIf { it.token == turn.token }?.committed()
-                        if (tentativeResult != false) {
-                            readerTurnArrived = true
-                            if (pendingReaderTurn == turn) pendingReaderTurn = null
-                            if (pendingCurlTurn?.token == turn.token) pendingCurlTurn = null
-                        } else {
-                            val returnOutstanding = companion?.peek?.value?.returnOutstanding == true
-                            if (!returnOutstanding) {
-                                if (pendingReaderTurn == turn) pendingReaderTurn = null
-                                capturedPosition = native
-                                captureInFlight = 0
-                                return@collect
-                            }
-                        }
+                if (turn != null && turn.arrived(native, arrivedMove)) {
+                    val curl = pendingCurlTurn?.takeIf { it.token == turn.token }
+                    val committed = curl?.committed() != false
+                    // Release updates the turn's marker and generation while we await it.
+                    val released = pendingReaderTurn?.takeIf { it.token == turn.token }
+                    if (released != null) pendingReaderTurn = null
+                    if (pendingCurlTurn?.token == turn.token) pendingCurlTurn = null
+                    if (committed && released?.navigationGeneration == moves.readerNavigationGeneration()) {
+                        restorationTurnArrived = turn.type == PageTurnMoveType.RESTORATION
+                        readerTurnArrived = !restorationTurnArrived
+                    } else if (!committed && companion?.peek?.value?.returnOutstanding != true) {
+                        capturedPosition = native
+                        captureInFlight = 0
+                        return@collect
                     }
                 }
                 val dragAt = lastDragAt
-                if (!readerTurnArrived && turn == null && dragAt != Long.MIN_VALUE &&
+                val dragCandidate = turn == null && dragAt != Long.MIN_VALUE &&
                     native.restorePoint() != capturedPosition?.restorePoint() &&
                     (fingerDown || SystemClock.elapsedRealtime() - dragAt < DRAG_QUIET_MS + TAPPED_SETTLE_GRACE_MS)
-                ) {
-                    if (fingerDown) snapshotFlow { fingerDown }.first { !it }
-                    readerTurnArrived = lastDragAt == dragAt &&
-                        nav.currentLocator.value.restorePoint() == native.restorePoint()
-                }
-                if (readerTurnArrived && turn == null) moves.readerNavigated()
-                val navigationGeneration = moves.readerNavigationGeneration()
+                if (dragCandidate && fingerDown) snapshotFlow { fingerDown }.first { !it }
+                var navigationGeneration = moves.readerNavigationGeneration()
                 val supersededOrigin = peekReturn.currentSupersededOrigin()
                 val supersededReturnLocator = peekReturn.suppressesSuperseded(native)
                 var supersededReturnArrived = false
@@ -2014,6 +2019,17 @@ internal fun ReaderScreen(
                     landed = landed,
                     reflowActive = reflow.active,
                 )
+                if (dragCandidate && emission.confirmsDrag(
+                        sameDrag = lastDragAt == dragAt,
+                        stillHere = nav.currentLocator.value.restorePoint() == native.restorePoint(),
+                    ) && moves.readerNavigationGeneration() == navigationGeneration
+                ) {
+                    readerTurnArrived = true
+                    if (!effectiveScrollingNow) {
+                        moves.readerNavigated()
+                        navigationGeneration = moves.readerNavigationGeneration()
+                    }
+                }
                 if (!emission.markerSurvives) pendingPositionEvent = null
                 // OPENING_RESTORATION here is the navigator reporting
                 // where it was before it finished being told where to
@@ -4006,6 +4022,8 @@ internal fun ReaderScreen(
     val storyAvailable = companion?.storyAvailable?.collectAsStateWithLifecycle()?.value == true
     val companionPeek = companion?.peek?.collectAsStateWithLifecycle()?.value
     val canAutoScroll = autoScrollArmed &&
+        // The player can open its own voice chooser when the book needs another language.
+        LocalWindowInfo.current.isWindowFocused &&
         extending == null &&
         !autoScrollPaused &&
         !pinnedBookmarkCapturing &&
@@ -4018,6 +4036,8 @@ internal fun ReaderScreen(
         searchFor == null &&
         goToOpening == null &&
         !clearingTranslations &&
+        !translationSettingsOpen &&
+        !readAloudSetup &&
         footnote == null &&
         selection == null &&
         tappedSelection == null &&
@@ -4334,7 +4354,6 @@ internal fun ReaderScreen(
                 if (moved && !autoScrollRunning && !listeningPlayingNow &&
                     (peek == null || readerDragged)
                 ) {
-                    moves.readerNavigated()
                     peekReturn.clearOutbound()
                     if (stalledReturn) {
                         peekReturn.supersede(checkNotNull(peek).origin)
@@ -4427,101 +4446,6 @@ internal fun ReaderScreen(
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    DisposableEffect(navigator) {
-        val nav = navigator
-        pageTurner.navigator = nav
-        pageTurner.window = (view.context as? Activity)?.window
-        pageTurner.publication = publication
-        onPageTurnerChanged(if (nav != null) pageTurner else null)
-        val listeners = nav?.let {
-            val zones = ReaderTapZones(
-                navigator = it,
-                isChromeVisible = { chromeVisibleNow },
-                isScrolling = { effectiveScrollingNow },
-                layout = { tapLayoutNow },
-                isPinching = isPinching,
-                onTurnPage = pageTurner::turn,
-                onShowChrome = { chromeVisible = true },
-                onHideChrome = { chromeVisible = false },
-            )
-            listOf(
-                // Before the zones, which it stands in front of: when the
-                // page paints the spoken mark itself (translated-page TTS
-                // or an aligned audiobook highlight), a tap on the marked
-                // words toggles chrome, and any other tap is handed to
-                // the zones — the very listener below — as it always was.
-                SpokenMarkTaps(
-                    scope = effectScope,
-                    gate = {
-                        SpokenMarkTaps.claims(
-                            pinching = isPinching(),
-                            pageTranslated = pageTranslated,
-                            sentence = spokenOnPage.value,
-                            decorationOwnsMark = decorationOwnsSpokenMark(),
-                            audioHighlight = activeAudioPassage()?.let { audioDocument?.paints(it) } == true,
-                        )
-                    },
-                    isCurrent = { navigatorNow === nav },
-                    isPinching = isPinching,
-                    onToggleChrome = { chromeVisible = !chromeVisible },
-                    onZoneTap = zones::onTap,
-                    markedOnPage = { event ->
-                        val root = nav.publicationViewOrNull ?: return@SpokenMarkTaps false
-                        if (pageTranslated) {
-                            val spoken = spokenOnPage.value ?: return@SpokenMarkTaps false
-                            pageMarksAt(root, event, spoken)
-                        } else {
-                            val passage = activeAudioPassage() ?: return@SpokenMarkTaps false
-                            audioDocument?.markedAt(root, event, passage) == true
-                        }
-                    },
-                ),
-                zones,
-                ScrollEdgeTurner(
-                    navigator = it,
-                    isScrolling = { effectiveScrollingNow },
-                    isVerticalText = { it.settings.value.verticalText },
-                    isPinching = isPinching,
-                    onStepChapter = { forward -> pageTurner.stepChapter(forward) },
-                ),
-                // A finger moving the page is the reader's own move, even
-                // just after the page followed the voice, when the
-                // navigator's report of it would be taken for following.
-                object : InputListener {
-                    override fun onDrag(event: DragEvent): Boolean {
-                        // Readium reports a drag a few pixels in, before
-                        // the slop decides whether a finger on the edge
-                        // is a brightness swipe, which moves no page.
-                        if (touch.edgeCandidate || touch.edgeSwipe != null) return false
-                        if (!contentsPaneOpenNow && !isPinching()) {
-                            lastDragAt = SystemClock.elapsedRealtime()
-                            if (listeningPlayingNow) {
-                                followDetached = true
-                                returnRequested = false
-                            }
-                        }
-                        return false
-                    }
-                },
-            ).onEach(it::addInputListener)
-        }
-        onDispose {
-            if (nav != null) listeners?.forEach(nav::removeInputListener)
-            pageTurner.navigator = null
-            // After the navigator, deliberately: a rotation swaps it,
-            // and the one being let go of has already lost its views,
-            // so this drops the held page and forgets the turn without
-            // trying to drive anything. Putting the book back is the
-            // ON_PAUSE observer's job, while there is still a navigator
-            // able to do it.
-            pageTurnDrag.abandon()
-            pageTurner.window = null
-            pageTurner.publication = null
-            onPageTurnerChanged(null)
-            onNavigatorChanged(null)
-        }
-    }
-
     val wayBack = jumpBack?.takeIf { !showingEnd }
     val goBack: (ReaderViewModel.JumpBack) -> Unit = { target ->
         if (onProgressAction.takeJumpBack(target)) {
@@ -4612,6 +4536,11 @@ internal fun ReaderScreen(
                 publishCaptured(nav, captured, NavigatorPositionEvent.READER_MOVEMENT)
             }
         }
+    }
+
+    fun stopAutoScroll() {
+        autoScrollArmed = false
+        holdScrolledPlaceNow()
     }
 
     /**
@@ -4853,6 +4782,344 @@ internal fun ReaderScreen(
             touch.hit?.let(::showImage)
         }
     }
+
+    fun seekPosition(position: Int): Boolean {
+        val target = onProgressAction.locatorAtPosition(position) ?: return false
+        onProgressAction.onJump()
+        navigateLater(target, NavigatorPositionEvent.LOCAL_JUMP)
+        return true
+    }
+
+    val openCodex: () -> Unit = {
+        val lookups = companion
+        val nav = navigatorNow
+        if (lookups != null && nav != null) effectScope.launch {
+            val peekOrigin = lookups.peek.value?.origin
+            val origin = peekOrigin
+                ?: if (effectiveScrollingNow) scrolledPlace(nav) else capture(nav, nav.currentLocator.value)
+            if (origin != null && navigatorNow === nav) {
+                lookups.close()
+                lookups.codex.open(origin, peekOrigin != null || pageTranslated, story = storyAvailable)
+            }
+        }
+    }
+
+    @Composable
+    fun readerShortcuts(): ReaderShortcuts {
+        fun afterCapture(open: () -> Unit) {
+            val nav = navigatorNow ?: return
+            val requestGeneration = moves.readerNavigationGeneration()
+            effectScope.launch {
+                runShortcutAfterCapture(
+                    stillCurrent = {
+                        navigatorNow === nav && moves.readerNavigationGeneration() == requestGeneration &&
+                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    },
+                    capture = holdReaderScrolledPlace,
+                    open = open,
+                )
+            }
+        }
+
+        val openBookmarks = { afterCapture { contentsTab = ContentsTab.BOOKMARKS } }
+        val openingBookmark = remember { Mutex() }
+        val visitPinned = pinnedBookmarkTap(
+            effectScope, openingBookmark, { navigatorNow },
+            moves::readerNavigationGeneration,
+            { footerPages(reflowableText, sectionScreens, progressFlow.value, bookScreens)?.page },
+            companion,
+            onAnnotationAction,
+            scrolling = { effectiveScrollingNow },
+            captureOrigin = { nav ->
+                pinnedBookmarkCapturing = true
+                try {
+                    withTimeoutOrNull(PINNED_BOOKMARK_WAIT_MS) {
+                        if (navigatorNow !== nav || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            return@withTimeoutOrNull null
+                        }
+                        if (!awaitPageAtRest(nav) {
+                                navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                            }
+                        ) return@withTimeoutOrNull null
+                        if (!awaitPositionCapture(nav) || navigatorNow !== nav ||
+                            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        ) return@withTimeoutOrNull null
+                        val beforeCapture = pinnedBookmarkOriginSnapshot(nav)
+                        val origin = if (effectiveScrollingNow) {
+                            holdReaderScrolledPlace()
+                            scrolledPlace(nav)
+                        } else {
+                            capture(nav, nav.currentLocator.value)
+                        }
+                        origin.takeIf {
+                            beforeCapture.stillMatches(pinnedBookmarkOriginSnapshot(nav)) &&
+                                navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                        }
+                    }
+                } finally {
+                    pinnedBookmarkCapturing = false
+                }
+            },
+            navigate = { nav, target, event, visit ->
+                val visitActive = {
+                    companion?.peek?.value?.let {
+                        it.bookmark === visit && it.phase == SourcePeek.Phase.PEEKING
+                    } == true
+                }
+                when {
+                    !visitActive() -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
+                    navigatorNow !== nav || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ->
+                        PinnedBookmarkVisitResult.REFUSED
+                    else -> {
+                        if (!go(nav, target, event)) {
+                            if (visitActive()) PinnedBookmarkVisitResult.REFUSED
+                            else PinnedBookmarkVisitResult.RETURN_AVAILABLE
+                        } else {
+                            visit.navigationAccepted()
+                            val markerAt = pendingPositionEventAt
+                            val arrived = withTimeoutOrNull(PINNED_BOOKMARK_WAIT_MS) {
+                                if (!awaitPageAtRest(nav) {
+                                        navigatorNow === nav &&
+                                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && visitActive()
+                                    }
+                                ) return@withTimeoutOrNull false
+                                awaitPositionCapture(nav) && navigatorNow === nav &&
+                                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                                    visitActive() && showsSyncedPlace(
+                                        nav,
+                                        target,
+                                        effectiveScrollingNow,
+                                        companion?.showsSameOccurrence,
+                                    )
+                            } == true
+                            if (arrived) visit.navigationArrived()
+                            val stillVisiting = visitActive()
+                            if (!arrived && navigatorNow === nav && pendingPositionEvent == event &&
+                                pendingPositionEventAt == markerAt
+                            ) pendingPositionEvent = null
+                            when {
+                                !stillVisiting -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
+                                arrived -> PinnedBookmarkVisitResult.ARRIVED
+                                else -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
+                            }
+                        }
+                    }
+                }
+            },
+            openBookmarks = openBookmarks,
+            onReturn = returnToAsking,
+        )
+
+        val pendingChapter = remember(navigator) { PendingChapterStep() }
+        LaunchedEffect(progress?.position) { progress?.position?.let(pendingChapter::reported) }
+
+        fun stepChapter(forward: Boolean) {
+            val reported = onProgressAction.positionNow() ?: progress?.position ?: return
+            val now = SystemClock.elapsedRealtime()
+            val target = chapterStep(onProgressAction.namedChapters(), pendingChapter.baseline(reported, now), forward)
+            if (target != null && seekPosition(target)) {
+                pendingChapter.sent(reported, target, now)
+            } else {
+                Toast.makeText(context, R.string.shortcut_no_chapter, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        fun unavailable(action: ReaderAction): Int? = when (action) {
+            ReaderAction.TOGGLE_BOOKMARK -> if (pageTranslated || alternateLanguage) {
+                R.string.translation_page_bookmarks_off
+            } else null
+            ReaderAction.RETURN_TO_READING -> if (companionPeek == null && wayBack == null) {
+                R.string.shortcut_need_reference
+            } else null
+            ReaderAction.INCREASE_FONT, ReaderAction.DECREASE_FONT, ReaderAction.SCROLL ->
+                if (!readingCss.honoursAnything) R.string.reader_typography_fixed_layout else null
+            ReaderAction.AUTO_SCROLL -> if (!effectiveScrolling) R.string.shortcut_need_scroll else null
+            ReaderAction.FOCUS -> if (focusReadingFromHere == null || focusReadingActive) R.string.shortcut_unavailable else null
+            ReaderAction.READ_ALOUD -> if (readAloudFromHere == null) R.string.read_aloud_notice_unavailable else null
+            ReaderAction.PLAY_PAUSE -> if (listening == null) R.string.shortcut_need_audio else null
+            ReaderAction.AUDIO_CONTROLS -> if (listening?.player == null) R.string.shortcut_need_audio else null
+            ReaderAction.CODEX -> if (!codexEnabled && !storyAvailable) R.string.shortcut_need_companion else null
+            ReaderAction.TRANSLATION -> if (!translate.isAvailable) R.string.shortcut_unavailable else null
+            ReaderAction.SYNC -> if (!syncable && onBookSyncAction.trackerOnlySync == null) {
+                R.string.reader_sync_book_not_synced
+            } else null
+            ReaderAction.PREVIOUS_CHAPTER, ReaderAction.NEXT_CHAPTER ->
+                if (onProgressAction.namedChapters().isEmpty()) R.string.reader_no_contents else null
+            ReaderAction.GO_TO -> if (progress == null) R.string.shortcut_unavailable else null
+            ReaderAction.CYCLE -> if (!footerShowing || effectiveScrolling && !scrollFooter || listening != null) {
+                R.string.reader_advanced_footer_hidden
+            } else null
+            else -> null
+        }
+
+        fun executeShortcut(action: ReaderAction) {
+            unavailable(action)?.let {
+                Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+                return
+            }
+            when (action) {
+                ReaderAction.DEFAULT, ReaderAction.DISABLED -> Unit
+                ReaderAction.MENU -> chromeVisible = true
+                ReaderAction.PICKER -> sheet = ReaderSheet.ACTIONS
+                ReaderAction.PREVIOUS_PAGE, ReaderAction.NEXT_PAGE -> pageTurner.turn(action == ReaderAction.NEXT_PAGE)
+                ReaderAction.PREVIOUS_CHAPTER, ReaderAction.NEXT_CHAPTER -> afterCapture {
+                    stepChapter(action == ReaderAction.NEXT_CHAPTER)
+                }
+                ReaderAction.GO_TO -> afterCapture {
+                    if (onProgressAction.goToQuestions() != null) goToOpening = GoToOpening.PAGE
+                    else Toast.makeText(context, R.string.shortcut_unavailable, Toast.LENGTH_SHORT).show()
+                }
+                ReaderAction.CONTENTS -> afterCapture { contentsTab = ContentsTab.CONTENTS }
+                ReaderAction.SEARCH -> afterCapture { searchFor = "" }
+                ReaderAction.TOGGLE_BOOKMARK -> toggleBookmarkHere()
+                ReaderAction.BOOKMARKS -> openBookmarks()
+                ReaderAction.PINNED_BOOKMARK -> visitPinned()
+                ReaderAction.RETURN_TO_READING -> if (companionPeek != null) returnToAsking() else wayBack?.let(goBack)
+                ReaderAction.HIGHLIGHTS -> afterCapture { contentsTab = ContentsTab.HIGHLIGHTS }
+                ReaderAction.NOTES -> afterCapture { contentsTab = ContentsTab.NOTES }
+                ReaderAction.TYPOGRAPHY -> afterCapture {
+                    advancedOpenedFromMore = false
+                    sheet = ReaderSheet.TYPOGRAPHY
+                }
+                ReaderAction.INCREASE_FONT, ReaderAction.DECREASE_FONT -> afterCapture {
+                    val delta = if (action == ReaderAction.INCREASE_FONT) 1 else -1
+                    onPrefsAction.setFontSize(PinchResize.sizeAt(PinchResize.positionOf(prefs.fontSize) + delta))
+                }
+                ReaderAction.DARK_MODE -> {
+                    val theme = if (readingTheme.isDarkPage) prefs.lightTheme else prefs.darkTheme
+                    onPrefsAction.setTheme(ReaderThemeChoice.fromPreset(theme))
+                }
+                ReaderAction.READING_SETTINGS, ReaderAction.CUSTOMIZE_FOOTER -> afterCapture {
+                    advancedOpenedFromMore = true
+                    advancedSelectedSection = if (action == ReaderAction.CUSTOMIZE_FOOTER) {
+                        AdvancedSection.PROGRESS
+                    } else AdvancedSection.TYPOGRAPHY
+                    advancedOpenNonce++
+                    sheet = ReaderSheet.ADVANCED
+                }
+                ReaderAction.SCROLL -> afterCapture { onScrollModeChanged(!scrollMode) }
+                ReaderAction.AUTO_SCROLL -> if (autoScrollArmed) stopAutoScroll() else autoScrollArmed = true
+                ReaderAction.FOCUS -> focusReadingFromHere?.invoke()
+                ReaderAction.READ_ALOUD -> if (readAloudConfigured || audioAction != null) {
+                    readAloudFromHere?.let { narrate(speak = it) }
+                } else readAloudSetup = true
+                ReaderAction.PLAY_PAUSE -> if (listeningPlaying) readAloudFeature.pause() else readAloudFeature.resume()
+                ReaderAction.AUDIO_CONTROLS -> effectScope.launch {
+                    listening?.player?.expand(settlePlace = holdReaderScrolledPlace)
+                }
+                ReaderAction.CODEX -> openCodex()
+                ReaderAction.TRANSLATION -> translationSettingsOpen = true
+                ReaderAction.BOOK_INFO -> sheet = ReaderSheet.BOOK_INFO
+                ReaderAction.SYNC -> afterCapture {
+                    if (syncable) onBookSyncAction.start() else onBookSyncAction.trackerOnlySync?.invoke()
+                }
+                ReaderAction.CYCLE -> onProgressAction.cycleFooterMode {}
+            }
+        }
+
+        // Local function references compare equal even when they capture a new navigator.
+        val shortcuts = ReaderShortcuts(::executeShortcut, ::unavailable)
+        val shortcutsNow by rememberUpdatedState(shortcuts)
+
+        DisposableEffect(navigator) {
+            val nav = navigator
+            pageTurner.navigator = nav
+            pageTurner.window = (view.context as? Activity)?.window
+            pageTurner.publication = publication
+            onPageTurnerChanged(if (nav != null) pageTurner else null)
+            val listeners = nav?.let {
+                val zones = ReaderTapZones(
+                    navigator = it,
+                    isChromeVisible = { chromeVisibleNow },
+                    isScrolling = { effectiveScrollingNow },
+                    layout = { tapLayoutNow },
+                    isPinching = isPinching,
+                    onAction = { action -> shortcutsNow.execute(action) },
+                    onHideChrome = { chromeVisible = false },
+                )
+                listOf(
+                    // Before the zones, which it stands in front of: when the
+                    // page paints the spoken mark itself (translated-page TTS
+                    // or an aligned audiobook highlight), a tap on the marked
+                    // words toggles chrome, and any other tap is handed to
+                    // the zones — the very listener below — as it always was.
+                    SpokenMarkTaps(
+                        scope = effectScope,
+                        gate = {
+                            SpokenMarkTaps.claims(
+                                pinching = isPinching(),
+                                pageTranslated = pageTranslated,
+                                sentence = spokenOnPage.value,
+                                decorationOwnsMark = decorationOwnsSpokenMark(),
+                                audioHighlight = activeAudioPassage()?.let { audioDocument?.paints(it) } == true,
+                            )
+                        },
+                        isCurrent = { navigatorNow === nav },
+                        isPinching = isPinching,
+                        onToggleChrome = { chromeVisible = !chromeVisible },
+                        onZoneTap = zones::onTap,
+                        markedOnPage = { event ->
+                            val root = nav.publicationViewOrNull ?: return@SpokenMarkTaps false
+                            if (pageTranslated) {
+                                val spoken = spokenOnPage.value ?: return@SpokenMarkTaps false
+                                pageMarksAt(root, event, spoken)
+                            } else {
+                                val passage = activeAudioPassage() ?: return@SpokenMarkTaps false
+                                audioDocument?.markedAt(root, event, passage) == true
+                            }
+                        },
+                    ),
+                    zones,
+                    ScrollEdgeTurner(
+                        navigator = it,
+                        isScrolling = { effectiveScrollingNow },
+                        isVerticalText = { it.settings.value.verticalText },
+                        isPinching = isPinching,
+                        onStepChapter = { forward -> pageTurner.stepChapter(forward) },
+                    ),
+                    // A finger moving the page is the reader's own move, even
+                    // just after the page followed the voice, when the
+                    // navigator's report of it would be taken for following.
+                    object : InputListener {
+                        override fun onDrag(event: DragEvent): Boolean {
+                            // Readium reports a drag a few pixels in, before
+                            // the slop decides whether a finger on the edge
+                            // is a brightness swipe, which moves no page.
+                            if (touch.edgeCandidate || touch.edgeSwipe != null) return false
+                            if (!contentsPaneOpenNow && !isPinching()) {
+                                // The scroll poll may first see this movement after a shortcut was tapped.
+                                if (effectiveScrollingNow && event.type == DragEvent.Type.Start) moves.readerNavigated()
+                                lastDragAt = SystemClock.elapsedRealtime()
+                                if (listeningPlayingNow) {
+                                    followDetached = true
+                                    returnRequested = false
+                                }
+                            }
+                            return false
+                        }
+                    },
+                ).onEach(it::addInputListener)
+            }
+            onDispose {
+                if (nav != null) listeners?.forEach(nav::removeInputListener)
+                pageTurner.navigator = null
+                // After the navigator, deliberately: a rotation swaps it,
+                // and the one being let go of has already lost its views,
+                // so this drops the held page and forgets the turn without
+                // trying to drive anything. Putting the book back is the
+                // ON_PAUSE observer's job, while there is still a navigator
+                // able to do it.
+                pageTurnDrag.abandon()
+                pageTurner.window = null
+                pageTurner.publication = null
+                onPageTurnerChanged(null)
+                onNavigatorChanged(null)
+            }
+        }
+
+        return shortcuts
+    }
+    val shortcuts = readerShortcuts()
 
     val chooseNarration: (() -> Unit)? = if (audioAction != null && readAloudFromHere != null) {
         {
@@ -5442,14 +5709,21 @@ internal fun ReaderScreen(
         // tap here never reaches the ribbon at all. The bookmark button
         // in the bar is what answers there instead.
         if (!showingEnd && !chromeVisible && !focusReadingActive) {
+            val ribbonTap = tapLayout.corners[PageCorner.TOP_RIGHT]
             BookmarkRibbon(
                 bookmarked = bookmarked,
+                tapLabel = if (ribbonTap == ReaderAction.DEFAULT) null else stringResource(ribbonTap.info.title),
+                onTap = {
+                    if (!isPinching()) {
+                        if (ribbonTap == ReaderAction.DEFAULT) toggleBookmarkHere() else shortcuts.execute(ribbonTap)
+                    }
+                },
                 theme = readingTheme,
                 onToggle = ::toggleBookmarkHere,
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
+                    .align(AbsoluteAlignment.TopRight)
                     .then(behindViewer)
-                    .padding(end = 12.dp),
+                    .absolutePadding(right = 12.dp),
             )
         }
         // What gave the translations in the resource on screen, for the credit a
@@ -5662,10 +5936,7 @@ internal fun ReaderScreen(
                             onPrefsAction.nudgeAutoScrollSpeed(1)
                             autoScrollControlsPoke += 1
                         },
-                        onStop = {
-                            autoScrollArmed = false
-                            holdScrolledPlaceNow()
-                        },
+                        onStop = ::stopAutoScroll,
                     )
                 }
                 if (scrubberShown) {
@@ -5679,12 +5950,7 @@ internal fun ReaderScreen(
                         namedChapters = onProgressAction.namedChapters,
                         titleAtPosition = onProgressAction.chapterTitleAtPosition,
                         positionAtProgression = onProgressAction.positionAtProgression,
-                        onSeek = seek@{ position ->
-                            val target = onProgressAction.locatorAtPosition(position) ?: return@seek false
-                            onProgressAction.onJump()
-                            navigateLater(target, NavigatorPositionEvent.LOCAL_JUMP)
-                            true
-                        },
+                        onSeek = ::seekPosition,
                         settlePlace = holdReaderScrolledPlace,
                         positionNow = onProgressAction.positionNow,
                         onGoTo = { goToOpening = it },
@@ -5717,26 +5983,7 @@ internal fun ReaderScreen(
         // the figures are lost, which is the graceful half of that
         // trade, where floating the footer up a bar it cannot predict
         // would print it through the page's last line instead.
-        val openingBookmark = remember { Mutex() }
-        val footerReturns = companionPeek?.bookmark != null ||
-            (companionPeek != null && footerTap == FooterTap.PINNED_BOOKMARK)
-        val openBookmarks: () -> Unit = openBookmarks@{
-            val nav = navigatorNow
-            if (nav == null) {
-                contentsTab = ContentsTab.BOOKMARKS
-                return@openBookmarks
-            }
-            val requestGeneration = moves.readerNavigationGeneration()
-            effectScope.launch {
-                openBookmarksAfterCapture(
-                    stillCurrent = {
-                        navigatorNow === nav && moves.readerNavigationGeneration() == requestGeneration
-                    },
-                    capture = { holdReaderScrolledPlace() },
-                    open = { contentsTab = ContentsTab.BOOKMARKS },
-                )
-            }
-        }
+        val footerReturns = footerReturnsToReading(footerTap, companionPeek)
         ReaderLiveFooterOverlay(
             navigator = { navigator },
             footerDrawn = { footerDrawn },
@@ -5747,102 +5994,15 @@ internal fun ReaderScreen(
             mode = prefs.footerMode,
             left = prefs.footerLeft,
             right = prefs.footerRight,
-            footerLocked = footerTap == FooterTap.DISABLED,
+            footerLocked = footerTap == ReaderAction.DISABLED,
             shortcutLabel = when {
                 footerReturns -> returnLabel
-                footerTap == FooterTap.PINNED_BOOKMARK -> stringResource(R.string.footer_tap_pinned)
-                shortcut -> stringResource(R.string.footer_tap_bookmarks)
+                shortcut -> stringResource(footerTap.info.title)
                 else -> null
             },
             onShortcut = when {
                 footerReturns -> returnToAsking
-                footerTap == FooterTap.PINNED_BOOKMARK -> pinnedBookmarkTap(
-                    effectScope, openingBookmark, { navigatorNow },
-                    moves::readerNavigationGeneration,
-                    { footerPages(reflowableText, sectionScreens, progressFlow.value, bookScreens)?.page },
-                    companion,
-                    onAnnotationAction,
-                    scrolling = { effectiveScrollingNow },
-                    captureOrigin = { nav ->
-                        pinnedBookmarkCapturing = true
-                        try {
-                            withTimeoutOrNull(PINNED_BOOKMARK_WAIT_MS) {
-                                if (navigatorNow !== nav || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                                    return@withTimeoutOrNull null
-                                }
-                                if (!awaitPageAtRest(nav) {
-                                        navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                                    }
-                                ) return@withTimeoutOrNull null
-                                if (!awaitPositionCapture(nav) || navigatorNow !== nav ||
-                                    !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                                ) return@withTimeoutOrNull null
-                                val beforeCapture = pinnedBookmarkOriginSnapshot(nav)
-                                val origin = if (effectiveScrollingNow) {
-                                    holdReaderScrolledPlace()
-                                    scrolledPlace(nav)
-                                } else {
-                                    capture(nav, nav.currentLocator.value)
-                                }
-                                origin.takeIf {
-                                    beforeCapture.stillMatches(pinnedBookmarkOriginSnapshot(nav)) &&
-                                        navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-                                }
-                            }
-                        } finally {
-                            pinnedBookmarkCapturing = false
-                        }
-                    },
-                    navigate = { nav, target, event, visit ->
-                        val visitActive = {
-                            companion?.peek?.value?.let {
-                                it.bookmark === visit && it.phase == SourcePeek.Phase.PEEKING
-                            } == true
-                        }
-                        when {
-                            !visitActive() -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
-                            navigatorNow !== nav || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ->
-                                PinnedBookmarkVisitResult.REFUSED
-                            else -> {
-                                if (!go(nav, target, event)) {
-                                    if (visitActive()) PinnedBookmarkVisitResult.REFUSED
-                                    else PinnedBookmarkVisitResult.RETURN_AVAILABLE
-                                } else {
-                                    visit.navigationAccepted()
-                                    val markerAt = pendingPositionEventAt
-                                    val arrived = withTimeoutOrNull(PINNED_BOOKMARK_WAIT_MS) {
-                                        if (!awaitPageAtRest(nav) {
-                                                navigatorNow === nav &&
-                                                    lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && visitActive()
-                                            }
-                                        ) return@withTimeoutOrNull false
-                                        awaitPositionCapture(nav) && navigatorNow === nav &&
-                                            lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
-                                            visitActive() && showsSyncedPlace(
-                                                nav,
-                                                target,
-                                                effectiveScrollingNow,
-                                                companion?.showsSameOccurrence,
-                                            )
-                                    } == true
-                                    if (arrived) visit.navigationArrived()
-                                    val stillVisiting = visitActive()
-                                    if (!arrived && navigatorNow === nav && pendingPositionEvent == event &&
-                                        pendingPositionEventAt == markerAt
-                                    ) pendingPositionEvent = null
-                                    when {
-                                        !stillVisiting -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
-                                        arrived -> PinnedBookmarkVisitResult.ARRIVED
-                                        else -> PinnedBookmarkVisitResult.RETURN_AVAILABLE
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    openBookmarks = openBookmarks,
-                    onReturn = returnToAsking,
-                )
-                shortcut -> openBookmarks
+                shortcut -> ({ shortcuts.execute(footerTap) })
                 else -> null
             },
             footerReserve = footerReserve,
@@ -7189,6 +7349,21 @@ internal fun ReaderScreen(
             )
         }
 
+        if (sheet == ReaderSheet.ACTIONS) {
+            ActionPicker(
+                title = stringResource(R.string.shortcut_actions),
+                selected = null,
+                actions = ReaderAction.entries.filterNot {
+                    it == ReaderAction.DEFAULT || it == ReaderAction.DISABLED || it == ReaderAction.PICKER
+                },
+                unavailable = shortcuts.unavailable,
+                onSelect = {
+                    sheet = ReaderSheet.NONE
+                    shortcuts.execute(it)
+                },
+                onDismiss = { sheet = ReaderSheet.NONE },
+            )
+        }
         ReaderSheetHost(
             sheet = sheet,
             onSheetChanged = { sheet = it },
@@ -7219,7 +7394,7 @@ internal fun ReaderScreen(
             companion = companion,
             footerPick = footerPick,
             onFooterPickChanged = { footerPick = it },
-            cycleFooter = footerTap == FooterTap.CYCLE,
+            cycleFooter = footerTap == ReaderAction.CYCLE,
             goTo = goToOpening,
             onGoToChanged = { goToOpening = it },
             clearingTranslations = clearingTranslations,
@@ -7237,19 +7412,7 @@ internal fun ReaderScreen(
                 }
             },
             codexOrStoryAvailable = codexEnabled || storyAvailable,
-            onOpenCodex = {
-                val lookups = companion
-                val nav = navigatorNow
-                if (lookups != null && nav != null) effectScope.launch {
-                    val peekOrigin = lookups.peek.value?.origin
-                    val origin = peekOrigin
-                        ?: if (effectiveScrollingNow) scrolledPlace(nav) else capture(nav, nav.currentLocator.value)
-                    if (origin != null && navigatorNow === nav) {
-                        lookups.close()
-                        lookups.codex.open(origin, peekOrigin != null || pageTranslated, story = storyAvailable)
-                    }
-                }
-            },
+            onOpenCodex = openCodex,
             translateEntry = translateEntry,
             uiLocale = uiLocale,
             onTranslateFromHere = { languages ->

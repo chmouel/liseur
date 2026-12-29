@@ -546,7 +546,7 @@
     <string name="library_notes_empty">Vos passages surlignés et vos notes apparaîtront ici.</string>
     <string name="library_notes_missing_book">Livre indisponible</string>
     <string name="reader_notes">Notes</string>
-    <string name="reader_no_bookmarks">Aucun signet pour l\'instant. Touchez le coin supérieur droit d\'une page pour la marquer.</string>
+    <string name="reader_no_bookmarks">Aucun signet. Utilisez le bouton de signet du menu pour en ajouter un.</string>
     <string name="reader_no_highlights">Aucun surlignage pour l\'instant. Sélectionnez un passage pour le marquer.</string>
     <string name="reader_no_notes">Aucune note pour l\'instant. Ajoutez-en une ici ou sélectionnez un passage et choisissez Note.</string>
     <string name="reader_page_short">p.\u00A0%1$d</string>
@@ -2683,6 +2683,13 @@
     <string name="shortcut_bottom_right">Coin inférieur droit</string>
     <string name="shortcut_size">Taille des coins</string>
     <string name="shortcut_reset">Réinitialiser les raccourcis</string>
-    <string name="shortcut_hint">Touchez un coin pour le personnaliser.</string>
+    <string name="shortcut_hint">Touchez un coin ou le pied de page pour choisir une action.</string>
     <string name="shortcut_title">Raccourcis de lecture</string>
+
+    <string name="shortcut_need_scroll">Activez d’abord le défilement.</string>
+    <string name="shortcut_need_audio">Lancez d’abord la lecture audio.</string>
+    <string name="shortcut_need_reference">Ouvrez d’abord une référence.</string>
+    <string name="shortcut_unavailable">Indisponible pour ce livre ou ce mode de lecture.</string>
+    <string name="shortcut_no_chapter">Aucun chapitre dans cette direction.</string>
+    <string name="shortcut_need_companion">Activez d’abord le compagnon dans les réglages.</string>
 </resources>

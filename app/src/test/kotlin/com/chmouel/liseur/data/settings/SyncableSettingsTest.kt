@@ -165,23 +165,40 @@ class SyncableSettingsTest {
         val target = app()
         target.restoreBackupValues(source.backupValues())
         assertEquals(CornerShortcuts(assignments, 30), target.current().corners)
-        target.resetCorners()
+        target.setFooterTap(ReaderAction.PICKER)
+        target.resetReaderShortcuts()
         assertEquals(CornerShortcuts(), target.current().corners)
+        assertEquals(ReaderAction.DISABLED, target.current().footerTap)
     }
 
     @Test
     fun `footer restores the original wire values and rejects unknown shortcuts`() = runTest {
         val a = app()
         val tap = syncableSettings(a, reader()).single { it.key == "app.lock_footer_on" }
-        for ((wire, action) in mapOf("false" to FooterTap.CYCLE, "true" to FooterTap.DISABLED, "bookmarks" to FooterTap.BOOKMARKS)) {
+        for ((wire, action) in mapOf("false" to ReaderAction.CYCLE, "true" to ReaderAction.DISABLED, "bookmarks" to ReaderAction.BOOKMARKS)) {
             assertTrue(tap.write(wire))
             assertEquals(action, a.current().footerTap)
             assertEquals(wire, tap.read())
         }
+        val audioOnly = listOf(ReaderAction.PLAY_PAUSE, ReaderAction.AUDIO_CONTROLS)
+        val corner = syncableSettings(a, reader()).single { it.key == "app.corner_top_left" }
+        for (action in audioOnly) {
+            assertFalse(tap.write(action.id))
+            assertTrue(corner.write(action.id))
+            assertEquals(action.id, corner.read())
+        }
+        for (action in ReaderAction.entries - ReaderAction.DEFAULT - audioOnly) {
+            assertTrue(tap.write(action.id))
+            assertEquals(action, a.current().footerTap)
+            val restored = app()
+            restored.restoreBackupValues(a.backupValues())
+            assertEquals(action, restored.current().footerTap)
+        }
+        assertFalse(tap.write("default"))
         assertTrue(tap.write("pinned_bookmark"))
         assertEquals("pinned_bookmark", tap.read())
         assertFalse(tap.write("unknown"))
-        assertEquals(FooterTap.PINNED_BOOKMARK, a.current().footerTap)
+        assertEquals(ReaderAction.PINNED_BOOKMARK, a.current().footerTap)
     }
 
     @Test
@@ -634,7 +651,7 @@ class SyncableSettingsTest {
         r.setFooterField(FooterSlot.LEFT, FooterField.PAGES_LEFT_CHAPTER)
         r.setFooterField(FooterSlot.RIGHT, FooterField.CLOCK)
         a.setScrollMode(true)
-        a.setFooterTap(FooterTap.BOOKMARKS)
+        a.setFooterTap(ReaderAction.BOOKMARKS)
         a.setResumeLastBook(false)
         a.setDictionaryOnLongPress(true)
         a.setDictionaryLookupEnabled(true)

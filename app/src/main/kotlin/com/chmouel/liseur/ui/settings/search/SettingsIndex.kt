@@ -228,9 +228,6 @@ object SettingsEntries {
         "reader_orientation", Route.ReadingNavigation, R.string.settings_reader_orientation,
         R.string.settings_reader_orientation_detail, shown = { it.orientationLock },
     )
-    val FooterTap = advanced(
-        "footer_tap", Route.ReadingNavigation, R.string.settings_footer_tap, R.string.settings_footer_tap_detail,
-    )
     val KeepScreenOn = advanced(
         "keep_screen_on", Route.ReadingNavigation, R.string.settings_keep_screen_on,
         R.string.settings_keep_screen_on_detail,
@@ -246,6 +243,7 @@ object SettingsEntries {
         }
         entry(corner.key, Route.PageTaps, title, section = R.string.shortcut_title)
     }
+    val FooterTap = entry("footer_tap", Route.PageTaps, R.string.settings_footer_tap, section = R.string.shortcut_title)
     val CornerSize = entry("corner_size", Route.PageTaps, R.string.shortcut_size)
     val ResetCorners = entry("reset_corners", Route.PageTaps, R.string.shortcut_reset)
     val TapZones = entry("tap_zones", Route.PageTaps, R.string.settings_tap_zones, R.string.settings_tap_zones_detail)

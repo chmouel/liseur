@@ -115,20 +115,6 @@ enum class VolumeKeyMode(val id: String) {
     }
 }
 
-enum class FooterTap(val id: String) {
-    DISABLED("disabled"),
-    CYCLE("cycle"),
-    BOOKMARKS("bookmarks"),
-    PINNED_BOOKMARK("pinned_bookmark"),
-    ;
-
-    companion object {
-        fun fromLock(locked: Boolean) = if (locked) DISABLED else CYCLE
-
-        fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: DISABLED
-    }
-}
-
 /**
  * Which sides of a paginated page turn it when tapped.
  *
@@ -202,6 +188,7 @@ object TapSideWidth {
 data class TapLayout(
     val zones: TapZones = TapZones.Default,
     val sideWidth: Int = TapSideWidth.WIDE,
+    val corners: CornerShortcuts = CornerShortcuts(),
 )
 
 /** App-wide reader settings about the screen itself, bundled for the reader. */
@@ -431,7 +418,7 @@ data class AppSettings(
     val resumeLastBook: Boolean = true,
     val keepScreenOn: Boolean = true,
     val scrollMode: Boolean = false,
-    val footerTap: FooterTap = FooterTap.DISABLED,
+    val footerTap: ReaderAction = ReaderAction.DISABLED,
     val librarySort: LibrarySort = LibrarySort.Default,
     val librarySortReversed: Boolean = false,
     val libraryFilters: LibraryFilters = LibraryFilters.None,
@@ -775,8 +762,8 @@ class AppSettingsRepository(
             resumeLastBook = p[Keys.RESUME_LAST_BOOK] ?: true,
             keepScreenOn = p[Keys.KEEP_SCREEN_ON] ?: true,
             scrollMode = p[Keys.SCROLL_MODE] ?: false,
-            footerTap = p[Keys.FOOTER_TAP]?.let(FooterTap::fromId)
-                ?: FooterTap.fromLock(p[Keys.LEGACY_LOCK_FOOTER] ?: true),
+            footerTap = p[Keys.FOOTER_TAP]?.let(ReaderAction::forFooter)
+                ?: ReaderAction.fromLock(p[Keys.LEGACY_LOCK_FOOTER] ?: true),
             librarySort = LibrarySort.fromId(p[Keys.LIBRARY_SORT]),
             librarySortReversed = p[Keys.LIBRARY_SORT_REVERSED] ?: false,
             libraryFilters = LibraryFilters(
@@ -874,7 +861,7 @@ class AppSettingsRepository(
         return stored.backupJson(APP_BACKUP_TYPES.keys).apply {
             remove("lock_footer_on")
             stored[Keys.LEGACY_LOCK_FOOTER]?.let { locked ->
-                if (!has("footer_tap")) put("footer_tap", FooterTap.fromLock(locked).id)
+                if (!has("footer_tap")) put("footer_tap", ReaderAction.fromLock(locked).id)
             }
             remove("volume_keys_turn_pages")
             if (storedMode == null && legacyEnabled != null) {
@@ -916,7 +903,7 @@ class AppSettingsRepository(
             if (values.has("footer_tap") || values.has("lock_footer_on")) {
                 if (!values.has("footer_tap")) {
                     it[Keys.LEGACY_LOCK_FOOTER]?.let { locked ->
-                        it[Keys.FOOTER_TAP] = FooterTap.fromLock(locked).id
+                        it[Keys.FOOTER_TAP] = ReaderAction.fromLock(locked).id
                     }
                 }
                 it.remove(Keys.LEGACY_LOCK_FOOTER)
@@ -993,10 +980,12 @@ class AppSettingsRepository(
         store.edit { it[Keys.CORNER_SIZE] = size }
     }
 
-    suspend fun resetCorners() {
+    suspend fun resetReaderShortcuts() {
         store.edit { prefs ->
             Keys.CORNERS.values.forEach { prefs[it] = ReaderAction.DEFAULT.id }
             prefs[Keys.CORNER_SIZE] = CornerShortcuts.DEFAULT_SIZE
+            prefs[Keys.FOOTER_TAP] = ReaderAction.DISABLED.id
+            prefs.remove(Keys.LEGACY_LOCK_FOOTER)
         }
     }
 
@@ -1051,7 +1040,7 @@ class AppSettingsRepository(
         store.edit { if (it[key] == deletedId) it.remove(key) }
     }
 
-    suspend fun setFooterTap(action: FooterTap) {
+    suspend fun setFooterTap(action: ReaderAction) {
         store.edit {
             it[Keys.FOOTER_TAP] = action.id
             it.remove(Keys.LEGACY_LOCK_FOOTER)

@@ -3,7 +3,7 @@ package com.chmouel.liseur.reader.annotations
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
@@ -60,6 +60,8 @@ fun BookmarkRibbon(
     theme: ReaderTheme,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    tapLabel: String? = null,
+    onTap: () -> Unit = onToggle,
 ) {
     val toggle by rememberUpdatedState(onToggle)
     val view = LocalView.current
@@ -118,8 +120,8 @@ fun BookmarkRibbon(
                     },
                 )
             }
-            .clickable(onClick = onToggle)
-            .semantics { contentDescription = label },
+            .combinedClickable(onClick = onTap, onLongClick = {})
+            .semantics { contentDescription = tapLabel ?: label },
     ) {
         Canvas(
             Modifier

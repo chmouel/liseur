@@ -336,18 +336,18 @@ fun syncableSettings(
         affectsOpenBook = true,
         read = {
             when (val tap = app.current().footerTap) {
-                FooterTap.DISABLED -> "true"
-                FooterTap.CYCLE -> "false"
+                ReaderAction.DISABLED -> "true"
+                ReaderAction.CYCLE -> "false"
                 else -> tap.id
             }
         },
         write = { raw ->
             val locked = raw.toBooleanStrictOrNull()
             if (locked != null) {
-                app.setFooterTap(FooterTap.fromLock(locked))
+                app.setFooterTap(ReaderAction.fromLock(locked))
                 true
             } else {
-                writeById(raw, FooterTap::fromId, { it.id }, app::setFooterTap)
+                writeById(raw, ReaderAction::forFooter, { it.id }, app::setFooterTap)
             }
         },
     ),

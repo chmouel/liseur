@@ -546,7 +546,7 @@
     <string name="library_notes_empty">Tus subrayados y notas aparecerán aquí.</string>
     <string name="library_notes_missing_book">Libro no disponible</string>
     <string name="reader_notes">Notas</string>
-    <string name="reader_no_bookmarks">Aún no hay marcadores. Toca la esquina superior derecha de una página para marcarla.</string>
+    <string name="reader_no_bookmarks">Aún no hay marcadores. Añade uno con el botón de marcador del menú.</string>
     <string name="reader_no_highlights">Aún no hay resaltados. Selecciona un pasaje para marcarlo.</string>
     <string name="reader_no_notes">Aún no hay notas. Añade una aquí o selecciona un pasaje y elige Nota.</string>
     <string name="reader_page_short">p. %1$d</string>
@@ -2683,6 +2683,13 @@
     <string name="shortcut_bottom_right">Esquina inferior derecha</string>
     <string name="shortcut_size">Tamaño de las esquinas</string>
     <string name="shortcut_reset">Restablecer atajos</string>
-    <string name="shortcut_hint">Toca una esquina para personalizarla.</string>
+    <string name="shortcut_hint">Toca una esquina o el pie de página para elegir una acción.</string>
     <string name="shortcut_title">Atajos de lectura</string>
+
+    <string name="shortcut_need_scroll">Activa primero el desplazamiento.</string>
+    <string name="shortcut_need_audio">Inicia primero el audio.</string>
+    <string name="shortcut_need_reference">Abre primero una referencia.</string>
+    <string name="shortcut_unavailable">No disponible en este libro o modo de lectura.</string>
+    <string name="shortcut_no_chapter">No hay capítulos en esa dirección.</string>
+    <string name="shortcut_need_companion">Activa primero el asistente en Ajustes.</string>
 </resources>

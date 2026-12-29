@@ -54,7 +54,11 @@ data class NavigatorEmission(
     val event: NavigatorPositionEvent,
     val markerSurvives: Boolean,
     val holdForPause: Boolean,
-)
+) {
+    /** A recent drag is only evidence for an otherwise unmarked reader movement. */
+    internal fun confirmsDrag(sameDrag: Boolean, stillHere: Boolean): Boolean =
+        event == NavigatorPositionEvent.READER_MOVEMENT && sameDrag && stillHere
+}
 
 /**
  * Decide what the navigator just told us.

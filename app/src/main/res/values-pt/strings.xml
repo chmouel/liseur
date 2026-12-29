@@ -570,7 +570,7 @@
     <string name="library_notes_empty">Seus destaques e notas aparecerão aqui.</string>
     <string name="library_notes_missing_book">Livro indisponível</string>
     <string name="reader_notes">Notas</string>
-    <string name="reader_no_bookmarks">Ainda não há marcadores. Toque no canto superior direito de uma página para marcá-la.</string>
+    <string name="reader_no_bookmarks">Ainda não há marcadores. Adicione um com o botão de marcador no menu.</string>
     <string name="reader_no_highlights">Ainda não há destaques. Selecione um trecho para destacá-lo.</string>
     <string name="reader_no_notes">Ainda não há notas. Adicione uma aqui ou selecione um trecho e escolha Nota.</string>
     <string name="reader_page_short">p.\u00A0%1$d</string>
@@ -2752,6 +2752,13 @@
     <string name="shortcut_bottom_right">Canto inferior direito</string>
     <string name="shortcut_size">Tamanho dos cantos</string>
     <string name="shortcut_reset">Redefinir atalhos</string>
-    <string name="shortcut_hint">Toque em um canto para personalizá-lo.</string>
+    <string name="shortcut_hint">Toque em um canto ou no rodapé para escolher uma ação.</string>
     <string name="shortcut_title">Atalhos de leitura</string>
+
+    <string name="shortcut_need_scroll">Ative primeiro o modo de rolagem.</string>
+    <string name="shortcut_need_audio">Inicie o áudio primeiro.</string>
+    <string name="shortcut_need_reference">Abra uma referência primeiro.</string>
+    <string name="shortcut_unavailable">Indisponível neste livro ou modo de leitura.</string>
+    <string name="shortcut_no_chapter">Não há capítulo nessa direção.</string>
+    <string name="shortcut_need_companion">Ative o assistente nas configurações primeiro.</string>
 </resources>

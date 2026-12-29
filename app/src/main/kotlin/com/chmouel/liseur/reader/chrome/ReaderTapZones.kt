@@ -1,5 +1,8 @@
 package com.chmouel.liseur.reader.chrome
 
+import com.chmouel.liseur.data.settings.CornerShortcuts
+import com.chmouel.liseur.data.settings.PageCorner
+import com.chmouel.liseur.data.settings.ReaderAction
 import com.chmouel.liseur.data.settings.TapLayout
 import com.chmouel.liseur.data.settings.TapSideWidth
 import com.chmouel.liseur.data.settings.TapZones
@@ -31,8 +34,8 @@ import kotlin.math.abs
  * from goes back a page and the rest goes forward, which is the left of
  * the page on a left-to-right book and the right of it on a
  * right-to-left one. When the chrome is showing, any tap on the page
- * dismisses it. Page turns are delegated to [onTurnPage] so they can
- * run the page-turn effect.
+ * dismisses it. An explicit corner assignment takes precedence over
+ * the layout, including when a book scrolls.
  *
  * Which sides turn pages is the reader's to choose, through [layout]:
  * both (the drawing above), only the left or only the right side, where
@@ -61,8 +64,7 @@ class ReaderTapZones(
     private val isScrolling: () -> Boolean = { false },
     private val layout: () -> TapLayout = { TapLayout() },
     private val isPinching: () -> Boolean = { false },
-    private val onTurnPage: (forward: Boolean) -> Unit,
-    private val onShowChrome: () -> Unit,
+    private val onAction: (ReaderAction) -> Unit,
     private val onHideChrome: () -> Unit,
 ) : InputListener {
 
@@ -82,15 +84,11 @@ class ReaderTapZones(
         val height = view.height.toFloat()
         if (width <= 0f || height <= 0f) return false
 
-        val dp = view.resources.displayMetrics.density
-        val rtl = navigator.overflow.value.readingProgression == ReadingProgression.RTL
-
-        val action = actionAt(event.point.x, event.point.y, width, height, dp, isScrolling(), layout(), rtl)
-        when (action) {
-            Action.Chrome -> onShowChrome()
-            Action.Inert -> Unit
-            is Action.Turn -> onTurnPage(action.forward)
-        }
+        val action = pageAction(
+            event.point.x, event.point.y, width, height, view.resources.displayMetrics.density,
+            isScrolling(), layout(), navigator.overflow.value.readingProgression == ReadingProgression.RTL,
+        )
+        onAction(action)
         return true
     }
 
@@ -108,6 +106,44 @@ class ReaderTapZones(
     }
 
     companion object {
+        // Only confirmed Readium taps reach here. Drags, text selection and
+        // pinches stay with the page, and the footer has its own hit target.
+        fun pageAction(
+            x: Float,
+            y: Float,
+            width: Float,
+            height: Float,
+            density: Float,
+            scrolling: Boolean,
+            layout: TapLayout,
+            rtl: Boolean,
+        ): ReaderAction {
+            shortcutAt(x, y, width, height, layout.corners)?.let { return it }
+            return when (val tap = actionAt(x, y, width, height, density, scrolling, layout, rtl)) {
+                Action.Chrome -> ReaderAction.MENU
+                Action.Inert -> ReaderAction.DISABLED
+                is Action.Turn -> if (tap.forward) ReaderAction.NEXT_PAGE else ReaderAction.PREVIOUS_PAGE
+            }
+        }
+
+        private fun shortcutAt(
+            x: Float,
+            y: Float,
+            width: Float,
+            height: Float,
+            corners: CornerShortcuts,
+        ): ReaderAction? {
+            val side = minOf(width, height) * corners.size / 100f
+            val corner = when {
+                x < side && y < side -> PageCorner.TOP_LEFT
+                x >= width - side && y < side -> PageCorner.TOP_RIGHT
+                x < side && y >= height - side -> PageCorner.BOTTOM_LEFT
+                x >= width - side && y >= height - side -> PageCorner.BOTTOM_RIGHT
+                else -> return null
+            }
+            return corners[corner].takeUnless { it == ReaderAction.DEFAULT }
+        }
+
         /** Top strip of the screen that reveals the chrome. */
         const val CHROME_ZONE = 0.14f
 
