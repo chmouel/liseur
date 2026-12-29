@@ -54,11 +54,14 @@ class ReaderCompanion(
     /** Starts a peek, or restarts one under way; the place asked from and whether it is new. */
     val startPeek: (bookmark: SourcePeek.BookmarkVisit?, origin: Locator?) -> Pair<Locator, Boolean>?,
     val onUserTurn: () -> Unit,
+    val onUserMovementConfirmed: () -> Unit,
     val endPeek: () -> Unit,
     val returnFromPeek: () -> Pair<Locator, Int>?,
+    val returnAccepted: (Int) -> Unit,
     val returnArrived: (Int) -> Unit,
     val returnFailed: (Int) -> Unit,
     val showsPlace: (place: Locator, here: Locator) -> Boolean,
+    val showsSameOccurrence: (place: Locator, here: Locator) -> Boolean,
     /** Whether this book is recapped in the background; null while the companion is not set up. */
     val recapsHere: StateFlow<Boolean?>,
     val setRecapsHere: (Boolean) -> Unit,

@@ -229,7 +229,7 @@ class ReaderHapticsTest {
     @Test
     fun `page turn drag emits confirm when curl commits and reject when restored after meaningful drag`() {
         val haptics = mutableListOf<ReaderHaptic>()
-        var readyCallback: ((Boolean) -> Unit)? = null
+        var readyCallback: ((Boolean?) -> Unit)? = null
         val drag = PageTurnDrag(
             style = { PageTurnStyle.NONE },
             canTurn = { true },
@@ -240,7 +240,7 @@ class ReaderHapticsTest {
             onTurnPage = {},
             onHaptic = { haptics += it },
             curl = object : PageTurnDrag.Curl {
-                override fun begin(forward: Boolean, grabY: Float, onReady: (Boolean) -> Unit) {
+                override fun begin(forward: Boolean, grabY: Float, onReady: (Boolean?) -> Unit) {
                     readyCallback = onReady
                 }
 

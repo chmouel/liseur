@@ -481,7 +481,10 @@ class ReaderActivity : FragmentActivity() {
                                                         s.publication.locatorFromLink(it)?.destination()
                                                     },
                                                     go = { nav.goIfShown(it) },
-                                                    onJump = viewModel::onJump,
+                                                    onJump = { from, mayFallbackToPublishedPlace ->
+                                                        moves.readerNavigated()
+                                                        viewModel.onJump(from, mayFallbackToPublishedPlace)
+                                                    },
                                                     mayFallbackToPublishedPlace =
                                                         origin.mayFallbackToPublishedPlace,
                                                 )
@@ -1000,11 +1003,14 @@ class ReaderActivity : FragmentActivity() {
         ),
         startPeek = viewModel::startPeek,
         onUserTurn = viewModel::onUserTurn,
+        onUserMovementConfirmed = viewModel::onUserMovementConfirmed,
         endPeek = viewModel::endPeek,
         returnFromPeek = viewModel::returnFromPeek,
+        returnAccepted = viewModel::returnAccepted,
         returnArrived = viewModel::returnArrived,
         returnFailed = viewModel::returnFailed,
         showsPlace = viewModel::showsPlace,
+        showsSameOccurrence = viewModel::showsSameOccurrence,
         recapsHere = companionViewModel.recapsHere,
         setRecapsHere = companionViewModel::setRecapsHere,
         settings = { back ->

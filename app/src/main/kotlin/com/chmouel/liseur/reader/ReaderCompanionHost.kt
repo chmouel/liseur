@@ -15,9 +15,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.companion.CharacterProfiles
 import com.chmouel.liseur.companion.CodexSheet
-import com.chmouel.liseur.companion.Passage
 import com.chmouel.liseur.companion.CodexTab
+import com.chmouel.liseur.companion.Passage
 import com.chmouel.liseur.companion.about
+import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -165,28 +166,56 @@ internal suspend fun returnFromSource(
     settle: suspend () -> Unit,
     scrolling: Boolean,
     canContinue: () -> Boolean,
-    onVerified: (Locator) -> Unit,
+    onVerified: (Locator, Int) -> Unit,
 ) {
     val peek = companion.peek.value ?: return
     if (peek.phase == SourcePeek.Phase.RETURNING) return
     val (origin, generation) = companion.returnFromPeek() ?: return
     val returning = companion.peek.value ?: return
+    fun currentReturn() = companion.peek.value?.takeIf {
+        it.returning == generation && it.origin == origin && it.bookmark === returning.bookmark
+    }
     verifyReturn(
-        current = { companion.peek.value === returning },
+        current = { currentReturn() != null },
         canContinue = canContinue,
-        navigate = { go(navigator, origin, NavigatorPositionEvent.PEEK_RETURN) },
+        navigate = {
+            val accepted = go(navigator, origin, NavigatorPositionEvent.PEEK_RETURN)
+            if (accepted) companion.returnAccepted(generation)
+            accepted
+        },
         arrived = {
             settle()
-            canContinue() && showsSyncedPlace(navigator, origin, scrolling)
+            canContinue() && returnPlaceShown(
+                origin = origin,
+                here = navigator.currentLocator.value,
+                viewportShown = showsSyncedPlace(navigator, origin, scrolling, companion.showsSameOccurrence),
+                sameOccurrence = companion.showsSameOccurrence,
+                showsPlace = companion.showsPlace,
+            )
         },
         retry = { peek.bookmark != null && navigator.currentLocator.value.href == origin.href },
         success = {
-            if (peek.bookmark == null) companion.codex.reveal()
-            onVerified(origin)
-            companion.returnArrived(generation)
+            onVerified(origin, generation)
         },
-        failed = { companion.returnFailed(generation) },
+        failed = {
+            if (currentReturn() != null) companion.returnFailed(generation)
+        },
     )
+}
+
+internal fun returnPlaceShown(
+    origin: Locator,
+    here: Locator,
+    viewportShown: Boolean,
+    sameOccurrence: (Locator, Locator) -> Boolean,
+    showsPlace: (Locator, Locator) -> Boolean,
+): Boolean {
+    if (!sameOccurrence(origin, here)) return false
+    return if (origin.locations.progression == null && !ExactLocatorAnchor.isExact(origin)) {
+        showsPlace(origin, here)
+    } else {
+        viewportShown
+    }
 }
 
 internal suspend fun verifyReturn(
@@ -219,7 +248,7 @@ internal suspend fun verifyReturn(
             if (!retry()) return
         }
     } finally {
-        if (!verified && current()) failed()
+        if (!verified) failed()
     }
 }
 

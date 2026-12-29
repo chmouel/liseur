@@ -1,5 +1,7 @@
 package com.chmouel.liseur.reader
 
+import org.readium.r2.shared.publication.Locator
+
 /**
  * Whether a book is being read by scrolling — asked twice, because the
  * two askers need different answers.
@@ -42,3 +44,17 @@ fun chromeScrolls(reflowable: Boolean, scrollMode: Boolean, verticalText: Boolea
  */
 fun containerScrolls(reflowable: Boolean, scrollMode: Boolean): Boolean =
     reflowable && scrollMode
+
+/** Whether a scrolling page has a reserved band for its footer shortcut. */
+internal fun footerShortcutFitsPage(
+    effectiveScrolling: Boolean,
+    reserved: Boolean,
+    reserveApplied: Boolean,
+): Boolean = !effectiveScrolling || (reserved && reserveApplied)
+
+/** Makes the displayed element the measured place, without stale native position data. */
+internal fun scrolledLocator(displayed: Locator, progression: Double): Locator =
+    displayed.copy(
+        locations = Locator.Locations(progression = progression),
+        text = Locator.Text(),
+    )

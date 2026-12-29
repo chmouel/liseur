@@ -63,9 +63,10 @@ class PageTurnDrag(
          * Photographs the page and turns the book underneath, going
          * [forward] or not, with the finger [grabY] down the page.
          * Answers [onReady] once, later, with whether the page is in
-         * hand; false means there is no curl and the drag is a swipe.
+         * hand; false means there is no curl and the drag is a swipe,
+         * null means navigation overtook the gesture and it must stop.
          */
-        fun begin(forward: Boolean, grabY: Float, onReady: (Boolean) -> Unit)
+        fun begin(forward: Boolean, grabY: Float, onReady: (Boolean?) -> Unit)
 
         /** The edge has come [travel] pixels in, and the finger [dy] down from where it landed. */
         fun follow(travel: Float, dy: Float)
@@ -172,11 +173,15 @@ class PageTurnDrag(
         return true
     }
 
-    private fun ready(g: Gesture, inHand: Boolean) {
+    private fun ready(g: Gesture, inHand: Boolean?) {
         if (awaited === g) awaited = null
         if (g.mode != Mode.PENDING) {
             // Put down or forgotten while the page was being photographed.
-            if (inHand) curl.restore(0f)
+            if (inHand == true) curl.restore(0f)
+            return
+        }
+        if (inHand == null) {
+            g.mode = Mode.PUT_DOWN
             return
         }
         if (!inHand) {

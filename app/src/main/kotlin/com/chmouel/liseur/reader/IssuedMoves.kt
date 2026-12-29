@@ -1,7 +1,23 @@
 package com.chmouel.liseur.reader
 
 import com.chmouel.liseur.reader.progress.RestorePoint
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.math.abs
+
+/** A curl reports whether its tentative page movement was committed. */
+internal class TentativeReaderTurn(val token: Int) {
+    private val outcome = CompletableDeferred<Boolean>()
+
+    fun commit() {
+        outcome.complete(true)
+    }
+
+    fun drop() {
+        outcome.complete(false)
+    }
+
+    suspend fun committed(): Boolean = outcome.await()
+}
 
 /**
  * The moves the reader has been sent on, and whether they have arrived.
@@ -82,6 +98,7 @@ class IssuedMoves(
     )
 
     private var issued = 0
+    private var readerNavigationGeneration = 0
 
     private var target: Destination? = null
     private var targetDeadline = 0L
@@ -92,6 +109,14 @@ class IssuedMoves(
     private var attributable = false
     private var restlessDeadline = 0L
     private var restlessToken = NONE
+
+    /** A navigation generation that excludes scrolled-position bookkeeping. */
+    fun readerNavigationGeneration(): Int = readerNavigationGeneration
+
+    /** Records a reader-directed move across the activity and reader screen. */
+    fun readerNavigated() {
+        readerNavigationGeneration++
+    }
 
     /**
      * The reader is being sent somewhere.
@@ -106,6 +131,7 @@ class IssuedMoves(
      * not to be happening.
      */
     fun issue(from: RestorePoint? = null, to: Destination? = null, nowMs: Long = 0L): Int {
+        expire(nowMs)
         issued++
         if (to != null) {
             // The newest destination is what the reader asked for last,
@@ -173,15 +199,21 @@ class IssuedMoves(
     }
 
     /** A position the navigator reported. */
-    fun onPosition(here: RestorePoint, nowMs: Long = 0L) {
+    fun onPosition(here: RestorePoint, nowMs: Long = 0L): Int? {
         expire(nowMs)
+        var arrivedToken: Int? = null
         target?.let {
             if (it.arrived(here)) {
+                arrivedToken = targetToken
                 target = null
                 targetToken = NONE
             }
         }
-        if (restless && attributable && here != restlessFrom) stopRestless()
+        if (restless && attributable && here != restlessFrom) {
+            arrivedToken = restlessToken
+            stopRestless()
+        }
+        return arrivedToken
     }
 
     /**
