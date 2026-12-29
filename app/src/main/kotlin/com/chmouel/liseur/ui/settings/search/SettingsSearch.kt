@@ -25,6 +25,9 @@ object SettingsSearch {
     fun normalise(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFD).replace(marks, "").lowercase(Locale.ROOT)
 
+    internal fun matchesAll(query: String, normalisedText: String): Boolean =
+        normalise(query).trim().split(spaces).all { it in normalisedText }
+
     /** The rows [context] would show, read out through [string]. */
     fun resolve(
         entries: List<SettingsEntry>,
