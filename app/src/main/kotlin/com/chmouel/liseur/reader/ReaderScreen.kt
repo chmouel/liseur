@@ -1583,7 +1583,7 @@ internal fun ReaderScreen(
     // every other way of turning it. Chrome up means the scrubber is on
     // the page, and a drag across it is a seek, not a turn.
     val pageGesturesFree = {
-        !focusReadingActiveNow && !chromeDrawn() && !effectiveScrollingNow && reflowableTextNow &&
+        contentsTab == null && !focusReadingActiveNow && !chromeDrawn() && !effectiveScrollingNow && reflowableTextNow &&
             !isPinching() && !selectionActive && selection == null &&
             tappedSelection == null &&
             viewedImageNow == null && !openingImageNow
@@ -5347,7 +5347,12 @@ internal fun ReaderScreen(
             right = prefs.footerRight,
             footerLocked = footerTap == FooterTap.DISABLED,
             shortcutLabel = if (shortcut) stringResource(R.string.footer_tap_bookmarks) else null,
-            onShortcut = if (shortcut) ({ contentsTab = ContentsTab.BOOKMARKS }) else null,
+            onShortcut = if (shortcut) ({
+                effectScope.launch {
+                    holdReaderScrolledPlace()
+                    contentsTab = ContentsTab.BOOKMARKS
+                }
+            }) else null,
             footerReserve = footerReserve,
             theme = readingTheme,
             footerPickOpen = { footerPick != null },
