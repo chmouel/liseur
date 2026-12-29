@@ -422,6 +422,7 @@ data class AppSettings(
     val dynamicColor: Boolean = true,
     val cardStamp: CardStamp? = null,
     val volumeKeyMode: VolumeKeyMode = VolumeKeyMode.Default,
+    val corners: CornerShortcuts = CornerShortcuts(),
     val tapZones: TapZones = TapZones.Default,
     val tapSideWidth: Int = TapSideWidth.WIDE,
     val pinchToResize: Boolean = true,
@@ -627,6 +628,8 @@ class AppSettingsRepository(
         val CARD_STAMP = stringPreferencesKey("support_card_stamp")
         val LEGACY_VOLUME_KEYS = booleanPreferencesKey("volume_keys_turn_pages")
         val VOLUME_KEY_MODE = stringPreferencesKey("volume_keys_mode")
+        val CORNERS = PageCorner.entries.associateWith { stringPreferencesKey(it.key) }
+        val CORNER_SIZE = intPreferencesKey("corner_size")
         val TAP_ZONES = stringPreferencesKey("tap_zones")
         val TAP_SIDE_WIDTH = intPreferencesKey("tap_side_width")
         val PINCH_TO_RESIZE = booleanPreferencesKey("pinch_to_resize")
@@ -759,6 +762,11 @@ class AppSettingsRepository(
             dynamicColor = p[Keys.DYNAMIC_COLOR] ?: true,
             cardStamp = CardStamp.decode(p[Keys.CARD_STAMP]),
             volumeKeyMode = p.volumeKeyMode(),
+            corners = CornerShortcuts(
+                Keys.CORNERS.mapValues { ReaderAction.fromId(p[it.value]) }
+                    .filterValues { it != ReaderAction.DEFAULT },
+                p[Keys.CORNER_SIZE]?.takeIf { it in CornerShortcuts.sizes } ?: CornerShortcuts.DEFAULT_SIZE,
+            ),
             tapZones = TapZones.fromId(p[Keys.TAP_ZONES]),
             tapSideWidth = TapSideWidth.sanitize(p[Keys.TAP_SIDE_WIDTH]),
             pinchToResize = p[Keys.PINCH_TO_RESIZE] ?: true,
@@ -973,6 +981,22 @@ class AppSettingsRepository(
         store.edit {
             it[Keys.VOLUME_KEY_MODE] = mode.id
             it.remove(Keys.LEGACY_VOLUME_KEYS)
+        }
+    }
+
+    suspend fun setCorner(corner: PageCorner, action: ReaderAction) {
+        store.edit { it[Keys.CORNERS.getValue(corner)] = action.id }
+    }
+
+    suspend fun setCornerSize(size: Int) {
+        require(size in CornerShortcuts.sizes)
+        store.edit { it[Keys.CORNER_SIZE] = size }
+    }
+
+    suspend fun resetCorners() {
+        store.edit { prefs ->
+            Keys.CORNERS.values.forEach { prefs[it] = ReaderAction.DEFAULT.id }
+            prefs[Keys.CORNER_SIZE] = CornerShortcuts.DEFAULT_SIZE
         }
     }
 
@@ -1637,6 +1661,7 @@ class AppSettingsRepository(
 internal val APP_BACKUP_TYPES = mapOf(
     "theme_mode" to BackupValueType.STRING, "dynamic_color" to BackupValueType.BOOLEAN,
     "volume_keys_turn_pages" to BackupValueType.BOOLEAN, "volume_keys_mode" to BackupValueType.STRING,
+    "corner_size" to BackupValueType.INT,
     "tap_zones" to BackupValueType.STRING, "tap_side_width" to BackupValueType.INT,
     "pinch_to_resize" to BackupValueType.BOOLEAN, "edge_brightness" to BackupValueType.STRING,
     "reader_orientation" to BackupValueType.STRING, "resume_last_book" to BackupValueType.BOOLEAN,
@@ -1694,7 +1719,7 @@ internal val APP_BACKUP_TYPES = mapOf(
     COMPANION_PROVIDER_NAME to BackupValueType.STRING,
     COMPANION_GEMINI_MODEL_NAME to BackupValueType.STRING,
     COMPANION_DETAIL_NAME to BackupValueType.STRING,
-)
+) + PageCorner.entries.associate { it.key to BackupValueType.STRING }
 
 private const val DICTIONARY_ALT_LANGUAGE_NAME = "dictionary_alt_language"
 private const val READ_ALOUD_CONTEXT_NAME = "read_aloud_context"

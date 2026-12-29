@@ -15,6 +15,9 @@ import com.chmouel.liseur.data.settings.READER_BACKUP_TYPES
 import com.chmouel.liseur.data.settings.ReaderPreferencesRepository
 import com.chmouel.liseur.data.settings.ServerSettings
 import com.chmouel.liseur.data.settings.TapSideWidth
+import com.chmouel.liseur.data.settings.CornerShortcuts
+import com.chmouel.liseur.data.settings.PageCorner
+import com.chmouel.liseur.data.settings.ReaderAction
 import com.chmouel.liseur.data.settings.TapZones
 import com.chmouel.liseur.data.settings.TypographyRange
 import com.chmouel.liseur.data.settings.UserFontImport
@@ -1572,6 +1575,11 @@ class SettingsBackupRepository internal constructor(
             "stats_range" to com.chmouel.liseur.domain.StatsRange.entries.map { it.id }.toSet(),
             "highlight_tint_default" to HighlightTint.entries.map { it.name }.toSet(),
         ))
+        val actions = ReaderAction.entries.map { it.id }.toSet()
+        validateIds(app, PageCorner.entries.associate { it.key to actions })
+        require(!app.has("corner_size") || app.getInt("corner_size") in CornerShortcuts.sizes) {
+            "Unsupported setting value: corner_size"
+        }
         if (app.has("tap_side_width") && app.getInt("tap_side_width") !in TapSideWidth.STOPS) {
             throw IllegalArgumentException("Unsupported setting value: tap_side_width")
         }

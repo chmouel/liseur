@@ -135,10 +135,38 @@ class SyncableSettingsTest {
                 "app.definition_target",
                 "app.highlight_tints",
                 "app.highlight_tint_default",
+                "app.corner_top_left",
+                "app.corner_top_right",
+                "app.corner_bottom_left",
+                "app.corner_bottom_right",
+                "app.corner_size",
                 "app.lock_footer_on"
             ),
             registry().map { it.key }.toSet(),
         )
+    }
+
+    @Test
+    fun `shortcuts round trip independently through backup and sync`() = runTest {
+        val source = app()
+        val settings = syncableSettings(source, reader()).associateBy { it.key }
+        val assignments = PageCorner.entries.zip(
+            listOf(ReaderAction.PICKER, ReaderAction.DISABLED, ReaderAction.PINNED_BOOKMARK, ReaderAction.SEARCH),
+        ).toMap()
+        for ((corner, action) in assignments) {
+            val setting = settings.getValue("app.${corner.key}")
+            assertTrue(setting.write(action.id))
+            assertFalse(setting.write("unknown"))
+            assertEquals(action.id, setting.read())
+        }
+        val size = settings.getValue("app.corner_size")
+        assertTrue(size.write("30"))
+        assertFalse(size.write("31"))
+        val target = app()
+        target.restoreBackupValues(source.backupValues())
+        assertEquals(CornerShortcuts(assignments, 30), target.current().corners)
+        target.resetCorners()
+        assertEquals(CornerShortcuts(), target.current().corners)
     }
 
     @Test

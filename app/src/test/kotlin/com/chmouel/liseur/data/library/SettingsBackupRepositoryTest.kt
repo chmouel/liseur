@@ -1236,6 +1236,8 @@ class SettingsBackupRepositoryTest {
                 org.json.JSONArray().put("MAGENTA"),
             ),
             JSONObject().put("highlight_tint_default", "MAGENTA"),
+            JSONObject().put("corner_size", 17),
+            JSONObject().put("corner_top_left", "unknown"),
             JSONObject().put("tap_side_width", 17),
             JSONObject().put("tap_zones", "both_forward"),
         )

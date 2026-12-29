@@ -352,6 +352,17 @@ fun syncableSettings(
         },
     ),
     SyncableSetting(
+        key = "app.corner_size",
+        read = { app.current().corners.size.toString() },
+        write = { raw ->
+            val size = raw.toIntOrNull()
+            if (size != null && size in CornerShortcuts.sizes && size.toString() == raw) {
+                app.setCornerSize(size)
+                true
+            } else false
+        },
+    ),
+    SyncableSetting(
         key = "app.resume_last_book",
         read = { app.current().resumeLastBook.toString() },
         write = { raw -> writeBoolean(raw) { app.setResumeLastBook(it) } },
@@ -442,7 +453,15 @@ fun syncableSettings(
             tint != null
         },
     ),
-)
+) + PageCorner.entries.map { corner ->
+    SyncableSetting(
+        key = "app.${corner.key}",
+        read = { app.current().corners[corner].id },
+        write = { raw ->
+            writeById(raw, ReaderAction::fromId, { it.id }) { app.setCorner(corner, it) }
+        },
+    )
+}
 
 private fun Double?.orUnset(): String = this?.toString() ?: SETTING_UNSET
 
