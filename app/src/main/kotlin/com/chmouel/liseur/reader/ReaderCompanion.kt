@@ -52,7 +52,7 @@ class ReaderCompanion(
     val hideStory: () -> Unit,
     val storyActions: StoryActions,
     /** Starts a peek, or restarts one under way; the place asked from and whether it is new. */
-    val startPeek: (bookmark: SourcePeek.BookmarkVisit?) -> Pair<Locator, Boolean>?,
+    val startPeek: (bookmark: SourcePeek.BookmarkVisit?, origin: Locator?) -> Pair<Locator, Boolean>?,
     val onUserTurn: () -> Unit,
     val endPeek: () -> Unit,
     val returnFromPeek: () -> Pair<Locator, Int>?,

@@ -18,9 +18,10 @@ import com.chmouel.liseur.companion.CodexSheet
 import com.chmouel.liseur.companion.Passage
 import com.chmouel.liseur.companion.CodexTab
 import com.chmouel.liseur.companion.about
-import com.chmouel.liseur.reader.progress.ExactLocatorAnchor
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.shared.publication.Locator
 
@@ -85,7 +86,7 @@ internal fun CompanionPanelHost(
             // In scrolled reading the place on screen may be newer
             // than the one saved; it is the place to come back to.
             if (!progress.prepareCatchUp()) return@launch
-            val (_, fresh) = companion.startPeek(null) ?: return@launch
+            val (_, fresh) = companion.startPeek(null, null) ?: return@launch
             companion.codex.hide()
             if (!go(nav, place, NavigatorPositionEvent.LOCAL_JUMP)) {
                 companion.codex.reveal()
@@ -162,6 +163,8 @@ internal suspend fun returnFromSource(
     navigator: EpubNavigatorFragment,
     go: ReaderGo,
     settle: suspend () -> Unit,
+    scrolling: Boolean,
+    canContinue: () -> Boolean,
     onVerified: (Locator) -> Unit,
 ) {
     val peek = companion.peek.value ?: return
@@ -170,14 +173,11 @@ internal suspend fun returnFromSource(
     val returning = companion.peek.value ?: return
     verifyReturn(
         current = { companion.peek.value === returning },
+        canContinue = canContinue,
         navigate = { go(navigator, origin, NavigatorPositionEvent.PEEK_RETURN) },
         arrived = {
             settle()
-            if (ExactLocatorAnchor.isExact(origin)) {
-                ExactLocatorAnchor.verify(navigator, origin)
-            } else {
-                companion.showsPlace(origin, navigator.currentLocator.value)
-            }
+            canContinue() && showsSyncedPlace(navigator, origin, scrolling)
         },
         retry = { peek.bookmark != null && navigator.currentLocator.value.href == origin.href },
         success = {
@@ -191,29 +191,37 @@ internal suspend fun returnFromSource(
 
 internal suspend fun verifyReturn(
     current: () -> Boolean,
+    canContinue: () -> Boolean = { true },
     navigate: suspend () -> Boolean,
     arrived: suspend () -> Boolean,
     retry: () -> Boolean,
     success: () -> Unit,
     failed: () -> Unit,
+    waitMs: Long = RETURN_WAIT_MS,
 ) {
     var verified = false
     try {
-        // Readium can open the chapter before its WebView can resolve the passage.
         repeat(2) { attempt ->
-            if (!current() || (attempt > 0 && !retry()) || !navigate()) return
-            repeat(RETURN_CHECKS) {
-                if (!current()) return
-                if (arrived() && current()) {
-                    success()
-                    verified = true
-                    return
+            if (!current() || !canContinue() || (attempt > 0 && !retry()) || !navigate()) return
+            val reached = withTimeoutOrNull(waitMs) {
+                while (current() && canContinue()) {
+                    if (arrived() && current()) return@withTimeoutOrNull true
+                    delay(RETURN_POLL_MS)
                 }
+                false
+            } == true
+            if (!current()) return
+            if (reached && current()) {
+                success()
+                verified = true
+                return
             }
+            if (!retry()) return
         }
     } finally {
         if (!verified && current()) failed()
     }
 }
 
-private const val RETURN_CHECKS = 6
+private const val RETURN_WAIT_MS = 8_000L
+private const val RETURN_POLL_MS = 100L

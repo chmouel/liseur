@@ -56,20 +56,21 @@ data class SourcePeek(
 
 /** A chapter can report its page start after the returned word is already visible. */
 internal class PeekReturnWindow {
-    private var resource: Url? = null
+    var origin: Locator? = null
+        private set
     private var until = 0L
 
     fun arrived(origin: Locator, now: Long) {
-        resource = origin.href
+        this.origin = origin
         until = now + 1_500L
     }
 
     fun clear() {
-        resource = null
+        origin = null
     }
 
     fun settling(now: Long, here: Locator? = null): Boolean {
-        if (now >= until || (here != null && here.href != resource)) clear()
-        return resource != null
+        if (now >= until || (here != null && here.href != origin?.href)) clear()
+        return origin != null
     }
 }

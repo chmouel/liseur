@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.ui.LocalEInk
@@ -29,6 +32,10 @@ data class ReaderSidePaneMetrics(
     val enabled: Boolean,
     val paneWidthDp: Float,
 )
+
+data class ReaderSidePaneBounds(val left: Float, val right: Float) {
+    fun contains(x: Float): Boolean = x >= left && x < right
+}
 
 /**
  * On a book-posture fold the pane fills the right leaf, so it never crosses
@@ -67,6 +74,7 @@ fun ReaderAdaptivePane(
     sidePane: ReaderSidePaneMetrics,
     theme: ReaderTheme,
     onDismiss: () -> Unit,
+    onPaneBoundsChanged: (ReaderSidePaneBounds?) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val current by rememberUpdatedState(content)
@@ -79,9 +87,11 @@ fun ReaderAdaptivePane(
         ReaderSupportingSidePane(
             theme = theme,
             paneWidthDp = sidePane.paneWidthDp,
+            onBoundsChanged = onPaneBoundsChanged,
             content = movable,
         )
     } else {
+        SideEffect { onPaneBoundsChanged(null) }
         movable()
     }
 }
@@ -90,6 +100,7 @@ fun ReaderAdaptivePane(
 private fun ReaderSupportingSidePane(
     theme: ReaderTheme,
     paneWidthDp: Float,
+    onBoundsChanged: (ReaderSidePaneBounds?) -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -101,7 +112,11 @@ private fun ReaderSupportingSidePane(
         Surface(
             modifier = Modifier
                 .width(paneWidthDp.dp)
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .onGloballyPositioned { coordinates ->
+                    val left = coordinates.positionInParent().x
+                    onBoundsChanged(ReaderSidePaneBounds(left, left + coordinates.size.width))
+                },
             color = theme.background,
             contentColor = theme.chromeForeground,
             shadowElevation = if (eInk) 0.dp else 8.dp,

@@ -88,4 +88,19 @@ class ReaderSidePaneTest {
         assertFalse(compactFallback.enabled)
         assertEquals(500f, compactFallback.paneWidthDp, 0.01f)
     }
+
+    @Test
+    fun `touch blocking follows the measured pane edge on either side`() {
+        val rightPane = ReaderSidePaneBounds(left = 620f, right = 1080f)
+        assertTrue(rightPane.contains(620f))
+        assertTrue(rightPane.contains(1079f))
+        assertFalse(rightPane.contains(619f))
+        assertFalse(rightPane.contains(1080f))
+
+        val leftPane = ReaderSidePaneBounds(left = 0f, right = 380f)
+        assertTrue(leftPane.contains(0f))
+        assertTrue(leftPane.contains(379f))
+        assertFalse(leftPane.contains(380f))
+        assertFalse(leftPane.contains(1080f))
+    }
 }
