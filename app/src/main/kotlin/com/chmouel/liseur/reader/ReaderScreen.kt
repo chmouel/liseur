@@ -1005,6 +1005,20 @@ internal fun ReaderScreen(
     fun scrollOffset(nav: EpubNavigatorFragment, web: WebView?): Int? =
         web?.let { if (nav.settings.value.verticalText) it.scrollX else it.scrollY }
 
+    fun pinnedBookmarkOriginSnapshot(nav: EpubNavigatorFragment): PinnedBookmarkOriginSnapshot {
+        val web = nav.publicationViewOrNull?.let(::visibleWebView)
+        return PinnedBookmarkOriginSnapshot(
+            nativeLocator = nav.currentLocator.value,
+            observedLocator = observedPosition,
+            layoutGeneration = layoutGeneration,
+            moveGeneration = moves.generation(),
+            dragAt = lastDragAt,
+            webView = web,
+            webUrl = web?.url,
+            scrollOffset = scrollOffset(nav, web),
+        )
+    }
+
     // A move to the place already on screen is never reported, so its
     // marker can outlive it: past the time a move gets to land, the
     // page scrolling is the reader again.
@@ -1900,6 +1914,13 @@ internal fun ReaderScreen(
                 val automaticMove = scrollMovement.takeIf { suppressScrollMovement }?.beginAutomaticMove()
                 // Read before the capture suspends, so a drag made while it is answered still counts.
                 val landing = automaticMove?.let { scrollOffset(nav, nav.publicationViewOrNull?.let(::visibleWebView)) }
+                val bookmarkVisitCapture = if (event.localJump) {
+                    companion?.peek?.value?.takeIf {
+                        it.bookmark != null && it.phase == SourcePeek.Phase.PEEKING
+                    }
+                } else {
+                    null
+                }
                 val captured = try {
                     capture(nav, native)
                 } finally {
@@ -1914,6 +1935,11 @@ internal fun ReaderScreen(
                 // Neither a place held nor a position saved from that is
                 // anyone's.
                 currentCoroutineContext().ensureActive()
+                if (!bookmarkVisitCaptureIsCurrent(bookmarkVisitCapture, companion?.peek?.value)) {
+                    capturedPosition = native
+                    captureInFlight = 0
+                    return@collect
+                }
                 // An emission that persists nothing retires what was
                 // held, except a plain restoration: landing while the
                 // opening is still settling, it leaves the previous hold
@@ -1940,7 +1966,16 @@ internal fun ReaderScreen(
                     heldPlace.hold(captured, since)
                 }
                 scrollHeldUnreported = false
-                publishCaptured(nav, captured, event, expectedNative = native)
+                val published = publishCaptured(
+                    nav,
+                    captured,
+                    event,
+                    expectedNative = native,
+                    stillWanted = {
+                        bookmarkVisitCaptureIsCurrent(bookmarkVisitCapture, companion?.peek?.value)
+                    },
+                )
+                if (!published && bookmarkVisitCapture != null) heldPlace.retire()
                 capturedPosition = native
                 captureInFlight = 0
             }
@@ -5486,6 +5521,7 @@ internal fun ReaderScreen(
                             if (!awaitPositionCapture(nav) || navigatorNow !== nav ||
                                 !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                             ) return@withTimeoutOrNull null
+                            val beforeCapture = pinnedBookmarkOriginSnapshot(nav)
                             val origin = if (effectiveScrollingNow) {
                                 holdReaderScrolledPlace()
                                 scrolledPlace(nav) ?: capture(nav, nav.currentLocator.value)
@@ -5493,7 +5529,8 @@ internal fun ReaderScreen(
                                 capture(nav, nav.currentLocator.value)
                             }
                             origin.takeIf {
-                                navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                                beforeCapture.stillMatches(pinnedBookmarkOriginSnapshot(nav)) &&
+                                    navigatorNow === nav && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                             }
                         }
                     },
