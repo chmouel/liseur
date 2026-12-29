@@ -82,6 +82,13 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun footerTapOpensWithTheOtherPageShortcuts() {
+        val footer = SettingsEntries.all().single { it.key == "footer_tap" }
+        assertEquals(Route.PageTaps, footer.page)
+        assertEquals(SettingsEntries.Corners.values.first().section, footer.section)
+    }
+
+    @Test
     fun selectionToolbarLivesUnderReadingNavigation() {
         val names = mapOf(
             SettingsEntries.SelectionToolbar.title to "Selection toolbar",

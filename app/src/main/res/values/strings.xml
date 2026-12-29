@@ -568,7 +568,7 @@
     <string name="library_notes_empty">Your highlights and notes will appear here.</string>
     <string name="library_notes_missing_book">Unavailable book</string>
     <string name="reader_notes">Notes</string>
-    <string name="reader_no_bookmarks">No bookmarks yet. Tap the top-right corner of a page to mark it.</string>
+    <string name="reader_no_bookmarks">No bookmarks yet. Use the bookmark button in the menu to add one.</string>
     <string name="reader_no_highlights">No highlights yet. Select a passage to mark it.</string>
     <string name="reader_no_notes">No notes yet. Add one here or select a passage and choose Note.</string>
     <string name="reader_page_short">p.\u00A0%1$d</string>
@@ -2762,6 +2762,13 @@
     <string name="shortcut_bottom_right">Bottom right corner</string>
     <string name="shortcut_size">Corner size</string>
     <string name="shortcut_reset">Reset shortcuts</string>
-    <string name="shortcut_hint">Tap a corner to customize it.</string>
+    <string name="shortcut_hint">Tap a corner or the footer to choose an action.</string>
     <string name="shortcut_title">Reader shortcuts</string>
+
+    <string name="shortcut_need_scroll">Switch to scroll mode first.</string>
+    <string name="shortcut_need_audio">Start listening first.</string>
+    <string name="shortcut_need_reference">Open a reference first.</string>
+    <string name="shortcut_unavailable">Unavailable in this book or reading mode.</string>
+    <string name="shortcut_no_chapter">No chapter in that direction.</string>
+    <string name="shortcut_need_companion">Enable the companion in Settings first.</string>
 </resources>

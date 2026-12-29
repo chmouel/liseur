@@ -58,7 +58,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.R
-import com.chmouel.liseur.data.settings.FooterTap
 import com.chmouel.liseur.data.settings.EdgeBrightness
 import com.chmouel.liseur.data.settings.ReaderOrientation
 import com.chmouel.liseur.ui.navigation.Route
@@ -114,7 +113,6 @@ fun ReadingNavigationScreen(
     onPageTurnStyle: (PageTurnStyle) -> Unit,
     onResumeLastBook: (Boolean) -> Unit,
     onScrollMode: (Boolean) -> Unit,
-    onFooterTap: (FooterTap) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onEInkMode: (EInkMode) -> Unit,
     onColorEInk: (Boolean) -> Unit,
@@ -369,16 +367,6 @@ fun ReadingNavigationScreen(
                         )
                         RowDivider()
                     }
-                    ChipRow(
-                        title = stringResource(R.string.settings_footer_tap),
-                        subtitle = stringResource(R.string.settings_footer_tap_detail),
-                        options = FooterTap.entries,
-                        selected = settings.footerTap,
-                        label = { stringResource(it.label) },
-                        onSelected = onFooterTap,
-                        modifier = Modifier.settingsAnchor(SettingsEntries.FooterTap),
-                    )
-                    RowDivider()
                     SwitchRow(
                         title = stringResource(R.string.settings_keep_screen_on),
                         subtitle = stringResource(R.string.settings_keep_screen_on_detail),
@@ -696,14 +684,6 @@ private val EInkMode.label: Int
         EInkMode.AUTO -> R.string.eink_auto
         EInkMode.ON -> R.string.eink_on
         EInkMode.OFF -> R.string.eink_off
-    }
-
-private val FooterTap.label: Int
-    get() = when (this) {
-        FooterTap.DISABLED -> R.string.footer_tap_disabled
-        FooterTap.CYCLE -> R.string.footer_tap_cycle
-        FooterTap.BOOKMARKS -> R.string.footer_tap_bookmarks
-        FooterTap.PINNED_BOOKMARK -> R.string.footer_tap_pinned
     }
 
 private val VolumeKeyMode.label: Int

@@ -87,6 +87,24 @@ class NavigatorPositionEventTest {
     }
 
     @Test
+    fun `a recent drag cannot claim a marked or suppressed arrival`() {
+        val arrivals = listOf(
+            classify(NavigatorPositionEvent.REMOTE_ADOPTION),
+            classify(NavigatorPositionEvent.LOCAL_JUMP),
+            classify(NavigatorPositionEvent.PEEK_RETURN),
+            classify(NavigatorPositionEvent.TTS_FOLLOW),
+            classify(suppressed = true),
+            classify(reflowActive = true),
+        )
+        for (arrival in arrivals) {
+            assertFalse(arrival.event.name, arrival.confirmsDrag(sameDrag = true, stillHere = true))
+        }
+        assertTrue(classify().confirmsDrag(sameDrag = true, stillHere = true))
+        assertFalse(classify().confirmsDrag(sameDrag = false, stillHere = true))
+        assertFalse(classify().confirmsDrag(sameDrag = true, stillHere = false))
+    }
+
+    @Test
     fun `a marker outranks a reflow but not the opening gate`() {
         assertEquals(
             NavigatorPositionEvent.LOCAL_JUMP,

@@ -3,6 +3,7 @@ package com.chmouel.liseur.reader.shortcuts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,10 +22,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -33,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.settings.ReaderAction
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,9 +51,11 @@ internal fun ActionPicker(
     var query by rememberSaveable { mutableStateOf("") }
     val resources = LocalResources.current
     val groups = actions.filter { it.matches(query, resources::getString) }.groupBy { it.info.category }
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = selected == null)
+    val scope = rememberCoroutineScope()
     LiseurModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = selected == null),
+        sheetState = sheet,
     ) {
         Text(title, Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(
@@ -65,9 +71,12 @@ internal fun ActionPicker(
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                .onFocusChanged {
+                    if (it.hasFocus && sheet.hasPartiallyExpandedState) scope.launch { sheet.expand() }
+                },
         )
-        LazyColumn(Modifier.fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxWidth().imePadding()) {
             if (groups.isEmpty()) {
                 item { Text(stringResource(R.string.search_no_results, query), Modifier.padding(20.dp)) }
             }

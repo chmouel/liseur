@@ -1,5 +1,8 @@
 package com.chmouel.liseur.reader.chrome
 
+import com.chmouel.liseur.data.settings.CornerShortcuts
+import com.chmouel.liseur.data.settings.PageCorner
+import com.chmouel.liseur.data.settings.ReaderAction
 import com.chmouel.liseur.data.settings.TapLayout
 import com.chmouel.liseur.data.settings.TapSideWidth
 import com.chmouel.liseur.data.settings.TapZones
@@ -19,6 +22,44 @@ import org.junit.Test
  * nothing on a phone and a great deal on a tablet.
  */
 class ReaderTapZonesTest {
+
+    @Test
+    fun `physical corners take priority even over a disabled side and never cover the middle`() {
+        val corners = CornerShortcuts(
+            mapOf(
+                PageCorner.TOP_LEFT to ReaderAction.DISABLED,
+                PageCorner.TOP_RIGHT to ReaderAction.PICKER,
+                PageCorner.BOTTOM_LEFT to ReaderAction.SEARCH,
+                PageCorner.BOTTOM_RIGHT to ReaderAction.BOOKMARKS,
+            ),
+            size = 20,
+        )
+        for ((w, h) in listOf(400f to 900f, 900f to 400f)) {
+            fun tap(x: Float, y: Float) = ReaderTapZones.pageAction(
+                x, y, w, h, 1f, false, TapLayout(TapZones.OFF, corners = corners), false,
+            )
+            assertEquals(ReaderAction.DISABLED, tap(79f, 79f))
+            assertEquals(ReaderAction.PICKER, tap(w - 1, 1f))
+            assertEquals(ReaderAction.SEARCH, tap(1f, h - 1))
+            assertEquals(ReaderAction.BOOKMARKS, tap(w - 1, h - 1))
+            assertEquals(ReaderAction.MENU, tap(81f, 1f))
+            assertEquals(ReaderAction.DISABLED, tap(1f, h - 81f))
+            assertEquals(ReaderAction.MENU, tap(w / 2, h / 2))
+        }
+    }
+
+    @Test
+    fun `reading direction and scrolling change ordinary taps but never assigned corners`() {
+        val corners = CornerShortcuts(mapOf(PageCorner.BOTTOM_LEFT to ReaderAction.TYPOGRAPHY))
+        fun tap(rtl: Boolean, scrolling: Boolean, shortcuts: CornerShortcuts = CornerShortcuts()) =
+            ReaderTapZones.pageAction(5f, 799f, 400f, 800f, 1f, scrolling, TapLayout(corners = shortcuts), rtl)
+        assertEquals(ReaderAction.PREVIOUS_PAGE, tap(false, false))
+        assertEquals(ReaderAction.NEXT_PAGE, tap(true, false))
+        assertEquals(ReaderAction.MENU, tap(false, true))
+        assertEquals(ReaderAction.TYPOGRAPHY, tap(false, false, corners))
+        assertEquals(ReaderAction.TYPOGRAPHY, tap(true, false, corners))
+        assertEquals(ReaderAction.TYPOGRAPHY, tap(true, true, corners))
+    }
 
     private data class Screen(val w: Float, val h: Float, val density: Float)
 

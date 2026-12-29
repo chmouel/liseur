@@ -594,7 +594,7 @@
     <string name="library_notes_empty">Здесь появятся ваши выделения и заметки.</string>
     <string name="library_notes_missing_book">Книга недоступна</string>
     <string name="reader_notes">Заметки</string>
-    <string name="reader_no_bookmarks">Закладок пока нет. Коснитесь правого верхнего угла страницы, чтобы отметить её.</string>
+    <string name="reader_no_bookmarks">Закладок пока нет. Добавьте закладку кнопкой в меню.</string>
     <string name="reader_no_highlights">Выделений пока нет. Выделите фрагмент текста, чтобы отметить его.</string>
     <string name="reader_no_notes">Заметок пока нет. Добавьте здесь или выделите фрагмент и выберите «Заметка».</string>
     <string name="reader_page_short">с.\u00A0%1$d</string>
@@ -2856,6 +2856,13 @@
     <string name="shortcut_bottom_right">Нижний правый угол</string>
     <string name="shortcut_size">Размер углов</string>
     <string name="shortcut_reset">Сбросить действия</string>
-    <string name="shortcut_hint">Нажмите на угол, чтобы настроить его.</string>
+    <string name="shortcut_hint">Нажмите на угол или нижнюю панель, чтобы выбрать действие.</string>
     <string name="shortcut_title">Быстрые действия при чтении</string>
+
+    <string name="shortcut_need_scroll">Сначала включите прокрутку.</string>
+    <string name="shortcut_need_audio">Сначала включите воспроизведение.</string>
+    <string name="shortcut_need_reference">Сначала откройте справку.</string>
+    <string name="shortcut_unavailable">Недоступно для этой книги или режима чтения.</string>
+    <string name="shortcut_no_chapter">В этом направлении больше нет глав.</string>
+    <string name="shortcut_need_companion">Сначала включите помощника в настройках.</string>
 </resources>

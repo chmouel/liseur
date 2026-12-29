@@ -546,7 +546,7 @@
     <string name="library_notes_empty">Le tue evidenziazioni e note appariranno qui.</string>
     <string name="library_notes_missing_book">Libro non disponibile</string>
     <string name="reader_notes">Note</string>
-    <string name="reader_no_bookmarks">Nessun segnalibro ancora. Tocca l\'angolo in alto a destra di una pagina per segnarla.</string>
+    <string name="reader_no_bookmarks">Nessun segnalibro. Aggiungine uno con il pulsante nel menu.</string>
     <string name="reader_no_highlights">Nessuna evidenziazione ancora. Seleziona un passaggio per segnarlo.</string>
     <string name="reader_no_notes">Nessuna nota ancora. Aggiungine una qui oppure seleziona un passaggio e scegli Nota.</string>
     <string name="reader_page_short">p. %1$d</string>
@@ -2683,6 +2683,13 @@
     <string name="shortcut_bottom_right">Angolo in basso a destra</string>
     <string name="shortcut_size">Dimensione degli angoli</string>
     <string name="shortcut_reset">Ripristina scorciatoie</string>
-    <string name="shortcut_hint">Tocca un angolo per personalizzarlo.</string>
+    <string name="shortcut_hint">Tocca un angolo o il piè di pagina per scegliere un’azione.</string>
     <string name="shortcut_title">Scorciatoie di lettura</string>
+
+    <string name="shortcut_need_scroll">Attiva prima lo scorrimento.</string>
+    <string name="shortcut_need_audio">Avvia prima l’ascolto.</string>
+    <string name="shortcut_need_reference">Apri prima un riferimento.</string>
+    <string name="shortcut_unavailable">Non disponibile per questo libro o modo di lettura.</string>
+    <string name="shortcut_no_chapter">Nessun capitolo in questa direzione.</string>
+    <string name="shortcut_need_companion">Attiva prima l’assistente nelle impostazioni.</string>
 </resources>

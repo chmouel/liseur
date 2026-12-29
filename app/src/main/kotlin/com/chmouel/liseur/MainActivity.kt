@@ -1253,7 +1253,6 @@ private fun LiseurApp(
                             onPageTurnStyle = { scope.launch { readerPreferences.setPageTurnStyle(it) } },
                             onResumeLastBook = { scope.launch { repository.setResumeLastBook(it) } },
                             onScrollMode = { scope.launch { repository.setScrollMode(it) } },
-                            onFooterTap = { scope.launch { repository.setFooterTap(it) } },
                             onKeepScreenOn = { scope.launch { repository.setKeepScreenOn(it) } },
                             onEInkMode = { scope.launch { repository.setEInkMode(it) } },
                             onColorEInk = { scope.launch { repository.setColorEInk(it) } },
@@ -1333,9 +1332,11 @@ private fun LiseurApp(
                         NestedPage {
                             PageTapsScreen(
                                 corners = settings.corners,
+                                footerTap = settings.footerTap,
+                                onFooterTap = { scope.launch { repository.setFooterTap(it) } },
                                 onCorner = { corner, action -> scope.launch { repository.setCorner(corner, action) } },
                                 onSize = { scope.launch { repository.setCornerSize(it) } },
-                                onReset = { scope.launch { repository.resetCorners() } },
+                                onReset = { scope.launch { repository.resetReaderShortcuts() } },
                                 tapZones = settings.tapZones,
                                 tapSideWidth = settings.tapSideWidth,
                                 onTapZones = { scope.launch { repository.setTapZones(it) } },

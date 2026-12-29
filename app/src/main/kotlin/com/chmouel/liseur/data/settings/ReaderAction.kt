@@ -39,6 +39,13 @@ enum class ReaderAction(val id: String) {
     ;
 
     companion object {
+        fun fromLock(locked: Boolean) = if (locked) DISABLED else CYCLE
+
+        // The player replaces the footer during a listening session.
+        val footerActions = entries.filterNot { it == DEFAULT || it == PLAY_PAUSE || it == AUDIO_CONTROLS }
+
+        fun forFooter(id: String) = footerActions.firstOrNull { it.id == id } ?: DISABLED
+
         fun fromId(id: String?) = entries.firstOrNull { it.id == id } ?: DEFAULT
     }
 }

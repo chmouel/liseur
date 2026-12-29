@@ -606,7 +606,7 @@
     <string name="library_notes_empty">Zde se zobrazí vaše zvýraznění a poznámky.</string>
     <string name="library_notes_missing_book">Nedostupná kniha</string>
     <string name="reader_notes">Poznámky</string>
-    <string name="reader_no_bookmarks">Zatím žádné záložky. Klepnutím do pravého horního rohu stránky ji přidáš.</string>
+    <string name="reader_no_bookmarks">Zatím žádné záložky. Přidejte ji tlačítkem záložky v nabídce.</string>
     <string name="reader_no_highlights">Zatím žádná zvýraznění. Vyber pasáž, kterou chceš zvýraznit.</string>
     <string name="reader_no_notes">Zatím žádné poznámky. Přidej poznámku tady nebo vyber pasáž a zvol Poznámka.</string>
     <string name="reader_page_short">s.\u00A0%1$d</string>
@@ -2888,6 +2888,13 @@
     <string name="shortcut_bottom_right">Pravý dolní roh</string>
     <string name="shortcut_size">Velikost rohů</string>
     <string name="shortcut_reset">Obnovit zkratky</string>
-    <string name="shortcut_hint">Klepnutím na roh ho upravíte.</string>
+    <string name="shortcut_hint">Klepnutím na roh nebo zápatí vyberete akci.</string>
     <string name="shortcut_title">Zkratky při čtení</string>
+
+    <string name="shortcut_need_scroll">Nejprve zapněte posouvání.</string>
+    <string name="shortcut_need_audio">Nejprve spusťte poslech.</string>
+    <string name="shortcut_need_reference">Nejprve otevřete odkaz.</string>
+    <string name="shortcut_unavailable">Pro tuto knihu nebo režim čtení není k dispozici.</string>
+    <string name="shortcut_no_chapter">V tomto směru není další kapitola.</string>
+    <string name="shortcut_need_companion">Nejprve zapněte průvodce v nastavení.</string>
 </resources>

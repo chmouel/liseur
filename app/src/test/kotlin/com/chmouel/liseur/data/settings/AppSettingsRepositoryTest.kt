@@ -319,9 +319,9 @@ class AppSettingsRepositoryTest {
 
     @Test
     fun `the footer is locked unless the reader unlocked it`() = runTest {
-        assertEquals(FooterTap.DISABLED, AppSettings().footerTap)
+        assertEquals(ReaderAction.DISABLED, AppSettings().footerTap)
         val app = AppSettingsRepository(store())
-        assertEquals(FooterTap.DISABLED, app.current().footerTap)
+        assertEquals(ReaderAction.DISABLED, app.current().footerTap)
         assertFalse(app.backupValues().has("footer_tap"))
     }
 
@@ -331,7 +331,7 @@ class AppSettingsRepositoryTest {
         store.edit { it[booleanPreferencesKey("lock_footer_on")] = false }
 
         val app = AppSettingsRepository(store)
-        assertEquals(FooterTap.CYCLE, app.current().footerTap)
+        assertEquals(ReaderAction.CYCLE, app.current().footerTap)
         assertEquals("cycle", app.backupValues().getString("footer_tap"))
         assertFalse(app.backupValues().has("lock_footer_on"))
     }
@@ -339,20 +339,20 @@ class AppSettingsRepositoryTest {
     @Test
     fun `old archives override newer choices and explicit actions win in mixed archives`() = runTest {
         val app = AppSettingsRepository(store())
-        app.setFooterTap(FooterTap.BOOKMARKS)
+        app.setFooterTap(ReaderAction.BOOKMARKS)
         val backup = app.backupValues()
         app.restoreBackupValues(JSONObject().put("lock_footer_on", false))
-        assertEquals(FooterTap.CYCLE, app.current().footerTap)
+        assertEquals(ReaderAction.CYCLE, app.current().footerTap)
         app.restoreBackupValues(backup.put("lock_footer_on", true))
-        assertEquals(FooterTap.BOOKMARKS, app.current().footerTap)
+        assertEquals(ReaderAction.BOOKMARKS, app.current().footerTap)
         app.restoreBackupValues(JSONObject().put("footer_tap", "unknown"))
-        assertEquals(FooterTap.DISABLED, app.current().footerTap)
+        assertEquals(ReaderAction.DISABLED, app.current().footerTap)
     }
 
     @Test
     fun `malformed footer values reject the archive before changing the action`() = runTest {
         val app = AppSettingsRepository(store())
-        app.setFooterTap(FooterTap.BOOKMARKS)
+        app.setFooterTap(ReaderAction.BOOKMARKS)
         for (invalid in listOf(
             JSONObject().put("lock_footer_on", JSONObject.NULL),
             JSONObject().put("lock_footer_on", "false"),
@@ -361,7 +361,7 @@ class AppSettingsRepositoryTest {
         )) {
             val result = runCatching { app.restoreBackupValues(invalid) }
             assertTrue(result.exceptionOrNull() is IllegalArgumentException)
-            assertEquals(FooterTap.BOOKMARKS, app.current().footerTap)
+            assertEquals(ReaderAction.BOOKMARKS, app.current().footerTap)
         }
     }
 

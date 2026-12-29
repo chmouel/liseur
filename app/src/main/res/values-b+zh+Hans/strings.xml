@@ -628,7 +628,7 @@
     <string name="library_notes_empty">你的高亮和批注会显示在这里。</string>
     <string name="library_notes_missing_book">书籍不可用</string>
     <string name="reader_notes">批注</string>
-    <string name="reader_no_bookmarks">还没有书签。点击页面右上角即可标记。</string>
+    <string name="reader_no_bookmarks">还没有书签。请使用菜单中的书签按钮添加书签。</string>
     <string name="reader_no_highlights">还没有标注。选中一段文字即可标记。</string>
     <string name="reader_no_notes">还没有批注。可在此添加，或选中一段文字后选择“批注”。</string>
     <string name="reader_page_short">第 %1$d 页</string>
@@ -2596,6 +2596,13 @@
     <string name="shortcut_bottom_right">右下角</string>
     <string name="shortcut_size">角落大小</string>
     <string name="shortcut_reset">重置快捷操作</string>
-    <string name="shortcut_hint">点按角落以自定义操作。</string>
+    <string name="shortcut_hint">点按角落或页脚以选择操作。</string>
     <string name="shortcut_title">阅读快捷操作</string>
+
+    <string name="shortcut_need_scroll">请先切换到滚动模式。</string>
+    <string name="shortcut_need_audio">请先开始播放音频。</string>
+    <string name="shortcut_need_reference">请先打开参考资料。</string>
+    <string name="shortcut_unavailable">此书或当前阅读模式不支持此操作。</string>
+    <string name="shortcut_no_chapter">此方向没有其他章节。</string>
+    <string name="shortcut_need_companion">请先在设置中启用阅读助手。</string>
 </resources>

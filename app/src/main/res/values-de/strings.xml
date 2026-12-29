@@ -550,7 +550,7 @@
     <string name="library_notes_empty">Deine Markierungen und Notizen erscheinen hier.</string>
     <string name="library_notes_missing_book">Nicht verfügbares Buch</string>
     <string name="reader_notes">Notizen</string>
-    <string name="reader_no_bookmarks">Noch keine Lesezeichen. Tippe oben rechts auf einer Seite, um sie zu markieren.</string>
+    <string name="reader_no_bookmarks">Noch keine Lesezeichen. Mit der Lesezeichentaste im Menü fügst du eines hinzu.</string>
     <string name="reader_no_highlights">Noch keine Markierungen. Wähle eine Passage, um sie zu markieren.</string>
     <string name="reader_no_notes">Noch keine Notizen. Füge hier eine hinzu oder wähle eine Passage und tippe auf Notiz.</string>
     <string name="reader_page_short">S.\u00A0%1$d</string>
@@ -2694,6 +2694,13 @@
     <string name="shortcut_bottom_right">Unten rechts</string>
     <string name="shortcut_size">Eckengröße</string>
     <string name="shortcut_reset">Kurzbefehle zurücksetzen</string>
-    <string name="shortcut_hint">Tippe auf eine Ecke, um sie anzupassen.</string>
+    <string name="shortcut_hint">Tippe auf eine Ecke oder die Fußzeile, um eine Aktion auszuwählen.</string>
     <string name="shortcut_title">Kurzbefehle beim Lesen</string>
+
+    <string name="shortcut_need_scroll">Aktiviere zuerst den Scrollmodus.</string>
+    <string name="shortcut_need_audio">Starte zuerst die Wiedergabe.</string>
+    <string name="shortcut_need_reference">Öffne zuerst einen Verweis.</string>
+    <string name="shortcut_unavailable">Für dieses Buch oder diesen Lesemodus nicht verfügbar.</string>
+    <string name="shortcut_no_chapter">Kein Kapitel in dieser Richtung.</string>
+    <string name="shortcut_need_companion">Aktiviere zuerst den Begleiter in den Einstellungen.</string>
 </resources>

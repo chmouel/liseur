@@ -70,7 +70,7 @@ import com.chmouel.liseur.data.settings.BrightnessSlot
 import com.chmouel.liseur.data.settings.DefinitionTarget
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
-import com.chmouel.liseur.data.settings.FooterTap
+import com.chmouel.liseur.data.settings.ReaderAction
 import com.chmouel.liseur.data.settings.FooterSlot
 import com.chmouel.liseur.data.settings.ReadingFont
 import com.chmouel.liseur.data.settings.ReaderPreferencesRepository
@@ -1396,8 +1396,8 @@ class ReaderViewModel(
         .combine(bookScreenDao.observe(bookId)) { global, own -> own.keepsScreenOnWith(global) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
-    val footerTap: StateFlow<FooterTap> = appSettings.settings
-        .map { it.footerTap }.stateIn(viewModelScope, SharingStarted.Eagerly, FooterTap.DISABLED)
+    val footerTap: StateFlow<ReaderAction> = appSettings.settings
+        .map { it.footerTap }.stateIn(viewModelScope, SharingStarted.Eagerly, ReaderAction.DISABLED)
 
     /**
      * Whether this book is read by scrolling: the app-wide setting,
@@ -1425,7 +1425,7 @@ class ReaderViewModel(
 
     /** Which side of the page turns forward and how wide each side is, app-wide. */
     val tapLayout: StateFlow<TapLayout> = appSettings.settings
-        .map { TapLayout(it.tapZones, it.tapSideWidth) }
+        .map { TapLayout(it.tapZones, it.tapSideWidth, it.corners) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, TapLayout())
 
     /** Whether a two-finger pinch on the page resizes the text, app-wide. */
