@@ -70,6 +70,7 @@ import com.chmouel.liseur.data.settings.BrightnessSlot
 import com.chmouel.liseur.data.settings.DefinitionTarget
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
+import com.chmouel.liseur.data.settings.FooterTap
 import com.chmouel.liseur.data.settings.FooterSlot
 import com.chmouel.liseur.data.settings.ReadingFont
 import com.chmouel.liseur.data.settings.ReaderPreferencesRepository
@@ -1380,8 +1381,8 @@ class ReaderViewModel(
         .combine(bookScreenDao.observe(bookId)) { global, own -> own.keepsScreenOnWith(global) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
-    val lockFooterOn: StateFlow<Boolean> = appSettings.settings
-        .map { it.lockFooterOn }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val footerTap: StateFlow<FooterTap> = appSettings.settings
+        .map { it.footerTap }.stateIn(viewModelScope, SharingStarted.Eagerly, FooterTap.DISABLED)
 
     /**
      * Whether this book is read by scrolling: the app-wide setting,

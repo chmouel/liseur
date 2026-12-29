@@ -115,6 +115,19 @@ enum class VolumeKeyMode(val id: String) {
     }
 }
 
+enum class FooterTap(val id: String) {
+    DISABLED("disabled"),
+    CYCLE("cycle"),
+    BOOKMARKS("bookmarks"),
+    ;
+
+    companion object {
+        fun fromLock(locked: Boolean) = if (locked) DISABLED else CYCLE
+
+        fun fromId(id: String) = entries.firstOrNull { it.id == id } ?: DISABLED
+    }
+}
+
 /**
  * Which sides of a paginated page turn it when tapped.
  *
@@ -416,7 +429,7 @@ data class AppSettings(
     val resumeLastBook: Boolean = true,
     val keepScreenOn: Boolean = true,
     val scrollMode: Boolean = false,
-    val lockFooterOn: Boolean = true,
+    val footerTap: FooterTap = FooterTap.DISABLED,
     val librarySort: LibrarySort = LibrarySort.Default,
     val librarySortReversed: Boolean = false,
     val libraryFilters: LibraryFilters = LibraryFilters.None,
@@ -621,7 +634,8 @@ class AppSettingsRepository(
         val RESUME_LAST_BOOK = booleanPreferencesKey("resume_last_book")
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val SCROLL_MODE = booleanPreferencesKey("scroll_mode")
-        val LOCK_FOOTER_ON = booleanPreferencesKey("lock_footer_on")
+        val FOOTER_TAP = stringPreferencesKey("footer_tap")
+        val LEGACY_LOCK_FOOTER = booleanPreferencesKey("lock_footer_on")
         val LIBRARY_SORT = stringPreferencesKey("library_sort")
         val LIBRARY_SORT_REVERSED = booleanPreferencesKey("library_sort_reversed")
         val LIBRARY_FILTERS = stringPreferencesKey("library_filters")
@@ -751,7 +765,8 @@ class AppSettingsRepository(
             resumeLastBook = p[Keys.RESUME_LAST_BOOK] ?: true,
             keepScreenOn = p[Keys.KEEP_SCREEN_ON] ?: true,
             scrollMode = p[Keys.SCROLL_MODE] ?: false,
-            lockFooterOn = p[Keys.LOCK_FOOTER_ON] ?: true,
+            footerTap = p[Keys.FOOTER_TAP]?.let(FooterTap::fromId)
+                ?: FooterTap.fromLock(p[Keys.LEGACY_LOCK_FOOTER] ?: true),
             librarySort = LibrarySort.fromId(p[Keys.LIBRARY_SORT]),
             librarySortReversed = p[Keys.LIBRARY_SORT_REVERSED] ?: false,
             libraryFilters = LibraryFilters(
@@ -847,6 +862,10 @@ class AppSettingsRepository(
         val storedScope = stored[Keys.LIBRARY_SCOPE]
         val legacyTabs = stored[Keys.LEGACY_LIBRARY_BOTTOM_BAR]
         return stored.backupJson(APP_BACKUP_TYPES.keys).apply {
+            remove("lock_footer_on")
+            stored[Keys.LEGACY_LOCK_FOOTER]?.let { locked ->
+                if (!has("footer_tap")) put("footer_tap", FooterTap.fromLock(locked).id)
+            }
             remove("volume_keys_turn_pages")
             if (storedMode == null && legacyEnabled != null) {
                 put(
@@ -883,6 +902,14 @@ class AppSettingsRepository(
             values.applyBackupJson(it, APP_BACKUP_TYPES)
             for (key in listOf(Keys.VOCABULARY_NEW_LIMIT, Keys.VOCABULARY_REVIEW_LIMIT)) {
                 it[key]?.let { value -> it[key] = value.coerceIn(0, 9999) }
+            }
+            if (values.has("footer_tap") || values.has("lock_footer_on")) {
+                if (!values.has("footer_tap")) {
+                    it[Keys.LEGACY_LOCK_FOOTER]?.let { locked ->
+                        it[Keys.FOOTER_TAP] = FooterTap.fromLock(locked).id
+                    }
+                }
+                it.remove(Keys.LEGACY_LOCK_FOOTER)
             }
             if (values.has("volume_keys_mode") || values.has("volume_keys_turn_pages")) {
                 if (!values.has("volume_keys_mode")) {
@@ -979,15 +1006,11 @@ class AppSettingsRepository(
         store.edit { it[Keys.SCROLL_MODE] = enabled }
     }
 
-    /**
-     * Locks the reader footer.
-     *
-     * When true, the footer ignores taps, so a stray touch cannot change
-     * it, but a long press still opens the picker. When false, taps also
-     * cycle its fields. On unless the reader turned it off.
-     */
-    suspend fun setLockFooterOn(enabled: Boolean) {
-        store.edit { it[Keys.LOCK_FOOTER_ON] = enabled }
+    suspend fun setFooterTap(action: FooterTap) {
+        store.edit {
+            it[Keys.FOOTER_TAP] = action.id
+            it.remove(Keys.LEGACY_LOCK_FOOTER)
+        }
     }
 
     suspend fun setLibrarySort(sort: LibrarySort) {
@@ -1618,7 +1641,8 @@ internal val APP_BACKUP_TYPES = mapOf(
     "vocabulary_new_limit" to BackupValueType.INT, "vocabulary_review_limit" to BackupValueType.INT,
     "upload_policy" to BackupValueType.STRING, "stats_range" to BackupValueType.STRING,
     "weekly_goal_minutes" to BackupValueType.INT,
-    "highlight_tints_offered" to BackupValueType.STRING_SET,"lock_footer_on" to BackupValueType.BOOLEAN,
+    "highlight_tints_offered" to BackupValueType.STRING_SET,
+    "lock_footer_on" to BackupValueType.BOOLEAN, "footer_tap" to BackupValueType.STRING,
     "highlight_tint_default" to BackupValueType.STRING,
     "selection_action_layout" to BackupValueType.STRING,
     "read_aloud_voice" to BackupValueType.STRING, "read_aloud_model" to BackupValueType.STRING,

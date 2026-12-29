@@ -331,9 +331,25 @@ fun syncableSettings(
         affectsOpenBook = true,
     ),
     SyncableSetting(
+        // Keep the device snapshot key and its two original wire values.
         key = "app.lock_footer_on",
-        read = { app.current().lockFooterOn.toString() },
-        write = { raw -> writeBoolean(raw) { app.setLockFooterOn(it) } },
+        affectsOpenBook = true,
+        read = {
+            when (val tap = app.current().footerTap) {
+                FooterTap.DISABLED -> "true"
+                FooterTap.CYCLE -> "false"
+                else -> tap.id
+            }
+        },
+        write = { raw ->
+            val locked = raw.toBooleanStrictOrNull()
+            if (locked != null) {
+                app.setFooterTap(FooterTap.fromLock(locked))
+                true
+            } else {
+                writeById(raw, FooterTap::fromId, { it.id }, app::setFooterTap)
+            }
+        },
     ),
     SyncableSetting(
         key = "app.resume_last_book",

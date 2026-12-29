@@ -941,7 +941,6 @@
     <string name="footer_pick_middle">Was in der Mitte steht</string>
     <string name="footer_pick_right">Was rechts steht</string>
     <string name="footer_pick_hint">Tippen Sie, um die Liste durchzugehen, oder halten Sie gedrückt, um hierher zurückzukehren.</string>
-    <string name="footer_pick_hint_locked">Tippen ist in den Einstellungen gesperrt. Halten Sie ein Feld gedrückt, um hierher zurückzukehren.</string>
     <string name="footer_note_unknown">%1$s, noch nichts anzuzeigen</string>
     <string name="footer_cycle_left">Anzeigen links in der Fußzeile wechseln</string>
     <string name="footer_cycle_middle">Anzeigen in der Mitte der Fußzeile wechseln</string>
@@ -1020,8 +1019,11 @@
     <string name="settings_keep_screen_on_detail">Hält den Bildschirm an, solange ein Buch offen ist. Verbraucht mehr Akku. Im Reader pro Buch änderbar.</string>
     <string name="settings_scroll_mode">Durch Scrollen lesen</string>
     <string name="settings_scroll_mode_detail">Jedes Kapitel ist eine lange Seite zum Scrollen statt zum Blättern. Im Reader pro Buch änderbar.</string>
-    <string name="settings_lock_footer">Fußzeile sperren</string>
-    <string name="settings_lock_footer_detail">Tippen auf die Fußzeile ändert sie beim Lesen nicht. Langes Drücken öffnet weiterhin ihre Optionen.</string>
+    <string name="settings_footer_tap">Tippen auf die Fußzeile</string>
+    <string name="settings_footer_tap_detail">Halten Sie ein Feld gedrückt, um die Fußzeile anzupassen.</string>
+    <string name="footer_tap_disabled">Deaktiviert</string>
+    <string name="footer_tap_cycle">Statistiken wechseln</string>
+    <string name="footer_tap_bookmarks">Lesezeichen öffnen</string>
     <string name="settings_eink">E-Ink-Bildschirm</string>
     <string name="settings_eink_detail">Schaltet Animationen ab, die auf E-Ink schlecht aussehen. Wird automatisch erkannt.</string>
     <string name="settings_color_eink">Farb-E-Ink</string>

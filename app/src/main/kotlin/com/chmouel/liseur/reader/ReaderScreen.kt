@@ -220,6 +220,7 @@ import com.chmouel.liseur.reader.footnotes.SameDocumentClicks
 import com.chmouel.liseur.reader.footnotes.SameDocumentLinks
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
+import com.chmouel.liseur.data.settings.FooterTap
 import com.chmouel.liseur.data.settings.FooterSlot
 import com.chmouel.liseur.data.settings.footerHasAnythingToSay
 import com.chmouel.liseur.data.settings.ColumnMode
@@ -261,13 +262,11 @@ import com.chmouel.liseur.reader.chrome.PageTurnEffectState
 import com.chmouel.liseur.reader.chrome.PageTurnOverlay
 import com.chmouel.liseur.reader.chrome.PageTurner
 import com.chmouel.liseur.reader.chrome.ReaderTapZones
-import com.chmouel.liseur.reader.chrome.ReadingFooter
+import com.chmouel.liseur.reader.chrome.ReaderLiveFooterOverlay
 import com.chmouel.liseur.reader.chrome.TranslatedPageMark
+import com.chmouel.liseur.reader.chrome.ContentsTab
 import com.chmouel.liseur.reader.chrome.FooterMetrics
-import com.chmouel.liseur.reader.chrome.footerNoteBottom
-import com.chmouel.liseur.reader.chrome.FooterNote
 import com.chmouel.liseur.reader.chrome.FooterPickTarget
-import com.chmouel.liseur.reader.chrome.FooterSlotNote
 import com.chmouel.liseur.reader.chrome.FooterSlotSheet
 import com.chmouel.liseur.reader.chrome.HeldPlace
 import com.chmouel.liseur.reader.chrome.ScrollEdgeTurner
@@ -584,7 +583,7 @@ internal fun ReaderScreen(
     footnoteFlow: StateFlow<ReaderViewModel.Footnote?>,
     onDismissFootnote: () -> Unit,
     keepScreenOnFlow: StateFlow<Boolean>,
-    lockFooterOnFlow: StateFlow<Boolean>,
+    footerTapFlow: StateFlow<FooterTap>,
     onKeepScreenOnChanged: (Boolean) -> Unit,
     scrollModeFlow: StateFlow<Boolean>,
     onScrollModeChanged: (Boolean) -> Unit,
@@ -632,7 +631,7 @@ internal fun ReaderScreen(
     var chromeVisible by remember { mutableStateOf(false) }
     val chromeTransition = remember { MutableTransitionState(false) }
     val chromeDrawn = { chromeTransition.currentState || chromeTransition.targetState || !chromeTransition.isIdle }
-    var showToc by rememberSaveable { mutableStateOf(false) }
+    var contentsTab by rememberSaveable { mutableStateOf<ContentsTab?>(null) }
     var searchFor by remember { mutableStateOf<String?>(null) }
     var goToOpening by remember { mutableStateOf<GoToOpening?>(null) }
     var clearingTranslations by remember { mutableStateOf(false) }
@@ -652,23 +651,12 @@ internal fun ReaderScreen(
     // chrome away, so a picker reached from it is not the chrome's
     // sheet and closing it must not bring the chrome back.
     var footerPick by remember { mutableStateOf<FooterPickTarget?>(null) }
-    // Read from a tap's answer, which arrives long after the
-    // composition that sent it, so it has to be the sheet as it stands
-    // and not as it stood when the corner was touched.
-    val footerPickNow by rememberUpdatedState(footerPick)
-    // The word raised by a tap on a footer slot, and the counter that
-    // keeps two taps apart. A second tap replaces whatever is up
-    // rather than queueing behind it: the reader is looking at the
-    // slot they are tapping, and the label that matters is the one for
-    // the tap they just made.
-    var footerNote by remember { mutableStateOf<FooterSlotNote?>(null) }
-    var footerNoteCount by remember { mutableLongStateOf(0L) }
     val chromeVisibleNow by rememberUpdatedState(chromeVisible)
     val prefs by prefsFlow.collectAsStateWithLifecycle()
     val keepScreenOn by keepScreenOnFlow.collectAsStateWithLifecycle()
     val scrollMode by scrollModeFlow.collectAsStateWithLifecycle()
     val tapLayout by tapLayoutFlow.collectAsStateWithLifecycle()
-    val lockFooterOn by lockFooterOnFlow.collectAsStateWithLifecycle()
+    val footerTap by footerTapFlow.collectAsStateWithLifecycle()
     val tapLayoutNow by rememberUpdatedState(tapLayout)
     val pinchToResize by pinchToResizeFlow.collectAsStateWithLifecycle()
     val screenHandling by screenHandlingFlow.collectAsStateWithLifecycle()
@@ -1700,10 +1688,30 @@ internal fun ReaderScreen(
     LaunchedEffect(listening == null) {
         if (listening == null) playerHeight = 0.dp
     }
-    val reservePlayer = if (listening?.player != null) playerHeight else 0.dp
-    val playerReserveNow by rememberUpdatedState(reservePlayer)
-    var appliedPlayerReserve by remember(columnMode, scrollMode, fontKey) { mutableStateOf(reservePlayer) }
-    fun playerReserveApplied() = appliedPlayerReserve == playerReserveNow
+    val footerLineHeight = MaterialTheme.typography.labelSmall.lineHeight
+    val footerShowing =
+        footerHasAnythingToSay(prefs.footerMode, prefs.footerLeft, prefs.footerRight)
+    val footerReserve = FooterMetrics.reservedHeightDp(
+        lineHeightDp = with(LocalDensity.current) {
+            if (footerLineHeight.isSp) {
+                footerLineHeight.toDp().value
+            } else {
+                FooterMetrics.FALLBACK_LINE_HEIGHT_SP.sp.toDp().value
+            }
+        },
+    ).dp
+    // Scrolling normally uses the full viewport. An opted-in shortcut needs
+    // a band outside the text, resized under the same reflow guard as audio.
+    val shortcut = footerTap == FooterTap.BOOKMARKS
+    val scrollFooter = pageContainerScrolls && footerShowing && shortcut
+    val bottomReserve = when {
+        listening?.player != null && playerHeight > 0.dp -> playerHeight
+        scrollFooter -> footerReserve
+        else -> 0.dp
+    }
+    val bottomReserveNow by rememberUpdatedState(bottomReserve)
+    var appliedBottomReserve by remember(columnMode, scrollMode, fontKey) { mutableStateOf(bottomReserve) }
+    fun bottomReserveApplied() = appliedBottomReserve == bottomReserveNow
     val verticalMargins = verticalPageMargins(
         pageContainerScrolls,
         readingCss,
@@ -1725,10 +1733,10 @@ internal fun ReaderScreen(
 
     // With no navigator nothing is anchored and the collector below is
     // not running, so the padding follows the live value.
-    LaunchedEffect(navigator, verticalMargins, reservePlayer) {
+    LaunchedEffect(navigator, verticalMargins, bottomReserve) {
         if (navigator == null) {
             appliedVerticalMargins = verticalMargins
-            appliedPlayerReserve = reservePlayer
+            appliedBottomReserve = bottomReserve
         }
     }
 
@@ -2284,7 +2292,7 @@ internal fun ReaderScreen(
             // book reflows for nothing. Readium renders a fixed-layout
             // book paginated whatever this says.
             snapshotFlow { Triple(readingThemeNow, columnMode, scrollMode) },
-            snapshotFlow { playerReserveNow },
+            snapshotFlow { bottomReserveNow },
         ) { p, (theme, columns, scrolling), player ->
             Triple(
                 p.toEpubPreferences(theme, columns, scrolling, readingCss),
@@ -2324,7 +2332,7 @@ internal fun ReaderScreen(
             // as a margin preference does, so it takes the same capture
             // and restore.
             .distinctUntilChanged()
-            .dropWhile { it == Triple(initialPreferences, paddingMargins, appliedPlayerReserve) }
+            .dropWhile { it == Triple(initialPreferences, paddingMargins, appliedBottomReserve) }
             .collect { (preferences, margins, player) ->
                 reflow.within {
                     // Taken before the anchor rather than with the
@@ -2354,7 +2362,7 @@ internal fun ReaderScreen(
                     // the padding causes is part of what the settle
                     // below watches for rather than something it races.
                     if (margins != appliedVerticalMargins) appliedVerticalMargins = margins
-                    appliedPlayerReserve = player
+                    appliedBottomReserve = player
                     nav.submitPreferences(preferences)
                     // Type size, margins, columns: the book is about to
                     // be broken into different screens, so the ones
@@ -2550,7 +2558,7 @@ internal fun ReaderScreen(
                 enabled = {
                     extending == null && reflowableTextNow && !verticalText && !focusReadingActiveNow &&
                         !showingEndNow && !isPinching() && !touch.claimed && touch.edgeSwipe == null &&
-                        sheet == ReaderSheet.NONE && !showToc && searchFor == null &&
+                        sheet == ReaderSheet.NONE && contentsTab == null && searchFor == null &&
                         viewedImageNow == null && !openingImageNow && footnote == null &&
                         automaticSelection == null && defineWord == null &&
                         lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
@@ -3074,7 +3082,7 @@ internal fun ReaderScreen(
             // now would undo it.
             suspend fun settledMark(): Int {
                 while (true) {
-                    reflow.awaitPlayerLayout(::playerReserveApplied)
+                    reflow.awaitPlayerLayout(::bottomReserveApplied)
                     val mark = moves.mark(SystemClock.elapsedRealtime())
                     if (mark != IssuedMoves.NONE) return mark
                     delay(READ_ALOUD_CAPTURE_WAIT_MS)
@@ -3088,7 +3096,7 @@ internal fun ReaderScreen(
             if (pageTranslated) return@repeatOnLifecycle
             val heard = reading.awaitingCapture() ?: return@repeatOnLifecycle
             fun stillPending(mark: Int) = reading.awaitingCapture() === heard &&
-                moves.unchangedSince(mark) && playerReserveApplied() && !reflow.active
+                moves.unchangedSince(mark) && bottomReserveApplied() && !reflow.active
             if (!spokenShowing(nav, heard)) {
                 val target = spokenTarget(heard) ?: return@repeatOnLifecycle
                 currentCoroutineContext().ensureActive()
@@ -3470,9 +3478,9 @@ internal fun ReaderScreen(
 
         LaunchedEffect(navigator) {
             if (navigator == null || readAloud == null) return@LaunchedEffect
-            snapshotFlow { appliedPlayerReserve }.drop(1).collectLatest {
+            snapshotFlow { appliedBottomReserve }.drop(1).collectLatest {
                 val readerMoves = moves.generation() - appMoves
-                val follow = readAloud.shouldFollowAfterResize(reflow, ::playerReserveApplied) {
+                val follow = readAloud.shouldFollowAfterResize(reflow, ::bottomReserveApplied) {
                     followDetached || moves.generation() - appMoves != readerMoves
                 }
                 if (follow) requestReturn()
@@ -3704,7 +3712,7 @@ internal fun ReaderScreen(
         !fingerDown &&
         !showingEnd &&
         sheet == ReaderSheet.NONE &&
-        !showToc &&
+        contentsTab == null &&
         searchFor == null &&
         goToOpening == null &&
         !clearingTranslations &&
@@ -4891,18 +4899,6 @@ internal fun ReaderScreen(
         // there. The two halves have to flip together, and a `scroll`
         // that differs between them invalidates Readium's view pager
         // even in a fixed-layout book, where nothing renders from it.
-        val footerLineHeight = MaterialTheme.typography.labelSmall.lineHeight
-        val footerShowing =
-            footerHasAnythingToSay(prefs.footerMode, prefs.footerLeft, prefs.footerRight)
-        val footerReserve = FooterMetrics.reservedHeightDp(
-            lineHeightDp = with(LocalDensity.current) {
-                if (footerLineHeight.isSp) {
-                    footerLineHeight.toDp().value
-                } else {
-                    FooterMetrics.FALLBACK_LINE_HEIGHT_SP.sp.toDp().value
-                }
-            },
-        ).dp
         key(columnMode, scrollMode, fontKey) {
             // Derived, not measured: the reservation must exist before
             // the page lays out, or the last line is cut in half. The
@@ -4921,7 +4917,7 @@ internal fun ReaderScreen(
             AndroidFragment<EpubNavigatorFragment>(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = appliedPlayerReserve)
+                    .padding(bottom = appliedBottomReserve)
                     .then(behindViewer)
                     .then(
                         if (paddingMargins == null) {
@@ -4935,7 +4931,7 @@ internal fun ReaderScreen(
                                 .windowInsetsPadding(WindowInsets.displayCutout)
                                 .padding(
                                     top = topMarginDp,
-                                    bottom = if (footerShowing && appliedPlayerReserve == 0.dp) {
+                                    bottom = if (footerShowing && appliedBottomReserve == 0.dp) {
                                         maxOf(footerReserve, bottomMarginDp)
                                     } else {
                                         bottomMarginDp
@@ -5335,115 +5331,31 @@ internal fun ReaderScreen(
         // the figures are lost, which is the graceful half of that
         // trade, where floating the footer up a bar it cannot predict
         // would print it through the page's last line instead.
-        //
-        // The guard is effectiveScrolling, not the reader's scrolling
-        // preference: a vertical-text book scrolls whatever the setting
-        // says, and a scrolled page runs under this corner, so a footer
-        // left drawn there prints itself over the text. The figures are
-        // one tap away with the rest of the chrome.
-        val footerDrawn = listening == null && footerShowing && !showingEnd && !focusReadingActive && !chromeVisible && extending == null &&
-            !effectiveScrolling && jumpBack == null && catchUp == null && !translationResumedCue
-        // The clock and the battery are read when the footer is drawn,
-        // and on electronic paper nothing else nudges them, so a page
-        // turn has to. A turn usually shows up as a new position in
-        // [progress], but a book whose positions could not be built has
-        // no progress to change, and a corner holding the clock would
-        // keep the minute it was first drawn at for as long as the book
-        // was read. This counts turns off the navigator instead, where
-        // every book has them.
-        //
-        // Only while a corner is actually showing one of the two, which
-        // is the default footer's way of paying nothing: no collector,
-        // no counting, and no recomposition of the row for a figure
-        // that would have been the same.
-        val footerReadsTheDevice = prefs.footerLeft.readsTheDevice ||
-            prefs.footerRight.readsTheDevice
-        var footerTurn by remember { mutableIntStateOf(0) }
-        LaunchedEffect(navigator, footerDrawn, footerReadsTheDevice) {
-            if (!footerDrawn || !footerReadsTheDevice) return@LaunchedEffect
-            val pages = navigator ?: return@LaunchedEffect
-            pages.currentLocator
-                // The position and the progression are both optional,
-                // and a book that gives only one of them turns pages
-                // all the same, so the page is told apart by whatever
-                // it says about itself.
-                .map { at ->
-                    Triple(
-                        at.href.toString(),
-                        at.locations.position,
-                        at.locations.progression,
-                    )
-                }
-                .distinctUntilChanged()
-                .drop(1)
-                .collect { footerTurn += 1 }
-        }
-        // A note is about the tap that raised it, and it outlives its
-        // welcome the moment the footer it explains leaves the screen.
-        // Its five seconds are counted by a composable that goes with
-        // the footer, so a note interrupted by the chrome would keep
-        // its unfinished countdown and finish it whenever the page came
-        // back — an explanation of a tap made an hour ago. The settings
-        // are in the flag too: the picker and a setting arriving from
-        // another device can both empty the footer while a note is up.
-        //
-        // The note is in the key as well as the flag. A tap is answered
-        // by DataStore and names its figure once the write is through,
-        // so a reader who taps and then brings the chrome up can have a
-        // note arrive after the footer has gone; keyed on the flag
-        // alone it would sit there and be shown as new whenever the
-        // page came back.
-        LaunchedEffect(footerDrawn, footerNote) {
-            if (!footerDrawn) footerNote = null
-        }
-        if (footerDrawn) {
-            ReadingFooter(
-                progress = progress,
-                reflowable = reflowableText,
-                screens = sectionScreens,
-                bookScreens = bookScreens,
-                mode = prefs.footerMode,
-                left = prefs.footerLeft,
-                right = prefs.footerRight,
-                footerLocked = lockFooterOn,
-                turn = footerTurn,
-                theme = readingTheme,
-                onCycleMode = onProgressAction.cycleFooterMode,
-                onCycleField = onProgressAction.cycleFooterField,
-                onPickSlot = {
-                    // The sheet is the explanation now, and it covers
-                    // the note while it is open. A note left running
-                    // underneath would come back over a figure the
-                    // reader has since changed by hand.
-                    footerNote = null
-                    footerPick = it
-                },
-                onNote = { label, unknown ->
-                    // Dropped while a sheet is up. The tap names its
-                    // figure once DataStore has written it, so a tap
-                    // followed by a long press can have its note
-                    // arrive after the sheet has opened, and the sheet
-                    // is the fuller explanation of the two.
-                    if (footerPickNow == null) {
-                        footerNoteCount += 1
-                        footerNote = FooterSlotNote(label, unknown, footerNoteCount)
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .then(behindViewer)
-                    .padding(bottom = FooterMetrics.BOTTOM_MARGIN_DP.dp),
-            )
-            FooterNote(
-                note = footerNote,
-                theme = readingTheme,
-                onDone = { footerNote = null },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .then(behindViewer)
-                    .padding(bottom = footerNoteBottom(footerReserve)),
-            )
-        }
+        val footerDrawn = listening == null && footerShowing && !showingEnd && !focusReadingActive &&
+            !chromeVisible && extending == null && contentsTab == null &&
+            (!effectiveScrolling || (scrollFooter && !verticalText && appliedBottomReserve == footerReserve)) &&
+            jumpBack == null && catchUp == null && !translationResumedCue
+        ReaderLiveFooterOverlay(
+            navigator = { navigator },
+            footerDrawn = { footerDrawn },
+            progress = { progress },
+            reflowable = reflowableText,
+            screens = { sectionScreens },
+            bookScreens = { bookScreens },
+            mode = prefs.footerMode,
+            left = prefs.footerLeft,
+            right = prefs.footerRight,
+            footerLocked = footerTap == FooterTap.DISABLED,
+            shortcutLabel = if (shortcut) stringResource(R.string.footer_tap_bookmarks) else null,
+            onShortcut = if (shortcut) ({ contentsTab = ContentsTab.BOOKMARKS }) else null,
+            footerReserve = footerReserve,
+            theme = readingTheme,
+            footerPickOpen = { footerPick != null },
+            onCycleMode = onProgressAction.cycleFooterMode,
+            onCycleField = onProgressAction.cycleFooterField,
+            onPickSlot = { footerPick = it },
+            modifier = behindViewer,
+        )
 
         // Electronic paper cannot slide: it repaints in whole frames and
         // leaves the last one behind, so a 300ms slide arrives as a stack
@@ -5538,7 +5450,7 @@ internal fun ReaderScreen(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
-                        IconButton(onClick = { showToc = true }) {
+                        IconButton(onClick = { contentsTab = ContentsTab.CONTENTS }) {
                             Icon(
                                 Icons.AutoMirrored.Outlined.List,
                                 contentDescription = stringResource(R.string.reader_contents),
@@ -6805,7 +6717,7 @@ internal fun ReaderScreen(
             companion = companion,
             footerPick = footerPick,
             onFooterPickChanged = { footerPick = it },
-            lockFooterOn = lockFooterOn,
+            cycleFooter = footerTap == FooterTap.CYCLE,
             goTo = goToOpening,
             onGoToChanged = { goToOpening = it },
             clearingTranslations = clearingTranslations,
@@ -6947,7 +6859,7 @@ internal fun ReaderScreen(
             onBookSyncAction.goTo.collectLatest { move ->
                 showingEnd = false
                 onLeftEndpaper()
-                showToc = false
+                contentsTab = null
                 chromeVisible = false
                 openingAudioPending = null
                 prepareSyncedMove()
@@ -6980,9 +6892,10 @@ internal fun ReaderScreen(
             }
         }
 
-        if (showToc) {
+        contentsTab?.let { initialTab ->
             val tocContent: @Composable () -> Unit = {
                 ReaderContents(
+                    initialTab = initialTab,
                     publication = publication,
                     theme = readingTheme,
                     currentLocator = navigator?.currentLocator,
@@ -6992,11 +6905,11 @@ internal fun ReaderScreen(
                     onOpenNote = { bookNoteEditor = BookNoteEditor(it) },
                     onDeleteNote = onAnnotationAction.remove,
                     onExport = { context.shareText(onAnnotationAction.notebookMarkdown(), publication.metadata.title) },
-                    onClose = { showToc = false },
+                    onClose = { contentsTab = null },
                     onSyncBook = if (syncable) onBookSyncAction.start else null,
                     sidePane = sidePane.enabled,
                     onOpenPlace = { place, refreshOrigin ->
-                        showToc = false
+                        contentsTab = null
                         chromeVisible = false
                         if (refreshOrigin) {
                             effectScope.launch {
@@ -7034,7 +6947,7 @@ internal fun ReaderScreen(
             ReaderAdaptivePane(
                 sidePane = sidePane,
                 theme = readingTheme,
-                onDismiss = { showToc = false },
+                onDismiss = { contentsTab = null },
                 content = tocContent,
             )
         }
@@ -7084,7 +6997,7 @@ private fun ReaderSheetHost(
     companion: ReaderCompanion?,
     footerPick: FooterPickTarget?,
     onFooterPickChanged: (FooterPickTarget?) -> Unit,
-    lockFooterOn: Boolean,
+    cycleFooter: Boolean,
     goTo: GoToOpening?,
     onGoToChanged: (GoToOpening?) -> Unit,
     clearingTranslations: Boolean,
@@ -7271,7 +7184,7 @@ private fun ReaderSheetHost(
                 else -> prefs.footerLeft
             },
             mode = prefs.footerMode,
-            locked = lockFooterOn,
+            locked = !cycleFooter,
             onFieldSelected = { field ->
                 val slot = when (target) {
                     FooterPickTarget.RIGHT -> FooterSlot.RIGHT

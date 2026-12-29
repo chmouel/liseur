@@ -1005,7 +1005,6 @@
     <string name="footer_pick_middle">中间显示什么</string>
     <string name="footer_pick_right">右侧显示什么</string>
     <string name="footer_pick_hint">点按可依次切换列表，按住则回到这里。</string>
-    <string name="footer_pick_hint_locked">点按已在设置中锁定。按住某一位置可回到这里。</string>
     <string name="footer_note_unknown">%1$s，暂无可显示内容</string>
     <string name="footer_cycle_left">更改页脚左侧显示的内容</string>
     <string name="footer_cycle_middle">更改页脚中间显示的内容</string>
@@ -1083,8 +1082,11 @@
     <string name="settings_keep_screen_on_detail">打开书本时保持屏幕常亮。会增加耗电。可在阅读器中为单本书更改。</string>
     <string name="settings_scroll_mode">滚动阅读</string>
     <string name="settings_scroll_mode_detail">每章作为一个长页面滚动阅读，而不是翻页。可在阅读器中为单本书更改。</string>
-    <string name="settings_lock_footer">锁定页脚</string>
-    <string name="settings_lock_footer_detail">阅读时轻触页脚不会更改它。长按仍可打开页脚选项。</string>
+    <string name="settings_footer_tap">轻触页脚</string>
+    <string name="settings_footer_tap_detail">长按任一字段即可自定义页脚。</string>
+    <string name="footer_tap_disabled">已停用</string>
+    <string name="footer_tap_cycle">切换统计信息</string>
+    <string name="footer_tap_bookmarks">打开书签</string>
     <string name="settings_eink">墨水屏</string>
     <string name="settings_eink_detail">关闭在墨水屏上显示不佳的动画。会自动检测。</string>
     <string name="settings_color_eink">彩色墨水屏</string>

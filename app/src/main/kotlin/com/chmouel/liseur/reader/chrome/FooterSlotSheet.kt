@@ -81,7 +81,7 @@ fun FooterSlotSheet(
             )
             Text(
                 text = stringResource(
-                    if (locked) R.string.footer_pick_hint_locked else R.string.footer_pick_hint,
+                    if (locked) R.string.settings_footer_tap_detail else R.string.footer_pick_hint,
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

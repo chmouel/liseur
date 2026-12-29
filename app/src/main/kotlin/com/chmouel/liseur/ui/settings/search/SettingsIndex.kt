@@ -227,8 +227,8 @@ object SettingsEntries {
         "reader_orientation", Route.ReadingNavigation, R.string.settings_reader_orientation,
         R.string.settings_reader_orientation_detail, shown = { it.orientationLock },
     )
-    val LockFooter = advanced(
-        "lock_footer", Route.ReadingNavigation, R.string.settings_lock_footer, R.string.settings_lock_footer_detail,
+    val FooterTap = advanced(
+        "footer_tap", Route.ReadingNavigation, R.string.settings_footer_tap, R.string.settings_footer_tap_detail,
     )
     val KeepScreenOn = advanced(
         "keep_screen_on", Route.ReadingNavigation, R.string.settings_keep_screen_on,

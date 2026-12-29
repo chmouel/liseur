@@ -1005,7 +1005,6 @@
     <string name="footer_pick_middle">Co zobrazit uprostřed</string>
     <string name="footer_pick_right">Co zobrazit vpravo</string>
     <string name="footer_pick_hint">Klepnutím procházej možnosti, podržením otevřeš tento výběr.</string>
-    <string name="footer_pick_hint_locked">Klepnutí je uzamčeno v Nastavení. Podržením pole otevřeš tento výběr.</string>
     <!-- The note a tap on a footer slot raises, naming what the slot now shows. -->
     <string name="footer_note_unknown">%1$s, zatím není co zobrazit</string>
     <string name="footer_cycle_left">Změnit údaj vlevo v zápatí</string>
@@ -1085,8 +1084,11 @@
     <string name="settings_keep_screen_on_detail">Obrazovka nezhasne, dokud je otevřená kniha. Spotřebuje víc baterie. Lze změnit pro každou knihu ve čtečce.</string>
     <string name="settings_scroll_mode">Číst posouváním</string>
     <string name="settings_scroll_mode_detail">Každá kapitola je jedna dlouhá stránka, kterou posouváš místo otáčení. Lze změnit pro každou knihu ve čtečce.</string>
-    <string name="settings_lock_footer">Zamknout zápatí</string>
-    <string name="settings_lock_footer_detail">Klepnutí na zápatí už při čtení nezmění jeho údaje. Dlouhým podržením stále otevřeš možnosti.</string>
+    <string name="settings_footer_tap">Klepnutí na zápatí</string>
+    <string name="settings_footer_tap_detail">Podržením pole si přizpůsobíš zápatí.</string>
+    <string name="footer_tap_disabled">Vypnuto</string>
+    <string name="footer_tap_cycle">Střídat statistiky</string>
+    <string name="footer_tap_bookmarks">Otevřít záložky</string>
     <string name="settings_eink">E-ink displej</string>
     <string name="settings_eink_detail">Vypne animace, které se na elektronickém inkoustu zobrazují špatně. Rozpozná se automaticky.</string>
     <string name="settings_color_eink">Barevný E-ink</string>

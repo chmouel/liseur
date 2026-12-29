@@ -672,7 +672,7 @@ class ReaderActivity : FragmentActivity() {
                                     },
                                     keepScreenOnFlow = viewModel.keepScreenOn,
                                     onKeepScreenOnChanged = viewModel::setKeepScreenOn,
-                                    lockFooterOnFlow = viewModel.lockFooterOn,
+                                    footerTapFlow = viewModel.footerTap,
                                     scrollModeFlow = viewModel.scrollMode,
                                     onScrollModeChanged = viewModel::setScrollMode,
                                     onScrollingChanged = viewModel::onScrollingChanged,

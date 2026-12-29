@@ -931,7 +931,6 @@
     <string name="footer_pick_middle">Lo que muestra el centro</string>
     <string name="footer_pick_right">Lo que muestra la derecha</string>
     <string name="footer_pick_hint">Toca para recorrer la lista, o mantén pulsado para volver aquí.</string>
-    <string name="footer_pick_hint_locked">Los toques están bloqueados en los ajustes. Mantén pulsada una zona para volver aquí.</string>
     <string name="footer_note_unknown">%1$s, todavía no hay nada que mostrar</string>
     <string name="footer_cycle_left">Cambiar lo que muestra la izquierda del pie</string>
     <string name="footer_cycle_middle">Cambiar lo que muestra el centro del pie</string>
@@ -1009,8 +1008,11 @@
     <string name="settings_keep_screen_on_detail">Mantiene la pantalla encendida mientras hay un libro abierto. Gasta más batería. Se puede cambiar por libro en el lector.</string>
     <string name="settings_scroll_mode">Leer desplazando</string>
     <string name="settings_scroll_mode_detail">Cada capítulo es una página larga que se desplaza en vez de pasar páginas. Se puede cambiar por libro en el lector.</string>
-    <string name="settings_lock_footer">Bloquear el pie de página</string>
-    <string name="settings_lock_footer_detail">Tocar el pie de página no lo cambia durante la lectura. Una pulsación larga sigue abriendo sus opciones.</string>
+    <string name="settings_footer_tap">Toque en el pie de página</string>
+    <string name="settings_footer_tap_detail">Mantén pulsado un campo para personalizar el pie de página.</string>
+    <string name="footer_tap_disabled">Desactivado</string>
+    <string name="footer_tap_cycle">Alternar estadísticas</string>
+    <string name="footer_tap_bookmarks">Abrir marcadores</string>
     <string name="settings_eink">Pantalla de tinta electrónica</string>
     <string name="settings_eink_detail">Desactiva animaciones que se ven mal en tinta electrónica. Se detecta automáticamente.</string>
     <string name="settings_color_eink">Tinta electrónica en color</string>

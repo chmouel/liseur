@@ -957,7 +957,6 @@
     <string name="footer_pick_middle">O que mostrar no centro</string>
     <string name="footer_pick_right">O que mostrar à direita</string>
     <string name="footer_pick_hint">Toque para alternar entre as opções ou mantenha pressionado para voltar aqui.</string>
-    <string name="footer_pick_hint_locked">Os toques estão bloqueados nas Configurações. Mantenha uma área pressionada para voltar aqui.</string>
     <string name="footer_note_unknown">%1$s, ainda sem informações</string>
     <string name="footer_cycle_left">Alterar o que aparece à esquerda do rodapé</string>
     <string name="footer_cycle_middle">Alterar o que aparece no centro do rodapé</string>
@@ -1035,8 +1034,11 @@
     <string name="settings_keep_screen_on_detail">Mantém a tela ligada enquanto um livro está aberto. Gasta mais bateria. Pode ser alterado por livro no leitor.</string>
     <string name="settings_scroll_mode">Ler por rolagem</string>
     <string name="settings_scroll_mode_detail">Cada capítulo é uma página longa que você rola em vez de virar páginas. Pode ser alterado por livro no leitor.</string>
-    <string name="settings_lock_footer">Bloquear rodapé</string>
-    <string name="settings_lock_footer_detail">Tocar no rodapé não altera seu conteúdo durante a leitura. Manter pressionado continua abrindo as opções.</string>
+    <string name="settings_footer_tap">Toque no rodapé</string>
+    <string name="settings_footer_tap_detail">Pressione e segure um campo para personalizar o rodapé.</string>
+    <string name="footer_tap_disabled">Desativado</string>
+    <string name="footer_tap_cycle">Alternar estatísticas</string>
+    <string name="footer_tap_bookmarks">Abrir marcadores</string>
     <string name="settings_eink">Tela e-ink</string>
     <string name="settings_eink_detail">Desativa animações que ficam ruins em e-ink. Detectado automaticamente.</string>
     <string name="settings_color_eink">E-ink colorido</string>
