@@ -772,8 +772,8 @@ internal fun ReaderScreen(
     // The activity decides what a keyboard's arrows mean, and the
     // answer depends on whether there is any chrome to move focus
     // around in.
-    LaunchedEffect(chromeVisible, focusReadingActive, focusHudVisible) {
-        onChromeVisibleChanged(if (focusReadingActive) focusHudVisible else chromeVisible)
+    LaunchedEffect(chromeVisible, focusReadingActive, focusHudVisible, contentsTab) {
+        onChromeVisibleChanged(contentsTab != null || (if (focusReadingActive) focusHudVisible else chromeVisible))
     }
     val typographyIsOwn by typographyIsOwnFlow.collectAsStateWithLifecycle()
     val progress by progressFlow.collectAsStateWithLifecycle()
