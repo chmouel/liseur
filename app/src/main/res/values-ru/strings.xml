@@ -983,7 +983,6 @@
     <string name="footer_pick_middle">Что показывать в центре</string>
     <string name="footer_pick_right">Что показывать справа</string>
     <string name="footer_pick_hint">Коснитесь, чтобы перейти к следующему, или удерживайте, чтобы вернуться сюда.</string>
-    <string name="footer_pick_hint_locked">Касания заблокированы в настройках. Удерживайте поле, чтобы вернуться сюда.</string>
     <string name="footer_note_unknown">%1$s: пока нечего показать</string>
     <string name="footer_cycle_left">Изменить, что показано слева в подвале</string>
     <string name="footer_cycle_middle">Изменить, что показано в центре подвала</string>
@@ -1061,8 +1060,11 @@
     <string name="settings_keep_screen_on_detail">Экран не гаснет, пока открыта книга. Расходует батарею. Можно изменить для отдельной книги в читалке.</string>
     <string name="settings_scroll_mode">Читать прокруткой</string>
     <string name="settings_scroll_mode_detail">Каждая глава — одна длинная страница, которую прокручивают, а не листают. Можно изменить для отдельной книги в читалке.</string>
-    <string name="settings_lock_footer">Заблокировать нижнюю строку</string>
-    <string name="settings_lock_footer_detail">Касание нижней строки не меняет её во время чтения. Долгое нажатие по-прежнему открывает её настройки.</string>
+    <string name="settings_footer_tap">Касание нижней строки</string>
+    <string name="settings_footer_tap_detail">Нажмите и удерживайте поле, чтобы настроить нижнюю строку.</string>
+    <string name="footer_tap_disabled">Отключено</string>
+    <string name="footer_tap_cycle">Переключать статистику</string>
+    <string name="footer_tap_bookmarks">Открыть закладки</string>
     <string name="settings_eink">Экран электронных чернил</string>
     <string name="settings_eink_detail">Отключает анимации, которые плохо выглядят на электронных чернилах. Определяется автоматически.</string>
     <string name="settings_color_eink">Цветные электронные чернила</string>

@@ -967,7 +967,6 @@
     <string name="footer_pick_middle">What the middle shows</string>
     <string name="footer_pick_right">What the right shows</string>
     <string name="footer_pick_hint">Tap to step through the list, or hold to come back here.</string>
-    <string name="footer_pick_hint_locked">Taps are locked in Settings. Hold a slot to come back here.</string>
     <!-- The note a tap on a footer slot raises, naming what the slot now shows. -->
     <string name="footer_note_unknown">%1$s, nothing to show yet</string>
     <string name="footer_cycle_left">Change what the left of the footer shows</string>
@@ -1047,8 +1046,11 @@
     <string name="settings_keep_screen_on_detail">Keep the screen awake while a book is open. Uses more battery. Can be changed per book in the reader.</string>
     <string name="settings_scroll_mode">Read by scrolling</string>
     <string name="settings_scroll_mode_detail">Scroll each chapter as one long page instead of turning pages. Can be changed per book in the reader.</string>
-    <string name="settings_lock_footer">Lock footer</string>
-    <string name="settings_lock_footer_detail">Taps on the footer do not change it while reading. A long press still opens its options.</string>
+    <string name="settings_footer_tap">Footer tap</string>
+    <string name="settings_footer_tap_detail">Long press a field to customize the footer.</string>
+    <string name="footer_tap_disabled">Disabled</string>
+    <string name="footer_tap_cycle">Cycle statistics</string>
+    <string name="footer_tap_bookmarks">Open bookmarks</string>
     <string name="settings_eink">E-ink screen</string>
     <string name="settings_eink_detail">Turns off animations that render badly on e-ink. Detected automatically.</string>
     <string name="settings_color_eink">Colour E-ink</string>

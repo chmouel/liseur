@@ -147,9 +147,8 @@ private val CHROME_FADE_HEIGHT = 20.dp
  * percentage read, the page of the book, the chapter countdown, the
  * clock, and the rest of the catalog — and the middle is the
  * [FooterMode] it has been since the footer had one slot, which is why
- * it alone can carry a chapter's name. Tapping a slot cycles that slot
- * and nothing else; holding it opens a picker. Taps never turn the
- * page.
+ * it alone can carry a chapter's name. Holding a slot opens its picker.
+ * A tap can cycle just that slot or run a shortcut across the row.
  *
  * What a page is here depends on the book. A reflowable one counts
  * screenfuls of the resource on screen, measured from the laid-out
@@ -182,6 +181,8 @@ fun ReadingFooter(
     onPickSlot: (FooterPickTarget) -> Unit,
     onNote: (label: Int, unknown: Boolean) -> Unit,
     footerLocked: Boolean,
+    shortcutLabel: String?,
+    onShortcut: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     if (!footerHasAnythingToSay(mode, left, right)) return
@@ -266,9 +267,9 @@ fun ReadingFooter(
             field = startField,
             figure = footerFigure(startField, progress, reflowable, screens, bookScreens, device),
             color = color,
-            clickLabel = stringResource(startSlot.cycleLabel),
+            clickLabel = shortcutLabel ?: stringResource(startSlot.cycleLabel),
             locked = footerLocked,
-            onClick = { onCycleField(startSlot, noteForField) },
+            onClick = onShortcut ?: { onCycleField(startSlot, noteForField) },
             onLongClick = { onPickSlot(startSlot.pickTarget) },
             padding = PaddingValues(
                 start = FOOTER_MARGIN,
@@ -281,9 +282,9 @@ fun ReadingFooter(
         )
         val middle = middleText(progress, mode, reflowable, screens)
         FooterSlotBox(
-            clickLabel = stringResource(R.string.footer_cycle_middle),
+            clickLabel = shortcutLabel ?: stringResource(R.string.footer_cycle_middle),
             locked = footerLocked,
-            onClick = { onCycleMode(noteForMode) },
+            onClick = onShortcut ?: { onCycleMode(noteForMode) },
             onLongClick = { onPickSlot(FooterPickTarget.MIDDLE) },
             padding = PaddingValues(horizontal = FOOTER_GAP, vertical = slotPadding),
             alignment = Alignment.Center,
@@ -312,9 +313,9 @@ fun ReadingFooter(
             field = endField,
             figure = footerFigure(endField, progress, reflowable, screens, bookScreens, device),
             color = color,
-            clickLabel = stringResource(endSlot.cycleLabel),
+            clickLabel = shortcutLabel ?: stringResource(endSlot.cycleLabel),
             locked = footerLocked,
-            onClick = { onCycleField(endSlot, noteForField) },
+            onClick = onShortcut ?: { onCycleField(endSlot, noteForField) },
             onLongClick = { onPickSlot(endSlot.pickTarget) },
             padding = PaddingValues(
                 start = FOOTER_GAP,

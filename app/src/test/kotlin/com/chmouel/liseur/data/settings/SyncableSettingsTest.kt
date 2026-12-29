@@ -142,6 +142,19 @@ class SyncableSettingsTest {
     }
 
     @Test
+    fun `footer restores the original wire values and rejects unknown shortcuts`() = runTest {
+        val a = app()
+        val tap = syncableSettings(a, reader()).single { it.key == "app.lock_footer_on" }
+        for ((wire, action) in mapOf("false" to FooterTap.CYCLE, "true" to FooterTap.DISABLED, "bookmarks" to FooterTap.BOOKMARKS)) {
+            assertTrue(tap.write(wire))
+            assertEquals(action, a.current().footerTap)
+            assertEquals(wire, tap.read())
+        }
+        assertFalse(tap.write("unknown"))
+        assertEquals(FooterTap.BOOKMARKS, a.current().footerTap)
+    }
+
+    @Test
     fun `nothing about a device is registered as travelling`() {
         // These are about this piece of hardware, not about how the
         // reader likes to read: a phone's volume keys and an e-ink
@@ -498,8 +511,8 @@ class SyncableSettingsTest {
         // And the account-wide ones are not.
         assertFalse(entries.getValue("app.resume_last_book").affectsOpenBook)
 
-        // Locking the footer only toggles its taps; the page is untouched.
-        assertFalse(entries.getValue("app.lock_footer_on").affectsOpenBook)
+        // A bookmark shortcut reserves space under a scrolling page.
+        assertTrue(entries.getValue("app.lock_footer_on").affectsOpenBook)
     }
 
     @Test
@@ -591,7 +604,7 @@ class SyncableSettingsTest {
         r.setFooterField(FooterSlot.LEFT, FooterField.PAGES_LEFT_CHAPTER)
         r.setFooterField(FooterSlot.RIGHT, FooterField.CLOCK)
         a.setScrollMode(true)
-        a.setLockFooterOn(false)
+        a.setFooterTap(FooterTap.BOOKMARKS)
         a.setResumeLastBook(false)
         a.setDictionaryOnLongPress(true)
         a.setDictionaryLookupEnabled(true)

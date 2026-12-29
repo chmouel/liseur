@@ -109,7 +109,7 @@ import org.readium.r2.shared.publication.Publication
 data class ContentsEntry(val depth: Int, val link: Link)
 
 /** The four ways of getting around a book. */
-private enum class ContentsTab(val labelRes: Int) {
+internal enum class ContentsTab(val labelRes: Int) {
     CONTENTS(R.string.reader_contents),
     BOOKMARKS(R.string.reader_bookmarks),
     HIGHLIGHTS(R.string.reader_highlights),
@@ -127,7 +127,8 @@ private enum class ContentsTab(val labelRes: Int) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ContentsScreen(
+internal fun ContentsScreen(
+    initialTab: ContentsTab,
     publication: Publication,
     theme: ReaderTheme,
     currentHref: String?,
@@ -145,7 +146,7 @@ fun ContentsScreen(
     sidePane: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    var tab by rememberSaveable { mutableStateOf(ContentsTab.CONTENTS) }
+    var tab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
     val eInk = LocalEInk.current
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
@@ -707,6 +708,7 @@ private val ExpandedIdsSaver = listSaver<SnapshotStateList<String>, String>(
 
 @Composable
 internal fun ReaderContents(
+    initialTab: ContentsTab,
     publication: Publication,
     theme: ReaderTheme,
     currentLocator: StateFlow<Locator>?,
@@ -748,6 +750,7 @@ internal fun ReaderContents(
             val stats by remember(vocabulary, book.bookUrl) { vocabulary.dao.statistics(book.bookUrl) }
                 .collectAsStateWithLifecycle(initialValue = null)
             ContentsScreen(
+                initialTab = initialTab,
                 publication = publication,
                 theme = theme,
                 currentHref = here?.value?.href?.toString(),
