@@ -364,11 +364,22 @@ class PageTurnDragTest {
         assertEquals(listOf(true), h.turns)
     }
 
+    @Test
+    fun `a gesture invalidated by newer navigation does not fall back to a swipe`() {
+        val h = Harness()
+        h.drag.offer(pointers = 1, dx = -30f, dy = 0f)
+        h.drag.offer(pointers = 1, dx = -200f, dy = 0f)
+        assertTrue(h.drag.release())
+        h.curl.ready(null)
+
+        assertTrue(h.turns.isEmpty())
+    }
+
     private class FakeCurl : PageTurnDrag.Curl {
         val log = mutableListOf<String>()
-        private var pending: ((Boolean) -> Unit)? = null
+        private var pending: ((Boolean?) -> Unit)? = null
 
-        override fun begin(forward: Boolean, grabY: Float, onReady: (Boolean) -> Unit) {
+        override fun begin(forward: Boolean, grabY: Float, onReady: (Boolean?) -> Unit) {
             log += "begin ${if (forward) "forward" else "back"} grab=$grabY"
             pending = onReady
         }
@@ -389,7 +400,7 @@ class PageTurnDragTest {
             log += "abandon"
         }
 
-        fun ready(inHand: Boolean) {
+        fun ready(inHand: Boolean?) {
             val answer = pending ?: error("no curl was begun")
             pending = null
             answer(inHand)

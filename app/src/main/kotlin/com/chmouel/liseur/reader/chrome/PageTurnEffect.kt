@@ -34,6 +34,8 @@ import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
 import org.readium.r2.shared.publication.indexOfFirstWithHref
 
+enum class PageTurnMoveType { READER, TENTATIVE, RESTORATION }
+
 /**
  * Kindle-style page turn: the departing page is snapshotted, the book
  * jumps to the next page underneath, and the snapshot slides away like
@@ -131,7 +133,7 @@ class PageTurner(
      * sent on, which is what stops a layout change settling over the
      * page they turned to.
      */
-    private val onMoveIssued: (from: Locator?, to: Locator?) -> Int = { _, _ -> 0 },
+    private val onMoveIssued: (from: Locator?, to: Locator?, type: PageTurnMoveType) -> Int = { _, _, _ -> 0 },
     /**
      * Said when a turn that was announced turns out to move nothing —
      * the navigator declining a `go`, the last page turning out to be
@@ -141,6 +143,9 @@ class PageTurner(
      * a probe coming back late cannot end a wait opened since.
      */
     private val onMoveDropped: (token: Int) -> Unit = {},
+    private val readerNavigationGeneration: () -> Int = { 0 },
+    private val onMoveTentative: (token: Int) -> Unit = {},
+    private val onMoveCommitted: (token: Int) -> Unit = {},
 ) {
     var navigator: OverflowableNavigator? = null
     var window: Window? = null
@@ -182,6 +187,8 @@ class PageTurner(
         val rtl: Boolean,
         val from: Locator,
         val page: ImageBitmap,
+        internal val navigationGeneration: Int,
+        internal val token: Int,
     )
 
     /**
@@ -201,7 +208,7 @@ class PageTurner(
      * later, and the finger goes on moving meanwhile; the caller holds
      * the travel until the answer comes.
      */
-    fun beginDraggedTurn(forward: Boolean, onReady: (DraggedTurn?) -> Unit) {
+    fun beginDraggedTurn(forward: Boolean, onReady: (DraggedTurn?, canFallBackToSwipe: Boolean) -> Unit) {
         val nav = navigator
         val win = window
         val view = nav?.publicationView
@@ -210,7 +217,7 @@ class PageTurner(
             effect.isRunning || isScrolling() || isEffectSuppressed() ||
             view.width <= 0 || view.height <= 0
         ) {
-            onReady(null)
+            onReady(null, true)
             return
         }
         beginning = true
@@ -219,34 +226,47 @@ class PageTurner(
         // that whoever asked for it puts its page down. What it must not
         // do is speak for the turn that overtook it: those fields belong
         // to the newer request now.
-        val answer = { turn: DraggedTurn? ->
+        val answer = { turn: DraggedTurn?, canFallBackToSwipe: Boolean ->
             if (generation == probeGeneration) {
                 beginning = false
                 dragging = turn
             }
-            onReady(turn)
+            onReady(turn, canFallBackToSwipe)
         }
         val from = nav.currentLocator.value
+        val token = onMoveIssued(from, null, PageTurnMoveType.TENTATIVE)
+        val moveGeneration = readerNavigationGeneration()
+        onMoveTentative(token)
         val start = {
             copyPage(win, view) { bitmap ->
-                if (bitmap == null || !probeStillHolds(generation, nav, from)) {
-                    answer(null)
+                if (!probeStillHolds(generation, nav, from, moveGeneration)) {
+                    onMoveDropped(token)
+                    answer(null, false)
                     return@copyPage
                 }
-                val token = onMoveIssued(from, null)
+                if (bitmap == null) {
+                    onMoveDropped(token)
+                    answer(null, true)
+                    return@copyPage
+                }
                 val moved = if (forward) nav.goForward(false) else nav.goBackward(false)
                 if (!moved) {
                     onMoveDropped(token)
-                    answer(null)
+                    answer(null, true)
                     return@copyPage
                 }
                 val rtl = nav.overflow.value.readingProgression == ReadingProgression.RTL
-                answer(DraggedTurn(forward, rtl, from, bitmap))
+                answer(DraggedTurn(forward, rtl, from, bitmap, moveGeneration, token), true)
             }
         }
         if (forward && isOnLastResource(nav)) {
             askIfLastContentVisible(nav) { atEnd ->
-                if (atEnd || !probeStillHolds(generation, nav, from)) answer(null) else start()
+                if (atEnd || !probeStillHolds(generation, nav, from, moveGeneration)) {
+                    onMoveDropped(token)
+                    answer(null, atEnd)
+                } else {
+                    start()
+                }
             }
             return
         }
@@ -295,8 +315,15 @@ class PageTurner(
      */
     fun finishDraggedTurn(turn: DraggedTurn) {
         if (dragging !== turn) return
+        if (isSuspended() || readerNavigationGeneration() != turn.navigationGeneration) {
+            dragging = null
+            probeGeneration++
+            onMoveDropped(turn.token)
+            return
+        }
         dragging = null
         settling = true
+        onMoveCommitted(turn.token)
     }
 
     /** The snapshot has gone: the book is the reader's again. */
@@ -313,9 +340,11 @@ class PageTurner(
     fun cancelDraggedTurn(turn: DraggedTurn) {
         if (dragging !== turn) return
         dragging = null
-        val nav = navigator ?: return
         probeGeneration++
-        val token = onMoveIssued(nav.currentLocator.value, turn.from)
+        onMoveDropped(turn.token)
+        if (isSuspended() || readerNavigationGeneration() != turn.navigationGeneration) return
+        val nav = navigator ?: return
+        val token = onMoveIssued(nav.currentLocator.value, turn.from, PageTurnMoveType.RESTORATION)
         if (!nav.go(turn.from, animated = false)) onMoveDropped(token)
     }
 
@@ -336,15 +365,16 @@ class PageTurner(
         }
         val generation = ++probeGeneration
         val nav = navigator ?: return
-        val token = onMoveIssued(nav.currentLocator.value, null)
+        val token = onMoveIssued(nav.currentLocator.value, null, PageTurnMoveType.READER)
+        val moveGeneration = readerNavigationGeneration()
         if (isScrolling()) {
-            scrollScreenful(nav, forward, generation, token)
+            scrollScreenful(nav, forward, generation, token, moveGeneration)
             return
         }
         if (forward && isOnLastResource(nav)) {
             val probed = nav.currentLocator.value
             askIfLastContentVisible(nav) { atEnd ->
-                if (!probeStillHolds(generation, nav, probed)) {
+                if (!probeStillHolds(generation, nav, probed, moveGeneration)) {
                     onMoveDropped(token)
                     return@askIfLastContentVisible
                 }
@@ -352,15 +382,27 @@ class PageTurner(
                     onMoveDropped(token)
                     revealEnd()
                 } else {
-                    turnPaginated(nav, forward = true, token = token)
+                    turnPaginated(
+                        nav,
+                        forward = true,
+                        token = token,
+                        generation = generation,
+                        moveGeneration = moveGeneration,
+                    )
                 }
             }
             return
         }
-        turnPaginated(nav, forward, token)
+        turnPaginated(nav, forward, token, generation, moveGeneration)
     }
 
-    private fun turnPaginated(nav: OverflowableNavigator, forward: Boolean, token: Int) {
+    private fun turnPaginated(
+        nav: OverflowableNavigator,
+        forward: Boolean,
+        token: Int,
+        generation: Long,
+        moveGeneration: Int,
+    ) {
         when (style()) {
             PageTurnStyle.NONE -> {
                 navigate(nav, forward, animated = false, token = token)
@@ -393,6 +435,12 @@ class PageTurner(
             return
         }
         copyPage(win, view) { bitmap ->
+            if (generation != probeGeneration || navigator !== nav || isSuspended() ||
+                readerNavigationGeneration() != moveGeneration
+            ) {
+                onMoveDropped(token)
+                return@copyPage
+            }
             val moved = navigate(nav, forward, animated = false, token = token)
             val rtl = nav.overflow.value.readingProgression == ReadingProgression.RTL
             if (moved && bitmap != null) {
@@ -504,9 +552,11 @@ class PageTurner(
         generation: Long,
         nav: OverflowableNavigator,
         probed: Locator,
+        moveGeneration: Int,
     ): Boolean {
         if (generation != probeGeneration) return false
         if (navigator !== nav) return false
+        if (isSuspended() || readerNavigationGeneration() != moveGeneration) return false
         return sameProbeLocator(nav.currentLocator.value, probed)
     }
 
@@ -526,6 +576,7 @@ class PageTurner(
         forward: Boolean,
         generation: Long,
         token: Int,
+        moveGeneration: Int,
     ) {
         val web = visibleWebView(nav.publicationView) ?: run {
             navigate(nav, forward, animated = false, token = token)
@@ -540,7 +591,12 @@ class PageTurner(
             vertical = isVerticalText(),
         )
         web.evaluateJavascript(script) { result ->
-            if (generation != probeGeneration || navigator !== nav) return@evaluateJavascript
+            if (generation != probeGeneration || navigator !== nav || isSuspended() ||
+                readerNavigationGeneration() != moveGeneration
+            ) {
+                onMoveDropped(token)
+                return@evaluateJavascript
+            }
             if (result?.contains(AT_END) != true) return@evaluateJavascript
             // The page was already against its edge, so the screenful
             // this turn announced never moved. Dropped before stepping,
@@ -583,11 +639,11 @@ class PageTurner(
         // them would have the screen waiting on an arrival that is not
         // coming.
         val locator = pub.locatorFromLink(next) ?: run {
-            val stepToken = onMoveIssued(here, null)
+            val stepToken = onMoveIssued(here, null, PageTurnMoveType.READER)
             return nav.go(next, animated = false).also { if (!it) onMoveDropped(stepToken) }
         }
         val target = if (forward) locator else locator.copyWithLocations(progression = 1.0)
-        val stepToken = onMoveIssued(here, target)
+        val stepToken = onMoveIssued(here, target, PageTurnMoveType.READER)
         return nav.go(target, animated = false).also { if (!it) onMoveDropped(stepToken) }
     }
 }

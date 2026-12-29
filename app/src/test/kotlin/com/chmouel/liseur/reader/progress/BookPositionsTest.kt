@@ -130,6 +130,8 @@ class BookPositionsTest {
 
         assertEquals(0, book.occurrenceOf(locator("shared.xhtml", 0.5, 1)))
         assertEquals(1, book.occurrenceOf(locator("shared.xhtml", 0.5, 4)))
+        assertEquals(1, book.occurrenceOf(locator("shared.xhtml#p42", 0.5, 4)))
+        assertTrue(book.repeatsResourceOf(locator("shared.xhtml#p42", 0.5, null)))
         assertNull(book.occurrenceOf(locator("shared.xhtml", 0.5, null)))
         assertTrue(book.repeatsResourceOf(locator("shared.xhtml", 0.5, null)))
     }

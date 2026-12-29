@@ -35,6 +35,17 @@ class ScrolledPageTest {
     }
 
     @Test
+    fun `vertical footer shortcut draws only when Scroll reserved its band`() {
+        val verticalScrollOn = chromeScrolls(reflowable = true, scrollMode = true, verticalText = true)
+        val reserved = containerScrolls(reflowable = true, scrollMode = true)
+        assertTrue(footerShortcutFitsPage(verticalScrollOn, reserved, reserveApplied = true))
+
+        val verticalScrollOff = chromeScrolls(reflowable = true, scrollMode = false, verticalText = true)
+        val noReservedBand = containerScrolls(reflowable = true, scrollMode = false)
+        assertFalse(footerShortcutFitsPage(verticalScrollOff, noReservedBand, reserveApplied = false))
+    }
+
+    @Test
     fun `the container ignores vertical text`() {
         // Not an oversight. `verticalText` is false until the navigator
         // has read the publication, so a container that followed it

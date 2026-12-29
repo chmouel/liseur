@@ -22,10 +22,23 @@ data class SourcePeek(
     val origin: Locator,
     val phase: Phase = Phase.PEEKING,
     val returning: Int = 0,
+    val returnOutstanding: Boolean = false,
     val userTurned: Boolean = false,
     val bookmark: BookmarkVisit? = null,
 ) {
-    data class BookmarkVisit(val page: Int?)
+    data class BookmarkVisit(val page: Int?, val target: Locator? = null) {
+        private var targetPending = false
+
+        fun navigationAccepted() {
+            targetPending = target != null
+        }
+
+        fun navigationArrived() {
+            targetPending = false
+        }
+
+        fun pendingTarget(): Locator? = target.takeIf { targetPending }
+    }
 
     fun followingSource(): SourcePeek = copy(phase = Phase.PEEKING, userTurned = false, bookmark = null)
 
@@ -40,37 +53,113 @@ data class SourcePeek(
     fun endedBy(event: NavigatorPositionEvent, moved: Boolean): Boolean =
         phase == Phase.PEEKING && userTurned && moved && event == NavigatorPositionEvent.READER_MOVEMENT
 
-    /** The reader turned a page or scrolled; ignored during a Return, which is not reading. */
-    fun turned(): SourcePeek = if (phase == Phase.PEEKING) copy(userTurned = true) else this
+    /** The reader turned a page or scrolled; a pending Return owns the page meanwhile. */
+    fun turned(): SourcePeek =
+        if (phase == Phase.PEEKING && !returnOutstanding) copy(userTurned = true) else this
+
+    /** A reader move confirmed after a stalled Return takes over the page. */
+    fun movementConfirmed(): SourcePeek =
+        if (phase == Phase.PEEKING) copy(returnOutstanding = false, userTurned = true) else this
 
     /** A Return set off; the answer must name the same [returning]. */
-    fun returningNow(): SourcePeek = copy(phase = Phase.RETURNING, returning = returning + 1, userTurned = false)
+    fun returningNow(generation: Int = returning + 1): SourcePeek =
+        copy(phase = Phase.RETURNING, returning = generation, userTurned = false)
+
+    /** A Return accepted by Readium can still arrive after verification times out. */
+    fun returnAccepted(generation: Int): SourcePeek =
+        if (phase == Phase.RETURNING && returning == generation) copy(returnOutstanding = true) else this
 
     /** A Return that did not arrive: still a peek, and still recoverable. */
     fun returnFailed(generation: Int): SourcePeek =
         if (phase == Phase.RETURNING && returning == generation) copy(phase = Phase.PEEKING) else this
 
     /** Whether a Return answered as arrived ends this peek. */
-    fun returnedBy(generation: Int): Boolean = phase == Phase.RETURNING && returning == generation
+    fun returnedBy(generation: Int): Boolean =
+        returning == generation && (phase == Phase.RETURNING || returnOutstanding)
 }
+
+internal fun sourceReturnBlocksReaderInput(peek: SourcePeek?): Boolean =
+    peek?.phase == SourcePeek.Phase.RETURNING
 
 /** A chapter can report its page start after the returned word is already visible. */
 internal class PeekReturnWindow {
     var origin: Locator? = null
         private set
+    var supersededOrigin: Locator? = null
+        private set
+    private var pendingOutboundTarget: Locator? = null
+    private var settlingGeneration: Int? = null
     private var until = 0L
 
-    fun arrived(origin: Locator, now: Long) {
+    fun arrived(origin: Locator, now: Long, navigationGeneration: Int? = null) {
         this.origin = origin
+        settlingGeneration = navigationGeneration
         until = now + 1_500L
     }
 
     fun clear() {
         origin = null
+        settlingGeneration = null
     }
 
-    fun settling(now: Long, here: Locator? = null): Boolean {
-        if (now >= until || (here != null && here.href != origin?.href)) clear()
+    fun clearAll() {
+        clear()
+        clearSuperseded()
+        clearOutbound()
+    }
+
+    fun navigationStarted(event: NavigatorPositionEvent) {
+        if (event.localJump || event.remoteMove) {
+            clearSuperseded()
+            clearOutbound()
+        }
+    }
+
+    /** Keep a timed-out Return non-persisting after the reader moves on. */
+    fun supersede(origin: Locator) {
+        supersededOrigin = origin
+    }
+
+    fun clearSuperseded() {
+        supersededOrigin = null
+    }
+
+    fun currentSupersededOrigin(): Locator? = supersededOrigin
+
+    fun suppressesSuperseded(here: Locator): Boolean {
+        val superseded = supersededOrigin ?: return false
+        return ResourceAddress.canonicalPath(superseded.href.toString()) ==
+            ResourceAddress.canonicalPath(here.href.toString())
+    }
+
+    fun outboundAccepted(target: Locator) {
+        pendingOutboundTarget = target
+    }
+
+    fun currentOutboundTarget(): Locator? = pendingOutboundTarget
+
+    fun suppressesOutbound(here: Locator): Boolean {
+        val target = pendingOutboundTarget ?: return false
+        return ResourceAddress.canonicalPath(target.href.toString()) ==
+            ResourceAddress.canonicalPath(here.href.toString())
+    }
+
+    fun clearOutbound() {
+        pendingOutboundTarget = null
+    }
+
+    fun settling(
+        now: Long,
+        here: Locator? = null,
+        navigationGeneration: Int? = null,
+    ): Boolean {
+        if (now >= until || (
+                here != null &&
+                    ResourceAddress.canonicalPath(here.href.toString()) !=
+                    ResourceAddress.canonicalPath(origin?.href?.toString())
+                ) || (settlingGeneration != null && navigationGeneration != null &&
+                settlingGeneration != navigationGeneration)
+        ) clear()
         return origin != null
     }
 }

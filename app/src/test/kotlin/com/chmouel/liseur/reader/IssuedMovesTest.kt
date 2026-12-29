@@ -1,6 +1,8 @@
 package com.chmouel.liseur.reader
 
 import com.chmouel.liseur.reader.progress.RestorePoint
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -73,6 +75,45 @@ class IssuedMovesTest {
         moves.issue(from = cover, to = section)
         moves.onPosition(bodySection)
         assertTrue(moves.unchangedSince(moves.mark()))
+    }
+
+    @Test
+    fun `a confirmed destination identifies its move token`() {
+        val moves = IssuedMoves()
+        val token = moves.issue(from = cover, to = section)
+
+        assertEquals(null, moves.onPosition(bodyTop))
+        assertEquals(token, moves.onPosition(bodySection))
+    }
+
+    @Test
+    fun `a timed out destination does not make the next real turn unattributable`() {
+        val moves = IssuedMoves(settleTimeoutMs = 100L, restlessMs = 1_000L)
+        moves.issue(from = cover, to = section, nowMs = 0L)
+
+        val turn = moves.issue(from = cover, nowMs = 200L)
+
+        assertEquals(turn, moves.onPosition(bodyTop, nowMs = 201L))
+    }
+
+    @Test
+    fun `a tentative curl turn only commits when its finger releases`() = runTest {
+        val turn = TentativeReaderTurn(7)
+        val committed = async { turn.committed() }
+
+        turn.commit()
+
+        assertTrue(committed.await())
+    }
+
+    @Test
+    fun `a cancelled tentative curl turn is not committed`() = runTest {
+        val turn = TentativeReaderTurn(8)
+        val committed = async { turn.committed() }
+
+        turn.drop()
+
+        assertFalse(committed.await())
     }
 
     @Test

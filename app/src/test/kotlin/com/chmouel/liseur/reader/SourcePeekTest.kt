@@ -3,6 +3,12 @@ package com.chmouel.liseur.reader
 import com.chmouel.liseur.data.db.AnnotationKind
 import com.chmouel.liseur.data.db.BookAnnotation
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,12 +46,208 @@ class SourcePeekTest {
     }
 
     @Test
+    fun `accepted pinned navigation remains identifiable until it arrives`() {
+        val visit = SourcePeek.BookmarkVisit(page = 12, target = origin)
+
+        assertEquals(null, visit.pendingTarget())
+        visit.navigationAccepted()
+        assertEquals(origin, visit.pendingTarget())
+        visit.navigationArrived()
+        assertEquals(null, visit.pendingTarget())
+    }
+
+    @Test
     fun `bookmark capture cannot publish after Return changes or ends its visit`() {
         val visit = SourcePeek(origin, bookmark = SourcePeek.BookmarkVisit(23))
 
         assertTrue(bookmarkVisitCaptureIsCurrent(visit, visit))
         assertFalse(bookmarkVisitCaptureIsCurrent(visit, visit.returningNow()))
         assertFalse(bookmarkVisitCaptureIsCurrent(visit, null))
+    }
+
+    @Test
+    fun `a capture from the current Return can update the shown page`() {
+        val returning = SourcePeek(origin, bookmark = SourcePeek.BookmarkVisit(23)).returningNow()
+        assertTrue(bookmarkVisitCaptureIsCurrent(returning, returning))
+        assertTrue(bookmarkVisitCaptureIsCurrent(returning, returning.returnFailed(returning.returning)))
+        assertFalse(
+            bookmarkVisitCaptureIsCurrent(
+                returning,
+                returning.returnFailed(returning.returning).returningNow(),
+            ),
+        )
+        assertFalse(bookmarkVisitCaptureIsCurrent(returning, null))
+    }
+
+    @Test
+    fun `page turns stay blocked until Return verification finishes`() {
+        val returning = SourcePeek(origin).returningNow()
+        assertTrue(sourceReturnBlocksReaderInput(returning))
+        assertFalse(sourceReturnBlocksReaderInput(returning.returnFailed(returning.returning)))
+        assertEquals(returning, returning.turned())
+    }
+
+    @Test
+    fun `a late accepted Return stays pending until a reader move is confirmed`() {
+        val generation = 1
+        val returning = SourcePeek(origin).returningNow().returnAccepted(generation)
+        val timedOut = returning.returnFailed(generation)
+
+        assertEquals(SourcePeek.Phase.PEEKING, timedOut.phase)
+        assertFalse(sourceReturnBlocksReaderInput(timedOut))
+        assertEquals(timedOut, timedOut.turned())
+        assertTrue(timedOut.returnedBy(generation))
+
+        val movedOn = timedOut.movementConfirmed()
+        assertFalse(movedOn.returnOutstanding)
+        assertTrue(movedOn.userTurned)
+    }
+
+    @Test
+    fun `later bookmark locator emissions keep the active visit identity`() {
+        val visit = SourcePeek(origin, bookmark = SourcePeek.BookmarkVisit(23))
+        val firstCapture = bookmarkVisitForCapture(visit)
+        val laterCapture = bookmarkVisitForCapture(visit)
+        val returning = visit.returningNow()
+
+        assertTrue(bookmarkVisitCaptureIsCurrent(firstCapture, visit))
+        assertFalse(bookmarkVisitCaptureIsCurrent(laterCapture, returning))
+    }
+
+    @Test
+    fun `a synced jump during suspended footer capture keeps Bookmarks closed`() = runTest {
+        val capture = CompletableDeferred<Unit>()
+        var navigationGeneration = 0
+        var opened = false
+        val pending = launch(start = CoroutineStart.UNDISPATCHED) {
+            openBookmarksAfterCapture(
+                stillCurrent = { navigationGeneration == 0 },
+                capture = { capture.await() },
+                open = { opened = true },
+            )
+        }
+
+        navigationGeneration++
+        capture.complete(Unit)
+        pending.join()
+
+        assertFalse(opened)
+    }
+
+    @Test
+    fun `completed scroll bookkeeping does not invalidate a footer tap`() = runTest {
+        var navigationGeneration = 0
+        var scrollGeneration = 4
+        var opened = false
+
+        openBookmarksAfterCapture(
+            stillCurrent = { navigationGeneration == 0 },
+            capture = { scrollGeneration++ },
+            open = { opened = true },
+        )
+
+        assertEquals(5, scrollGeneration)
+        assertTrue(opened)
+    }
+
+    @Test
+    fun `reader navigation generation ignores scroll bookkeeping`() {
+        val moves = IssuedMoves()
+        val initial = moves.readerNavigationGeneration()
+
+        moves.scrolled(nowMs = 1)
+        assertEquals(initial, moves.readerNavigationGeneration())
+
+        moves.readerNavigated()
+        assertEquals(initial + 1, moves.readerNavigationGeneration())
+    }
+
+    @Test
+    fun `a pinned tap cannot use an origin captured after navigation`() = runTest {
+        val capture = CompletableDeferred<Locator?>()
+        var navigationGeneration = 3
+        val pending = async(start = CoroutineStart.UNDISPATCHED) {
+            captureBookmarkOriginIfCurrent(
+                isCurrent = { navigationGeneration == 3 },
+                capture = { capture.await() },
+            )
+        }
+
+        navigationGeneration++
+        capture.complete(origin)
+
+        assertEquals(null, pending.await())
+    }
+
+    @Test
+    fun `a stale or active visit cannot open pinned fallback bookmarks`() {
+        assertFalse(pinnedBookmarkFallbackAllowed(false, null))
+        assertFalse(pinnedBookmarkFallbackAllowed(true, SourcePeek(origin)))
+        assertTrue(pinnedBookmarkFallbackAllowed(true, null))
+    }
+
+    @Test
+    fun `a scrolled origin does not borrow a native reading order position`() {
+        val displayed = origin.copy(locations = Locator.Locations(otherLocations = mapOf("stale" to true)))
+        val place = scrolledLocator(displayed, progression = 0.4)
+
+        assertEquals(null, place.locations.position)
+        assertEquals(0.4, place.locations.progression!!, 0.0)
+        assertTrue(pinnedOriginHasKnownOccurrence(place) { _, _ -> true })
+        assertFalse(pinnedOriginHasKnownOccurrence(place) { here, _ -> here.locations.position != null })
+    }
+
+    @Test
+    fun `occurrence matching requires the same resource before comparing copies`() {
+        val anotherResource = origin.copy(href = Url("chapter6.xhtml")!!)
+        val fragment = origin.copy(href = Url("chapter5.xhtml#p42")!!)
+
+        assertTrue(sameReadingOrderOccurrence(origin, origin) { false })
+        assertTrue(sameReadingOrderOccurrence(fragment, origin) { false })
+        assertFalse(sameReadingOrderOccurrence(origin, origin) { true })
+        assertFalse(sameReadingOrderOccurrence(origin, anotherResource) { false })
+    }
+
+    @Test
+    fun `Return can match a position-only origin by locator comparison`() {
+        val placeOnlyOrigin = origin.copy(locations = Locator.Locations(otherLocations = mapOf("stable" to true)))
+        var compared = false
+
+        assertTrue(
+            returnPlaceShown(
+                origin = placeOnlyOrigin,
+                here = origin,
+                viewportShown = false,
+                sameOccurrence = { _, _ -> true },
+                showsPlace = { _, _ -> compared = true; true },
+            ),
+        )
+        assertTrue(compared)
+        assertFalse(
+            returnPlaceShown(
+                origin = placeOnlyOrigin,
+                here = origin,
+                viewportShown = true,
+                sameOccurrence = { _, _ -> false },
+                showsPlace = { _, _ -> false },
+            ),
+        )
+    }
+
+    @Test
+    fun `progression changes after reflow do not replace viewport verification`() {
+        val before = origin.copy(locations = Locator.Locations(progression = 0.2))
+        val after = origin.copy(locations = Locator.Locations(progression = 0.7))
+
+        assertTrue(
+            returnPlaceShown(
+                origin = before,
+                here = after,
+                viewportShown = true,
+                sameOccurrence = { _, _ -> true },
+                showsPlace = { _, _ -> false },
+            ),
+        )
     }
 
     @Test
@@ -85,8 +287,50 @@ class SourcePeekTest {
         assertFalse(window.settling(401, origin.copy(href = Url("another.xhtml")!!)))
         assertFalse(window.settling(402))
 
+        val anchoredOrigin = origin.copy(href = Url("chapter5.xhtml#p42")!!)
+        window.arrived(anchoredOrigin, 450)
+        assertTrue(window.settling(451, origin))
+
         window.arrived(origin, 500)
         assertFalse(window.settling(3_000, origin))
+    }
+
+    @Test
+    fun `an explicit new move can retire a superseded Return marker`() {
+        val window = PeekReturnWindow()
+        window.arrived(origin, 100)
+        window.supersede(origin)
+        window.clear()
+
+        assertEquals(origin, window.currentSupersededOrigin())
+        assertTrue(window.suppressesSuperseded(origin.copy(href = Url("chapter5.xhtml#p42")!!)))
+        assertTrue(window.suppressesSuperseded(origin))
+        assertFalse(window.settling(3_000, origin))
+
+        window.navigationStarted(NavigatorPositionEvent.LOCAL_JUMP)
+        assertEquals(null, window.supersededOrigin)
+    }
+
+    @Test
+    fun `late pin arrivals are suppressed until a new reader navigation`() {
+        val window = PeekReturnWindow()
+        val pinned = origin.copy(href = Url("chapter8.xhtml#map")!!)
+        window.outboundAccepted(pinned)
+
+        assertTrue(window.suppressesOutbound(pinned.copy(href = Url("chapter8.xhtml")!!)))
+        assertEquals(pinned, window.currentOutboundTarget())
+        window.navigationStarted(NavigatorPositionEvent.LOCAL_JUMP)
+        assertFalse(window.suppressesOutbound(pinned))
+        assertEquals(null, window.currentOutboundTarget())
+    }
+
+    @Test
+    fun `a Return settle window ends when the reader starts a newer navigation`() {
+        val window = PeekReturnWindow()
+        window.arrived(origin, now = 100, navigationGeneration = 7)
+
+        assertTrue(window.settling(101, origin, navigationGeneration = 7))
+        assertFalse(window.settling(102, origin, navigationGeneration = 8))
     }
 
     @Test
@@ -139,7 +383,7 @@ class SourcePeekTest {
                     },
                     retry = { error("no retry") },
                     success = { error("stale return") },
-                    failed = { failures++ },
+                    failed = { if (current) failures++ },
                 )
             } catch (_: CancellationException) {
                 assertTrue(cancel)
@@ -221,6 +465,44 @@ class SourcePeekTest {
     }
 
     @Test
+    fun `an accepted bookmark jump that times out keeps Return available`() = runTest {
+        var peek: SourcePeek? = null
+        val result = visitPinnedBookmark(
+            target = origin.copy(href = Url("map.xhtml")!!),
+            origin = origin,
+            start = {
+                peek = SourcePeek(it, bookmark = SourcePeek.BookmarkVisit(23))
+                true
+            },
+            navigate = {
+                withTimeoutOrNull(1L) { awaitCancellation() }
+                PinnedBookmarkVisitResult.RETURN_AVAILABLE
+            },
+            end = { peek = null },
+        )
+
+        assertEquals(PinnedBookmarkVisitResult.RETURN_AVAILABLE, result)
+        assertEquals(origin, peek?.origin)
+    }
+
+    @Test
+    fun `cancellation during an accepted pinned jump ends the visit`() = runTest {
+        var ended = false
+        val result = withTimeoutOrNull(1L) {
+            visitPinnedBookmark(
+                target = origin.copy(href = Url("map.xhtml")!!),
+                origin = origin,
+                start = { true },
+                navigate = { awaitCancellation() },
+                end = { ended = true },
+            )
+        }
+
+        assertEquals(null, result)
+        assertTrue(ended)
+    }
+
+    @Test
     fun `arriving at a source, reflowing and showing the chrome end nothing`() {
         val peek = SourcePeek(origin)
         NavigatorPositionEvent.entries.forEach { event ->
@@ -241,7 +523,7 @@ class SourcePeekTest {
     fun `nothing during a return ends it, and only its own answer counts`() {
         val returning = SourcePeek(origin).turned().returningNow()
         assertFalse(returning.userTurned)
-        assertFalse(returning.turned().endedBy(NavigatorPositionEvent.READER_MOVEMENT, moved = true))
+        assertEquals(returning, returning.turned())
         assertTrue(returning.returnedBy(returning.returning))
 
         val again = returning.returnFailed(returning.returning).returningNow()

@@ -455,6 +455,7 @@ class ReaderViewModel(
     val jumpBack: StateFlow<JumpBack?> = _jumpBack.asStateFlow()
 
     private val _peek = MutableStateFlow<SourcePeek?>(null)
+    private var nextPeekReturnGeneration = 0
 
     /** A temporary visit to a source or a bookmark. */
     val peek: StateFlow<SourcePeek?> = _peek.asStateFlow()
@@ -1864,7 +1865,7 @@ class ReaderViewModel(
             // place as the way back, and the settlement machinery is
             // left out of it so the quoted place is never taken for
             // something a server said.
-            val lookTarget = openAt
+            val requestedLookTarget = openAt
                 ?.takeIf { stillCurrent && choicePreview == null }
                 ?.let { json -> runCatching { Locator.fromJSON(JSONObject(json)) }.getOrNull() }
                 ?.let { asked ->
@@ -1882,6 +1883,12 @@ class ReaderViewModel(
             // still a passage: the beginning is the honest origin then
             // rather than refusing to open the quote.
             val lookOrigin = storedTarget ?: safeFallback
+            // A quote without a returnable origin must not open as an
+            // untracked peek. Repeated spine resources have no dependable
+            // occurrence identity here, so use the ordinary opening ladder.
+            val lookTarget = requestedLookTarget?.takeIf {
+                lookOrigin != null && showsSameOccurrence(lookOrigin, lookOrigin)
+            }
             // A peek is not a visit. An approximate place prepared for the
             // opening was prepared to be settled by the reading that
             // started from it, and nobody read from it: left standing,
@@ -1897,7 +1904,9 @@ class ReaderViewModel(
                 ?: approximateTarget
                 ?: storedTarget
                 ?: unverifiedStart)?.let { if (alternateLanguage) ExactLocatorAnchor.coarse(it) else it }
-            if (lookTarget != null && lookOrigin != null) _peek.value = SourcePeek(lookOrigin)
+            if (lookTarget != null && lookOrigin != null && showsSameOccurrence(lookOrigin, lookOrigin)) {
+                _peek.value = SourcePeek(lookOrigin)
+            }
             val openingPull = pullOffer?.takeIf {
                 lookTarget == null && choicePreview == null && stillCurrent && incoming != null &&
                     initialLocator != null
@@ -2159,7 +2168,7 @@ class ReaderViewModel(
         // position arrives, manufacturing a sync conflict.
         if (!readerActive && effectiveEvent == NavigatorPositionEvent.READER_MOVEMENT) return
         // Verification already restored the original word, which can be mid-page.
-        if (effectiveEvent == NavigatorPositionEvent.PEEK_RETURN && _peek.value?.phase != SourcePeek.Phase.RETURNING) return
+        if (effectiveEvent == NavigatorPositionEvent.PEEK_RETURN && _peek.value == null) return
         val prepared = prepareLocator(locator)
         _peek.value?.let { peek ->
             val moved = lastLocator?.sameReadingPositionAs(prepared) != true
@@ -2849,6 +2858,7 @@ class ReaderViewModel(
             return current.origin to false
         }
         val origin = originOverride ?: lastLocator ?: return null
+        if (!showsSameOccurrence(origin, origin)) return null
         dismissJumpBack()
         speed.forgetLastPosition()
         sessions.suspendForPeek()
@@ -2861,6 +2871,11 @@ class ReaderViewModel(
         _peek.update { it?.turned() }
     }
 
+    /** A page turn or scroll confirmed after a stalled Return takes over the page. */
+    fun onUserMovementConfirmed() {
+        _peek.update { it?.movementConfirmed() }
+    }
+
     /** Ends a peek where the reader is: reading on, or a navigation that never left. */
     fun endPeek() {
         if (_peek.getAndUpdate { null } == null) return
@@ -2870,7 +2885,8 @@ class ReaderViewModel(
 
     /** Sets off back to where the reader asked; null when not peeking. */
     fun returnFromPeek(): Pair<Locator, Int>? {
-        val returning = _peek.updateAndGet { it?.returningNow() } ?: return null
+        val generation = ++nextPeekReturnGeneration
+        val returning = _peek.updateAndGet { it?.returningNow(generation) } ?: return null
         return returning.origin to returning.returning
     }
 
@@ -2884,6 +2900,11 @@ class ReaderViewModel(
         endPeek()
     }
 
+    /** A Return accepted by Readium remains non-persisting past its wait deadline. */
+    fun returnAccepted(generation: Int) {
+        _peek.update { it?.returnAccepted(generation) }
+    }
+
     /** The Return of [generation] did not arrive; the source stays a peek. */
     fun returnFailed(generation: Int) {
         _peek.update { it?.returnFailed(generation) }
@@ -2891,6 +2912,16 @@ class ReaderViewModel(
 
     /** Whether [here] is the same page as [place], as bookmarks judge it. */
     fun showsPlace(place: Locator, here: Locator): Boolean = samePlaceAs(prepareLocator(place), prepareLocator(here))
+
+    /** Whether two locators refer to the same entry in the reading order. */
+    fun showsSameOccurrence(place: Locator, here: Locator): Boolean {
+        val positions = bookPositions ?: return false
+        return sameReadingOrderOccurrence(
+            prepareLocator(place),
+            prepareLocator(here),
+            positions::repeatsResourceOf,
+        )
+    }
 
     /**
      * Going back from a percentage-only BookOrbit opening turns that place
@@ -3960,4 +3991,14 @@ class ReaderViewModel(
             }
         }
     }
+}
+
+internal fun sameReadingOrderOccurrence(
+    place: Locator,
+    here: Locator,
+    repeatsResource: (Locator) -> Boolean,
+): Boolean {
+    val placeResource = ResourceAddress.canonicalPath(place.href.toString()) ?: return false
+    val hereResource = ResourceAddress.canonicalPath(here.href.toString()) ?: return false
+    return placeResource == hereResource && !repeatsResource(place)
 }

@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader.progress
 
+import com.chmouel.liseur.reader.ResourceAddress
 import org.readium.r2.shared.publication.Link
 import org.readium.r2.shared.publication.Locator
 import org.readium.r2.shared.publication.Publication
@@ -67,6 +68,9 @@ class BookPositions(
             )
         }
     }
+    private val resourcesByHref = resources.mapNotNull { resource ->
+        resource.canonicalHref?.let { it to resource }
+    }.groupBy({ it.first }, { it.second })
 
     val totalPositions: Int get() = locators.size
 
@@ -102,8 +106,8 @@ class BookPositions(
      */
     fun resolve(locator: Locator): StableBookProgress? {
         if (!isUsable) return null
-        val href = locator.href.toString()
-        val candidates = resources.filter { it.href == href }
+        val href = ResourceAddress.canonicalPath(locator.href.toString())
+        val candidates = href?.let(resourcesByHref::get).orEmpty()
         val resource = candidates.withAnchor(locator.locations.position)
             ?: return locator.locations.position
                 ?.coerceIn(1, totalPositions)
@@ -132,8 +136,8 @@ class BookPositions(
      */
     fun occurrenceOf(locator: Locator): Int? {
         if (!isUsable) return null
-        val href = locator.href.toString()
-        val candidates = resources.filter { it.href == href }
+        val href = ResourceAddress.canonicalPath(locator.href.toString()) ?: return null
+        val candidates = resourcesByHref[href].orEmpty()
         if (candidates.size < 2) return null
         val position = locator.locations.position ?: return null
         return candidates.firstOrNull { position in it.firstPosition..it.lastPosition }?.index
@@ -142,8 +146,8 @@ class BookPositions(
     /** Whether the reading order lists this locator's resource more than once. */
     fun repeatsResourceOf(locator: Locator): Boolean {
         if (!isUsable) return false
-        val href = locator.href.toString()
-        return resources.count { it.href == href } > 1
+        val href = ResourceAddress.canonicalPath(locator.href.toString()) ?: return false
+        return resourcesByHref[href].orEmpty().size > 1
     }
 
     /** The position matching a whole-book progression between 0 and 1. */
@@ -213,6 +217,7 @@ class BookPositions(
         val endPosition: Int,
     ) {
         val href: String = positions.first().href.toString()
+        val canonicalHref: String? = ResourceAddress.canonicalPath(href)
 
         /**
          * This resource's stretch of the book, from its share of the
