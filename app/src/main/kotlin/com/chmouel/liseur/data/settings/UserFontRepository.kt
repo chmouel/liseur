@@ -176,15 +176,14 @@ class UserFontRepository(
         // The staged file was written a moment ago, but the storage it went
         // to can still fail underneath us, and a throw here would escape the
         // import as a crash rather than a message.
-        val bytes = try {
-            temp.readBytes()
+        val metadata = try {
+            SfntFont.parse(temp)
         } catch (e: IOException) {
             Log.w(TAG, "could not read back the staged font", e)
             temp.delete()
             return ImportResult.Unreadable
         }
 
-        val metadata = SfntFont.parse(bytes)
         if (metadata == null || !loadCheck(temp)) {
             // Plausible sfnt tables are not the same thing as a font this
             // device can actually render, and one that fails to load would
@@ -324,13 +323,12 @@ class UserFontRepository(
             // directory where a file was — costs itself and not the scan.
             // This runs from `init`, where a throw would take the whole
             // shelf down and never come back.
-            val bytes = try {
-                file.readBytes()
+            val metadata = try {
+                SfntFont.parse(file)
             } catch (e: IOException) {
                 Log.w(TAG, "could not read ${file.name}; leaving it out", e)
                 continue
-            }
-            val metadata = SfntFont.parse(bytes) ?: continue
+            } ?: continue
             // A file whose magic disagrees with the name Liseur gave it is
             // not one Liseur wrote.
             if (metadata.format.extension != extension) continue
@@ -414,7 +412,8 @@ class UserFontRepository(
         private const val TEMP = ".tmp"
 
         private const val BUFFER = 64 * 1024
-        internal const val MAX_BYTES = 16L * 1024 * 1024
+        /** Room for a single-region CJK face, which runs to tens of megabytes. */
+        internal const val MAX_BYTES = 64L * 1024 * 1024
         internal const val MAX_FONTS = 32
 
         /**

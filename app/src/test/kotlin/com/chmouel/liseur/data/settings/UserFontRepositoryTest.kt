@@ -185,17 +185,27 @@ class UserFontRepositoryTest {
 
     @Test
     fun `an enormous file is abandoned rather than copied in whole`() = test { fonts ->
-        val huge = ByteArray(17 * 1024 * 1024)
-        SfntFixtures.sfnt().copyInto(huge)
+        val huge = supplying { padded(SfntFixtures.sfnt(), UserFontRepository.MAX_BYTES + 1) }
 
-        assertEquals(ImportResult.TooLarge, fonts.import(uriFor(huge), "video.ttf"))
+        assertEquals(ImportResult.TooLarge, fonts.import(huge, "video.ttf"))
         assertEquals(emptyList<UserFont>(), fonts.fonts.value)
+    }
+
+    @Test
+    fun `a CJK-sized font is imported and named from its own tables`() = test { fonts ->
+        // Tens of megabytes of glyphs after the tables Liseur reads.
+        val font = SfntFixtures.sfnt(names = listOf(SfntFixtures.name(1, "Noto Serif CJK")))
+        val uri = supplying { padded(font, 24L * 1024 * 1024) }
+
+        assertTrue(fonts.import(uri, "NotoSerifCJK.otf") is ImportResult.Imported)
+        assertEquals(listOf("Noto Serif CJK"), fonts.fonts.value.map { it.displayName })
+        assertEquals(listOf("Noto Serif CJK"), reopened().fonts.value.map { it.displayName })
     }
 
     @Test
     fun `nothing refused leaves a temp file behind`() = test { fonts ->
         fonts.import(uriFor(ByteArray(4096)), "junk.ttf")
-        fonts.import(uriFor(ByteArray(17 * 1024 * 1024)), "huge.ttf")
+        fonts.import(supplying { padded(ByteArray(0), UserFontRepository.MAX_BYTES + 1) }, "huge.ttf")
 
         assertEquals(emptyList<String>(), tempFiles())
     }
@@ -417,6 +427,31 @@ class UserFontRepositoryTest {
         SfntFixtures.sfnt(names = listOf(SfntFixtures.name(1, family)))
 
     private fun uriFor(bytes: ByteArray): Uri = supplying { ByteArrayInputStream(bytes) }
+
+    /** [head] followed by zeros up to [size] bytes, without holding them all. */
+    private fun padded(head: ByteArray, size: Long): InputStream = object : InputStream() {
+        private var position = 0L
+
+        override fun read(): Int {
+            if (position >= size) return -1
+            val value = if (position < head.size) head[position.toInt()].toInt() and 0xFF else 0
+            position++
+            return value
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (position >= size) return -1
+            val count = minOf(length.toLong(), size - position).toInt()
+            buffer.fill(0, offset, offset + count)
+            if (position < head.size) {
+                val start = position.toInt()
+                val end = minOf(head.size, start + count)
+                head.copyInto(buffer, offset, start, end)
+            }
+            position += count
+            return count
+        }
+    }
 
     private fun supplying(stream: () -> InputStream): Uri {
         val uri = Uri.parse("content://test/${next++}")

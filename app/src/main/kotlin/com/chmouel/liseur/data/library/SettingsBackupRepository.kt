@@ -1862,9 +1862,12 @@ class SettingsBackupRepository internal constructor(
         private const val MAX_MANIFEST_BYTES = 1024L * 1024
         private const val MAX_FONT_FILES = UserFontRepository.MAX_FONTS
         private const val MAX_ENTRY_BYTES = UserFontRepository.MAX_BYTES
+        // Not MAX_FONT_FILES * MAX_ENTRY_BYTES: with CJK-sized fonts that
+        // alone would push the archive past what a ZIP without ZIP64 holds.
+        private const val MAX_FONTS_TOTAL_BYTES = 512L * 1024 * 1024
         internal const val MAX_ARCHIVE_ENTRIES = MAX_FONT_FILES + 9 + MAX_BOOK_FILES
         internal const val MAX_TOTAL_BYTES =
-            MAX_FONT_FILES * MAX_ENTRY_BYTES +
+            MAX_FONTS_TOTAL_BYTES +
                 MAX_SETTINGS_BYTES +
                 MAX_MANIFEST_BYTES +
                 MAX_ANNOTATIONS_BYTES +
