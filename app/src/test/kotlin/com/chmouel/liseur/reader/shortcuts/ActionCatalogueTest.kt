@@ -1,5 +1,6 @@
 package com.chmouel.liseur.reader.shortcuts
 
+import com.chmouel.liseur.R
 import com.chmouel.liseur.data.settings.ReaderAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,6 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ActionCatalogueTest {
+    @Test
+    fun translationBelongsToTheReadingCategory() {
+        assertEquals(R.string.settings_reading, ReaderAction.TRANSLATION.info.category)
+    }
+
     @Test
     fun stableIdsRoundTrip() {
         for (action in ReaderAction.entries) assertEquals(action, ReaderAction.fromId(action.id))

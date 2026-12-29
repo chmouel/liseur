@@ -168,7 +168,7 @@ internal val ReaderAction.info: ActionInfo
             R.string.shortcut_codex_short, Icons.Default.AutoStories,
         )
         ReaderAction.TRANSLATION -> ActionInfo(
-            R.string.codex_title, R.string.translation_page_sheet_settings, R.string.shortcut_translation_detail,
+            R.string.settings_reading, R.string.translation_page_sheet_settings, R.string.shortcut_translation_detail,
             R.string.shortcut_translation_short, Icons.Default.Translate,
         )
         ReaderAction.BOOK_INFO -> ActionInfo(
