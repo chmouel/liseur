@@ -208,6 +208,9 @@ import com.chmouel.liseur.reader.annotations.SelectionPopup
 import com.chmouel.liseur.reader.annotations.SheetSelectionActionBar
 import com.chmouel.liseur.reader.annotations.SmartSelectionAction
 import com.chmouel.liseur.reader.annotations.rememberSmartSelectionActions
+import com.chmouel.liseur.reader.annotations.highlightDestination
+import com.chmouel.liseur.reader.annotations.highlightTranslation
+import com.chmouel.liseur.reader.annotations.inTranslation
 import com.chmouel.liseur.reader.annotations.locator
 import com.chmouel.liseur.reader.annotations.noteLocator
 import com.chmouel.liseur.reader.annotations.lookUpExternally
@@ -536,7 +539,7 @@ private enum class ReaderSheet { NONE, TYPOGRAPHY, ADVANCED, SELECTION_TOOLBAR, 
 )
 @Composable
 internal fun ReaderScreen(
-    alternateLanguage: Boolean,
+    editionLanguage: String?,
     googleCredit: Boolean,
     publication: Publication,
     displayAuthors: List<String>,
@@ -659,6 +662,7 @@ internal fun ReaderScreen(
     initialEditAnnotationId: String? = null,
     onInitialEditAnnotationHandled: () -> Unit = {},
 ) {
+    val alternateLanguage = editionLanguage != null
     val builtNavigator = remember { mutableStateOf<EpubNavigatorFragment?>(null) }
     val navigator by rememberViewedFragment(builtNavigator, ::consumeInsetsForReadium)
     val navigatorNow by rememberUpdatedState(navigator)
@@ -982,6 +986,11 @@ internal fun ReaderScreen(
     var pageTranslated by remember { mutableStateOf(false) }
     // Counts the times [pageTranslated] turned, so a place measured across a turn is known.
     var pageTranslatedTurns by remember { mutableIntStateOf(0) }
+    // Read again when a selection action runs: it was built for one rendition and must not act in another.
+    fun translationNow() = highlightTranslation(editionLanguage, (pageTranslation ?: restoringPageTranslation)?.translator?.target)
+    val translation = translationNow()
+    val decorations = remember(annotations, translation) { annotations.toDecorations(translation) }
+    val translatedRewrites = remember { MutableStateFlow(0) }
     val translatedViews = remember { Collections.newSetFromMap(WeakHashMap<WebView, Boolean>()) }
     val view = LocalView.current
     val context = LocalContext.current
@@ -3857,7 +3866,9 @@ internal fun ReaderScreen(
             val nav = navigator ?: return@LaunchedEffect
             val run = pageTranslation
             if (run != null) {
-                TranslatedPages.follow(nav, run, translatedViews, eInkPage, spokenOnPage, spokenUnmarked)
+                TranslatedPages.follow(nav, run, translatedViews, eInkPage, spokenOnPage, spokenUnmarked) {
+                    translatedRewrites.value++
+                }
             } else if (pageTranslated) {
                 TranslatedPages.restore(nav, translatedViews) {
                     // Measured on translated words, and maybe still in flight.
@@ -3873,11 +3884,27 @@ internal fun ReaderScreen(
     }
     listeningAndTranslationEffects()
 
-    // Draw the marks the reader has made over the page.
-    // Off while the page is translated: they mark the book's words.
-    LaunchedEffect(navigator, annotations, pageTranslated, alternateLanguage) {
+    LaunchedEffect(navigator, decorations, pageTranslated, translation) {
         val nav = navigator ?: return@LaunchedEffect
-        nav.applyDecorations(if (pageTranslated || alternateLanguage) emptyList() else annotations.toDecorations(), DECORATION_GROUP)
+        if (pageTranslated && decorations.isNotEmpty()) {
+            // Only attached views are asked, so a newly shown chapter needs its marks too.
+            val chapter = nav.currentLocator.map { ResourceAddress.canonicalPath(it.href.toString()) }.distinctUntilChanged()
+            merge(translatedRewrites, chapter).collectLatest {
+                val shown = TranslatedPages.visibleHighlights(nav, decorations)
+                // A swap replaces text nodes and invalidates Readium's ranges even
+                // when the saved quotes are unchanged.
+                nav.applyDecorations(emptyList(), DECORATION_GROUP)
+                if (shown.isNotEmpty()) nav.applyDecorations(shown, DECORATION_GROUP)
+            }
+        } else {
+            nav.applyDecorations(decorations, DECORATION_GROUP)
+        }
+    }
+
+    // A mark tapped in one rendition is not drawn in another.
+    LaunchedEffect(translation) { tappedSelection = null }
+
+    LaunchedEffect(annotations) {
         tappedSelection = tappedSelection?.let { active ->
             annotations.firstOrNull { it.id == active.existing?.id }?.let {
                 active.copy(existing = it)
@@ -6384,6 +6411,20 @@ internal fun ReaderScreen(
                     R.string.dictionary_translated_selection_failed,
                     Toast.LENGTH_SHORT,
                 ).show()
+            } else if (active === tappedSelection) {
+                // A tapped mark has no page selection; its saved words are the translation's.
+                val query = definitionQuery(
+                    originalText = active.text,
+                    displayedText = null,
+                    language = run.translator.target,
+                    useDisplayedText = false,
+                )
+                dismissSelection()
+                if (query == null) {
+                    Toast.makeText(context, R.string.dictionary_translated_selection_failed, Toast.LENGTH_SHORT).show()
+                } else {
+                    openLookup(query, null)
+                }
             } else {
                 effectScope.launch(start = CoroutineStart.UNDISPATCHED) {
                     val displayedText = TranslatedPages.selectedText(nav)
@@ -6581,7 +6622,9 @@ internal fun ReaderScreen(
                 val translatedAt = pageTranslatedTurns
                 val live = if (inSheet) active else liveSelection(active) ?: return@launch
                 if (navigatorNow !== nav || translatedAt != pageTranslatedTurns) return@launch
-                val text = selectionActionText(
+                // A tapped mark has no page selection to read; its saved words are what it shows.
+                val tapped = !inSheet && live === tappedSelection
+                val text = if (tapped) live.text.takeIf { it.isNotBlank() } else selectionActionText(
                     original = live.text,
                     translated = pageTranslated,
                     inSheet = inSheet,
@@ -6592,7 +6635,7 @@ internal fun ReaderScreen(
                 val shownLanguage = when {
                     !withLanguage || !pageTranslated -> null
                     inSheet -> sheetLanguage
-                    nav == null || run == null || text == null -> run?.translator?.target
+                    tapped || nav == null || run == null || text == null -> run?.translator?.target
                     selectionShowsTranslation(nav, run, live, text) == false -> run.translator.source
                     else -> run.translator.target
                 }
@@ -6655,7 +6698,14 @@ internal fun ReaderScreen(
                 context.launchSelectionIntent(webSearchIntent(text)); dismissSelection()
             } }) else null,
             onHighlight = { tint ->
+                val translatedAt = pageTranslatedTurns
                 act { live ->
+                    if (translatedAt != pageTranslatedTurns || translation != translationNow()) return@act
+                    if (translation != null) {
+                        onAnnotationAction.highlight(live.locator.inTranslation(translation), tint, live.existing?.id)
+                        dismissSelection()
+                        return@act
+                    }
                     val nav = navigatorNow
                     val opened = openedBookOrbit
                     if (nav != null && opened != null && live.existing == null && !inSheet) {
@@ -6774,7 +6824,8 @@ internal fun ReaderScreen(
                                 live.text,
                                 SelectionBlock.place(live.locator, block),
                                 translated,
-                                NoteTarget(
+                                // Passage notes are off here; a saved answer becomes a book note.
+                                if (translated || alternateLanguage) null else NoteTarget(
                                     live.locator,
                                     live.existing?.id,
                                     cfi?.takeIf { BookOrbitAnnotationCfi.sameText(it.text, live.text) }?.cfi,
@@ -6836,7 +6887,6 @@ internal fun ReaderScreen(
                         }
                     }
                 },
-            annotate = !pageTranslated && !alternateLanguage,
             // The actions were classified from the selection as it was;
             // a handle dragged since then makes them about other words.
             smartActions = smartActions.map { action ->
@@ -7021,6 +7071,7 @@ internal fun ReaderScreen(
                         translateLabel,
                         pageTranslated,
                         translationRun,
+                        translation,
                         companion,
                         selectionActionLayout,
                         processAvailable,
@@ -7144,7 +7195,7 @@ internal fun ReaderScreen(
                     },
                     selectionActions = automaticSelection?.let { active ->
                         {
-                            val actions = remember(active, dictionary, translateReady, translateLabel, pageTranslated, companion, selectionActionLayout, processAvailable, webSearchAvailable) {
+                            val actions = remember(active, dictionary, translateReady, translateLabel, pageTranslated, translation, companion, selectionActionLayout, processAvailable, webSearchAvailable) {
                                 selectionActionsFor(active, inSheet = true)
                             }
                             SheetSelectionActionBar(
@@ -7574,7 +7625,8 @@ internal fun ReaderScreen(
                     onClose = { contentsTab = null },
                     onSyncBook = if (syncable) onBookSyncAction.start else null,
                     sidePane = sidePaneMetrics.enabled,
-                    onOpenPlace = { place, refreshOrigin ->
+                    onOpenPlace = { destination, refreshOrigin ->
+                        val place = destination.highlightDestination(translation)
                         contentsTab = null
                         chromeVisible = false
                         if (refreshOrigin) {

@@ -156,6 +156,29 @@ class PageSwapsTest {
     }
 
     @Test
+    fun `live highlights wait for the translated words in this chapter`() {
+        val body = bodyAfter(PageSwaps.matchingQuotes("chapter", emptyList()), "matchingQuotes(url, quotes) {")
+        val context = Context.enter()
+        context.languageVersion = Context.VERSION_ES6
+        try {
+            val result = context.evaluateString(context.initStandardObjects(), """
+                const document = { body: { innerText: "La  pluie tombe." } };
+                function here(url) { return url === "chapter"; }
+                function collapse(text) { return text.replace(/\s+/g, " "); }
+                const page = { received: 0, match: function(url, quotes) { $body } };
+                const quotes = ["La pluie", "Le soleil", ""];
+                const loading = page.match("chapter", quotes);
+                page.received = 1;
+                loading === null && page.match("elsewhere", quotes) === null &&
+                    JSON.stringify(page.match("chapter", quotes)) === "[true,false,false]";
+            """.trimIndent(), "PageSwapsTest.js", 1, null)
+            assertTrue(Context.toBoolean(result))
+        } finally {
+            Context.exit()
+        }
+    }
+
+    @Test
     fun `another document's page answers nothing`() {
         // Readium reuses web views between chapters, so every call names
         // the document it was meant for and a different one must not

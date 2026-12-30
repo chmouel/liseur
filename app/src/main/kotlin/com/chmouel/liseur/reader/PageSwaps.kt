@@ -89,6 +89,9 @@ internal object PageSwaps {
     fun shownWords(url: String, sentence: PageSentence): String =
         call("shownWords(${JSONObject.quote(url)}, ${sentence.json()})")
 
+    fun matchingQuotes(url: String, quotes: List<String>): String =
+        call("matchingQuotes(${JSONObject.quote(url)}, ${JSONArray(quotes)})")
+
     /** Whether the current selection intersects text changed by an applied translation. */
     fun selectionIntersectsAppliedSwap(url: String, sentence: PageSentence): String =
         call("selectionIntersectsAppliedSwap(${JSONObject.quote(url)}, ${sentence.json()})")
@@ -343,6 +346,12 @@ internal object PageSwaps {
               let at = null;
               try { at = locate(s.selector, s.before, s.text); } catch (e) {}
               return at ? quote(at) : null;
+            },
+            matchingQuotes(url, quotes) {
+              if (!here(url) || !document.body || !this.received) return null;
+              // Selection.toString() includes visual breaks between paragraphs.
+              const text = collapse(document.body.innerText);
+              return quotes.map(q => q.trim().length > 0 && text.includes(collapse(q).trim()));
             },
             selectionIntersectsAppliedSwap(url, s) {
               if (!here(url)) return null;
