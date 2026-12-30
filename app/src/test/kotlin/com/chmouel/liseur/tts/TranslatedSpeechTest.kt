@@ -177,6 +177,18 @@ class TranslatedSpeechTest {
     }
 
     @Test
+    fun translatedPiecesUseSpokenPunctuationAndTrimInternalPadding() = runTest {
+        val piece = ByteArray(52800).apply { fill(30, 24000, 28800) }
+        val cache = SpeechCache(backgroundScope, { SpeechAudio(piece) }, prepare = { _, _ ->
+            listOf("Bonjour,", "ça va ?")
+        })
+        val audio = cache.claim(SpeechKey("hello.", place)).await()
+        assertEquals("ça va ?", audio.spoken)
+        // Each piece has 100 ms of speech plus 20 ms guards. Only the comma adds a pause.
+        assertEquals((140 + 110 + 140) * 24, audio.frames)
+    }
+
+    @Test
     fun `a request said in pieces is one stretch of audio`() = runTest {
         val cache = SpeechCache(backgroundScope, { SpeechAudio(it.toByteArray()) }, prepare = { _, _ -> listOf("ab", "cd") })
         val audio = cache.claim(SpeechKey("x", place)).await()

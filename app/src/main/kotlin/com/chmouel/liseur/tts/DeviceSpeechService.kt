@@ -37,7 +37,8 @@ import com.chmouel.liseur.R
 import com.chmouel.liseur.data.settings.AppSettings
 import com.chmouel.liseur.data.settings.AppSettingsRepository
 import com.chmouel.liseur.ui.settings.RowDivider
-import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -113,7 +114,10 @@ internal class DeviceSpeechService(
         val chosen = DeviceVoices.pick(voices, voice ?: s.deviceVoice, defaultVoice.value, Locale.getDefault())
             ?: return null
         used.value = chosen.id
-        return SessionVoice(chosen.id, 1) { text -> engine.synthesize(text, chosen.id) }
+        return SessionVoice(
+            chosen.id, 1,
+            stream = { text, feed -> engine.synthesize(text, chosen.id, feed) },
+        ) { text -> engine.synthesize(text, chosen.id) }
     }
 
     /** Saves [voice], also as the one for its language, or the one being read when the engine does not say. */
@@ -301,16 +305,15 @@ private class DeviceTts(private val context: Context) {
     private var users = 0
     private var closing: Job? = null
 
-    /** Voice and request go together; the engine reads the voice when the request is queued. */
+    // Android stop() affects the entire client. Hold this through completion
+    // so cancelling an old passage can never stop a newer preview.
     private val queueing = Mutex()
+    @Volatile private var selected: String? = null
     private val pending = ConcurrentHashMap<String, Utterance>()
     private val ids = AtomicLong()
 
-    private class Utterance {
-        var sampleRate = 0
-        var encoding = 0
-        var channels = 0
-        val audio = ByteArrayOutputStream()
+    private class Utterance(val feed: DeviceFeed?) {
+        var pcm: DevicePcm? = null
         val done = CompletableDeferred<Unit>()
     }
 
@@ -319,18 +322,22 @@ private class DeviceTts(private val context: Context) {
 
         override fun onBeginSynthesis(utteranceId: String, sampleRateInHz: Int, audioFormat: Int, channelCount: Int) {
             pending[utteranceId]?.apply {
-                sampleRate = sampleRateInHz
-                encoding = audioFormat
-                channels = channelCount
+                try {
+                    pcm = DevicePcm(sampleRateInHz, audioFormat, channelCount, feed)
+                } catch (e: SpeechError) {
+                    done.completeExceptionally(e)
+                }
             }
         }
 
         override fun onAudioAvailable(utteranceId: String, audio: ByteArray) {
             val utterance = pending[utteranceId] ?: return
-            if (utterance.audio.size() + audio.size > SpeechAudio.MAX_PCM_BYTES * 4) {
-                utterance.done.completeExceptionally(SpeechError.InvalidResponse("too much audio"))
-            } else {
-                utterance.audio.write(audio)
+            if (utterance.done.isCompleted) return
+            try {
+                val pcm = utterance.pcm ?: throw SpeechError.InvalidResponse("missing speech format")
+                pcm.append(audio)
+            } catch (e: SpeechError) {
+                utterance.done.completeExceptionally(e)
             }
         }
 
@@ -358,15 +365,17 @@ private class DeviceTts(private val context: Context) {
         try {
             return block(engine)
         } finally {
-            lock.withLock {
-                users--
-                if (users == 0) {
-                    closing = scope.launch {
-                        delay(IDLE_MILLIS)
-                        lock.withLock {
-                            if (users == 0) {
-                                tts?.shutdown()
-                                tts = null
+            withContext(NonCancellable) {
+                lock.withLock {
+                    users--
+                    if (users == 0) {
+                        closing = scope.launch {
+                            delay(IDLE_MILLIS)
+                            lock.withLock {
+                                if (users == 0) {
+                                    tts?.shutdown()
+                                    tts = null
+                                }
                             }
                         }
                     }
@@ -378,15 +387,23 @@ private class DeviceTts(private val context: Context) {
     private suspend fun open(): TextToSpeech = withContext(Dispatchers.Main) {
         val status = CompletableDeferred<Int>()
         val engine = TextToSpeech(context) { status.complete(it) }
-        if (status.await() != TextToSpeech.SUCCESS) {
+        try {
+            if (withTimeoutOrNull(10_000) { status.await() } != TextToSpeech.SUCCESS) {
+                throw SpeechError.InvalidResponse("no speech engine")
+            }
+        } catch (e: Exception) {
             engine.shutdown()
-            throw SpeechError.InvalidResponse("no speech engine")
+            throw e
         }
+        selected = null
         engine.setOnUtteranceProgressListener(listener)
         engine
     }
 
-    suspend fun voices(): List<DeviceVoice> = use { tts -> DeviceVoices.offline(engineVoices(tts)) }
+    suspend fun voices(): List<DeviceVoice> = use { tts ->
+        selected = null
+        DeviceVoices.offline(engineVoices(tts))
+    }
 
     /** The package of the engine voices come from, or null when there is no engine. */
     suspend fun engine(): String? = try {
@@ -401,31 +418,54 @@ private class DeviceTts(private val context: Context) {
         null
     }
 
-    suspend fun synthesize(text: String, voiceId: String): SpeechAudio = use { tts ->
-        val id = "liseur-${ids.incrementAndGet()}"
-        val utterance = Utterance()
-        val file = File.createTempFile("speech", ".wav", context.cacheDir)
-        pending[id] = utterance
-        try {
-            queueing.withLock {
-                val voice = tts.voices?.firstOrNull { it.name == voiceId } ?: throw SpeechError.InvalidVoice()
-                tts.voice = voice
-                if (tts.synthesizeToFile(text, Bundle(), file, id) != TextToSpeech.SUCCESS) {
-                    throw SpeechError.InvalidResponse("engine refused the request")
+    suspend fun synthesize(text: String, voiceId: String, feed: DeviceFeed? = null): SpeechAudio =
+        queueing.withLock {
+            use { engine ->
+                try {
+                    withContext(Dispatchers.IO) { generate(engine, text, voiceId, feed) }
+                } catch (e: SpeechError) {
+                    lock.withLock {
+                        if (tts === engine && users == 1) {
+                            engine.shutdown()
+                            tts = null
+                        }
+                    }
+                    throw e
+                } catch (e: java.io.IOException) {
+                    throw SpeechError.InvalidResponse("cannot create speech file")
                 }
             }
-            utterance.done.await()
-            val pcm = DeviceVoices.toSpeechPcm(
-                utterance.audio.toByteArray(),
-                utterance.sampleRate,
-                utterance.encoding,
-                utterance.channels,
-            ) ?: throw SpeechError.InvalidResponse("unknown audio format ${utterance.encoding}")
-            if (pcm.isEmpty()) throw SpeechError.InvalidResponse("no audio")
-            SpeechAudio(pcm)
+        }
+
+    private suspend fun generate(engine: TextToSpeech, text: String, voiceId: String, feed: DeviceFeed?): SpeechAudio {
+        val id = "liseur-${ids.incrementAndGet()}"
+        val utterance = Utterance(feed)
+        val file = File.createTempFile("speech", ".wav", context.cacheDir)
+        pending[id] = utterance
+        var completed = false
+        try {
+            if (selected != voiceId) {
+                val voice = engine.voices?.firstOrNull {
+                    it.name == voiceId && !it.isNetworkConnectionRequired &&
+                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+                } ?: throw SpeechError.InvalidVoice()
+                if (engine.setVoice(voice) != TextToSpeech.SUCCESS) throw SpeechError.InvalidVoice()
+                selected = voiceId
+            }
+            if (engine.synthesizeToFile(text, Bundle(), file, id) != TextToSpeech.SUCCESS) {
+                throw SpeechError.InvalidResponse("engine refused the request")
+            }
+            withTimeoutOrNull(60_000) { utterance.done.await() }
+                ?: throw SpeechError.InvalidResponse("speech engine timed out")
+            completed = true
+            return utterance.pcm?.finish() ?: throw SpeechError.InvalidResponse("no audio")
         } finally {
             pending.remove(id)
             file.delete()
+            if (!completed) {
+                selected = null
+                engine.stop()
+            }
         }
     }
 

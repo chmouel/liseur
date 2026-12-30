@@ -1739,6 +1739,7 @@
     <string name="read_aloud_stop">Zastavit předčítání</string>
     <string name="read_aloud_notice_network">Ke službě %1$s se nepodařilo připojit. Předčítání pozastaveno.</string>
     <string name="read_aloud_preparing">Příprava hlasu</string>
+    <string name="read_aloud_live_diagnostics">Diagnostika předčítání v reálném čase</string>
     <string name="read_aloud_notice_rate_limited">%1$s nyní nepřijímá další požadavky. Předčítání pozastaveno; zkus to později.</string>
     <string name="read_aloud_notice_service">Služba %1$s nedokázala přečíst tuto větu. Předčítání pozastaveno.</string>
     <string name="read_aloud_notice_output">Toto zařízení nedokázalo přehrát hlasový výstup. Předčítání pozastaveno.</string>

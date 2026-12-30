@@ -223,6 +223,15 @@ internal fun ReadAloudSettingsScreen(feature: SpeechReadAloud, onBack: () -> Uni
                         SentencesPerRequestRow(feature)
                     }
                 }
+                if (com.chmouel.liseur.BuildConfig.DEBUG) {
+                    val session by feature.current.collectAsState()
+                    (session as? ReadAloudSession)?.stats?.let { stats ->
+                        val values by stats.display.collectAsState()
+                        SettingsGroup(stringResource(R.string.read_aloud_live_diagnostics)) {
+                            Text(values, modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
                 var advancedOpen by remember { mutableStateOf(false) }
                 ExpandForSettingsFocus(Route.ReadAloud) { advancedOpen = true }
                 SettingsExpandableGroup(

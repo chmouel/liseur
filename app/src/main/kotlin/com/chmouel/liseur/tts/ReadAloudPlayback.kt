@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -109,6 +108,8 @@ class ReadAloudPlayback(
     /** The failures reported so far, which [played] carries so its reader can tell a newer one. */
     val failureCount: Int get() = failures
 
+    private var playingRequest: TtsEngine.RequestId? = null
+    private var delayedLocation: kotlinx.coroutines.Job? = null
     private var waitingFor: TtsEngine.RequestId? = null
     private val mutableWaiting = MutableStateFlow(false)
 
@@ -126,6 +127,12 @@ class ReadAloudPlayback(
     private val places = HashMap<TtsEngine.RequestId, Locator>()
     private val skipOrigins = HashMap<TtsEngine.RequestId, Locator>()
     private var pendingSkipOrigin: Locator? = null
+
+    internal val audible = MutableStateFlow<Pair<Locator, String>?>(null)
+    private fun clearPosition() {
+        audible.value = null
+        mutableHeard.value = null
+    }
 
     private val mutableHeard = MutableStateFlow<Locator?>(null)
 
@@ -150,6 +157,7 @@ class ReadAloudPlayback(
      */
     val played: SharedFlow<Int> = mutablePlayed.asSharedFlow()
     private var closed = false
+    private var replacing = false
 
     /** Whether the listener wants it playing, before the first sentence sounds too. */
     var playRequested = false
@@ -171,27 +179,11 @@ class ReadAloudPlayback(
             scope.launch {
                 mutableNavigator.flatMapLatest { it?.playback?.map { p -> p.playWhenReady } ?: emptyFlow() }
                     .distinctUntilChanged()
-                    .collectLatest { playing ->
-                        if (playing && prefetchEnabled()) {
-                            prefetcher.resume()
-                            mutableNavigator.value?.location?.value?.let(::prefetchFrom)
-                        } else {
-                            prefetcher.pause()
-                        }
-                    }
-            }
-            scope.launch {
-                mutableNavigator.flatMapLatest { it?.location ?: emptyFlow() }
-                    .collect { location ->
-                        if (mutableNavigator.value?.playback?.value?.playWhenReady == true) prefetchFrom(location)
+                    .collect { playing ->
+                        if (!playing && mutableNavigator.value?.playback?.value?.playWhenReady != true) prefetcher.pause()
                     }
             }
         }
-    }
-
-    private fun prefetchFrom(location: TtsNavigator.Location) {
-        if (!prefetchEnabled()) return
-        prefetcher?.onUtterance(location.utterance, location.utteranceLocator.text.before, location.utteranceLocator)
     }
 
     /**
@@ -235,6 +227,8 @@ class ReadAloudPlayback(
 
     fun pause() {
         playRequested = false
+        delayedLocation?.cancel()
+        prefetcher?.pause()
         mutableNavigator.value?.pause()
     }
 
@@ -298,6 +292,8 @@ class ReadAloudPlayback(
     /** The reader's own skips: playing on starts from where they lead, not from a failed sentence. */
     fun skipToNext() {
         mutableFailure.value = null
+        clearPosition()
+        prefetcher?.moved()
         skips++
         val navigator = mutableNavigator.value
         pendingSkipOrigin = navigator?.location?.value?.utteranceLocator
@@ -307,6 +303,8 @@ class ReadAloudPlayback(
 
     fun skipToPrevious() {
         mutableFailure.value = null
+        clearPosition()
+        prefetcher?.moved()
         skips++
         val navigator = mutableNavigator.value
         pendingSkipOrigin = navigator?.location?.value?.utteranceLocator
@@ -326,6 +324,7 @@ class ReadAloudPlayback(
     fun close() {
         closed = true
         playRequested = false
+        delayedLocation?.cancel()
         prefetcher?.close()
         mutableNavigator.value?.close()
         mutableNavigator.value = null
@@ -378,7 +377,15 @@ class ReadAloudPlayback(
     private suspend fun replace(initial: Locator, stillWanted: () -> Boolean): SpeechNavigator? {
         if (closed || !stillWanted()) return null
         prefetcher?.suspend()
-        val fresh = opener.open(initial, this, listener) ?: return null
+        replacing = true
+        val fresh = try {
+            opener.open(initial, this, listener)
+        } finally {
+            replacing = false
+        } ?: run {
+            resumePrefetching()
+            return null
+        }
         // Nothing can move between this answer and the install that follows
         if (closed || !stillWanted()) {
             fresh.close()
@@ -392,6 +399,7 @@ class ReadAloudPlayback(
         skipOrigins.clear()
         pendingSkipOrigin = null
         waitFor(null)
+        clearPosition()
         mutableNavigator.value = fresh
         // Armed for the end of the resource the new navigator opens in, which
         // a chapter skip has just changed.
@@ -400,11 +408,33 @@ class ReadAloudPlayback(
         return fresh
     }
 
-    private fun resumePrefetching() {
+    private fun resumePrefetching(requestId: TtsEngine.RequestId? = null) {
+        val ahead = prefetcher ?: return
         val live = mutableNavigator.value ?: return
-        if (!live.playback.value.playWhenReady || !prefetchEnabled()) return
-        prefetcher?.resume()
-        prefetchFrom(live.location.value)
+        if (closed || replacing || !live.playback.value.playWhenReady || !prefetchEnabled()) return
+        val location = live.location.value
+        val text = if (requestId == null) location.utterance else spoken[requestId] ?: return
+        delayedLocation?.cancel()
+        val at = requestId?.let { places[it] }
+            ?: location.utteranceLocator.takeIf { location.utterance == text }
+        if (at == null && requestId != null) {
+            delayedLocation = scope.launch {
+                val match = withTimeoutOrNull(stepTimeoutMillis) { live.location.first { it.utterance == text } }
+                    ?: return@launch
+                if (live === mutableNavigator.value && requestId == spoken.keys.lastOrNull() &&
+                    !closed && !replacing && live.playback.value.playWhenReady && prefetchEnabled()
+                ) {
+                    places[requestId] = match.utteranceLocator
+                    if (playingRequest == requestId) publishHeard(requestId)
+                    ahead.resume()
+                    ahead.onUtterance(text, match.utteranceLocator.text.before, match.utteranceLocator)
+                }
+            }
+            return
+        }
+        if (at == null) return
+        ahead.resume()
+        ahead.onUtterance(text, at.text.before, at)
     }
 
     override fun onSpeak(requestId: TtsEngine.RequestId, text: String): Boolean {
@@ -419,6 +449,8 @@ class ReadAloudPlayback(
                 return false
             }
         }
+        playingRequest = null
+        delayedLocation?.cancel()
         pendingSkipOrigin?.let { skipOrigins[requestId] = it }
         pendingSkipOrigin = null
         spoken[requestId] = text
@@ -440,7 +472,6 @@ class ReadAloudPlayback(
         reusingHeldAudio: Boolean,
     ): SpeechKey? {
         val cId = contextIdentity()
-        if (!anchored && cId == null && keyBuilder == null) return SpeechKey(text)
         val navigator = mutableNavigator.value ?: return null
         if (requestId !in spoken) return null
         val skipFromPlace = skipOrigins.remove(requestId)
@@ -471,6 +502,7 @@ class ReadAloudPlayback(
         } ?: return if (anchored) null else SpeechKey(text, contextIdentity = cId)
         if (mutableNavigator.value !== navigator || requestId !in spoken) return null
         places[requestId] = location.utteranceLocator
+        if (!anchored && cId == null && keyBuilder == null) return SpeechKey(text)
         val tId = if (anchored) translationIdentity() else null
         return keyBuilder?.invoke(text, location.utteranceLocator, tId, cId)
             ?: SpeechKey.at(text, location.utteranceLocator, tId, cId)
@@ -506,7 +538,16 @@ class ReadAloudPlayback(
     override fun onPlaying(requestId: TtsEngine.RequestId) {
         if (requestId !in spoken) return
         mutablePlayed.tryEmit(failures)
-        mutableHeard.value = places[requestId] ?: mutableNavigator.value?.location?.value?.utteranceLocator ?: return
+        playingRequest = requestId
+        publishHeard(requestId)
+    }
+
+    private fun publishHeard(requestId: TtsEngine.RequestId) {
+        val text = spoken[requestId] ?: return
+        val at = places[requestId] ?: mutableNavigator.value?.location?.value
+            ?.takeIf { it.utterance == text }?.utteranceLocator ?: return
+        mutableHeard.value = at
+        audible.value = at to text
     }
 
     override fun onSilentCompletion(requestId: TtsEngine.RequestId) {
@@ -530,7 +571,11 @@ class ReadAloudPlayback(
     override fun onWaiting(requestId: TtsEngine.RequestId, waiting: Boolean) {
         if (waiting) {
             // Only this navigator's requests, as for failures.
-            if (requestId in spoken) waitFor(requestId)
+            if (requestId in spoken) {
+                waitFor(requestId)
+                // The engine has claimed the audible sentence. Speculation can now take a permit.
+                resumePrefetching(requestId)
+            }
         } else if (waitingFor == requestId) {
             waitFor(null)
         }

@@ -209,7 +209,7 @@ class SpeechTtsEngine(
 
     override fun speak(requestId: TtsEngine.RequestId, text: String, language: Language?) {
         current?.let { interrupt(it) }
-        val resumed = held?.takeIf { it.text == text && it.skips == observer.skips }
+        val resumed = held?.takeIf { it.text == text && it.skips == observer.skips && !it.audio.isCancelled }
         held?.takeIf { it !== resumed }?.audio?.cancel()
         held = null
         val request = Request(requestId, text, resumed?.from ?: 0, observer.skips)
@@ -225,6 +225,7 @@ class SpeechTtsEngine(
                 finish(request) { onInterrupted(requestId) }
                 return@launch
             }
+            val requestedAt = System.nanoTime()
             val key = try {
                 observer.keyFor(requestId, text, reusingHeldAudio = resumed != null)
             } catch (e: TranslationError) {
@@ -235,6 +236,7 @@ class SpeechTtsEngine(
                 return@launch
             }
             if (request.finished) return@launch
+            cache.stats?.record("Navigation (ms)", (System.nanoTime() - requestedAt) / 1_000_000)
             if (key == null) {
                 request.audio?.cancel()
                 request.audio = null
@@ -256,36 +258,64 @@ class SpeechTtsEngine(
                 request.key = null
                 request.from = 0
             }
+            val feed = if (request.audio == null && cache.stream != null && output is AudioTrackPcmOutput &&
+                key.translationIdentity == null && key.contextIdentity == null
+            ) DeviceFeed() else null
             if (request.audio == null) {
                 request.key = key
-                request.audio = cache.claim(key, observer.previousOf(requestId))
+                request.audio = cache.claim(key, observer.previousOf(requestId), feed)
+            }
+            val waitingAt = System.nanoTime()
+            var waiting = true
+            fun ready() {
+                if (waiting) {
+                    waiting = false
+                    cache.stats?.record("Audio wait (ms)", (System.nanoTime() - waitingAt) / 1_000_000)
+                    observer.onWaiting(requestId, false)
+                }
+            }
+            fun started() {
+                if (request.finished || request.playing) return
+                ready()
+                cache.stats?.record("Time to sound (ms)", (System.nanoTime() - requestedAt) / 1_000_000)
+                request.playing = true
+                observer.onPlaying(requestId)
+                listener?.onStart(requestId)
             }
             observer.onWaiting(requestId, true)
-            val speech = try {
-                awaitCurrentAudio(request)
+            var streamed = 0
+            try {
+                if (feed != null && output is AudioTrackPcmOutput) {
+                    for (prefix in feed.prefixes) {
+                        if (request.audio?.isCompleted == true) break
+                        streamed = output.playPrefix(prefix, streamed, ::started)
+                    }
+                }
+                val speech = awaitCurrentAudio(request)
+                ready()
+                if (request.finished) return@launch
+                val words = speech.spoken ?: request.key?.text ?: request.text
+                if (streamed > 0 && output is AudioTrackPcmOutput) {
+                    output.finishStream(speech.pcm, streamed, words)
+                } else {
+                    output.play(speech.pcm, request.from, words, ::started)
+                }
+                if (!request.finished) request.key?.let { cache.remember(it, speech) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: SpeechError) {
+                if (streamed > 0) output.halt()
                 fail(request, Error.of(e))
                 return@launch
             } catch (e: TranslationError) {
                 fail(request, Error.Translation(e))
                 return@launch
-            } finally {
-                observer.onWaiting(requestId, false)
-            }
-            if (request.finished) return@launch
-            observer.onPlaying(requestId)
-            listener?.onStart(requestId)
-            request.playing = true
-            try {
-                output.play(speech.pcm, request.from)
-            } catch (e: CancellationException) {
-                throw e
             } catch (e: Exception) {
-                // AudioTrack throws its own exceptions besides ours.
+                request.audio?.cancel()
                 fail(request, Error.Output(e.message ?: "PCM output failed"))
                 return@launch
+            } finally {
+                ready()
             }
             finish(request) { onDone(requestId) }
         }
@@ -328,7 +358,7 @@ class SpeechTtsEngine(
         val request = current ?: return
         val audio = request.audio
         val key = request.key
-        if (audio != null && key != null) {
+        if (audio != null && !audio.isCancelled && key != null) {
             val from = if (request.playing && heard != null) maxOf(request.from, heard - REWIND_FRAMES) else request.from
             held = Held(request.text, key, audio, from, request.skips)
         }

@@ -52,11 +52,14 @@ class SpeechTtsEngineTest {
     private val playedFrom = LinkedBlockingQueue<Int>()
     private val output = object : PcmOutput {
         @Volatile var halts = 0
+        @Volatile var beforeStart: CompletableDeferred<Unit>? = null
 
         /** What a halt reports heard of the clip playing. */
         @Volatile var heard: Int? = null
 
-        override suspend fun play(pcm: ByteArray, fromFrame: Int) {
+        override suspend fun play(pcm: ByteArray, fromFrame: Int, text: String?, onStart: () -> Unit) {
+            beforeStart?.await()
+            onStart()
             playedFrom.put(fromFrame)
             val done = CompletableDeferred<Unit>()
             plays.put(done)
@@ -484,6 +487,25 @@ class SpeechTtsEngineTest {
     }
 
     private fun nextWait(): String? = waits.poll(2, TimeUnit.SECONDS)
+
+    @Test
+    fun stopDuringHandoffDoesNotAnnounceOrAdvanceTheWaitingPassage() {
+        val gate = CompletableDeferred<Unit>()
+        output.beforeStart = gate
+        speak("1", "Hello.")
+        nextRequest().second.complete(SpeechAudio(ByteArray(SECONDS_3)))
+        assertEquals("waiting 1", nextWait())
+        assertEquals("done waiting 1", nextWait())
+        output.heard = 2 * SpeechAudio.SAMPLE_RATE
+        onMain { engine.stop() }
+        gate.complete(Unit)
+        assertEquals("interrupted 1@main", nextEvent())
+        speak("2", "Hello.")
+        assertEquals("start 2@main", nextEvent())
+        nextPlay().complete(Unit)
+        assertEquals(0, playedFrom.take())
+        assertEquals("done 2@main", nextEvent())
+    }
 
     @Test
     fun waitsOnlyUntilTheAudioArrives() {

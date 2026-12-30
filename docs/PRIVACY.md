@@ -276,10 +276,9 @@ backups.
 Reading aloud a book you are reading translated in the page reads the
 translation. Each sentence goes first to the translation service you
 chose, as page translation sends it, with the book's text before it and
-the book's details described for that service below, a few sentences
-ahead of the voice; then its translation goes to the speech
-service you chose for reading aloud, as described below for that
-service, in place of the book's words. This carries on with the screen
+the book's details described for that service below. Liseur can prepare
+up to eight passages ahead of the voice. The speech service receives
+the translation in place of the book's words. This carries on with the screen
 off or the book closed, for as long as the voice plays, and stops when
 you stop the voice or the translation. Saved translation direction and
 matching names and terms also go to the translation service. A saved
@@ -315,11 +314,12 @@ that model's voices, without your key or any text. Tapping a voice there, or
 typing one, sends a fixed sample sentence so you can hear it; it is not
 text from a book. "Test connection" on the External services and API keys page asks only for
 the list of models; on the Read aloud screen it asks for the same lists and sends
-the single word "Hello." with the model and voice you picked. Once you press play it sends
-the text being read, one sentence at a time by default or up to five
-together if you raise that in the read-aloud settings, a few sentences
-ahead of the voice, to that address together with the model and voice you picked
-and, if you entered one for that server, your API key. By default no book title, file, identifier
+the single word "Hello." with the model and voice you picked. Once you
+press play, Liseur sends the passage to that address with the model,
+voice and any API key you entered. A passage is one sentence by default
+or up to five if you raise that in the read-aloud settings. Liseur can
+prepare up to eight passages ahead. A paid service may charge for those
+passages even if you stop before hearing them. By default no book title, file, identifier
 or reading position goes with it. If you turn on "Send book context" in
 Settings, Read aloud, Advanced, and the chosen model accepts non-spoken
 instructions (such as OpenAI's `gpt-4o-mini-tts` models), each request
@@ -494,14 +494,13 @@ Gemini service. The F-Droid and GitHub builds do not contain this voice
 at all.
 
 It does nothing until you choose Gemini in Settings, Read aloud, and
-paste a Gemini API key of your own from Google AI Studio. Once you press play, Liseur sends the text being
-read, one sentence or short passage at a time (up to five sentences
-together if you raise that in the read-aloud settings) and a few
-sentences ahead
-of the voice, to `generativelanguage.googleapis.com` over HTTPS,
-together with your key, the voice you picked and any saved narration
-direction. No book title, file, identifier or reading position is sent. Requests
-are billed to your key under Google's terms.
+paste a Gemini API key of your own from Google AI Studio. Once you press
+play, Liseur sends passages to `generativelanguage.googleapis.com` over
+HTTPS with your key, the voice you picked and any saved narration
+direction. A passage is one sentence by default or up to five if you
+raise that in the read-aloud settings. No book title, file, identifier
+or reading position is sent. Google bills requests to your key under
+its terms, including up to eight passages prepared ahead of the voice.
 
 "Get a key" next to the key field opens Google AI Studio's key page in
 your browser; Liseur itself sends nothing there. "Paste" reads your

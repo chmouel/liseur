@@ -7,10 +7,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertFalse
@@ -156,6 +158,224 @@ class UtterancePrefetcherTest {
     }
 
     @Test
+    fun foregroundPreparationAndRetryKeepPriorityOnSerialEngines() = runTest {
+        val calls = mutableListOf<String>()
+        val cache = SpeechCache(backgroundScope, { text: String ->
+            calls += text
+            if (calls.size == 1) throw SpeechError.Service(503)
+            audio()
+        }, maxConcurrent = 1, nowMillis = { testScheduler.currentTime }, prepare = { key, _ ->
+            if (key.text == "A") delay(100)
+            listOf(key.text)
+        })
+        val ahead = UtterancePrefetcher<String>(backgroundScope, cache, { cursor("A", "B") })
+        val first = cache.claim("A")
+        ahead.onUtterance("A", null, "p")
+        first.await()
+        runCurrent()
+        assertEquals(listOf("A", "A", "B"), calls)
+    }
+
+    @Test
+    fun foregroundQuotaErrorStopsWaitingSpeculation() = runTest {
+        val calls = mutableListOf<String>()
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        scopes += scope
+        val cache = SpeechCache(scope, { text: String ->
+            calls += text
+            delay(50)
+            if (text == "A") throw SpeechError.RateLimited(429)
+            audio()
+        }, maxConcurrent = 1)
+        val ahead = UtterancePrefetcher<String>(backgroundScope, cache, { cursor("A", "B") })
+        val first = cache.claim("A")
+        ahead.onUtterance("A", null, "p")
+        assertTrue(runCatching { first.await() }.exceptionOrNull() is SpeechError.RateLimited)
+        runCurrent()
+        assertEquals(listOf("A"), calls)
+    }
+
+    @Test
+    fun skipDropsUnheardAudioAndHistorySurvivesNavigationOnly() = runTest {
+        val calls = mutableListOf<String>()
+        val cache = SpeechCache(backgroundScope, { text: String ->
+            calls += text
+            delay(10)
+            SpeechAudio(ByteArray(if (text == "B") 15 * 48000 else 48000))
+        }, nowMillis = { testScheduler.currentTime })
+        val ahead = UtterancePrefetcher<String>(backgroundScope, cache, { cursor("A", "B", "C", "D") })
+        ahead.onUtterance("A", null, "p")
+        delay(50)
+        val c = cache.claim("C").await()
+        ahead.onUtterance("C", null, "p")
+        delay(50)
+        assertEquals(listOf("B", "C", "D"), calls)
+        cache.remember(SpeechKey("C"), c)
+        ahead.suspend()
+        assertTrue(cache.claim("C").await() === c)
+        cache.swap { audio() }
+        assertFalse(cache.claim("C").await() === c)
+    }
+
+    @Test
+    fun timerAndChapterLimitSpeculationWithoutConsumingTheNextPassage() = runTest {
+        val calls = mutableListOf<String>()
+        val cache = SpeechCache(backgroundScope, { text: String ->
+            calls += text
+            SpeechAudio(ByteArray(48000))
+        }, maxConcurrent = 1, nowMillis = { testScheduler.currentTime })
+        val ahead = UtterancePrefetcher<String>(backgroundScope, cache, { cursor("A", "B", "C", "D") })
+        ahead.timeLeft = { 900 }
+        ahead.allowed = { it.text != "D" }
+        ahead.onUtterance("A", null, "p")
+        runCurrent()
+        assertEquals(listOf("B"), calls)
+        ahead.timeLeft = { Long.MAX_VALUE }
+        ahead.refill()
+        runCurrent()
+        assertEquals(listOf("B", "C"), calls)
+        ahead.allowed = { true }
+        ahead.refill()
+        runCurrent()
+        assertEquals(listOf("B", "C", "D"), calls)
+    }
+
+    @Test
+    fun oldAudioFinishingAfterAVoiceSwapCannotBeReplayed() = runTest {
+        val cache = SpeechCache(backgroundScope, { _: String -> audio() })
+        val key = SpeechKey("A")
+        val old = cache.claim(key).await()
+        cache.swap { SpeechAudio(ByteArray(20)) }
+        cache.remember(key, old)
+        cache.moved()
+        assertEquals(20, cache.claim(key).await().pcm.size)
+    }
+
+    @Test
+    fun twoHoursOfSimulatedPlaybackKeepsHistoryAndReadAheadBounded() = runTest {
+        val pcm = ByteArray(48000 * 10) { 32 }
+        var i = 0
+        val cache = SpeechCache(backgroundScope, { _: String ->
+            delay(100)
+            SpeechAudio(pcm)
+        }, maxConcurrent = 1, nowMillis = { testScheduler.currentTime })
+        val ahead = UtterancePrefetcher<String>(backgroundScope, cache, {
+            UtteranceCursor { UtteranceText((i++).toString(), null) }
+        })
+        repeat(720) { n ->
+            val key = SpeechKey(n.toString())
+            val started = testScheduler.currentTime
+            val audio = cache.claim(key).await()
+            if (n > 0) assertEquals(started, testScheduler.currentTime)
+            ahead.onUtterance(key.text, null, "p")
+            delay(10000)
+            cache.remember(key, audio)
+            assertTrue(cache.cachedBytes <= SpeechCache.MAX_BYTES)
+        }
+        ahead.suspend()
+        val before = cache.requestsMade
+        cache.claim("714").await()
+        assertEquals(before, cache.requestsMade)
+        cache.claim("713").await()
+        assertEquals(before + 1, cache.requestsMade)
+        ahead.close()
+    }
+
+    @Test
+    fun shortDialogueFillsMoreOfTheWindowAtHigherSpeed() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        scopes += scope
+        var speed = 1f
+        val cache = SpeechCache(
+            scope,
+            { _: String -> SpeechAudio(ByteArray(SpeechAudio.SAMPLE_RATE * 2 * 5)) },
+            maxConcurrent = 1,
+            nowMillis = { testScheduler.currentTime },
+        )
+        val prefetcher = UtterancePrefetcher<String>(
+            scope, cache, { cursor("A", "B", "C", "D", "E", "F", "G", "H", "I", "J") },
+            speed = { speed },
+        )
+        prefetcher.onUtterance("A", null, "p")
+        advanceUntilIdle()
+        assertEquals(3, cache.requestsMade)
+        speed = 2f
+        cache.claim("B").await()
+        prefetcher.onUtterance("B", null, "p")
+        advanceUntilIdle()
+        assertEquals(7, cache.requestsMade)
+    }
+
+    @Test
+    fun slowSynthesisExtendsTheTimeTargetButBoundsPaidRequests() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        scopes += scope
+        val cache = SpeechCache(
+            scope,
+            { _: String ->
+                delay(12_000)
+                SpeechAudio(ByteArray(SpeechAudio.SAMPLE_RATE * 2 * 4))
+            },
+            maxConcurrent = 1,
+            nowMillis = { testScheduler.currentTime },
+        )
+        val prefetcher = UtterancePrefetcher<String>(scope, cache, {
+            cursor("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
+        })
+        prefetcher.onUtterance("A", null, "p")
+        runCurrent()
+        assertEquals(1, cache.requestsMade)
+        prefetcher.pause()
+        advanceUntilIdle()
+        assertEquals(1, cache.requestsMade)
+        prefetcher.resume()
+        prefetcher.onUtterance("A", null, "p")
+        advanceUntilIdle()
+        assertEquals(8, cache.requestsMade)
+    }
+
+    @Test
+    fun pauseDuringKeyLookupKeepsTheNextSentenceUntilResume() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        scopes += scope
+        val gate = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val cache = SpeechCache(scope, { text: String ->
+            calls += text
+            audio()
+        })
+        val prefetcher = UtterancePrefetcher<String>(scope, cache, { cursor("A", "B", "C") }, keyOf = {
+            gate.await()
+            SpeechKey(it.text)
+        })
+
+        prefetcher.onUtterance("A", null, "p")
+        runCurrent()
+        prefetcher.pause()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(calls.isEmpty())
+        prefetcher.resume()
+        prefetcher.onUtterance("A", null, "p")
+        advanceUntilIdle()
+        assertEquals(listOf("B", "C"), calls)
+        assertEquals(1, prefetcher.restarts)
+    }
+
+    @Test
+    fun shortUtterancesCannotRunPastTheRequestLimit() = runTest {
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        scopes += scope
+        val cache = SpeechCache(scope, { _: String -> audio() })
+        val prefetcher = UtterancePrefetcher<String>(scope, cache, {
+            cursor("A", "B", "C", "D", "E", "F", "G", "H", "I", "J")
+        })
+        prefetcher.onUtterance("A", null, "p")
+        advanceUntilIdle()
+        assertEquals(8, cache.requestsMade)
+    }
+
+    @Test
     fun aNewVoiceDropsWhatTheOldOneFetched() = runTest {
         val old = FakeSynth()
         val new = FakeSynth()
@@ -289,14 +509,13 @@ class UtterancePrefetcherTest {
         synth.reply("B").completeExceptionally(SpeechError.RateLimited(429))
         advanceUntilIdle()
         assertTrue(cache.halted)
-        // D was waiting for a permit and still went; nothing new goes out.
         prefetcher.onUtterance("B", null, "p")
         advanceUntilIdle()
-        assertEquals(listOf("B", "C", "D"), synth.calls)
+        assertEquals(listOf("B", "C"), synth.calls)
 
         prefetcher.onUtterance("Q", null, "q")
         advanceUntilIdle()
-        assertEquals(listOf("B", "C", "D", "R"), synth.calls)
+        assertEquals(listOf("B", "C", "R"), synth.calls)
     }
 
     @Test
@@ -310,7 +529,7 @@ class UtterancePrefetcherTest {
         assertTrue(cache.halted)
         prefetcher.onUtterance("B", null, "p")
         advanceUntilIdle()
-        assertEquals(listOf("B", "C", "D"), synth.calls)
+        assertEquals(listOf("B", "C"), synth.calls)
     }
 
     @Test
@@ -324,7 +543,7 @@ class UtterancePrefetcherTest {
         assertTrue(cache.halted)
         prefetcher.onUtterance("B", null, "p")
         advanceUntilIdle()
-        assertEquals(listOf("B", "C", "D"), synth.calls)
+        assertEquals(listOf("B", "C"), synth.calls)
     }
 
     @Test

@@ -177,7 +177,8 @@ class ReadAloudPlaybackTest {
     private lateinit var cache: SpeechCache
 
     private val output = object : PcmOutput {
-        override suspend fun play(pcm: ByteArray, fromFrame: Int) {
+        override suspend fun play(pcm: ByteArray, fromFrame: Int, text: String?, onStart: () -> Unit) {
+            onStart()
             delay(5)
             played += String(pcm)
         }
@@ -386,6 +387,27 @@ class ReadAloudPlaybackTest {
         assertEquals(ReadAloudPlayback.Landing.Sentence, runBlocking(main) { playback.resume() })
         awaitPlayed(7)
         assertEquals(listOf(REPEATED, LAST), played.drop(5).take(2))
+    }
+
+    @Test
+    fun currentSentenceGetsTheFirstRequestOnASerialServer() {
+        runBlocking(main) { playback.close() }
+        val calls = Collections.synchronizedList(mutableListOf<String>())
+        cache = SpeechCache(scope, { text: String ->
+            calls += text
+            synthesize(text)
+        }, maxConcurrent = 1)
+        val prefetcher = UtterancePrefetcher<Locator>(scope, cache, { locator ->
+            PublicationUtteranceCursor(publication, locator, tokenizerFactory, Language("en"), false)
+        })
+        playback = newPlayback(prefetcher, keyBuilder = { text, _, _, _ ->
+            if (text == FIRST) delay(100)
+            SpeechKey(text)
+        })
+        runBlocking(main) { playback.start(chapterStart) }
+        awaitPlayed(2)
+        assertEquals(listOf(FIRST, SECOND), calls.take(2))
+        assertEquals(1, requested[SECOND]?.get())
     }
 
     @Test
@@ -1116,6 +1138,23 @@ class ReadAloudPlaybackTest {
             listOf(FIRST to null, SECOND to FIRST, THIRD to SECOND, FOURTH to THIRD),
             translatedAfter.take(4),
         )
+    }
+
+    @Test
+    fun goingBackReplaysTheHeardPassageWithoutAnotherRequest() {
+        runBlocking(main) { playback.close() }
+        val prefetcher = UtterancePrefetcher<Locator>(scope, cache, { locator ->
+            PublicationUtteranceCursor(publication, locator, tokenizerFactory, Language("en"), false)
+        })
+        playback = newPlayback(prefetcher)
+        holds[THIRD] = CompletableDeferred()
+        runBlocking(main) { playback.start(chapterStart) }
+        awaitPlayed(2)
+        awaitWaiting(true)
+        runBlocking(main) { playback.skipToPrevious() }
+        awaitPlayed(3)
+        assertEquals(SECOND, played[2])
+        assertEquals(1, requested[SECOND]?.get())
     }
 
     @Test

@@ -90,6 +90,28 @@ class DeviceVoicesTest {
     }
 
     @Test
+    fun incrementalResamplingKeepsFrameAlignmentAcrossOddSizedCallbacks() {
+        for (rate in listOf(12000, 22050, 24000, 44100, 48000)) {
+            val raw = ByteArray(rate * 4) { (it * 31).toByte() }
+            val feed = DeviceFeed()
+            val converter = DevicePcm(rate, AudioFormat.ENCODING_PCM_16BIT, 2, feed)
+            var prefix: DeviceFeed.Prefix? = null
+            for (at in raw.indices step 773) {
+                converter.append(raw.copyOfRange(at, minOf(at + 773, raw.size)))
+                if (prefix == null) prefix = feed.prefixes.tryReceive().getOrNull()
+            }
+            val pcm = converter.finish().pcm
+            val first = requireNotNull(prefix)
+            assertTrue(first.frames in 6000 until 24000)
+            assertArrayEquals(pcm.copyOf(first.frames * 2), first.pcm.copyOf(first.frames * 2))
+            val expected = DeviceVoices.toSpeechPcm(raw, rate, AudioFormat.ENCODING_PCM_16BIT, 2)!!
+            assertEquals(expected.size, pcm.size)
+            val actual = shortsOf(pcm)
+            shortsOf(expected).forEachIndexed { index, sample -> assertEquals(sample, actual[index], 1) }
+        }
+    }
+
+    @Test
     fun monoSixteenBitAtTheRightRateIsKeptAsItIs() {
         val pcm = shorts(1, -2, 300, -32768)
 
