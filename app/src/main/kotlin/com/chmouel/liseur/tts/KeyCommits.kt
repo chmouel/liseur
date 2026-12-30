@@ -5,8 +5,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,6 +74,7 @@ internal class KeyDraft {
     private var owner: String? = null
     private var revision = 0
     private var submitted = -1
+    private var pending: CompletableDeferred<Boolean>? = null
 
     fun edit(value: String, shown: String?) {
         if (text.isEmpty() && value.isNotEmpty()) owner = shown
@@ -83,18 +86,29 @@ internal class KeyDraft {
     /**
      * Submits the draft to its own server, once per revision. It leaves
      * the field once saved, unless edited since; a failed save keeps it to
-     * be submitted again.
+     * be submitted again. Returns the deferred outcome of this revision's
+     * save, or null when there is nothing to save.
      */
-    fun commit(save: (owner: String, key: String, done: (Boolean) -> Unit) -> Unit) {
+    fun commit(save: (owner: String, key: String, done: (Boolean) -> Unit) -> Unit): Deferred<Boolean>? {
         val key = text.trim()
-        val to = owner ?: return
-        if (key.isEmpty() || submitted == revision) return
+        val to = owner ?: return null
+        if (key.isEmpty()) return null
+        if (submitted == revision) return pending
         val at = revision
+        val result = CompletableDeferred<Boolean>()
         submitted = at
+        pending = result
         save(to, key) { ok ->
+            result.complete(ok)
             if (revision != at) return@save
-            if (ok) clear() else submitted = -1
+            if (ok) {
+                clear()
+            } else {
+                submitted = -1
+                pending = null
+            }
         }
+        return result
     }
 
     /** The field now shows [shown]'s key: a draft for another server is saved there and leaves the field. */
@@ -109,5 +123,6 @@ internal class KeyDraft {
         text = ""
         owner = null
         revision++
+        pending = null
     }
 }
