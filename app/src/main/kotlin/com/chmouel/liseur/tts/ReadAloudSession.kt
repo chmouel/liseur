@@ -187,8 +187,13 @@ internal class ReadAloudSession(
         )
     }
 
+    // The player can pace only the breaks between recordings. Translations
+    // must match the page's sentence groups, including its short lines.
+    private val minLength = if (translation == null && sentencesPerRequest == 1) 1 else BoundedSentenceTokenizer.MIN_LENGTH
+    private val tokenizerFactory = BoundedSentenceTokenizer.factory(sentencesPerRequest, minLength)
+
     private val speechContext = SpeechContext(
-        preceding = handle.preceding((textLanguage ?: publication.metadata.language)?.locale?.toLanguageTag()),
+        preceding = handle.preceding((textLanguage ?: publication.metadata.language)?.locale?.toLanguageTag(), minLength),
         bookFacts = handle.bookFacts,
         // The languages of the text read, whatever the voice reading it.
         sourceLanguage = if (translation != null) {
@@ -226,8 +231,6 @@ internal class ReadAloudSession(
         it.stats = stats
         it.stream = voice.stream
     }
-
-    private val tokenizerFactory = BoundedSentenceTokenizer.factory(sentencesPerRequest)
 
     private val prefetcher = UtterancePrefetcher<Locator>(
         scope,

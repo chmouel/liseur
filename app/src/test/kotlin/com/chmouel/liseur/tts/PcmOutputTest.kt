@@ -24,7 +24,7 @@ class PcmOutputTest {
         val clip = speechClip(pcm, 0, "“Hello!”")
         assertEquals(280 * ms, clip.from)
         assertEquals(1020 * ms, clip.end)
-        assertEquals(260 * ms, clip.pause)
+        assertEquals(310 * ms, clip.pause)
         assertEquals(430 * ms, speechClip(pcm, 0, "Hi!", 450).pause)
         val total = clip.frames + clip.pause
         assertEquals(total - 80 * ms, clip.handoff(total, 1f))
@@ -38,6 +38,21 @@ class PcmOutputTest {
         val fast = fragment.paddedFrames(0, 3f)
         assertEquals(240 * ms, fast - fragment.frames)
         assertEquals(fragment.frames, fragment.handoff(fast, 3f))
+    }
+
+    @Test
+    fun sentenceBreaksKeepTheirDurationAtListeningSpeed() {
+        val ms = SpeechAudio.SAMPLE_RATE / 1000
+        val pcm = ByteArray(1000 * ms * 2) { 32 }
+        for (text in listOf("Done.", "«Fini.»", "„Fertig.“", "「完了。」", "समाप्त।")) {
+            val clip = speechClip(pcm, 0, text)
+            for (speed in listOf(0.75f, 1f, 1.5f, 3f)) {
+                val silence = clip.paddedFrames(0, speed) - clip.frames
+                assertEquals(text, (300 * ms * speed).toInt(), silence)
+            }
+        }
+        assertEquals(330 * ms, speechClip(pcm, 0, "حقًا؟").pause)
+        assertEquals(1000 * ms, speechClip(pcm, 0, "Done.", boundaryMs = 1000).pause)
     }
 
     @Test
