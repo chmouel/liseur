@@ -1684,6 +1684,7 @@
     <string name="read_aloud_settings_server_retry">Try again</string>
     <string name="read_aloud_settings_server_privacy">The text being read aloud is sent to the server you entered to make the voice.</string>
     <string name="read_aloud_settings_server_model">Model</string>
+    <string name="read_aloud_settings_openai_realtime_detail">OpenAI uses gpt-realtime-2.1-mini through Realtime. Older saved speech models are routed there automatically. Realtime does not support fable, nova or onyx; choose another voice if you used one. It can still change the wording.</string>
     <string name="read_aloud_settings_server_pick_detail">Pick one from the list, or type a name.</string>
     <string name="read_aloud_provider_openai">Speech server</string>
     <string name="read_aloud_provider_openai_summary">Your own server, such as Kokoro, or a hosted service like OpenAI or Gradium.</string>

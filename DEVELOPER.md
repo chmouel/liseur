@@ -1557,7 +1557,7 @@ changing reader behavior.
   - api.openai.com voices are the static `OpenAiTts.openAiVoices`; its
     `audio/voices` lists only custom voices and is never asked. The
     monthly `openai-voices` workflow (`hack/openai-voices`) opens a PR
-    when OpenAI's API spec names a voice the list lacks; it only adds.
+    when the Realtime response schema lists a new output voice. It only adds voices.
   - Picking a model saves it with a listed voice in one write
     (`setSpeechServerModelAndVoice`). Voice language flags
     (`VoiceLabel.flag`) are decorative and skipped by screen readers.
@@ -1582,7 +1582,7 @@ changing reader behavior.
   them and the per-origin generation that drops replies from before a
   change.
   - `ServerConnection(id, name, url)` in `ai_servers`; id is
-    `OpenAiTts.baseUrl`. Duplicate URLs are refused; an edited URL
+    `OpenAiTts.identityUrl`. Duplicate URLs are refused; an edited URL
     rewrites id, read-aloud reference and server state in one DataStore
     edit.
   - Unparseable servers or references to unlisted servers are kept byte
@@ -1633,8 +1633,10 @@ changing reader behavior.
 - Keys (Gemini, speech servers) live in `noBackupFilesDir`, encrypted
   by `SecretCipher`, one file each, per origin for servers (`ServerKeys`,
   `openai-key-<hash>`; old `openai-key` is deleted). Each speech request
-  reads only the key stored for the origin it calls. Keys, request bodies
-  and audio are never logged. Provider, servers, server state and
+  reads only the key stored for the origin it calls. For listed bare or
+  HTTP `api.openai.com` addresses, requests use HTTPS. Startup and backup
+  restore move the old HTTP key to that origin if it lacks an HTTPS key.
+  Keys, request bodies and audio are never logged. Provider, servers, server state and
   per-language voices are in the settings backup, not liseur-sync
   settings sync. Listening is not reading time.
 - While a session exists `ReaderActivity` routes volume keys to

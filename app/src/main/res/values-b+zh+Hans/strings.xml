@@ -1546,6 +1546,7 @@
     <string name="read_aloud_settings_server_retry">重试</string>
     <string name="read_aloud_settings_server_privacy">朗读的文字会发送到你填写的服务器以生成语音。</string>
     <string name="read_aloud_settings_server_model">模型</string>
+    <string name="read_aloud_settings_openai_realtime_detail">OpenAI 通过 Realtime 使用 gpt-realtime-2.1-mini。如果你之前保存了旧版语音合成模型，朗读时会自动改用此模型。Realtime 不支持 fable、nova 和 onyx。如果你之前使用其中一种声音，请选择其他声音。Realtime 在朗读时仍可能更改原文的措辞。</string>
     <string name="read_aloud_settings_server_pick_detail">从列表中选择，或输入名称。</string>
     <string name="read_aloud_provider_openai">语音服务器</string>
     <string name="read_aloud_provider_openai_summary">你自己的服务器（如 Kokoro），或 OpenAI、Gradium 等托管服务。</string>

@@ -1610,6 +1610,7 @@
     <string name="read_aloud_settings_server_retry">Riprova</string>
     <string name="read_aloud_settings_server_privacy">Il testo letto ad alta voce viene inviato al server che hai indicato per creare la voce.</string>
     <string name="read_aloud_settings_server_model">Modello</string>
+    <string name="read_aloud_settings_openai_realtime_detail">OpenAI usa gpt-realtime-2.1-mini tramite Realtime. Se avevi salvato un modello di sintesi vocale precedente, verrà usato automaticamente questo modello. Realtime non supporta le voci fable, nova e onyx. Se ne usavi una, scegli un’altra voce. Realtime può riformulare il testo durante la lettura.</string>
     <string name="read_aloud_settings_server_pick_detail">Scegline uno dall\'elenco, o scrivi un nome.</string>
     <string name="read_aloud_provider_openai">Server vocale</string>
     <string name="read_aloud_provider_openai_summary">Un tuo server, come Kokoro, o un servizio ospitato come OpenAI o Gradium.</string>

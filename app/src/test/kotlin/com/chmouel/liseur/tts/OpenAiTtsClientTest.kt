@@ -1,14 +1,20 @@
 package com.chmouel.liseur.tts
 
 import java.net.InetAddress
+import java.util.Base64
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
 import okhttp3.HttpUrl
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okio.Buffer
 import org.json.JSONObject
 import org.junit.After
@@ -43,6 +49,31 @@ class OpenAiTtsClientTest {
         .apply { if (type != null) addHeader("Content-Type", type) }
         .body(Buffer().write(bytes))
         .build()
+
+    private fun realtimeReply(
+        onRequest: (WebSocket, JSONObject) -> Unit,
+        onClosing: () -> Unit = {},
+    ) = MockResponse.Builder().webSocketUpgrade(
+        object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                onRequest(webSocket, JSONObject(text))
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                onClosing()
+                webSocket.close(code, reason)
+            }
+        },
+    ).build()
+
+    private fun realtimeClient(timeoutMillis: Long = 120_000L) = OpenAiTtsClient(
+        realtimeUrl = { _, model -> server.url("/v1/realtime").newBuilder().addQueryParameter("model", model).build() },
+        realtimeTimeoutMillis = timeoutMillis,
+    )
+
+    private fun audioDelta(bytes: ByteArray) = JSONObject()
+        .put("type", "response.output_audio.delta")
+        .put("delta", Base64.getEncoder().encodeToString(bytes))
 
     private suspend inline fun <reified E : SpeechError> expect(noinline block: suspend () -> Unit): E {
         try {
@@ -93,7 +124,7 @@ class OpenAiTtsClientTest {
     }
 
     @Test
-    fun `supportsContext matches verified OpenAI models and stub-tts only`() {
+    fun `supportsContext matches OpenAI Realtime and compatible models`() {
         val openAi = OpenAiTts.baseUrl("https://api.openai.com/v1")!!
         val openRouter = OpenAiTts.baseUrl("https://openrouter.ai/api/v1")!!
         val selfHosted = OpenAiTts.baseUrl("http://127.0.0.1:8765/v1")!!
@@ -101,8 +132,8 @@ class OpenAiTtsClientTest {
 
         assertTrue(OpenAiTts.supportsContext(openAi, "gpt-4o-mini-tts"))
         assertTrue(OpenAiTts.supportsContext(openAi, "gpt-4o-mini-tts-2025-12-15"))
-        assertFalse(OpenAiTts.supportsContext(openAi, "tts-1"))
-        assertFalse(OpenAiTts.supportsContext(openAi, "tts-1-hd"))
+        assertTrue(OpenAiTts.supportsContext(openAi, "tts-1"))
+        assertTrue(OpenAiTts.supportsContext(openAi, "tts-1-hd"))
         assertTrue(OpenAiTts.supportsContext(openRouter, "openai/gpt-4o-mini-tts"))
         assertFalse(OpenAiTts.supportsContext(openRouter, "openai/tts-1"))
         assertTrue(OpenAiTts.supportsContext(selfHosted, "stub-tts"))
@@ -353,28 +384,204 @@ class OpenAiTtsClientTest {
     }
 
     @Test
-    fun `OpenAI offers its own voices for the model without asking its custom voice list`(): Unit = runBlocking {
+    fun `OpenAI offers Realtime voices without asking its custom voice list`(): Unit = runBlocking {
         val openAi = OpenAiTts.baseUrl("https://api.openai.com/v1")!!
-        val legacy = listOf("alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer")
         val current = OpenAiTts.openAiVoices("gpt-4o-mini-tts")
 
         assertEquals(current, clientFor("api.openai.com").voices(openAi, "k", "gpt-4o-mini-tts"))
-        assertEquals(legacy, clientFor("api.openai.com").voices(openAi, "k", "tts-1"))
-        assertEquals(legacy, clientFor("api.openai.com").voices(openAi, "k", "tts-1-hd"))
+        assertEquals(current, clientFor("api.openai.com").voices(openAi, "k", "tts-1"))
+        assertEquals(current, clientFor("api.openai.com").voices(openAi, "k", "tts-1-hd"))
         assertEquals(current, clientFor("api.openai.com").voices(openAi, "k", null))
+        assertFalse(current.contains("fable"))
+        assertFalse(current.contains("nova"))
+        assertFalse(current.contains("onyx"))
         assertEquals(0, server.requestCount)
     }
 
     @Test
-    fun `OpenAI's models start with gpt-4o-mini-tts`(): Unit = runBlocking {
+    fun `OpenAI speech model discovery offers Realtime even when the legacy model list omits it`(): Unit = runBlocking {
         server.enqueue(
             MockResponse(code = 200, body = """{"data":[{"id":"tts-1"},{"id":"whisper-1"},{"id":"tts-1-hd"},{"id":"gpt-4o-mini-tts"}]}"""),
         )
 
         assertEquals(
-            listOf("gpt-4o-mini-tts", "tts-1", "tts-1-hd"),
+            listOf(OpenAiTts.REALTIME_MODEL),
             OpenAiTts.speechModels(clientFor("api.openai.com").models(OpenAiTts.baseUrl("https://api.openai.com/v1")!!, "k")).map { it.id },
         )
+    }
+
+    @Test
+    fun `legacy OpenAI model ids map to Realtime`() {
+        assertEquals(OpenAiTts.REALTIME_MODEL, OpenAiTts.realtimeModel("tts-1"))
+        assertEquals(OpenAiTts.REALTIME_MODEL, OpenAiTts.realtimeModel("tts-1-1106"))
+        assertEquals(OpenAiTts.REALTIME_MODEL, OpenAiTts.realtimeModel("tts-1-hd-1106"))
+        assertEquals(OpenAiTts.REALTIME_MODEL, OpenAiTts.realtimeModel("tts-1-hd"))
+        assertEquals(OpenAiTts.REALTIME_MODEL, OpenAiTts.realtimeModel("gpt-4o-mini-tts-2025-12-15"))
+    }
+
+    @Test
+    fun `OpenAI key lookup and discovery use the same HTTPS origin as Realtime`() {
+        for (address in listOf("api.openai.com", "http://api.openai.com/v1", "https://api.openai.com")) {
+            val base = OpenAiTts.baseUrl(address)!!
+            assertEquals("https://api.openai.com:443", ServerKeys.origin(base))
+            val url = OpenAiTts.realtimeUrl(base, OpenAiTts.REALTIME_MODEL)
+            assertEquals(ServerKeys.origin(base), ServerKeys.origin(url))
+            assertEquals("/v1/realtime", url.encodedPath)
+            assertEquals(OpenAiTts.REALTIME_MODEL, url.queryParameter("model"))
+        }
+    }
+
+    @Test
+    fun `direct OpenAI legacy models use Realtime and preserve exact French and English text`(): Unit = runBlocking {
+        val openAi = OpenAiTts.baseUrl("https://api.openai.com/v1")!!
+        val prompts = java.util.concurrent.LinkedBlockingQueue<JSONObject>()
+        val texts = listOf(
+            "Il dit : « Bonjour ! » Puis, elle répond : « Ça va ? »",
+            "\"Hello,\" she said. \"Are you ready?\"",
+        )
+        texts.forEach { text ->
+            server.enqueue(realtimeReply({ socket, event ->
+                prompts.add(event)
+                socket.send(audioDelta(byteArrayOf(1, 0)).toString())
+                socket.send(audioDelta(byteArrayOf(2, 0)).toString())
+                socket.send("""{"type":"response.done","response":{"status":"completed"}}""")
+            }))
+        }
+
+        texts.forEach { text ->
+            val audio = realtimeClient().synthesize(openAi, "secret", text, "marin", "tts-1-hd")
+            assertArrayEquals(byteArrayOf(1, 0, 2, 0), audio.pcm)
+            val request = server.takeRequest()
+            assertEquals("/v1/realtime", request.url.encodedPath)
+            assertEquals(OpenAiTts.REALTIME_MODEL, request.url.queryParameter("model"))
+            assertEquals("Bearer secret", request.headers["Authorization"])
+            val response = prompts.poll(5, TimeUnit.SECONDS)!!.getJSONObject("response")
+            assertEquals(text, response.getJSONArray("input").getJSONObject(0)
+                .getJSONArray("content").getJSONObject(0).getString("text"))
+            assertEquals(OpenAiTts.REALTIME_MODEL, OpenAiTts.realtimeModel("tts-1-hd"))
+            assertEquals("marin", response.getJSONObject("audio").getJSONObject("output").getString("voice"))
+            assertTrue(response.getString("instructions").contains("exactly as written"))
+        }
+    }
+
+    @Test
+    fun `direct OpenAI rejects voices Realtime does not support without changing the saved voice`(): Unit = runBlocking {
+        val openAi = OpenAiTts.baseUrl("https://api.openai.com/v1")!!
+
+        for (voice in listOf("fable", "nova", "onyx")) {
+            expect<SpeechError.InvalidVoice> { realtimeClient().synthesize(openAi, "k", "Text", voice, "tts-1") }
+        }
+
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `Realtime accepts a typed voice before it appears in the built-in list`(): Unit = runBlocking {
+        val openAi = OpenAiTts.baseUrl("api.openai.com")!!
+        val sent = java.util.concurrent.LinkedBlockingQueue<String>()
+        server.enqueue(realtimeReply({ socket, event ->
+            sent.add(event.getJSONObject("response").getJSONObject("audio").getJSONObject("output").getString("voice"))
+            socket.send(audioDelta(byteArrayOf(1, 0)).toString())
+            socket.send("""{"type":"response.done","response":{"status":"completed"}}""")
+        }))
+
+        realtimeClient().synthesize(openAi, "k", "Text", "juniper", "tts-1")
+        assertEquals("juniper", sent.poll())
+    }
+
+    @Test
+    fun `Realtime errors and incomplete responses become speech errors`(): Unit = runBlocking {
+        val openAi = OpenAiTts.baseUrl("https://api.openai.com/v1")!!
+        server.enqueue(realtimeReply({ socket, _ ->
+            socket.send("""{"type":"error","error":{"code":"rate_limit_exceeded","status":429,"message":"slow down"}}""")
+        }))
+        server.enqueue(realtimeReply({ socket, _ ->
+            socket.send(
+                """{"type":"response.done","response":{"status":"failed","status_details":{"error":{"code":"rate_limit_exceeded"}}}}""",
+            )
+        }))
+        server.enqueue(realtimeReply({ socket, _ ->
+            socket.send("""{"type":"response.done","response":{"status":"failed"}}""")
+        }))
+
+        expect<SpeechError.RateLimited> { realtimeClient().synthesize(openAi, "k", "Text", "marin", "gpt-4o-mini-tts") }
+        expect<SpeechError.RateLimited> { realtimeClient().synthesize(openAi, "k", "Text", "marin", "tts-1") }
+        expect<SpeechError.InvalidResponse> { realtimeClient().synthesize(openAi, "k", "Text", "marin", "tts-1") }
+    }
+
+    @Test
+    fun `Realtime quota errors without HTTP status count as rate limits`(): Unit = runBlocking {
+        val openAi = OpenAiTts.baseUrl("api.openai.com")!!
+        val events = listOf(
+            """{"type":"error","error":{"type":"invalid_request_error","code":"insufficient_quota"}}""",
+            """{"type":"response.done","response":{"status":"failed","status_details":{"error":{"type":"insufficient_quota"}}}}""",
+        )
+        for (event in events) {
+            server.enqueue(realtimeReply({ socket, _ -> socket.send(event) }))
+            expect<SpeechError.RateLimited> { realtimeClient().synthesize(openAi, "k", "Text", "marin", "tts-1") }
+        }
+    }
+
+    @Test
+    fun `Realtime server errors without HTTP status stay retryable`(): Unit = runBlocking {
+        val openAi = OpenAiTts.baseUrl("api.openai.com")!!
+        val events = listOf(
+            """{"type":"error","error":{"type":"server_error","code":null,"message":"Try again"}}""",
+            """{"type":"response.done","response":{"status":"failed","status_details":{"error":{"type":"server_error"}}}}""",
+        )
+        for (event in events) {
+            server.enqueue(realtimeReply({ socket, _ -> socket.send(event) }))
+            val error = expect<SpeechError.Service> { realtimeClient().synthesize(openAi, "k", "Text", "marin", "tts-1") }
+            assertEquals(500, error.code)
+        }
+    }
+
+    @Test
+    fun `Realtime acknowledges a premature server close and rejects partial audio`(): Unit = runBlocking {
+        val openAi = OpenAiTts.baseUrl("https://api.openai.com/v1")!!
+        val closed = CountDownLatch(1)
+        server.enqueue(realtimeReply({ socket, _ ->
+            socket.send(audioDelta(byteArrayOf(1, 0)).toString())
+            socket.close(1000, null)
+        }, onClosing = { closed.countDown() }))
+
+        expect<SpeechError.InvalidResponse> {
+            realtimeClient(timeoutMillis = 5_000).synthesize(openAi, "k", "Text", "marin", "tts-1")
+        }
+        assertTrue(closed.await(5, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `cancellation aborts a pending Realtime handshake`(): Unit = runBlocking {
+        val openAi = OpenAiTts.baseUrl("api.openai.com")!!
+        val idle = CountDownLatch(1)
+        val http = okhttp3.OkHttpClient()
+        http.dispatcher.idleCallback = Runnable { idle.countDown() }
+        val client = OpenAiTtsClient(http, realtimeUrl = { _, _ -> server.url("/v1/realtime") })
+        server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.Stall).build())
+
+        val request = async(Dispatchers.IO) { client.synthesize(openAi, "k", "Text", "marin", "tts-1") }
+        assertEquals("/v1/realtime", server.takeRequest(5, TimeUnit.SECONDS)?.url?.encodedPath)
+        request.cancelAndJoin()
+        assertTrue("the upgrade request is still running", idle.await(2, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `cancellation closes the Realtime socket and timeout is reported as a network error`(): Unit = runBlocking {
+        val openAi = OpenAiTts.baseUrl("https://api.openai.com/v1")!!
+        val received = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        server.enqueue(realtimeReply({ _, _ -> received.countDown() }, onClosing = { closed.countDown() }))
+
+        val request = async(Dispatchers.IO) { realtimeClient().synthesize(openAi, "k", "Text", "marin", "tts-1") }
+        assertTrue(received.await(5, TimeUnit.SECONDS))
+        request.cancelAndJoin()
+        assertTrue(closed.await(5, TimeUnit.SECONDS))
+
+        server.enqueue(realtimeReply({ _, _ -> }))
+        expect<SpeechError.Network> {
+            realtimeClient(timeoutMillis = 50).synthesize(openAi, "k", "Text", "marin", "tts-1")
+        }
     }
 
     @Test

@@ -50,9 +50,7 @@ internal class ConnectionBackupRepository(
             KosyncPeer(baseUrl = it.getString("baseUrl"), username = it.getString("username"),
                 keyCipher = KosyncPeer.seal(it.getString("key")), addedAt = System.currentTimeMillis())
         }
-        val keys = payload.getJSONObject("keys").let { json ->
-            json.keys().asSequence().associateWith { json.getString(it) }
-        }
+        val keys = serviceKeys(payload, app)
         val trackers = prepareTrackers(payload)
         return {
             beforeReplace()
@@ -75,13 +73,23 @@ internal class ConnectionBackupRepository(
                 require((it.get("username") as? String)?.isNotBlank() == true)
                 require((it.get("key") as? String)?.matches(Regex("[0-9a-f]{32}")) == true)
             }
+            serviceKeys(payload, app)
+            payload.nullableText("gemini")?.let { require(it.isNotBlank()) }
+        }
+
+        private fun serviceKeys(payload: JSONObject, app: JSONObject): Map<String, String> {
             val servers = ServerSettings.decodeServers(app.getString(ServerSettings.SERVERS_NAME))
             val origins = servers.mapNotNull { ServerConnections.originOf(it.url) }.toSet()
+            val upgrades = ServerConnections.openAiOriginUpgrades(servers)
             val keys = payload.getJSONObject("keys")
-            keys.keys().asSequence().forEach { origin ->
-                require(origin in origins && (keys.get(origin) as? String)?.isNotBlank() == true)
+            return buildMap {
+                for (saved in keys.keys()) {
+                    val origin = upgrades[saved] ?: saved
+                    val key = keys.get(saved)
+                    require(origin in origins && key is String && key.isNotBlank())
+                    if (saved == origin || !keys.has(origin)) put(origin, key)
+                }
             }
-            payload.nullableText("gemini")?.let { require(it.isNotBlank()) }
         }
     }
 }

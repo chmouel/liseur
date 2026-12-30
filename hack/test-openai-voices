@@ -13,18 +13,19 @@ SCRIPT = Path(__file__).resolve().parent / "openai-voices"
 failures = 0
 
 KOTLIN = """object OpenAiTts {
-    private val LEGACY_OPENAI_VOICES = listOf(
-        "alloy", "ash",
-    )
-    private val OPENAI_VOICES = listOf(
-        "marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse",
+    private val REALTIME_VOICES = listOf(
+        "marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse",
     )
 }
 """
 
 
 def spec(*extra: str) -> dict:
-    """OpenAI's layout: a shared enum behind a $ref, plus speech-only names, plus a custom voice object."""
+    """Realtime accepts shared voices and custom ids. Speech adds three more names."""
+    shared = {"$ref": "#/components/schemas/VoiceIdsShared"}
+    voice = {"$ref": "#/components/schemas/VoiceIdsOrCustomVoice"}
+    output = {"properties": {"voice": voice}}
+    audio = {"properties": {"output": output}}
     return {
         "components": {
             "schemas": {
@@ -34,15 +35,12 @@ def spec(*extra: str) -> dict:
                         {"type": "string", "enum": ["alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse", "marin", "cedar", *extra]},
                     ]
                 },
+                "VoiceIdsOrCustomVoice": {
+                    "anyOf": [shared, {"type": "object", "properties": {"id": {"type": "string"}}}]
+                },
+                "RealtimeResponseCreateParams": {"properties": {"audio": audio}},
                 "CreateSpeechRequest": {
-                    "properties": {
-                        "voice": {
-                            "anyOf": [
-                                {"anyOf": [{"$ref": "#/components/schemas/VoiceIdsShared"}, {"type": "string", "enum": ["fable", "onyx", "nova"]}]},
-                                {"type": "object", "properties": {"id": {"type": "string"}}},
-                            ]
-                        }
-                    }
+                    "properties": {"voice": {"anyOf": [shared, {"type": "string", "enum": ["fable", "onyx", "nova"]}]}}
                 },
             }
         }
@@ -75,25 +73,28 @@ check("nothing missing leaves the file alone", after == KOTLIN)
 
 code, out, after = run(spec("juniper"))
 check("a new voice exits 1", code == 1, out)
-check("a new voice is named", "juniper" in out, out)
+check("the workflow can read the new voice", "Missing from REALTIME_VOICES: juniper" in out.splitlines(), out)
 check("without --write the file is left alone", after == KOTLIN)
 
-code, out, after = run(spec("juniper", "alloy"), "--write")
+code, out, after = run(spec("juniper", "alloy", "willow", "maple"), "--write")
 check("--write exits 0", code == 0, out)
 check(
-    "--write appends the new voice and wraps the list",
+    "--write appends only new Realtime voices and wraps the list",
     after == KOTLIN.replace(
-        '"shimmer", "verse",\n',
-        '"shimmer",\n        "verse", "juniper",\n',
+        '"verse",\n',
+        '"verse", "juniper", "willow",\n        "maple",\n',
     ),
     after,
 )
-check("--write leaves the legacy list alone", '"alloy", "ash",\n    )\n    private val OPENAI_VOICES' in after, after)
 
-code, out, _ = run({"components": {"schemas": {}}})
-check("a changed spec layout fails", code == 2 and "layout" in out, out)
+changed = spec()
+del changed["components"]["schemas"]["RealtimeResponseCreateParams"]
+code, out, _ = run(changed)
+check("a spec with only the Speech endpoint fails", code == 2 and "layout" in out, out)
 
-code, out, _ = run({"components": {"schemas": {"CreateSpeechRequest": {"properties": {"voice": {"type": "string"}}}}}})
+unnamed = spec()
+unnamed["components"]["schemas"]["VoiceIdsShared"] = {"type": "string"}
+code, out, _ = run(unnamed)
 check("a voice with no names fails", code == 2 and "no voices" in out, out)
 
 sys.exit(1 if failures else 0)

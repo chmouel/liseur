@@ -1777,6 +1777,7 @@
     <string name="read_aloud_settings_server_retry">Zkusit znovu</string>
     <string name="read_aloud_settings_server_privacy">Text určený k předčítání se odesílá na zadaný server, který z něj vytváří hlasový výstup.</string>
     <string name="read_aloud_settings_server_model">Model</string>
+    <string name="read_aloud_settings_openai_realtime_detail">OpenAI používá model gpt-realtime-2.1-mini přes Realtime. Místo dříve uložených starších modelů pro převod textu na řeč se automaticky použije tento model. Realtime nepodporuje hlasy fable, nova ani onyx. Pokud máš některý z nich vybraný, zvol jiný hlas. Realtime může občas změnit znění textu.</string>
     <string name="read_aloud_settings_server_pick_detail">Vyber model ze seznamu nebo zadej jeho název.</string>
     <string name="read_aloud_provider_openai">Server pro předčítání</string>
     <string name="read_aloud_provider_openai_summary">Vlastní server, například Kokoro, nebo hostovaná služba jako OpenAI či Gradium.</string>

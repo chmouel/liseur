@@ -322,7 +322,7 @@ prepare up to eight passages ahead. A paid service may charge for those
 passages even if you stop before hearing them. By default no book title, file, identifier
 or reading position goes with it. If you turn on "Send book context" in
 Settings, Read aloud, Advanced, and the chosen model accepts non-spoken
-instructions (such as OpenAI's `gpt-4o-mini-tts` models), each request
+instructions (such as OpenAI Realtime or OpenRouter's `gpt-4o-mini-tts`), each request
 also carries the book details and preceding source sentences from the
 same chapter according to the shared "Earlier text" and "Send book
 details" settings, even when reading a translated page aloud. Who else can see
@@ -332,6 +332,10 @@ to that service under its own terms and privacy policy. "Get a key" on
 the API key row opens that service's key page in your browser (Liseur
 sends nothing there), and the paste button inside the field reads your
 clipboard once when tapped.
+Requests to `api.openai.com` use Realtime with `gpt-realtime-2.1-mini`;
+other OpenAI-compatible servers, including Kokoro, keep their `/v1/audio/speech`
+requests. Realtime is asked to read the supplied text exactly, but the model
+can still change its wording.
 Saving a key checks it against that server's models endpoint, sending
 the key without any book text.
 
