@@ -100,6 +100,7 @@ internal class ReadAloudSession(
     language: String,
     /** How many sentences each request carries. */
     private val sentencesPerRequest: Int,
+    excludedText: Set<String> = emptySet(),
     /** How fast playback plays, read as it plays. */
     private val speed: StateFlow<Float>,
     private val timer: StateFlow<SleepTimer?>,
@@ -135,6 +136,7 @@ internal class ReadAloudSession(
 
     // Both the navigator and the prefetcher use this resource mapping for the session.
     private val spokenText = mutableMapOf<String, SpokenText?>()
+    private val speechExclusions = SpeechExclusions(excludedText)
     private suspend fun speechKey(text: String, locator: Locator, tId: String?, cId: String?): SpeechKey {
         val href = locator.href.toString()
         if (!spokenText.containsKey(href)) {
@@ -145,10 +147,11 @@ internal class ReadAloudSession(
             }
         }
         val filter = spokenText[href]
-        val result = if (filter == null) text else withContext(Dispatchers.IO) { filter.resolve(text, locator) }
-        val silent = filter != null && result.none { it.isLetterOrDigit() }
+        val located = if (filter == null) text else withContext(Dispatchers.IO) { filter.resolve(text, locator) }
+        val result = speechExclusions.apply(located)
+        val silent = result.none { it.isLetterOrDigit() }
         return SpeechKey(
-            text = if (translation == null && !silent) result else text,
+            text = result,
             place = if (tId != null || cId != null) SpeechKey.sentenceAt(text, locator) else null,
             translationIdentity = tId,
             contextIdentity = cId,

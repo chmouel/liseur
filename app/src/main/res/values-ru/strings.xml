@@ -1724,6 +1724,12 @@
     <string name="read_aloud_settings_playback">Воспроизведение</string>
     <string name="read_aloud_settings_sentences_per_request">Предложений за запрос</string>
     <string name="read_aloud_settings_sentences_per_request_detail">Больше предложений — меньше пауз, но дольше ожидание начала. Действует со следующего запуска чтения вслух.</string>
+    <string name="read_aloud_exclusions_title">Исключить слова и фразы</string>
+    <string name="read_aloud_exclusions_detail">При следующем запуске чтения вслух совпадающие слова и фразы будут пропускаться в этой книге. Текст книги не изменится.</string>
+    <string name="read_aloud_exclusions_add">Добавить слово или фразу</string>
+    <string name="read_aloud_exclusions_edit">Изменить исключение</string>
+    <string name="read_aloud_exclusions_entry">Слово или фраза</string>
+    <string name="read_aloud_exclusions_remove">Удалить</string>
     <string name="read_aloud_settings_entry_missing">Не настроено</string>
     <string name="read_aloud_settings_provider">Голосовой сервис</string>
     <string name="read_aloud_settings_provider_change">Сменить голосовой сервис</string>

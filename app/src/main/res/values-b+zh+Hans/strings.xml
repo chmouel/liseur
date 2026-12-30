@@ -1530,6 +1530,12 @@
     <string name="read_aloud_settings_playback">播放</string>
     <string name="read_aloud_settings_sentences_per_request">每次请求的句子数</string>
     <string name="read_aloud_settings_sentences_per_request_detail">句子越多，停顿越少，但开始前等待越久。下次开始朗读时生效。</string>
+    <string name="read_aloud_exclusions_title">排除单词和短语</string>
+    <string name="read_aloud_exclusions_detail">下次开始朗读时，这本书中匹配的单词和短语会被跳过。书中原文不会改变。</string>
+    <string name="read_aloud_exclusions_add">添加单词或短语</string>
+    <string name="read_aloud_exclusions_edit">编辑排除项</string>
+    <string name="read_aloud_exclusions_entry">单词或短语</string>
+    <string name="read_aloud_exclusions_remove">移除</string>
     <string name="read_aloud_settings_entry_missing">未设置</string>
     <string name="read_aloud_settings_provider">语音服务</string>
     <string name="read_aloud_settings_provider_change">更改语音服务</string>

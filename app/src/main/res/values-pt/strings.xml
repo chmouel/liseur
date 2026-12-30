@@ -1644,6 +1644,12 @@
     <string name="read_aloud_settings_playback">Reprodução</string>
     <string name="read_aloud_settings_sentences_per_request">Frases por solicitação</string>
     <string name="read_aloud_settings_sentences_per_request_detail">Mais frases significam menos pausas, porém uma espera maior para começar. Vale na próxima vez que a leitura em voz alta começar.</string>
+    <string name="read_aloud_exclusions_title">Excluir palavras e frases</string>
+    <string name="read_aloud_exclusions_detail">Na próxima vez que a leitura em voz alta começar, as palavras e frases correspondentes serão ignoradas neste livro. O texto do livro não será alterado.</string>
+    <string name="read_aloud_exclusions_add">Adicionar palavra ou frase</string>
+    <string name="read_aloud_exclusions_edit">Editar exclusão</string>
+    <string name="read_aloud_exclusions_entry">Palavra ou frase</string>
+    <string name="read_aloud_exclusions_remove">Remover</string>
     <string name="read_aloud_context_switch">Enviar contexto do livro</string>
     <string name="read_aloud_context_switch_detail">Ajuda a voz com o tom e os nomes</string>
     <string name="read_aloud_context_about">A cada solicitação, a leitura em voz alta pode enviar os dados do livro e algumas frases anteriores, para a voz escolher o tom e diferenciar personagens e nomes. Esse contexto nunca é lido. Apenas alguns modelos de voz o aceitam. Compartilhado com a Tradução.</string>
