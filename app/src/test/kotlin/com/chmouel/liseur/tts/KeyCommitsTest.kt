@@ -4,7 +4,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyCommitsTest {
@@ -125,5 +128,41 @@ class KeyCommitsTest {
         draft.commit(saves.save)
         draft.follow("b", saves.save)
         assertEquals(emptyList<Pair<String, String>>(), saves.calls)
+    }
+
+    @Test
+    fun commitReturnsPendingOutcomeForInFlightSaveAndNullWhenEmpty() = runTest {
+        val draft = KeyDraft()
+        val saves = Saves()
+        assertNull(draft.commit(saves.save))
+
+        draft.edit("   ", "a")
+        assertNull(draft.commit(saves.save))
+
+        draft.edit("sk-1", "a")
+        val first = draft.commit(saves.save)!!
+        val second = draft.commit(saves.save)!!
+        assertSame(first, second)
+        assertFalse(first.isCompleted)
+
+        saves.pending.single()(true)
+        assertTrue(first.await())
+        assertEquals("", draft.text)
+        assertNull(draft.commit(saves.save))
+    }
+
+    @Test
+    fun failedCommitCompletesFalseAndAllowsRetry() = runTest {
+        val draft = KeyDraft()
+        val saves = Saves()
+        draft.edit("sk-1", "a")
+        val first = draft.commit(saves.save)!!
+        saves.pending.removeAt(0)(false)
+        assertFalse(first.await())
+
+        val retry = draft.commit(saves.save)!!
+        saves.pending.removeAt(0)(true)
+        assertTrue(retry.await())
+        assertEquals("", draft.text)
     }
 }

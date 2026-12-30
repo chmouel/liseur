@@ -103,6 +103,7 @@ import com.chmouel.liseur.ui.settings.search.SettingsEntries
 import com.chmouel.liseur.ui.settings.search.settingsAnchor
 import com.chmouel.liseur.ui.windowWidth
 import java.util.UUID
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -522,6 +523,9 @@ private fun ServerScreen(
                 owner?.let(connections::keyCheck) ?: MutableStateFlow(null)
             }.collectAsState()
             val keyFailure by connections.keyFailure.collectAsState()
+            val saveKey: (String, String, (Boolean) -> Unit) -> Unit = { origin, key, done ->
+                connections.commitKey(origin, key, committedUrl, done)
+            }
             KeyRow(
                 title = stringResource(R.string.read_aloud_settings_server_key),
                 missing = stringResource(R.string.read_aloud_settings_server_key_missing),
@@ -529,7 +533,7 @@ private fun ServerScreen(
                 owner = owner,
                 configured = keyConfigured,
                 failed = owner != null && keyFailure == owner,
-                onKey = { origin, key, done -> connections.commitKey(origin, key, committedUrl, done) },
+                onKey = saveKey,
                 onClear = { origin -> connections.commitKeyRemoval(origin) },
                 check = keyCheck,
                 keyUrl = inUse?.keyUrl,
@@ -537,7 +541,16 @@ private fun ServerScreen(
                 draft = keyDraft,
             )
             RowDivider()
-            ServerTestRow(connections, server?.url, owner)
+            ServerTestRow(
+                connections = connections,
+                url = server?.url,
+                owner = owner,
+                beforeTest = {
+                    val pending = keyDraft.commit(saveKey)
+                    focus.clearFocus()
+                    pending?.await() ?: true
+                },
+            )
         }
     }
 
@@ -588,11 +601,31 @@ private sealed interface ServerTest {
 
 /** Whether the saved server answers with its key; what each feature does with it is checked on its own page. */
 @Composable
-private fun ServerTestRow(connections: ServerConnections, url: String?, owner: String?) {
+private fun ServerTestRow(
+    connections: ServerConnections,
+    url: String?,
+    owner: String?,
+    beforeTest: suspend () -> Boolean = { true },
+) {
     val accessAllowed = SpeechLocalNetworkPrompt(connections.localNetwork, url.orEmpty())
     val generation by remember(owner) { connections.generation(owner.orEmpty()) }.collectAsState()
+    val currentUrl by rememberUpdatedState(url)
+    val currentOwner by rememberUpdatedState(owner)
+    val prepare by rememberUpdatedState(beforeTest)
     val scope = rememberCoroutineScope()
-    var state by remember(url, generation) { mutableStateOf<ServerTest?>(null) }
+    var state by remember { mutableStateOf<ServerTest?>(null) }
+    var testJob by remember { mutableStateOf<Job?>(null) }
+    // The url and generation the running or finished test belongs to; null while saving a typed key first.
+    var testedSetup by remember { mutableStateOf<Pair<String?, Int>?>(null) }
+    LaunchedEffect(url, generation) {
+        val active = testedSetup
+        if (active != null && active != (url to generation)) {
+            testJob?.cancel()
+            testJob = null
+            testedSetup = null
+            state = null
+        }
+    }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -615,9 +648,20 @@ private fun ServerTestRow(connections: ServerConnections, url: String?, owner: S
         TextButton(
             enabled = url != null && accessAllowed && state != ServerTest.Testing,
             onClick = {
-                val tested = url ?: return@TextButton
+                if (url == null) return@TextButton
+                testedSetup = null
                 state = ServerTest.Testing
-                scope.launch {
+                testJob?.cancel()
+                testJob = scope.launch {
+                    if (!prepare()) {
+                        state = null
+                        return@launch
+                    }
+                    val tested = currentUrl ?: run {
+                        state = null
+                        return@launch
+                    }
+                    testedSetup = tested to connections.generation(currentOwner.orEmpty()).value
                     val result = connections.test(tested)
                     state = result.fold(
                         onSuccess = { ServerTest.Passed(it) },
