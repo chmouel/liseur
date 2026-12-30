@@ -12,6 +12,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 internal data class SpeechClip(
     val from: Int,
@@ -20,10 +21,11 @@ internal data class SpeechClip(
 ) {
     val frames get() = end - from
 
-    // Keep a short handoff in real time even when playback compresses the pause.
+    // AudioTrack stretches the silence too. Keep breathing room in real time.
     private fun reserve(speed: Float) = if (pause == 0) 0 else (SpeechAudio.SAMPLE_RATE * 0.08f * speed).toInt()
 
-    fun paddedFrames(minimum: Int, speed: Float): Int = maxOf(minimum, frames + maxOf(pause, reserve(speed)))
+    fun paddedFrames(minimum: Int, speed: Float): Int =
+        maxOf(minimum, frames + maxOf((pause * speed).roundToInt(), reserve(speed)))
 
     fun handoff(paddedFrames: Int, speed: Float): Int = maxOf(frames, paddedFrames - reserve(speed))
 }
@@ -57,12 +59,12 @@ internal fun speechClip(
     val guard = SpeechAudio.SAMPLE_RATE / 50
     val start = maxOf(from, first - guard)
     val stop = (end + guard).coerceIn(start, frames)
-    val ending = text.trimEnd { it.isWhitespace() || it in "»”’\"')]」』" }
+    val ending = text.trimEnd { it.isWhitespace() || it in "»›«”’“‘\"')]}」』】）" }
     val last = ending.lastOrNull() ?: ' '
     val pauseMs = when {
         ending.endsWith("…") || ending.endsWith("...") -> 500
-        last in "!?！？" -> 280
-        last in ".。" -> 220
+        last in "!?！？؟" -> 330
+        last in ".。．।॥۔" -> 300
         last in ",;:，；：" -> 130
         else -> 60
     }

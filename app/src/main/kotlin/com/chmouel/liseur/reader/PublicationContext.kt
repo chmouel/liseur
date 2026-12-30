@@ -24,11 +24,16 @@ import org.readium.r2.shared.util.Language
  */
 internal object PublicationContext {
     /** The sentences from [place] onwards, cut as read aloud cuts them. */
-    fun sentences(publication: Publication, place: Locator, source: String?): PageSentences {
+    fun sentences(
+        publication: Publication,
+        place: Locator,
+        source: String?,
+        minLength: Int = BoundedSentenceTokenizer.MIN_LENGTH,
+    ): PageSentences {
         val cursor = PublicationUtteranceCursor(
             publication,
             place,
-            BoundedSentenceTokenizer.factory(1),
+            BoundedSentenceTokenizer.factory(1, minLength),
             source?.let(::Language),
             overrideContentLanguage = false,
         )
@@ -44,11 +49,15 @@ internal object PublicationContext {
      * file the way [sentences] reads them, for the text a translation or
      * speech request takes with it.
      */
-    fun preceding(publication: Publication, source: String?): PrecedingText = PrecedingSentences(open = { href ->
+    fun preceding(
+        publication: Publication,
+        source: String?,
+        minLength: Int = BoundedSentenceTokenizer.MIN_LENGTH,
+    ): PrecedingText = PrecedingSentences(open = { href ->
         publication.readingOrder
             .firstOrNull { ResourceAddress.canonicalPath(it.url().toString()) == href }
             ?.let { publication.locatorFromLink(it) }
-            ?.let { sentences(publication, it, source) }
+            ?.let { sentences(publication, it, source, minLength) }
     })
 
     /**

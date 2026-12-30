@@ -3,6 +3,7 @@ package com.chmouel.liseur.reader
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.chmouel.liseur.translate.PageSentence
+import com.chmouel.liseur.tts.BoundedSentenceTokenizer
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,6 +70,23 @@ class TranslatedPagesPrecedingTest {
         // The next chapter starts with nothing before it.
         val next = whole.first { it.href != chapter.first().href }
         assertEquals(emptyList<PageSentence>(), preceding.before(next, 8))
+    }
+
+    @Test
+    fun shortSentencesKeepTheirOwnSpeechContextAfterReadingInTranslation() = runBlocking {
+        val publication = openPublication(File(folder.root, "book.epub").also(::writeEpub))
+        val start = publication.locatorFromLink(publication.readingOrder.last())!!
+        val handle = OpenBookHandle("book", publication) {}
+        val grouped = checkNotNull(TranslatedPages.sentences(publication, start, "en").next())
+        assertEquals("Morning comes. Mira leaves.", grouped.text)
+        assertEquals(emptyList<PageSentence>(), handle.preceding("en", BoundedSentenceTokenizer.MIN_LENGTH).before(grouped, 1))
+
+        val spoken = PublicationContext.sentences(publication, start, "en", minLength = 1)
+        val first = checkNotNull(spoken.next())
+        val second = checkNotNull(spoken.next())
+        assertEquals("Morning comes.", first.text)
+        assertEquals("Mira leaves.", second.text)
+        assertEquals(listOf(first), handle.preceding("en", minLength = 1).before(second, 1))
     }
 
     private suspend fun openPublication(epub: File): Publication {

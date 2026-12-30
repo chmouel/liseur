@@ -1717,7 +1717,10 @@ changing reader behavior.
   allows for the slowest speed.
 - `read_aloud_sentences_per_request` (1 to 5, default 1) is read at
   session start; `BoundedSentenceTokenizer.factory(n)` groups within 600
-  characters and is shared by navigator and prefetcher. Highlight and
+  characters and is shared by navigator and prefetcher. At 1, untranslated
+  speech keeps short sentences separate so the player can pause for about
+  300 ms between them at any speed. The context walk uses the same minimum
+  length. Translated speech keeps the page's groups. Highlight and
   previous/next move by group. Clamped to
   `AppSettings.SENTENCES_PER_REQUEST`; backed up
   (`BackupValueType.INT`), not synced. `SelectionTarget` matches a

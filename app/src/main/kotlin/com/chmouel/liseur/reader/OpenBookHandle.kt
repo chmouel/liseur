@@ -49,14 +49,14 @@ class OpenBookHandle internal constructor(
                 ?: identify().also { fingerprint = edition to it }
         }
 
-    private val precedingByLanguage = mutableMapOf<String?, PrecedingText>()
+    private val precedingByLanguage = mutableMapOf<Pair<String?, Int>, PrecedingText>()
 
     /** The book's facts by resource path, computed once across all holders. */
     internal val bookFacts: suspend (href: String) -> BookFacts? = PublicationContext.bookFacts(publication)
 
-    /** The sentences before one in its chapter file, cached per tokenization [language]. */
-    internal fun preceding(language: String?): PrecedingText = synchronized(lock) {
-        precedingByLanguage.getOrPut(language) { PublicationContext.preceding(publication, language) }
+    /** The context walk must use the same short-sentence boundaries as the voice. */
+    internal fun preceding(language: String?, minLength: Int): PrecedingText = synchronized(lock) {
+        precedingByLanguage.getOrPut(language to minLength) { PublicationContext.preceding(publication, language, minLength) }
     }
 
     @Volatile
