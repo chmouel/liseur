@@ -148,7 +148,8 @@ internal class ReadAloudSession(
         }
         val filter = spokenText[href]
         val located = if (filter == null) text else withContext(Dispatchers.IO) { filter.resolve(text, locator) }
-        val result = speechExclusions.apply(located)
+        val speechText = if (translation == null) located else text
+        val result = speechExclusions.apply(speechText)
         val silent = result.none { it.isLetterOrDigit() }
         return SpeechKey(
             text = result,
