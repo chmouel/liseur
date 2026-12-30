@@ -1617,6 +1617,14 @@ changing reader behavior.
 - Engine callbacks run on the main thread. A failed sentence pauses with
   a notice; play retries it; nothing is skipped. A refused key or missing
   voice stops the session.
+- Read-ahead reserves capacity for the current passage and targets
+  10–30 seconds at playback speed, bounded by eight passages and 16 MiB.
+  A separate in-memory history holds up to a minute of completed speech
+  for back and undo. Voice, translation and context changes clear it.
+- Device voices can start an uncached passage as Android supplies PCM.
+  Frame offsets refer to the untrimmed recording. The audio writer can
+  queue the next passage behind the previous pause while UI callbacks
+  run. Debug builds show session timings in Read aloud settings.
 - Pause keeps the sentence's audio or in-flight request in
   `SpeechTtsEngine` and read-ahead in the cache
   (`UtterancePrefetcher.pause` only stops reading further). Resume

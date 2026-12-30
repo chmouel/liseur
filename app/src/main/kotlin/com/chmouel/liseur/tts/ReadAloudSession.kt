@@ -46,7 +46,13 @@ import org.readium.r2.shared.util.Language
 import org.readium.r2.shared.util.use
 
 /** What a session speaks with: the voice's name, how many sentences to fetch at once, and the service. */
-internal class SessionVoice(val name: String, val maxConcurrent: Int, val configurationIdentity: String = name, val synthesizer: SpeechSynthesizer)
+internal class SessionVoice(
+    val name: String,
+    val maxConcurrent: Int,
+    val configurationIdentity: String = name,
+    val stream: (suspend (String, DeviceFeed) -> SpeechAudio)? = null,
+    val synthesizer: SpeechSynthesizer,
+)
 
 /**
  * A pause being put back that should play on once it has landed: the start
@@ -95,7 +101,8 @@ internal class ReadAloudSession(
     /** How many sentences each request carries. */
     private val sentencesPerRequest: Int,
     /** How fast playback plays, read as it plays. */
-    private val speed: () -> Float,
+    private val speed: StateFlow<Float>,
+    private val timer: StateFlow<SleepTimer?>,
     private val checkpoints: ListeningCheckpoints,
     private val onNotice: (ReadAloudNotice) -> Unit,
     private val onEnded: (ReadAloudSession) -> Unit,
@@ -207,6 +214,7 @@ internal class ReadAloudSession(
         }
     }
 
+    val stats = if (com.chmouel.liseur.BuildConfig.DEBUG) NarrationStats() else null
     private val cache = SpeechCache(
         scope = scope,
         synthesize = { text, instructions -> voice.synthesizer.synthesize(text, instructions) },
@@ -214,7 +222,10 @@ internal class ReadAloudSession(
         prepare = prepareTranslated,
         configurationIdentity = voice.configurationIdentity,
         context = speechContext::resolve,
-    )
+    ).also {
+        it.stats = stats
+        it.stream = voice.stream
+    }
 
     private val tokenizerFactory = BoundedSentenceTokenizer.factory(sentencesPerRequest)
 
@@ -232,6 +243,7 @@ internal class ReadAloudSession(
                 settings?.overrideContentLanguage ?: (cutIn != null),
             )
         },
+        speed = { speed.value },
         keyOf = { u ->
             val tId = translation?.identity()
             val cId = speechContext.identity()
@@ -254,7 +266,12 @@ internal class ReadAloudSession(
                     spoken ?: publication.metadata.language ?: Language("en"),
                 ),
             )
-            val provider = SpeechTtsEngineProvider(scope, cache, { AudioTrackPcmOutput(speed) }, voices, observer)
+            val provider = SpeechTtsEngineProvider(scope, cache, {
+                AudioTrackPcmOutput({ speed.value }).also {
+                    it.stats = stats
+                    it.boundary = prefetcher::boundaryMillis
+                }
+            }, voices, observer)
             TtsNavigatorFactory(
                 application,
                 publication,
@@ -319,7 +336,9 @@ internal class ReadAloudSession(
 
     override val ui: StateFlow<ReadAloudUi> = combine(
         playWhenReady,
-        location.map { it.utteranceLocator to it.utterance }.distinctUntilChanged(),
+        combine(location, playback.audible) { at, audible ->
+            audible ?: (at.utteranceLocator to at.utterance)
+        }.distinctUntilChanged(),
         starting,
         playback.waiting,
         mutableTranslatedText,
@@ -356,6 +375,17 @@ internal class ReadAloudSession(
         )
 
     init {
+        prefetcher.timeLeft = {
+            (timer.value as? SleepTimer.Timed)?.let {
+                (it.endsAt - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0)
+            } ?: Long.MAX_VALUE
+        }
+        prefetcher.allowed = { next ->
+            timer.value != SleepTimer.EndOfChapter ||
+                next.locator?.href == playback.navigator.value?.location?.value?.href
+        }
+        scope.launch { speed.collect { prefetcher.refill() } }
+        scope.launch { timer.collect { prefetcher.refill() } }
         scope.launch {
             location.collect { spokenAt = System.currentTimeMillis() }
         }
@@ -484,6 +514,7 @@ internal class ReadAloudSession(
         // Read translated, the book is cut in the language translated from, whatever the voice.
         val recut = language != choice.value.language && translation == null
         currentVoice = voice
+        cache.stream = voice.stream
         mutableChoice.value = VoicePick(voice.name, language)
         cache.swap({ text, instructions -> voice.synthesizer.synthesize(text, instructions) }, voice.configurationIdentity)
         if (playback.navigator.value == null) return
@@ -669,7 +700,7 @@ internal class ReadAloudSession(
     // Read translated, a sentence can wait long on its translation: the
     // place is the last one heard.
     private fun place(): Locator? = playback.failure.value?.anchor?.locator
-        ?: playback.heard.value?.takeIf { translation != null }
+        ?: playback.heard.value
         ?: playback.navigator.value?.location?.value?.utteranceLocator
 
     private fun SpeechTtsEngine.Error.notice(): ReadAloudNotice = when (this) {

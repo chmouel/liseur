@@ -1627,6 +1627,7 @@
     <string name="read_aloud_stop">Parar leitura em voz alta</string>
     <string name="read_aloud_notice_network">Não foi possível acessar %1$s. Leitura pausada.</string>
     <string name="read_aloud_preparing">Preparando a voz</string>
+    <string name="read_aloud_live_diagnostics">Diagnóstico da leitura em voz alta</string>
     <string name="read_aloud_notice_rate_limited">%1$s não está aceitando mais solicitações no momento. Leitura pausada; tente mais tarde.</string>
     <string name="read_aloud_notice_service">%1$s não conseguiu ler esta frase. Leitura pausada.</string>
     <string name="read_aloud_notice_output">Este dispositivo não conseguiu reproduzir a voz. Leitura pausada.</string>

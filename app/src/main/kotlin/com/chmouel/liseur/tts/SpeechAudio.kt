@@ -5,6 +5,9 @@ import java.io.IOException
 /** Mono 16-bit little-endian PCM at [SAMPLE_RATE], what every speech service here answers with. */
 class SpeechAudio(val pcm: ByteArray) {
     val frames: Int get() = pcm.size / 2
+    internal var voiceEpoch = 0L
+    internal var spoken: String? = null
+    internal var playableFrames = pcm.size / 2
 
     companion object {
         const val SAMPLE_RATE = 24_000
