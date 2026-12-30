@@ -1740,6 +1740,7 @@
     <string name="read_aloud_settings_server_retry">Повторить</string>
     <string name="read_aloud_settings_server_privacy">Читаемый вслух текст отправляется на указанный вами сервер для создания голоса.</string>
     <string name="read_aloud_settings_server_model">Модель</string>
+    <string name="read_aloud_settings_openai_realtime_detail">OpenAI использует gpt-realtime-2.1-mini через Realtime. Если у вас сохранена старая модель синтеза речи, вместо неё автоматически используется эта модель. Realtime не поддерживает голоса fable, nova и onyx. Если вы пользовались одним из них, выберите другой голос. При чтении Realtime может изменить формулировку текста.</string>
     <string name="read_aloud_settings_server_pick_detail">Выберите из списка или введите название.</string>
     <string name="read_aloud_provider_openai">Речевой сервер</string>
     <string name="read_aloud_provider_openai_summary">Ваш собственный сервер, например Kokoro, или облачный сервис вроде OpenAI или Gradium.</string>

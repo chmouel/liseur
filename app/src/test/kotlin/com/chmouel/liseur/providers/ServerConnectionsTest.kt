@@ -92,6 +92,39 @@ class ServerConnectionsTest {
     private fun origin(url: String) = ServerConnections.originOf(url)!!
 
     @Test
+    fun savedOpenAiKeysMoveToHttpsOnceWithoutReplacingAnExistingKey(): Unit = runBlocking {
+        add("OpenAI", "api.openai.com")
+        add("Other port", "http://api.openai.com:8443/v1")
+        keys.set("http://api.openai.com:80", "old")
+        keys.set("http://api.openai.com:8443", "other")
+        keys.set("https://api.openai.com:8443", "existing")
+        val directory = File(folder.root, "keys")
+        val ciphertext = File(directory, ServerKeys.fileName("http://api.openai.com:80")).readText()
+
+        val upgraded = ServerConnections(settings, keys, scope = scope)
+        val owner = origin("api.openai.com")
+        assertEquals("old", upgraded.key(owner))
+        assertTrue(ciphertext == File(directory, ServerKeys.fileName(owner)).readText())
+        assertTrue(upgraded.keyConfigured(owner).value)
+        assertEquals("existing", upgraded.key("https://api.openai.com:8443"))
+        assertEquals(null, keys.get("http://api.openai.com:80"))
+        assertEquals(null, keys.get("http://api.openai.com:8443"))
+
+        keys.clear(owner)
+        assertEquals(null, ServerConnections(settings, keys, scope = scope).key(owner))
+    }
+
+    @Test
+    fun anHttpsOnlyServerDoesNotAdoptAnUnlistedHttpKey(): Unit = runBlocking {
+        add("OpenAI", "https://api.openai.com/v1")
+        keys.set("http://api.openai.com:80", "unlisted")
+
+        val upgraded = ServerConnections(settings, keys, scope = scope)
+        assertEquals(null, upgraded.key(origin("https://api.openai.com")))
+        assertEquals("unlisted", keys.get("http://api.openai.com:80"))
+    }
+
+    @Test
     fun aKeyChangedThroughOneServerEndsWhatEveryServerOnItsOriginWasDoing(): Unit = runBlocking {
         add("Speech", SPEECH)
         add("Chat", CHAT)

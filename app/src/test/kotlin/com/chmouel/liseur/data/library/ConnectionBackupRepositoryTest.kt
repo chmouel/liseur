@@ -77,9 +77,16 @@ class ConnectionBackupRepositoryTest {
                 keyCipher = KosyncPeer.seal("a".repeat(32)), addedAt = 10, positionSyncedAt = 90)
             db.kosyncPeerDao().upsert(pairing)
             app.addServer("Voice", "https://voice.example/v1")
+            app.addServer("OpenAI", "http://api.openai.com/v1")
             keys.set("https://voice.example:443", "service-key")
             val values = app.backupValues()
             val payload = repository.export()
+            // Older encrypted archives indexed this server by its HTTP origin.
+            val archivedKeys = payload.getJSONObject("keys")
+            archivedKeys.put("http://api.openai.com:80", "openai-key")
+            archivedKeys.put("http://voice.example:80", "unlisted")
+            assertThrows(IllegalArgumentException::class.java) { ConnectionBackupRepository.validate(payload, values) }
+            archivedKeys.remove("http://voice.example:80")
             val backedUpAccount = payload.getJSONObject("account")
             assertTrue(backedUpAccount.isNull("accountId"))
             assertTrue(backedUpAccount.isNull("liseurToken"))
@@ -115,6 +122,11 @@ class ConnectionBackupRepositoryTest {
             assertTrue(db.syncPeerStateDao().forPeer(source.accountKey).isEmpty())
             assertTrue(db.syncPeerStateDao().forPeer(pairing.accountKey).isEmpty())
             assertEquals("service-key", keys.get("https://voice.example:443"))
+            assertEquals("openai-key", keys.get("https://api.openai.com:443"))
+            assertNull(keys.get("http://api.openai.com:80"))
+            val exportedKeys = repository.export().getJSONObject("keys")
+            assertEquals("openai-key", exportedKeys.getString("https://api.openai.com:443"))
+            assertFalse(exportedKeys.has("http://api.openai.com:80"))
             assertNull(keys.get("https://old.example:443"))
             assertTrue(owners.containsAll(listOf("https://voice.example:443", "https://old.example:443", "gemini")))
             assertEquals(1, stopped)
@@ -124,10 +136,13 @@ class ConnectionBackupRepositoryTest {
             // An empty saved connection set replaces destination accounts and keys too.
             payload.put("account", org.json.JSONObject.NULL).put("kosync", org.json.JSONObject.NULL)
                 .put("keys", org.json.JSONObject())
+            keys.set("http://api.openai.com:80", "stale")
             repository.prepareRestore(payload, values)()
             assertNull(account.current())
             assertNull(kosync.current())
             assertNull(keys.get("https://voice.example:443"))
+            assertNull(keys.get("https://api.openai.com:443"))
+            assertNull(keys.get("http://api.openai.com:80"))
         } finally {
             db.close()
             CredentialCipher.keyForTesting = null

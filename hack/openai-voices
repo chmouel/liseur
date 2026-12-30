@@ -3,16 +3,16 @@
 
 Usage: hack/openai-voices [--spec FILE] [--kotlin FILE] [--write]
 
-Reads the voices OpenAI's `audio/speech` accepts from its OpenAPI spec
+Reads the voices OpenAI's Realtime API accepts from its OpenAPI spec
 (github.com/openai/openai-openapi, branch main, unless --spec is given) and
-lists the ones missing from OPENAI_VOICES in OpenAiTtsClient.kt. Liseur
+lists the ones missing from REALTIME_VOICES in OpenAiTtsClient.kt. Liseur
 offers that list for api.openai.com, as OpenAI's own voice list holds only
 an account's custom voices.
 
 Voices are only ever added: the spec is a signal that OpenAI has a new
 voice, and a voice it stops naming may still work.
 
---write adds the missing voices to the end of OPENAI_VOICES.
+--write adds the missing voices to the end of REALTIME_VOICES.
 
 Exit status: 0 when none is missing (or --write added them), 1 when some
 are missing, 2 when the spec or the Kotlin file cannot be read.
@@ -29,7 +29,7 @@ from pathlib import Path
 
 SPEC_URL = "https://raw.githubusercontent.com/openai/openai-openapi/main/openapi.json"
 KOTLIN = Path(__file__).resolve().parent.parent / "app/src/main/kotlin/com/chmouel/liseur/tts/OpenAiTtsClient.kt"
-LIST = re.compile(r"(?P<head>private val OPENAI_VOICES = listOf\(\n)(?P<body>.*?)(?P<tail>\n\s*\))", re.S)
+LIST = re.compile(r"(?P<head>private val REALTIME_VOICES = listOf\(\n)(?P<body>.*?)(?P<tail>\n\s*\))", re.S)
 INDENT = " " * 8
 WIDTH = 120
 
@@ -39,12 +39,13 @@ def fail(message: str) -> None:
     sys.exit(2)
 
 
-def speech_voices(spec: dict) -> list[str]:
-    """The voice names CreateSpeechRequest's `voice` takes, following $ref and anyOf/oneOf/allOf."""
+def realtime_voices(spec: dict) -> list[str]:
+    """Follow the Realtime response's output voice through $ref and anyOf/oneOf/allOf."""
     try:
-        voice = spec["components"]["schemas"]["CreateSpeechRequest"]["properties"]["voice"]
+        audio = spec["components"]["schemas"]["RealtimeResponseCreateParams"]["properties"]["audio"]
+        voice = audio["properties"]["output"]["properties"]["voice"]
     except (KeyError, TypeError):
-        fail("the spec has no CreateSpeechRequest voice; its layout changed")
+        fail("the spec has no Realtime response output voice; its layout changed")
     names: list[str] = []
 
     def walk(node: object, depth: int) -> None:
@@ -66,7 +67,7 @@ def speech_voices(spec: dict) -> list[str]:
 
     walk(voice, 0)
     if not names:
-        fail("the spec's speech voice names no voices; its layout changed")
+        fail("the Realtime output voice schema lists no voices; its layout changed")
     return names
 
 
@@ -90,8 +91,8 @@ def wrapped(names: list[str]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(add_help=True, description=__doc__.split("\n")[0])
     parser.add_argument("--spec", type=Path, help="read this spec instead of fetching it")
-    parser.add_argument("--kotlin", type=Path, default=KOTLIN, help="the file holding OPENAI_VOICES")
-    parser.add_argument("--write", action="store_true", help="add the missing voices to OPENAI_VOICES")
+    parser.add_argument("--kotlin", type=Path, default=KOTLIN, help="the file holding REALTIME_VOICES")
+    parser.add_argument("--write", action="store_true", help="add the missing voices to REALTIME_VOICES")
     args = parser.parse_args()
 
     try:
@@ -110,13 +111,13 @@ def main() -> int:
 
     match = LIST.search(source)
     if not match:
-        fail(f"no OPENAI_VOICES list in {args.kotlin}")
+        fail(f"no REALTIME_VOICES list in {args.kotlin}")
     ours = listed(match["body"])
-    missing = [name for name in speech_voices(spec) if name not in ours]
+    missing = [name for name in realtime_voices(spec) if name not in ours]
     if not missing:
         print("OpenAI lists no voice that Liseur lacks.")
         return 0
-    print("Missing from OPENAI_VOICES: " + ", ".join(missing))
+    print("Missing from REALTIME_VOICES: " + ", ".join(missing))
     if not args.write:
         return 1
     body = wrapped(ours + missing)

@@ -2,7 +2,7 @@ name: OpenAI voices
 
 # Liseur offers a built-in list of OpenAI's read aloud voices, as OpenAI's
 # own voice list holds only an account's custom voices. Once a month this
-# checks OpenAI's API spec and opens a pull request adding any voice it
+# checks OpenAI's Realtime spec and opens a pull request adding any voice it
 # names that the list lacks (hack/openai-voices).
 
 on:
@@ -35,7 +35,7 @@ jobs:
         run: |
           set -o pipefail
           hack/openai-voices --write | tee voices.txt
-          missing=$(sed -n 's/^Missing from OPENAI_VOICES: //p' voices.txt)
+          missing=$(sed -n 's/^Missing from REALTIME_VOICES: //p' voices.txt)
           rm voices.txt
           echo "missing=$missing" >> "$GITHUB_OUTPUT"
 

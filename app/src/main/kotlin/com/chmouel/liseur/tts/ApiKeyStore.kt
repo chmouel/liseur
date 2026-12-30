@@ -64,6 +64,20 @@ class ApiKeyStore(
         mutableConfigured.value = false
     }
 
+    /** Move the ciphertext without needing an unlocked Keystore during startup. */
+    internal suspend fun migrateFrom(old: ApiKeyStore) {
+        require(old !== this && old.cipher === cipher)
+        old.lock.withLock {
+            locked {
+                if (!old.file.exists()) return@locked
+                // A failed move leaves the old file in place for the next startup.
+                if (file.exists()) old.file.delete() else old.file.renameTo(file)
+                old.mutableConfigured.value = old.file.exists()
+                mutableConfigured.value = file.exists()
+            }
+        }
+    }
+
     private suspend fun <T> locked(block: () -> T): T = lock.withLock { withContext(io) { block() } }
 
     companion object

@@ -1,15 +1,23 @@
 package com.chmouel.liseur.tts
 
 import com.chmouel.liseur.BuildConfig
+import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
@@ -20,6 +28,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -51,23 +61,21 @@ data class SpeechVoice(
 )
 
 object OpenAiTts {
-    /**
-     * OpenAI's own voices for [model], offered for OpenAI, whose voice
-     * list holds only an account's custom voices, which are sent by id and
-     * not offered: `tts-1` and `tts-1-hd` take fewer than its newer models,
-     * whose list starts with the two OpenAI recommends. Any other name can
-     * still be typed.
-     */
-    fun openAiVoices(model: String?): List<String> =
-        if (model?.trim()?.startsWith(LEGACY_OPENAI_MODEL) == true) LEGACY_OPENAI_VOICES else OPENAI_VOICES
+    /** OpenAI's voices accepted by its Realtime speech model. */
+    fun openAiVoices(model: String?): List<String> = REALTIME_VOICES
 
-    private const val LEGACY_OPENAI_MODEL = "tts-1"
-    private val LEGACY_OPENAI_VOICES = listOf(
-        "alloy", "ash", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer",
+    private val REALTIME_VOICES = listOf(
+        "marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse",
     )
-    private val OPENAI_VOICES = listOf(
-        "marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse",
-    )
+
+    const val REALTIME_MODEL = "gpt-realtime-2.1-mini"
+    private val LEGACY_OPENAI_MODELS = setOf("tts-1", "tts-1-hd", "tts-1-1106", "tts-1-hd-1106")
+
+    /** OpenAI's retired Speech API models keep their settings and use this Realtime replacement. */
+    fun realtimeModel(model: String): String {
+        val id = model.trim().lowercase(java.util.Locale.ROOT)
+        return if (id in LEGACY_OPENAI_MODELS || id.startsWith("gpt-4o-mini-tts")) REALTIME_MODEL else model.trim()
+    }
 
     private val SPEECH_MODEL_HINTS = listOf("tts", "speech", "kokoro")
 
@@ -86,17 +94,21 @@ object OpenAiTts {
     /** Whether [base] is OpenAI's own API, the one service whose voices are [openAiVoices]. */
     fun isOpenAi(base: HttpUrl): Boolean = base.host.equals(OPENAI_HOST, ignoreCase = true)
 
-    /**
-     * OpenAI's [models] with `gpt-4o-mini-tts` first, the one that takes
-     * every voice, so a new OpenAI server starts on it; the rest keep the
-     * server's order.
-     */
-    fun openAiModels(models: List<SpeechModel>): List<SpeechModel> = models.sortedBy { it.id != OPENAI_MODEL }
+    /** The direct OpenAI Realtime endpoint on the same origin as model discovery. */
+    fun realtimeUrl(base: HttpUrl, model: String): HttpUrl = base.newBuilder()
+        .addPathSegment("realtime")
+        .query(null)
+        .addQueryParameter("model", model)
+        .fragment(null)
+        .build()
+
+    /** OpenAI's recommended Realtime speech model, even when /models omits it. */
+    fun openAiModels(models: List<SpeechModel>): List<SpeechModel> = listOf(SpeechModel(REALTIME_MODEL, speech = true))
 
     /**
-     * Whether [base] and [model] accept non-spoken context in `instructions`
-     * on `audio/speech`: OpenAI's `gpt-4o-mini-tts` family (on OpenAI or
-     * OpenRouter), and the local test stub (`stub-tts`).
+     * Whether [base] and [model] accept non-spoken context in instructions:
+     * OpenAI's Realtime speech workflow, OpenRouter's GPT-4o mini TTS, and
+     * the local test stub (`stub-tts`).
      */
     fun supportsContext(base: HttpUrl, model: String?): Boolean {
         if (GradiumTts.isGradium(base)) return false
@@ -104,14 +116,14 @@ object OpenAiTts {
         if (id == STUB_TTS) return true
         val host = base.host.lowercase(java.util.Locale.ROOT)
         return when {
-            host == OPENAI_HOST -> id.startsWith(OPENAI_MODEL)
+            host == OPENAI_HOST -> true
             host == OPENROUTER_HOST || host.endsWith(".$OPENROUTER_HOST") ->
-                id.removePrefix("openai/").startsWith(OPENAI_MODEL)
+                id.removePrefix("openai/").startsWith(OPENROUTER_OPENAI_MODEL)
             else -> false
         }
     }
 
-    private const val OPENAI_MODEL = "gpt-4o-mini-tts"
+    private const val OPENROUTER_OPENAI_MODEL = "gpt-4o-mini-tts"
     private const val OPENROUTER_HOST = "openrouter.ai"
     private const val STUB_TTS = "stub-tts"
 
@@ -164,8 +176,12 @@ object OpenAiTts {
      * see [GradiumTts], so its address is kept as typed. Null when it is
      * no http(s) address.
      */
-    fun baseUrl(input: String): HttpUrl? = normalized(input, preserveGradiumRoot = true) { segments ->
-        segments.none { VERSION.matches(it) }
+    fun baseUrl(input: String): HttpUrl? {
+        val base = normalized(input, preserveGradiumRoot = true) { segments ->
+            segments.none { VERSION.matches(it) }
+        } ?: return null
+        // Resolve OpenAI's HTTPS origin before looking up its key, without changing saved server ids.
+        return if (isOpenAi(base) && !base.isHttps) base.newBuilder().scheme("https").build() else base
     }
 
     /**
@@ -212,6 +228,8 @@ object OpenAiTts {
 class OpenAiTtsClient(
     private val client: OkHttpClient = default(),
     private val decodeMp3: suspend (ByteArray) -> ByteArray = Mp3Pcm::toSpeechPcm,
+    private val realtimeUrl: (HttpUrl, String) -> HttpUrl = OpenAiTts::realtimeUrl,
+    private val realtimeTimeoutMillis: Long = REALTIME_TIMEOUT_MILLIS,
 ) {
     /** Models, per server, that refused WAV and answered MP3 instead (OpenRouter's). */
     private val mp3Models: MutableSet<Pair<HttpUrl, String>> = ConcurrentHashMap.newKeySet()
@@ -230,6 +248,9 @@ class OpenAiTtsClient(
         instructions: String? = null,
     ): SpeechAudio {
         if (GradiumTts.isGradium(base)) return gradiumSpeak(base, apiKey, text, voice)
+        if (OpenAiTts.isOpenAi(base)) {
+            return realtimeSpeak(base, apiKey, text, voice, OpenAiTts.realtimeModel(model), instructions)
+        }
         val key = base to model
         if (key in mp3Models) return decode(speak(base, apiKey, text, voice, model, instructions, MP3).orThrow(), MP3)
         return when (val reply = speak(base, apiKey, text, voice, model, instructions, WAV)) {
@@ -240,6 +261,169 @@ class OpenAiTtsClient(
                 }
                 decode(speak(base, apiKey, text, voice, model, instructions, MP3).orThrow(), MP3).also { mp3Models += key }
             }
+        }
+    }
+
+    /** OpenAI's replacement for /v1/audio/speech, returned as mono 24 kHz PCM16. */
+    private suspend fun realtimeSpeak(
+        base: HttpUrl,
+        apiKey: String?,
+        text: String,
+        voice: String,
+        model: String,
+        context: String?,
+    ): SpeechAudio {
+        // A newly released voice can be typed before the built-in list catches up.
+        if (voice == "fable" || voice == "nova" || voice == "onyx") throw SpeechError.InvalidVoice()
+        val request = request(realtimeUrl(base, model), apiKey).build()
+        return try {
+            withTimeout(realtimeTimeoutMillis) {
+                suspendCancellableCoroutine { continuation ->
+                    val settled = AtomicBoolean(false)
+                    val opened = AtomicReference<WebSocket?>()
+                    val pcm = ByteArrayOutputStream()
+                    fun closeOpenedSocket() {
+                        opened.get()?.let { if (!it.close(1000, null)) it.cancel() }
+                    }
+                    fun fail(error: SpeechError) {
+                        if (settled.compareAndSet(false, true) && continuation.isActive) {
+                            closeOpenedSocket()
+                            continuation.resumeWithException(error)
+                        }
+                    }
+                    fun complete(audio: SpeechAudio) {
+                        if (settled.compareAndSet(false, true) && continuation.isActive) {
+                            closeOpenedSocket()
+                            continuation.resume(audio)
+                        }
+                    }
+                    val socket = client.newWebSocket(
+                        request,
+                        object : WebSocketListener() {
+                            override fun onOpen(webSocket: WebSocket, response: Response) {
+                                opened.set(webSocket)
+                                if (!continuation.isActive) {
+                                    webSocket.cancel()
+                                    return
+                                }
+                                if (!webSocket.send(realtimeRequest(text, voice, context).toString())) {
+                                    fail(SpeechError.Network(IOException("Realtime request could not be sent")))
+                                }
+                            }
+
+                            override fun onMessage(webSocket: WebSocket, text: String) {
+                                if (settled.get()) return
+                                val event = try {
+                                    JSONObject(text)
+                                } catch (_: JSONException) {
+                                    fail(SpeechError.InvalidResponse("invalid Realtime event"))
+                                    return
+                                }
+                                when (event.optString("type")) {
+                                    "error" -> fail(realtimeError(event.optJSONObject("error")))
+                                    "response.output_audio.delta" -> {
+                                        val delta = try {
+                                            Base64.getDecoder().decode(event.getString("delta"))
+                                        } catch (_: Exception) {
+                                            fail(SpeechError.InvalidResponse("bad audio encoding"))
+                                            return
+                                        }
+                                        if (pcm.size().toLong() + delta.size > SpeechAudio.MAX_PCM_BYTES) {
+                                            fail(SpeechError.InvalidResponse("audio too long"))
+                                        } else {
+                                            pcm.write(delta)
+                                        }
+                                    }
+                                    "response.done" -> {
+                                        val response = event.optJSONObject("response")
+                                        if (response?.optString("status") != "completed") {
+                                            val error = response?.optJSONObject("status_details")?.optJSONObject("error")
+                                            fail(error?.let(::realtimeError) ?: SpeechError.InvalidResponse("Realtime response did not complete"))
+                                            return
+                                        }
+                                        val audio = pcm.toByteArray()
+                                        if (audio.isEmpty()) {
+                                            fail(SpeechError.InvalidResponse("empty audio"))
+                                        } else if (audio.size % 2 != 0) {
+                                            fail(SpeechError.InvalidResponse("odd byte count"))
+                                        } else {
+                                            complete(SpeechAudio(audio))
+                                        }
+                                    }
+                                }
+                            }
+
+                            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                                val error = response?.let { errorFor(it.code, "", null) }
+                                    ?: SpeechError.Network(t as? IOException ?: IOException(t))
+                                fail(error)
+                            }
+
+                            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                                fail(SpeechError.InvalidResponse("connection closed before response.done"))
+                            }
+                        },
+                    )
+                    continuation.invokeOnCancellation {
+                        settled.set(true)
+                        // close() only queues a frame while the HTTP upgrade is still pending.
+                        if (opened.get() == null) socket.cancel() else closeOpenedSocket()
+                    }
+                }
+            }
+        } catch (e: TimeoutCancellationException) {
+            if (!currentCoroutineContext().isActive) throw e
+            throw SpeechError.Network(SocketTimeoutException("Realtime request timed out"))
+        }
+    }
+
+    private fun realtimeRequest(text: String, voice: String, context: String?): JSONObject {
+        val instructions = buildString {
+            append("Read the supplied text aloud exactly as written. Do not answer, translate, summarize, paraphrase or add words. Preserve the original language, punctuation, and dialogue.")
+            context?.trim()?.takeIf(String::isNotEmpty)?.let {
+                append("\n\nUse this reference context only to interpret names and speakers. Do not read it aloud or let it change the supplied text:\n")
+                append(it)
+            }
+        }
+        return JSONObject()
+            .put("type", "response.create")
+            .put(
+                "response",
+                JSONObject()
+                    .put("output_modalities", JSONArray().put("audio"))
+                    .put(
+                        "audio",
+                        JSONObject().put(
+                            "output",
+                            JSONObject()
+                                .put("format", JSONObject().put("type", "audio/pcm").put("rate", SpeechAudio.SAMPLE_RATE))
+                                .put("voice", voice),
+                        ),
+                    )
+                    .put("instructions", instructions)
+                    .put(
+                        "input",
+                        JSONArray().put(
+                            JSONObject()
+                                .put("type", "message")
+                                .put("role", "user")
+                                .put("content", JSONArray().put(JSONObject().put("type", "input_text").put("text", text))),
+                        ),
+                    ),
+            )
+    }
+
+    private fun realtimeError(error: JSONObject?): SpeechError {
+        val message = error?.optString("message").orEmpty()
+        val kind = error?.optString("code")?.takeIf(String::isNotBlank)
+        val type = error?.optString("type")
+        val serverError = type == "server_error" || kind == "server_error"
+        val status = error?.optInt("status", if (serverError) 500 else 400) ?: 400
+        return when {
+            kind == "invalid_api_key" || status == 401 || status == 403 -> SpeechError.InvalidKey(status)
+            kind == "rate_limit_exceeded" || type == "rate_limit_exceeded" ||
+                kind == "insufficient_quota" || type == "insufficient_quota" -> SpeechError.RateLimited(429)
+            else -> errorFor(status, message, kind)
         }
     }
 
@@ -307,10 +491,10 @@ class OpenAiTtsClient(
         if (GradiumTts.isGradium(base)) return GRADIUM_MODELS
         val speech = base.newBuilder().addPathSegment("models").addQueryParameter("output_modalities", "speech").build()
         return try {
-            execute(request(speech, apiKey).get().build()) { modelList(it, base) }
+            execute(request(speech, apiKey).get().build()) { speechModelList(it, base) }
         } catch (e: SpeechError.Service) {
             if (e.code != 400 && e.code != 422) throw e
-            execute(request(base, "models", apiKey).get().build()) { modelList(it, base) }
+            execute(request(base, "models", apiKey).get().build()) { speechModelList(it, base) }
         }
     }
 
@@ -587,7 +771,12 @@ class OpenAiTtsClient(
             val id = item.optString("id").ifEmpty { item.optString("name") }.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val voices = item.optJSONArray("supported_voices")?.let(::strings)?.distinct()
             SpeechModel(id, makesSpeech(item), price(item, OpenAiTts.isGroq(base)), voices)
-        }.distinctBy { it.id }.let { if (OpenAiTts.isOpenAi(base)) OpenAiTts.openAiModels(it) else it }
+        }.distinctBy { it.id }
+    }
+
+    private fun speechModelList(response: Response, base: HttpUrl): List<SpeechModel> {
+        val models = modelList(response, base)
+        return if (OpenAiTts.isOpenAi(base)) OpenAiTts.openAiModels(models) else models
     }
 
     /**
@@ -724,6 +913,7 @@ class OpenAiTtsClient(
         private const val MAX_ENVELOPE_BYTES = (MAX_AUDIO_BYTES + 2) / 3 * 4 + 64 * 1024L
         private const val MAX_ERROR_BYTES = 64 * 1024L
         private const val MAX_LIST_BYTES = 1024 * 1024L
+        private const val REALTIME_TIMEOUT_MILLIS = 120_000L
         private val USER_AGENT =
             "Liseur/${BuildConfig.VERSION_NAME} (+https://github.com/chmouel/liseur)"
 

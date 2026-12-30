@@ -90,6 +90,18 @@ internal class ServerConnections(
     // Held by a change while it is written and by a write made from a reply, so neither runs inside the other.
     private val writes = Mutex()
 
+    // Take both locks before the first suspension so an edit, deletion or restore cannot
+    // race the upgrade. A key already saved for the HTTPS origin takes precedence.
+    private val keyUpgrade = scope.async(start = CoroutineStart.UNDISPATCHED) {
+        lock.withLock {
+            writes.withLock {
+                for ((old, current) in openAiOriginUpgrades(servers.first().readable.orEmpty())) {
+                    keys.store(current).migrateFrom(keys.store(old))
+                }
+            }
+        }
+    }
+
     private suspend fun <T> changing(owners: Set<String>, block: suspend () -> T): T {
         owners.forEach { owner -> listeners.forEach { it(owner) } }
         // Moved on before as well as after, so nothing asked while the change is written is kept.
@@ -120,7 +132,10 @@ internal class ServerConnections(
 
     fun keyConfigured(origin: String): StateFlow<Boolean> = keys.configured(origin)
 
-    suspend fun key(origin: String): String? = keys.get(origin)
+    suspend fun key(origin: String): String? {
+        keyUpgrade.await()
+        return keys.get(origin)
+    }
 
     /** Runs [op] on [owner]'s key after every key change before it; the features hear of it first. */
     fun commitKey(
@@ -301,8 +316,10 @@ internal class ServerConnections(
             lock.withLock {
                 val owners = settings.settings.first().servers.readable.orEmpty()
                     .mapNotNullTo(mutableSetOf()) { originOf(it.url) }
-                owners += ServerSettings.decodeServers(values.getString(ServerSettings.SERVERS_NAME))
-                    .mapNotNull { originOf(it.url) }
+                val restored = ServerSettings.decodeServers(values.getString(ServerSettings.SERVERS_NAME))
+                owners += restored.mapNotNull { originOf(it.url) }
+                // A stale local HTTP key must not reappear after restoring an archive without it.
+                owners += openAiOriginUpgrades(restored).keys
                 owners += restoredKeys.keys
                 owners += "gemini"
                 changing(owners) {
@@ -323,7 +340,7 @@ internal class ServerConnections(
         val base = OpenAiTts.baseUrl(url) ?: return Result.failure(IllegalArgumentException("Not a server address"))
         return try {
             if (localNetwork.blocks(base.toString())) throw SpeechError.LocalNetworkBlocked()
-            Result.success(client.allModels(base, keys.get(ServerKeys.origin(base))).size)
+            Result.success(client.allModels(base, key(ServerKeys.origin(base))).size)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -335,5 +352,15 @@ internal class ServerConnections(
     companion object {
         /** Whose key the server at [url] uses. */
         fun originOf(url: String): String? = OpenAiTts.baseUrl(url)?.let(ServerKeys::origin)
+
+        /** Only listed HTTP OpenAI addresses may carry a key under their pre-HTTPS origin. */
+        fun openAiOriginUpgrades(servers: List<ServerConnection>): Map<String, String> = buildMap {
+            for (server in servers) {
+                val saved = OpenAiTts.identityUrl(server.url) ?: continue
+                if (!saved.isHttps && OpenAiTts.isOpenAi(saved)) {
+                    put(ServerKeys.origin(saved), requireNotNull(originOf(server.url)))
+                }
+            }
+        }
     }
 }

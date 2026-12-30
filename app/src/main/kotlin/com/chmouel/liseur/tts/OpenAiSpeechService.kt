@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -642,6 +645,24 @@ private fun OpenAiRows(feature: SpeechReadAloud, service: OpenAiSpeechService, o
         onSave = { model -> if (model != shownModel) chooseModel(storedUrl, model, true, true) },
         onRetry = { scope.launch { loadModels(storedUrl, service.unsettled(storedUrl)) } },
     )
+    if (OpenAiTts.baseUrl(storedUrl)?.let(OpenAiTts::isOpenAi) == true) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 1.dp, end = 8.dp).size(16.dp),
+            )
+            Text(
+                text = stringResource(R.string.read_aloud_settings_openai_realtime_detail),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
     RowDivider()
     VoicePicker(
         stored = storedVoice,
