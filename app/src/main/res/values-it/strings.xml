@@ -1594,6 +1594,12 @@
     <string name="read_aloud_settings_playback">Riproduzione</string>
     <string name="read_aloud_settings_sentences_per_request">Frasi per richiesta</string>
     <string name="read_aloud_settings_sentences_per_request_detail">Più frasi significano meno pause ma un avvio più lento. Si applica al prossimo avvio della lettura ad alta voce.</string>
+    <string name="read_aloud_exclusions_title">Escludi parole ed espressioni</string>
+    <string name="read_aloud_exclusions_detail">Al prossimo avvio della lettura ad alta voce, le parole e le espressioni corrispondenti verranno ignorate per questo libro. Il testo del libro resta invariato.</string>
+    <string name="read_aloud_exclusions_add">Aggiungi parola o espressione</string>
+    <string name="read_aloud_exclusions_edit">Modifica esclusione</string>
+    <string name="read_aloud_exclusions_entry">Parola o espressione</string>
+    <string name="read_aloud_exclusions_remove">Rimuovi</string>
     <string name="read_aloud_settings_entry_missing">Non configurata</string>
     <string name="read_aloud_settings_provider">Servizio vocale</string>
     <string name="read_aloud_settings_provider_change">Cambia il servizio vocale</string>

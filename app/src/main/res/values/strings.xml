@@ -1663,6 +1663,12 @@
     <string name="read_aloud_settings_playback">Playback</string>
     <string name="read_aloud_settings_sentences_per_request">Sentences per request</string>
     <string name="read_aloud_settings_sentences_per_request_detail">More sentences mean fewer pauses but a longer wait to start. Applies the next time read aloud starts.</string>
+    <string name="read_aloud_exclusions_title">Exclude words and phrases</string>
+    <string name="read_aloud_exclusions_detail">Matching words and phrases are skipped for this book when read aloud starts. The book text stays unchanged.</string>
+    <string name="read_aloud_exclusions_add">Add word or phrase</string>
+    <string name="read_aloud_exclusions_edit">Edit exclusion</string>
+    <string name="read_aloud_exclusions_entry">Word or phrase</string>
+    <string name="read_aloud_exclusions_remove">Remove</string>
     <string name="read_aloud_context_switch">Send book context</string>
     <string name="read_aloud_context_switch_detail">Helps the voice with tone and names</string>
     <string name="read_aloud_context_about">With each request, read aloud can send book details and a few earlier sentences, so the voice picks the right tone and tells characters and names apart. They are never read out. Only some voice models accept them. Shared with Translation.</string>

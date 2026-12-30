@@ -152,7 +152,7 @@ internal fun ReadAloudSettingsEntry(feature: SpeechReadAloud, onClick: () -> Uni
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReadAloudSettingsScreen(feature: SpeechReadAloud, onBack: () -> Unit) {
+internal fun ReadAloudSettingsScreen(feature: SpeechReadAloud, onBack: () -> Unit, bookId: String? = null) {
     // Opened in place, so it works the same from the reader's settings.
     var managing by rememberSaveable { mutableStateOf(false) }
     if (managing) {
@@ -239,11 +239,81 @@ internal fun ReadAloudSettingsScreen(feature: SpeechReadAloud, onBack: () -> Uni
                     expanded = advancedOpen,
                     onExpandedChange = { advancedOpen = it },
                 ) {
+                    bookId?.let { ExcludedSpeechRow(feature, it) }
                     ReadAloudContextGroup(feature, onChangeService = { picking = true })
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ExcludedSpeechRow(feature: SpeechReadAloud, bookId: String) {
+    val scope = rememberCoroutineScope()
+    var entries by remember(bookId) { mutableStateOf<Set<String>?>(null) }
+    LaunchedEffect(bookId) { entries = feature.excludedText(bookId) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    val currentEntries = entries.orEmpty()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text(stringResource(R.string.read_aloud_exclusions_title), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            stringResource(R.string.read_aloud_exclusions_detail),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        currentEntries.sorted().forEach { entry ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(entry, Modifier.weight(1f).clickable { editing = entry }.padding(vertical = 10.dp))
+                TextButton(onClick = {
+                    val updated = currentEntries - entry
+                    entries = updated
+                    scope.launch { feature.setExcludedText(bookId, updated) }
+                }) {
+                    Text(stringResource(R.string.read_aloud_exclusions_remove))
+                }
+            }
+        }
+        TextButton(onClick = { adding = true }) { Text(stringResource(R.string.read_aloud_exclusions_add)) }
+    }
+    if (adding || editing != null) {
+        SpeechExclusionDialog(
+            initial = editing.orEmpty(),
+            title = stringResource(if (adding) R.string.read_aloud_exclusions_add else R.string.read_aloud_exclusions_edit),
+            onDismiss = { adding = false; editing = null },
+            onSave = { value ->
+                val old = editing
+                val updated = (if (old == null) currentEntries else currentEntries - old) + value
+                entries = updated
+                scope.launch { feature.setExcludedText(bookId, updated) }
+                adding = false
+                editing = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun SpeechExclusionDialog(initial: String, title: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var value by remember(initial) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it },
+                label = { Text(stringResource(R.string.read_aloud_exclusions_entry)) },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(value.trim()) }, enabled = value.isNotBlank()) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
 }
 
 private data class StoredSpeechBook(val template: String?)

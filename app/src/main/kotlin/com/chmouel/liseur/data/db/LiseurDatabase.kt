@@ -67,7 +67,7 @@ import com.chmouel.liseur.vocabulary.VocabularyWord
         VocabularyStagedReview::class,
         BookOrbitAnnotationAgreement::class,
     ],
-    version = 93,
+    version = 94,
     autoMigrations = [
         AutoMigration(from = 80, to = 81),
         AutoMigration(from = 88, to = 89),
@@ -75,6 +75,7 @@ import com.chmouel.liseur.vocabulary.VocabularyWord
         AutoMigration(from = 90, to = 91),
         AutoMigration(from = 91, to = 92, spec = LiseurDatabase.RefreshAudiobooks::class),
         AutoMigration(from = 92, to = 93),
+        AutoMigration(from = 93, to = 94),
     ],
     exportSchema = true,
 )

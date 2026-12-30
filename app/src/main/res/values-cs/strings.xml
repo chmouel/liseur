@@ -1756,6 +1756,12 @@
     <string name="read_aloud_settings_playback">Přehrávání</string>
     <string name="read_aloud_settings_sentences_per_request">Počet vět na požadavek</string>
     <string name="read_aloud_settings_sentences_per_request_detail">Víc vět znamená méně přestávek, ale delší čekání na začátku. Projeví se při dalším spuštění předčítání.</string>
+    <string name="read_aloud_exclusions_title">Vynechat slova a fráze</string>
+    <string name="read_aloud_exclusions_detail">Při příštím spuštění předčítání se v této knize přeskočí odpovídající slova a fráze. Text knihy zůstane beze změny.</string>
+    <string name="read_aloud_exclusions_add">Přidat slovo nebo frázi</string>
+    <string name="read_aloud_exclusions_edit">Upravit výjimku</string>
+    <string name="read_aloud_exclusions_entry">Slovo nebo fráze</string>
+    <string name="read_aloud_exclusions_remove">Odebrat</string>
     <string name="read_aloud_context_switch">Posílat kontext knihy</string>
     <string name="read_aloud_context_switch_detail">Pomáhá hlasu se správným tónem a výslovností jmen</string>
     <string name="read_aloud_context_about">S každým požadavkem může předčítání odeslat údaje o knize a několik předchozích vět, aby hlas zvolil správný tón a rozlišil postavy a jména. Nikdy se nepředčítají. Podporují to jen některé hlasové modely. Sdíleno s Překladem.</string>

@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.container
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.excludedSpeechText
 import com.chmouel.liseur.data.settings.AppSettings
 import com.chmouel.liseur.data.settings.AppSettingsRepository
 import com.chmouel.liseur.data.settings.ReaderTheme
@@ -372,6 +373,7 @@ internal class SpeechReadAloud(
                     voice = voice,
                     language = pick.language,
                     sentencesPerRequest = current.readAloudSentencesPerRequest,
+                    excludedText = bookPreferences?.get(handle.bookId)?.excludedSpeechText().orEmpty(),
                     speed = speed,
                     timer = sleepTimer,
                     checkpoints = checkpoints,
@@ -862,6 +864,12 @@ internal class SpeechReadAloud(
     /** Saves [count]; a session already playing keeps cutting text as it started. */
     suspend fun setSentencesPerRequest(count: Int) = settings.setReadAloudSentencesPerRequest(count)
 
+    suspend fun excludedText(bookId: String): Set<String> = bookPreferences?.get(bookId)?.excludedSpeechText().orEmpty()
+
+    suspend fun setExcludedText(bookId: String, entries: Set<String>) {
+        bookPreferences?.setReadAloudExclusions(bookId, entries)
+    }
+
     /** Whether read aloud sends book facts and earlier sentences to supported speech services. */
     val contextEnabled: Flow<Boolean> = settings.settings.map { it.readAloudContext }.distinctUntilChanged()
 
@@ -891,7 +899,7 @@ internal class SpeechReadAloud(
     override fun SettingsEntry(onClick: () -> Unit) = ReadAloudSettingsEntry(this, onClick)
 
     @Composable
-    override fun SettingsScreen(onBack: () -> Unit) = ReadAloudSettingsScreen(this, onBack)
+    override fun SettingsScreen(onBack: () -> Unit, bookId: String?) = ReadAloudSettingsScreen(this, onBack, bookId)
 
     @Composable
     override fun VoiceSheet(bookId: String, start: (Locator, SpeechTranslation?) -> Unit, onDismiss: () -> Unit) =

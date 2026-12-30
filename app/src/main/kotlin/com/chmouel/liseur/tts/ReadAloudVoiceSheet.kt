@@ -158,7 +158,7 @@ internal fun ReadAloudVoiceSheet(
             reload++
         }
         Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Surface(Modifier.fillMaxSize()) { feature.SettingsScreen(onBack = close) }
+            Surface(Modifier.fillMaxSize()) { feature.SettingsScreen(onBack = close, bookId = bookId) }
         }
     }
 }

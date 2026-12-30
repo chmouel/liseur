@@ -200,7 +200,7 @@ interface ReadAloudFeature {
 
     /** Read aloud's own settings screen. */
     @Composable
-    fun SettingsScreen(onBack: () -> Unit)
+    fun SettingsScreen(onBack: () -> Unit, bookId: String? = null)
 
     /**
      * The voice sheet for [bookId] with no session to read on in, as the
@@ -265,7 +265,7 @@ interface ReadAloudFeature {
         override fun SettingsEntry(onClick: () -> Unit) = Unit
 
         @Composable
-        override fun SettingsScreen(onBack: () -> Unit) = Unit
+        override fun SettingsScreen(onBack: () -> Unit, bookId: String?) = Unit
 
         @Composable
         override fun Player(
