@@ -7,6 +7,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.readium.r2.shared.publication.Locator
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -24,6 +25,42 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = android.app.Application::class)
 @RunWith(RobolectricTestRunner::class)
 class AnnotationSurfacesTest {
+
+    @Test
+    fun `translated marks round trip and only appear in the matching rendition`() {
+        val edition = requireNotNull(highlightTranslation("fr", null))
+        val page = requireNotNull(highlightTranslation(null, "fr"))
+        val source = highlight()
+        val translated = source.locator()!!.inTranslation(edition)
+        val marks = listOf(
+            source,
+            source.copy(id = "edition", locatorJson = translated.toJSON().toString()),
+            source.copy(id = "page", locatorJson = translated.inTranslation(page).toJSON().toString()),
+        )
+        assertEquals(listOf(source.id), marks.toDecorations().map { it.id })
+        val saved = marks.toDecorations(edition).single()
+        assertEquals("edition", saved.id)
+        assertEquals(source.locator(), saved.locator.highlightDestination(edition))
+        assertNull(saved.locator.highlightDestination(null).text.highlight)
+        assertEquals("page", marks.toDecorations(page).single().id)
+        assertEquals(emptyList<String>(), marks.toDecorations(highlightTranslation("de", null)).map { it.id })
+        assertEquals(emptyList<String>(), marks.toDecorations(highlightTranslation("en", "fr")).map { it.id })
+    }
+
+    @Test
+    fun `a mark opened in another rendition keeps only its position`() {
+        val edition = requireNotNull(highlightTranslation("fr", null))
+        val page = requireNotNull(highlightTranslation(null, "fr"))
+        val original = highlight().locator()!!
+        val bare = original.copy(text = Locator.Text())
+
+        assertEquals(bare, original.highlightDestination(edition))
+        assertEquals(bare, original.highlightDestination(page))
+        // The destination chapter may not be swapped yet.
+        assertEquals(bare, original.inTranslation(page).highlightDestination(page))
+        assertEquals(original, original.inTranslation(edition).highlightDestination(edition))
+        assertEquals(original, original.highlightDestination(null))
+    }
 
     @Test
     fun `a book note is never drawn over the page`() {

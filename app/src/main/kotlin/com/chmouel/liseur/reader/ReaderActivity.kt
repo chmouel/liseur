@@ -626,7 +626,7 @@ class ReaderActivity : FragmentActivity() {
                                         .collect(companionViewModel::peeking)
                                 }
                                 ReaderScreen(
-                                    alternateLanguage = viewModel.alternateLanguage,
+                                    editionLanguage = viewModel.readingLanguage,
                                     googleCredit = viewModel.googleCredit,
                                     publication = s.publication,
                                     displayAuthors = s.displayAuthors,

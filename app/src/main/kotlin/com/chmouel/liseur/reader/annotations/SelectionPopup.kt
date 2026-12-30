@@ -94,7 +94,7 @@ class SelectionActions(
     val onReadAloud: (() -> Unit)? = null,
     /** Describes the selected character from the chapters before this one. */
     val onCompanion: (() -> Unit)? = null,
-    /** False while the page shows a translation, whose words a highlight or note could not keep. */
+    /** False for text selected inside a definition rather than in the book. */
     val annotate: Boolean = true,
     @param:StringRes val noteLabel: Int = R.string.annotation_note,
     val smartActions: List<SmartSelectionAction> = emptyList(),

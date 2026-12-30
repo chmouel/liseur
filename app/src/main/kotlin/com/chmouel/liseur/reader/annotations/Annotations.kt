@@ -38,6 +38,35 @@ enum class HighlightTint(val color: Color, @param:StringRes val label: Int) {
     }
 }
 
+// All renditions of a chapter share its href. Keep a translated quote with
+// the rendition it came from so Readium never fuzzy-matches it in another.
+private const val TRANSLATION = "liseurTranslation"
+
+internal fun highlightTranslation(edition: String?, pageTarget: String?): String? = when {
+    pageTarget != null -> "page:${edition.orEmpty()}:$pageTarget"
+    edition != null -> "edition:$edition"
+    else -> null
+}
+
+internal fun Locator.inTranslation(translation: String): Locator = copy(
+    locations = locations.copy(otherLocations = locations.otherLocations + (TRANSLATION to translation)),
+)
+
+/**
+ * Contents can list a mark from another rendition. Only its position carries
+ * across. A live page's quote may be in a chapter not swapped yet.
+ */
+internal fun Locator.highlightDestination(translation: String?): Locator {
+    val fields = locations.otherLocations
+    val saved = fields[TRANSLATION] as? String
+    if (saved == null && translation == null) return this
+    val keepsText = saved == translation && translation?.startsWith("page:") == false
+    return copy(
+        locations = locations.copy(otherLocations = fields - TRANSLATION),
+        text = if (keepsText) text else Locator.Text(),
+    )
+}
+
 /** The group decorations are applied under; annotations own theirs alone. */
 const val DECORATION_GROUP = "annotations"
 
@@ -50,7 +79,7 @@ const val DECORATION_GROUP = "annotations"
  * highlight so the words it belongs to stay visible.
  */
 @OptIn(ExperimentalReadiumApi::class)
-fun List<BookAnnotation>.toDecorations(): List<Decoration> =
+fun List<BookAnnotation>.toDecorations(translation: String? = null): List<Decoration> =
     mapNotNull { annotation ->
         if (annotation.kind == AnnotationKind.BOOKMARK.name ||
             annotation.kind == AnnotationKind.BOOK_NOTE.name
@@ -58,6 +87,7 @@ fun List<BookAnnotation>.toDecorations(): List<Decoration> =
             return@mapNotNull null
         }
         val locator = annotation.locator() ?: return@mapNotNull null
+        if (locator.locations.otherLocations[TRANSLATION] != translation) return@mapNotNull null
         Decoration(
             id = annotation.id,
             locator = locator,

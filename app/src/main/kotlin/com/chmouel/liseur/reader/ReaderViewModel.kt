@@ -105,6 +105,8 @@ import com.chmouel.liseur.reader.annotations.BookOrbitAnnotationImport
 import com.chmouel.liseur.reader.annotations.HighlightPalette
 import com.chmouel.liseur.reader.annotations.HighlightTint
 import com.chmouel.liseur.reader.annotations.NoteText
+import com.chmouel.liseur.reader.annotations.highlightDestination
+import com.chmouel.liseur.reader.annotations.highlightTranslation
 import com.chmouel.liseur.reader.annotations.locator
 import com.chmouel.liseur.ui.messageRes
 import com.chmouel.liseur.reader.progress.BookPositions
@@ -1868,6 +1870,7 @@ class ReaderViewModel(
             val requestedLookTarget = openAt
                 ?.takeIf { stillCurrent && choicePreview == null }
                 ?.let { json -> runCatching { Locator.fromJSON(JSONObject(json)) }.getOrNull() }
+                ?.highlightDestination(highlightTranslation(readingLanguage, null))
                 ?.let { asked ->
                     val chapters = readingOrderPaths()
                     ResourceAnchor.passageIn(asked, chapters)

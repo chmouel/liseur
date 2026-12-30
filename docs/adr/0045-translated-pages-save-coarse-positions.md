@@ -35,8 +35,12 @@ While a page shows a translation:
   element after a reload or on another device.
 - BookOrbit is not sent a position, since its CFI would be computed from
   translated text.
-- Highlights are hidden, and new highlights, notes and bookmarks are off.
-  Existing ones come back on Stop.
+- Highlights keep the exact words selected in the translation. A locator's
+  `liseurTranslation` field distinguishes saved editions by language and
+  live translations by edition and target language. Only matching marks
+  appear on the page. A live translation must show the quoted words before
+  Readium can draw the mark. Switching back restores the original highlights.
+- New passage notes and bookmarks are off.
 - Starting read aloud reads the translation aloud and leaves the page
   translated (amended below). Stopping the translation stops that voice
   first, then restores the page.
@@ -61,3 +65,8 @@ Fixed-layout books are not offered the mode.
 - A network service receives each sentence near the reader with the one
   before it as context, the same destination the Translation settings
   already name. The bar says which service is translating.
+- Translated highlights keep their translated words in
+  `BookAnnotation.text`. Markdown exports, Library Notes citations, Home
+  quotes and Contents do not identify those words as translated yet. Older
+  clients and the liseur-sync web reader ignore `liseurTranslation` and may
+  show these marks over the original text.

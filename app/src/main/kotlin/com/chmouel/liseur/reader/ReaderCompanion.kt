@@ -26,8 +26,8 @@ class ReaderCompanion(
     val codex: CodexViewModel,
     val panel: StateFlow<CompanionPanel<Locator>?>,
     val peek: StateFlow<SourcePeek?>,
-    /** Asks about a selection; [NoteTarget] is the passage selected and its mark, where a saved answer goes. */
-    val open: (selection: String, place: Locator, translated: Boolean, note: NoteTarget<Locator>) -> Unit,
+    /** Asks about a selection; [NoteTarget] is the passage selected and its mark, where a saved answer goes, or null for the book. */
+    val open: (selection: String, place: Locator, translated: Boolean, note: NoteTarget<Locator>?) -> Unit,
     /** Saves a companion answer as a note: on the selected passage, or on the book without a target. */
     val saveNote: (text: String, target: NoteTarget<Locator>?) -> Unit,
     /** Asks about a name on a character page, in the chapters Codex froze; [NoteTarget] is the selection the page was opened from. */

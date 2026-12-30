@@ -29,9 +29,11 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
+import org.readium.r2.navigator.Decoration
 import org.readium.r2.navigator.epub.EpubNavigatorFragment
 import org.readium.r2.shared.ExperimentalReadiumApi
 import org.readium.r2.shared.publication.Link
@@ -160,6 +162,7 @@ internal object TranslatedPages {
         eInk: Boolean,
         spoken: StateFlow<PageSentence?> = MutableStateFlow(null),
         unmarked: MutableStateFlow<Pair<PageSentence, Locator.Text>?> = MutableStateFlow(null),
+        onRewritten: () -> Unit = {},
     ) {
         val root = nav.publicationViewOrNull ?: return
         val id = ++follows
@@ -182,14 +185,31 @@ internal object TranslatedPages {
                     touched += web
                     var held = web.evaluate(PageSwaps.sync(url, id, from, swaps.drop(from)))?.toIntOrNull() ?: continue
                     // A reloaded page, or one an earlier run had changed, holds none of them.
-                    if (held < from) held = web.evaluate(PageSwaps.sync(url, id, held, swaps.drop(held)))?.toIntOrNull() ?: continue
-                    if (held != from) rewritten += web
+                    val reloaded = held < from
+                    if (reloaded) held = web.evaluate(PageSwaps.sync(url, id, held, swaps.drop(held)))?.toIntOrNull() ?: continue
+                    if (reloaded || held != from) rewritten += web
                     sent[web] = href to held
                 }
             }
+            if (rewritten.isNotEmpty()) onRewritten()
             markSpoken(root, spoken.value, marked, rewritten, unmarked)
             measure(nav, run)
         }
+    }
+
+    /** Only give Readium quotes that are on the page, once their translations have arrived. */
+    @OptIn(ExperimentalReadiumApi::class)
+    suspend fun visibleHighlights(nav: EpubNavigatorFragment, marks: List<Decoration>): List<Decoration> {
+        val root = nav.publicationViewOrNull ?: return emptyList()
+        return attachedWebViews(root).flatMap { web ->
+            val url = web.url ?: return@flatMap emptyList()
+            val here = marks.filter { ResourceAddress.shows(url, it.locator.href.toString()) }
+            if (here.isEmpty()) return@flatMap emptyList()
+            val script = PageSwaps.matchingQuotes(url, here.map { it.locator.text.highlight.orEmpty() })
+            val answer = web.evaluate(script) ?: return@flatMap emptyList()
+            val matches = runCatching { JSONArray(answer) }.getOrNull()
+            here.filterIndexed { index, _ -> web.url == url && matches?.optBoolean(index) == true }
+        }.distinctBy { it.id }
     }
 
     /**

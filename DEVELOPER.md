@@ -1974,8 +1974,13 @@ changing reader behavior.
   sentence mixing another link with text stays untranslated.
   `reader/TranslatedPages.kt` resends swaps each layout pass and keeps
   restoring recycled views after Stop. While translated: positions save
-  without quoted text, BookOrbit is not pushed, highlights are hidden,
-  and highlights, notes and bookmarks are off. See
+  without quoted text, BookOrbit is not pushed, and passage notes and
+  bookmarks are off. Highlights keep the selected words and the translation
+  in `locations.liseurTranslation`. Draw them only in that rendition and
+  refresh their ranges after live swaps. Exports, Library Notes, Home quotes
+  and Contents do not identify translated highlight text yet. Older clients
+  and the liseur-sync web reader ignore `liseurTranslation`, so marks may
+  appear over the original text. See
   `docs/adr/0045-translated-pages-save-coarse-positions.md`.
 - Read aloud on a translated page speaks the translation. Page run and
   session share one reference-counted `SentenceTranslations`, so speech
