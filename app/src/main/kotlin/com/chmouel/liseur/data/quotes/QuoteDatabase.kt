@@ -64,6 +64,9 @@ abstract class QuoteDao {
     @Query("SELECT book_url FROM book_quote_scan")
     abstract suspend fun books(): List<String>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM book_quote_scan WHERE book_url = :url)")
+    abstract suspend fun hasBook(url: String): Boolean
+
     @Insert
     protected abstract suspend fun insert(rows: List<QuoteRow>)
 

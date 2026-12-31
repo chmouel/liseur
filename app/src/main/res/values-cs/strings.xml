@@ -735,6 +735,17 @@
     <string name="book_actions_book_section">Kniha</string>
     <string name="book_actions_manage">Spravovat knihu</string>
     <string name="book_actions_manage_export">Exportovat</string>
+    <string name="book_cache_clear">Vymazat mezipaměť knihy</string>
+    <string name="book_cache_detail">Vyberte, co chcete z tohoto zařízení odstranit. Poznámky i pozice čtení zůstanou zachovány. Nové překlady nebo shrnutí mohou být zpoplatněny.</string>
+    <string name="book_cache_recaps">Shrnutí kapitol a příběhu</string>
+    <string name="book_cache_pages">Překlady stránek</string>
+    <string name="book_cache_audio">Stažené audioknihy a zvuk v mezipaměti</string>
+    <string name="book_cache_scans">Rejstřík průvodce čtením a citáty na domovské stránce</string>
+    <string name="book_cache_editions">Celá přeložená vydání v tomto zařízení</string>
+    <string name="book_cache_download">Stažená kniha</string>
+    <string name="book_cache_requires_editions">Pokud chcete odstranit staženou knihu, vyberte také její přeložená vydání.</string>
+    <string name="book_cache_empty">Pro tuto knihu není v mezipaměti nic uloženo.</string>
+    <string name="book_cache_failed">Mezipaměť se nepodařilo vymazat. Zavřete knihu, počkejte na dokončení stahování nebo překladů a zkuste to znovu.</string>
     <string name="book_actions_manage_device">V tomto zařízení</string>
     <string name="book_actions_share_epub">Sdílet EPUB</string>
     <string name="book_actions_share_epub_summary">Poslat do jiné aplikace</string>

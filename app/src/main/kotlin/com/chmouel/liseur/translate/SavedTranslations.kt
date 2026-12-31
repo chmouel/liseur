@@ -105,6 +105,9 @@ interface TranslatedSentenceDao {
     @Query("SELECT DISTINCT book_url FROM translated_sentences")
     suspend fun books(): List<String>
 
+    @Query("SELECT EXISTS(SELECT 1 FROM translated_sentences WHERE book_url = :url)")
+    suspend fun hasSentences(url: String): Boolean
+
     @Query("DELETE FROM translated_sentences WHERE book_url IN (:bookUrls)")
     suspend fun forget(bookUrls: List<String>): Int
 
@@ -540,6 +543,8 @@ class SavedTranslations(
         }
         compact()
     }
+
+    internal suspend fun hasSentences(bookUrl: String) = dao.hasSentences(bookUrl)
 
     suspend fun clearBook(bookUrl: String) {
         writes.withLock {

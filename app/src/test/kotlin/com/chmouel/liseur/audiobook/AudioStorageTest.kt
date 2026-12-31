@@ -6,9 +6,13 @@ import com.chmouel.liseur.data.remote.RecordingSource
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -92,7 +96,7 @@ class AudioStorageTest {
         assertTrue(reopened.hasListened("story"))
     }
 
-    @Test fun listeningHistorySurvivesClosingThePlayerAndReopeningStorage() {
+    @Test fun listeningHistorySurvivesClosingThePlayerAndReopeningStorage() = runBlocking {
         storage.markListened("first")
         storage.markListened("second")
         storage.dismiss()
@@ -104,7 +108,7 @@ class AudioStorageTest {
         assertTrue(reopened.hasListened("second"))
     }
 
-    @Test fun forgetBooksClearsCheckpointsSoHistoryStaysForgotten() {
+    @Test fun forgetBooksClearsCheckpointsSoHistoryStaysForgotten() = runBlocking {
         val audio = recording()
         storage.save(audio, 1000L, 3L, null, "story")
         storage.markListened("story")
@@ -159,7 +163,13 @@ class AudioStorageTest {
         val moved = files.directory("alice-id", "story").resolve("snapshot")
         assertFalse(alice.exists())
         assertEquals("track", moved.resolve("0").readText())
+        val recording = recording(account = "alice-id")
+        storage.save(recording, 1200L, null, null, "story")
+        assertTrue(files.hasBook("story"))
         files.forgetBooks(listOf("story"))
+        assertFalse(files.hasBook("story"))
+        assertEquals(1200L, storage.resume(recording))
+        assertTrue(files.hasBook("another"))
         assertFalse(moved.exists())
         assertTrue(bob.exists())
         storage.forget("bob")
@@ -316,5 +326,41 @@ class AudioStorageTest {
         assertFalse(hadStaleFile)
         assertFalse(part.exists())
         assertEquals("fresh-track", destination.resolve("0").readText())
+    }
+
+    @Test fun forgetBooksSerializesAgainstInFlightSaveForTheSameBook() = runBlocking {
+        val files = storage.files
+        val destination = files.directory("alice", "story").resolve("snapshot")
+        val enteredSave = CompletableDeferred<Unit>()
+        val finishSave = CompletableDeferred<Unit>()
+        val events = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+        val saving = launch(Dispatchers.IO) {
+            files.save(destination, { true }) { temp ->
+                events += "save-start"
+                temp.resolve("0").writeText("track")
+                enteredSave.complete(Unit)
+                finishSave.await()
+                events += "save-end"
+            }
+        }
+        withTimeout(5_000) { enteredSave.await() }
+
+        val forgetting = launch(Dispatchers.IO) {
+            files.forgetBooks(listOf("story"))
+            events += "forget-end"
+        }
+        Thread.sleep(50)
+        assertEquals(listOf("save-start"), events.toList())
+        assertFalse(forgetting.isCompleted)
+
+        finishSave.complete(Unit)
+        withTimeout(5_000) {
+            saving.join()
+            forgetting.join()
+        }
+        assertEquals(listOf("save-start", "save-end", "forget-end"), events.toList())
+        assertFalse(files.hasBook("story"))
+        assertFalse(destination.exists())
     }
 }

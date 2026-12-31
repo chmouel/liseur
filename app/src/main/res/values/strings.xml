@@ -695,6 +695,17 @@
     <string name="book_actions_book_section">Book</string>
     <string name="book_actions_manage">Manage book</string>
     <string name="book_actions_manage_export">Export</string>
+    <string name="book_cache_clear">Clear cached items</string>
+    <string name="book_cache_detail">Choose what to remove from this device. Your notes and reading position stay. Recreating translations or recaps may cost money.</string>
+    <string name="book_cache_recaps">Chapter recaps and story summaries</string>
+    <string name="book_cache_pages">Page translations</string>
+    <string name="book_cache_audio">Audiobook downloads and streamed audio</string>
+    <string name="book_cache_scans">Companion index and Home quotes</string>
+    <string name="book_cache_editions">Full translated editions on this device</string>
+    <string name="book_cache_download">Downloaded book</string>
+    <string name="book_cache_requires_editions">To remove the downloaded book, also select its translated editions.</string>
+    <string name="book_cache_empty">No cached items for this book.</string>
+    <string name="book_cache_failed">Could not clear the cache. Close the book, finish any downloads or translations and try again.</string>
     <string name="book_actions_manage_device">On this device</string>
     <string name="book_actions_share_epub">Share EPUB</string>
     <string name="book_actions_share_epub_summary">Send to another app</string>

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.room.Room
 import androidx.room.withTransaction
+import androidx.work.WorkManager
 import com.chmouel.liseur.audiobook.CompiledNarrations
 import com.chmouel.liseur.audiobook.NarrationOptions
 import com.chmouel.liseur.audiobook.NarrationStore
@@ -32,6 +33,7 @@ import com.chmouel.liseur.data.kosync.KosyncAccountRepository
 import com.chmouel.liseur.data.kosync.KosyncPositionSync
 import com.chmouel.liseur.data.kosync.KosyncProgressPointer
 import com.chmouel.liseur.data.library.AnnotationBackupRepository
+import com.chmouel.liseur.data.library.BookCaches
 import com.chmouel.liseur.data.library.BookExportRepository
 import com.chmouel.liseur.data.library.BookFingerprintStore
 import com.chmouel.liseur.data.library.BookRemoval
@@ -125,6 +127,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEmpty
@@ -257,20 +260,35 @@ class AppContainer(
                         // Queued behind any checkpoint save the stop made, so a late save cannot resurrect the book.
                         try {
                             readingPositions.inOrder {
-                                withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) }
+                                withContext(Dispatchers.IO) { audioStorage.forgetPositions(urls) }
                                 // After queued pause writes have drained, so a stale pause cannot survive the forget.
                                 urls.forEach { pausedListening.forgetNow(it) }
                             }
                         } catch (e: Exception) {
                             // The publisher went away, or the clear failed; nothing will run later, so clearing directly is the safest left.
                             android.util.Log.e("book-removal", "Ordered cleanup failed, clearing directly", e)
-                            runCatching { withContext(Dispatchers.IO) { audioStorage.forgetBooks(urls) } }
+                            runCatching { withContext(Dispatchers.IO) { audioStorage.forgetPositions(urls) } }
                                 .onFailure { android.util.Log.e("book-removal", "Could not forget the audio history", it) }
                             urls.forEach { url ->
                                 runCatching { pausedListening.forgetNow(url) }
                                     .onFailure { android.util.Log.e("book-removal", "Could not forget the paused read-aloud", it) }
                             }
                         }
+                        // Cancel active audio downloads and delete cached audio files outside readingPositions.inOrder
+                        // so in-flight HTTP transfers never stall position publishing.
+                        runCatching {
+                            val manager = WorkManager.getInstance(context)
+                            for (url in urls) {
+                                val infos = manager.getWorkInfosByTagFlow(BookDownloadRepository.BOOK_TAG_PREFIX + url).first()
+                                for (info in infos) {
+                                    if (!info.state.isFinished && DownloadWork.from(info.tags)?.audio != null) {
+                                        DownloadWork.cancelAudio(context, info.id)
+                                    }
+                                }
+                            }
+                        }
+                        runCatching { withContext(Dispatchers.IO) { audioStorage.files.forgetBooks(urls) } }
+                            .onFailure { android.util.Log.e("book-removal", "Could not delete cached audio files", it) }
                     }
                 }
             },
@@ -300,8 +318,13 @@ class AppContainer(
     /** Sentences page translation translated, kept apart from the library and its backups. */
     val savedTranslations: SavedTranslations by savedTranslationsOpening
 
+    internal fun savedTranslationsExists() = savedTranslationsOpening.isInitialized() || savedTranslationsFile.exists()
+
+    internal suspend fun hasBookTranslations(bookUrl: String) =
+        savedTranslationsExists() && savedTranslations.hasSentences(bookUrl)
+
     suspend fun clearBookTranslations(bookUrl: String) {
-        if (savedTranslationsOpening.isInitialized() || savedTranslationsFile.exists()) savedTranslations.clearBook(bookUrl)
+        if (savedTranslationsExists()) savedTranslations.clearBook(bookUrl)
     }
 
     /** [clearBookTranslations] for the reader's menu, carried on past the screen that asked. */
@@ -401,6 +424,12 @@ class AppContainer(
 
     /** Quotes for Home from what has been read; built only once Home asks. */
     val homeQuotes by homeQuotesOpening
+
+    internal suspend fun hasBookQuotes(url: String) =
+        appContext.getDatabasePath(com.chmouel.liseur.data.quotes.QuoteDatabase.NAME).exists() &&
+            quoteDatabase.quotes().hasBook(url)
+
+    internal suspend fun clearBookQuotes(url: String) = quoteDatabase.quotes().forget(listOf(url))
 
     init {
         val quotesFile = context.getDatabasePath(com.chmouel.liseur.data.quotes.QuoteDatabase.NAME)
@@ -793,6 +822,8 @@ class AppContainer(
             externalCancel = { book -> librarySync.cancelDownload(book) },
             externalCanRemoveDownload = { book -> !librarySync.ownsBook(book) || librarySync.canDownloadAgain(book) },
         )
+
+    internal val bookCaches = BookCaches(appContext, this)
 
     val bookUploads = BookUploadRepository(context.applicationContext)
 

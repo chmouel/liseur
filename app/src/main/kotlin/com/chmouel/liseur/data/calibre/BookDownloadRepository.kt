@@ -517,6 +517,9 @@ class BookDownloadRepository(
      */
     suspend fun removeDownload(book: Book) = bookLocks.withBook(book.url) { removeDownloadLocked(book) }
 
+    internal fun hasDownloadedFile(book: Book): Boolean =
+        book.downloadState == DownloadState.DOWNLOADED && ownedCopyOf(book)?.isFile == true
+
     /** [removeDownload] for a caller that already holds the book's lock. */
     internal suspend fun removeDownloadLocked(book: Book) {
         val current = bookDao.getByUrl(book.url) ?: book

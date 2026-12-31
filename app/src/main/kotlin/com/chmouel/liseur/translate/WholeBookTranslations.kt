@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.chmouel.liseur.AppContainer
+import com.chmouel.liseur.data.db.Book
 import com.chmouel.liseur.data.library.openableUri
 import com.chmouel.liseur.reader.BookEditions
 import com.chmouel.liseur.reader.PublicationContext
@@ -125,7 +126,18 @@ internal class WholeBookTranslations(
         if (currentAnalysis.compareAndSet(task, null)) task.result.cancel()
     }
 
-    suspend fun removeLocal(url: String, expected: EditionInventory, generation: Long?): Boolean = withContext(Dispatchers.IO) {
+    suspend fun removeLocal(url: String, expected: EditionInventory, generation: Long?): Boolean =
+        withIdleBook(url, generation) { book ->
+            BookEditions.forBook(context, book, container).removeLocal(expected)
+            if (generation != null) saved.remove(url, generation)
+        }
+
+    internal suspend fun withIdleBook(
+        url: String,
+        generation: Long?,
+        anyReader: Boolean = false,
+        remove: suspend (Book) -> Unit,
+    ): Boolean = withContext(Dispatchers.IO) {
         initialized.await()
         synchronized(lock) {
             if (removing != null || run?.preview?.bookUrl == url || currentAnalysis.value?.bookUrl == url)
@@ -133,19 +145,21 @@ internal class WholeBookTranslations(
             removing = url
         }
         try {
-            container.openBookHandles.withoutLocalReader(url) {
+            val guarded: suspend () -> Unit = {
                 container.bookDownloads.withBookLock(url) {
-                    val record = saved.getKept(url)
-                    if (record?.generation != generation || (record != null && record.state != "done"))
-                        throw WholeBookBusyException()
                     val book = checkNotNull(container.database.bookDao().getByUrl(url))
-                    val copy = BookEditions.forBook(context, book, container)
-                    withContext(NonCancellable) {
-                        copy.removeLocal(expected)
-                        if (record != null) saved.remove(url, record.generation)
-                    }
+                    val record = saved.getKept(url)
+                    val orphaned = record != null && record.state == "done" && BookEditions.reconcileMissingLocal(context, book)
+                    if (orphaned) saved.remove(url, record.generation)
+                    val current = if (orphaned) saved.getKept(url) else record
+                    if ((current?.generation != generation && !(orphaned && generation == record.generation)) ||
+                        (current != null && current.state != "done")
+                    ) throw WholeBookBusyException()
+                    withContext(NonCancellable) { remove(book) }
                 }
             }
+            if (anyReader) container.openBookHandles.withoutOpenReader(url, guarded)
+            else container.openBookHandles.withoutLocalReader(url, guarded)
         } finally {
             synchronized(lock) { removing = null }
         }

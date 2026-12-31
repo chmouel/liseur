@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -594,8 +595,12 @@ class SavedTranslationsTest {
         val store = saved()
         val book = store.forBook(BOOK)
         book.keep("one", "un")
+        store.forBook(OTHER).keep("one", "uno")
+        assertTrue(store.hasSentences(BOOK))
 
         store.clearBook(BOOK)
+        assertFalse(store.hasSentences(BOOK))
+        assertTrue(store.hasSentences(OTHER))
         book.keep("two", "deux")
 
         assertNull(book.get("one").translation)

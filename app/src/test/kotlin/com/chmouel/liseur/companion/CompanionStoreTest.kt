@@ -118,6 +118,38 @@ class CompanionStoreTest {
     }
 
     @Test
+    fun `clearing recaps drops the whole story and fences late replies but preserves the book settings and index`() = runTest {
+        val store = store()
+        val book = store.forBook(BOOK, SHA)
+        store.setRecapChoice(BOOK, true)
+        store.codex.prepare(CodexBookRow(BOOK, "index", 3))
+        assertFalse(store.hasRecaps(BOOK))
+        val ticket = book.ticket()
+        book.saveRecap(IDENTITY, UNIT_1, "old", ticket)
+        book.enqueue(UNIT_2)
+        book.savePart(IDENTITY, UNIT_2, 0, 2, "part", ticket)
+        val summary = SavedSummary("key", 0, 0, 0, listOf(SummaryDep(0, "k0", true)), "Old story")
+        book.summaries.saveSummary(summary, 0)
+        val other = store.forBook(OTHER, SHA)
+        other.saveRecap(IDENTITY, UNIT_1, "other", other.ticket())
+        assertTrue(store.hasRecaps(BOOK))
+
+        store.clearBook(BOOK, recaps = true, index = false)
+
+        assertFalse(store.hasRecaps(BOOK))
+        assertTrue(store.hasIndex(BOOK))
+        assertEquals(true, store.recapChoice(BOOK).first())
+        assertFalse(book.saveRecap(IDENTITY, UNIT_2, "late", ticket))
+        assertFalse(book.summaries.saveSummary(summary, 0))
+        assertEquals("other", other.recapOf(IDENTITY, UNIT_1))
+        val fresh = store.forBook(BOOK, SHA)
+        assertTrue(fresh.saveRecap(IDENTITY, UNIT_1, "new", fresh.ticket()))
+        store.clearBook(BOOK, recaps = false, index = true)
+        assertFalse(store.hasIndex(BOOK))
+        assertEquals("new", fresh.recapOf(IDENTITY, UNIT_1))
+    }
+
+    @Test
     fun `the least recently used running summaries go first once over their limit`() = runTest {
         val store = CompanionStore(db, { it }, { clock++ }, maxSummaries = 2)
         val summaries = store.forBook(BOOK, SHA).summaries

@@ -1721,6 +1721,15 @@ internal fun BookActionsSheet(
         browsingServer = book.browseServerId != null,
         showSeriesAction = onEditSeries != null,
     )
+    var clearingCache by remember(book.url) { mutableStateOf(false) }
+    if (clearingCache) {
+        BookCacheDialog(
+            book = book,
+            canRemoveCopy = actionState.canRemoveCopy && !downloading,
+            onDismiss = { clearingCache = false },
+            onCleared = onDismiss,
+        )
+    }
     val layout = bookActionLayout(actionState)
     var marking by remember(book.url) { mutableStateOf(false) }
     var managing by remember(book.url) { mutableStateOf(false) }
@@ -1739,6 +1748,7 @@ internal fun BookActionsSheet(
             BookAction.SaveCopy -> onSaveCopy()
             BookAction.Stats -> onOpenStats()
             BookAction.Series -> onEditSeries?.invoke() ?: Unit
+            BookAction.ClearCache -> clearingCache = true
             BookAction.RemoveCopy -> onRemoveDownload()
             BookAction.RemoveFromLibrary -> onRemoveFromLibrary()
             BookAction.DeleteFile -> onDeleteLocal()
@@ -1997,6 +2007,7 @@ private fun actionLabel(action: BookAction, book: Book): String =
             BookAction.Stats -> R.string.reading_stats
             BookAction.Series ->
                 if (book.seriesName.isNullOrBlank()) R.string.series_add_to else R.string.series_change
+            BookAction.ClearCache -> R.string.book_cache_clear
             BookAction.RemoveCopy -> R.string.remove_copy_on_device
             BookAction.RemoveFromLibrary -> R.string.remove_from_library
             BookAction.DeleteFile -> R.string.delete_file

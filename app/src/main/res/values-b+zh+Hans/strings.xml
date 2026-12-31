@@ -750,6 +750,17 @@
     <string name="book_actions_book_section">图书</string>
     <string name="book_actions_manage">管理图书</string>
     <string name="book_actions_manage_export">导出</string>
+    <string name="book_cache_clear">清除此书缓存</string>
+    <string name="book_cache_detail">选择要从此设备移除的内容。笔记和阅读进度将保留。重新翻译或生成摘要可能会产生费用。</string>
+    <string name="book_cache_recaps">章节摘要和故事梗概</string>
+    <string name="book_cache_pages">页面翻译</string>
+    <string name="book_cache_audio">已下载的有声书和流式音频缓存</string>
+    <string name="book_cache_scans">阅读助手索引和首页摘录</string>
+    <string name="book_cache_editions">此设备上的整本译本</string>
+    <string name="book_cache_download">已下载的图书</string>
+    <string name="book_cache_requires_editions">如要移除已下载的图书，请同时选择其译本。</string>
+    <string name="book_cache_empty">此书没有缓存内容。</string>
+    <string name="book_cache_failed">无法清除缓存。请关闭图书，等待下载或翻译完成后重试。</string>
     <string name="book_actions_manage_device">此设备上</string>
     <string name="book_actions_share_epub">分享 EPUB</string>
     <string name="book_actions_share_epub_summary">发送到其他应用</string>
