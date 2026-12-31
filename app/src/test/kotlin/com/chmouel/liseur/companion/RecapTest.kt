@@ -166,6 +166,7 @@ class RecapTest {
         assertEquals(setOf(0, 1), h.book.saved.keys.map { it.index }.toSet())
         assertEquals(2, h.chat.requests.size)
         for ((k, request) in h.chat.requests.withIndex()) {
+            assertTrue(request.first().content.contains("in the language of the passages"))
             val sent = request.joinToString("\n") { it.content }
             assertTrue(sent.contains("Chapter ${k + 1} text"))
             for (later in k + 2..h.chapters) assertFalse("chapter $later sent", sent.contains("Chapter $later text"))
@@ -349,6 +350,29 @@ class RecapTest {
         runCurrent()
         assertTrue("already recapped by another model", switched.chat.requests.isEmpty())
         assertTrue(switched.book.queue.isEmpty())
+    }
+
+    @Test
+    fun `extra instructions go only to new chapter recaps and clearing them restores the default`() = runTest {
+        val h = harness()
+        var instructions = "Écris en français."
+        h.settings.value = RecapSettings(true, h.setup.copy(instructions = { instructions }))
+        h.scheduler.moved(5, movement = false)
+        h.scheduler.request(listOf(RecapRequest(h.unit(1), 5)))
+        runCurrent()
+
+        val request = h.chat.requests.single()
+        assertTrue(request.first().content.contains(instructions))
+        assertFalse(request.last().content.contains(instructions))
+        val saved = h.book.saved.getValue(h.unit(1))
+
+        instructions = ""
+        h.scheduler.request(listOf(RecapRequest(h.unit(1), 5), RecapRequest(h.unit(2), 5)))
+        runCurrent()
+
+        assertEquals(2, h.chat.requests.size)
+        assertEquals(Recaps.system(), h.chat.requests.last().first().content)
+        assertEquals(saved, h.book.saved[h.unit(1)])
     }
 
     @Test

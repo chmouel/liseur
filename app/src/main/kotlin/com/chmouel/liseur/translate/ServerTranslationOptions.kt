@@ -142,13 +142,14 @@ private fun TemperatureRow(value: Double, refused: Boolean, onChanged: (Double) 
  * stops at [maxLength].
  */
 @Composable
-private fun OptionField(
+internal fun OptionField(
     title: String,
     detail: String,
     placeholder: String,
     stored: String,
     valid: (String) -> Boolean,
     onSave: (String?) -> Unit,
+    modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     maxLength: Int = Int.MAX_VALUE,
     keyboardType: KeyboardType = KeyboardType.Text,
@@ -184,7 +185,7 @@ private fun OptionField(
     DisposableEffect(Unit) { onDispose { latestCommit() } }
     val wrong = typed.isNotBlank() && !valid(typed.trim())
 
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+    Column(modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(text = title, style = MaterialTheme.typography.bodyLarge)
         Text(
             text = detail,

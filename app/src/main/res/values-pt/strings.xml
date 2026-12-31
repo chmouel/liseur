@@ -2000,6 +2000,9 @@
     <string name="companion_settings_detail_brief">Breve</string>
     <string name="companion_settings_detail_normal">Normal</string>
     <string name="companion_settings_detail_detailed">Detalhado</string>
+    <string name="companion_settings_recap_instructions">Instruções para resumos de capítulos</string>
+    <string name="companion_settings_recap_instructions_detail">Por padrão, os novos resumos são escritos no idioma do livro. Estas instruções são enviadas ao serviço escolhido com cada capítulo.</string>
+    <string name="companion_settings_recap_instructions_hint">Escreva sempre em português. Concentre-se nos acontecimentos principais.</string>
     <string name="companion_settings_recaps_group">Resumos em segundo plano</string>
     <string name="companion_settings_recaps">Resumir capítulos durante a leitura</string>
     <string name="companion_settings_recaps_summary">Resume cada capítulo em segundo plano depois de lido, para consultas mais rápidas. Cada livro pode mudar isso em Aa, Avançado.</string>

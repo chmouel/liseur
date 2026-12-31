@@ -27,7 +27,12 @@ import kotlinx.coroutines.launch
  * How recaps are written: the identity they are saved under, the chat
  * that writes them, and how much of a chapter one request may hold.
  */
-data class RecapSetup(val identity: RecapIdentity, val chat: CompanionChat, val batchCharacters: Int = Recaps.BATCH_CHARACTERS)
+data class RecapSetup(
+    val identity: RecapIdentity,
+    val chat: CompanionChat,
+    val batchCharacters: Int = Recaps.BATCH_CHARACTERS,
+    val instructions: suspend () -> String = { "" },
+)
 
 /** Whether recaps are on, and with what; [setup] is null until a server and model are chosen. */
 data class RecapSettings(val enabled: Boolean, val setup: RecapSetup?)
@@ -441,7 +446,8 @@ class RecapWorker<P>(
 
     private suspend fun ask(batch: List<Passage<P>>, unit: RecapUnit, setup: RecapSetup, allowed: () -> Boolean): ChapterRecap {
         val detail = detail()
-        return Recaps.ask(setup.chat, Recaps.system(detail), Recaps.user(batch, unit.index, catalog.map.chapterCount), allowed) {
+        val system = Recaps.system(detail, setup.instructions())
+        return Recaps.ask(setup.chat, system, Recaps.user(batch, unit.index, catalog.map.chapterCount), allowed) {
             Recaps.parse(it, batch, detail)
         }
     }

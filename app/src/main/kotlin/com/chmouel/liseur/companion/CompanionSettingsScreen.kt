@@ -31,13 +31,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.R
+import com.chmouel.liseur.container
 import com.chmouel.liseur.data.settings.CompanionDetail
+import com.chmouel.liseur.data.settings.MAX_RECAP_INSTRUCTIONS
 import com.chmouel.liseur.data.settings.ServerList
 import com.chmouel.liseur.providers.ServiceRow
 import com.chmouel.liseur.providers.ServiceSheet
+import com.chmouel.liseur.translate.OptionField
 import com.chmouel.liseur.ui.contentWidthCap
 import com.chmouel.liseur.ui.navigation.Route
 import com.chmouel.liseur.ui.settings.ChipRow
@@ -96,6 +100,8 @@ internal fun CompanionSettingsScreen(
     val recaps by remember { server.recapsEnabled }.collectAsState(initial = false)
     val storyAuto by remember { server.storyAutoOk }.collectAsState(initial = false)
     val detail by remember { server.detail }.collectAsState(initial = CompanionDetail.Default)
+    val instructions by server.recapInstructions.collectAsState(initial = "")
+    val container = LocalContext.current.container
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
@@ -187,6 +193,17 @@ internal fun CompanionSettingsScreen(
                     expanded = advancedOpen,
                     onExpandedChange = { advancedOpen = it },
                 ) {
+                    OptionField(
+                        title = stringResource(R.string.companion_settings_recap_instructions),
+                        detail = stringResource(R.string.companion_settings_recap_instructions_detail),
+                        placeholder = stringResource(R.string.companion_settings_recap_instructions_hint),
+                        stored = instructions,
+                        singleLine = false,
+                        maxLength = MAX_RECAP_INSTRUCTIONS,
+                        valid = { it.length <= MAX_RECAP_INSTRUCTIONS },
+                        onSave = { text -> container.launchAppWide { server.setRecapInstructions(text.orEmpty()) } },
+                        modifier = Modifier.settingsAnchor(SettingsEntries.CompanionRecapInstructions),
+                    )
                     Text(
                         text = stringResource(R.string.companion_settings_recaps_group),
                         style = MaterialTheme.typography.labelLarge,

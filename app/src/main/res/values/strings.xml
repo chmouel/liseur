@@ -2013,6 +2013,9 @@
     <string name="companion_settings_detail_brief">Brief</string>
     <string name="companion_settings_detail_normal">Normal</string>
     <string name="companion_settings_detail_detailed">Detailed</string>
+    <string name="companion_settings_recap_instructions">Chapter recap instructions</string>
+    <string name="companion_settings_recap_instructions_detail">New recaps use the book’s language by default. Any instructions here go to your chosen service with each chapter.</string>
+    <string name="companion_settings_recap_instructions_hint">Always write in French. Focus on the main events.</string>
     <string name="companion_settings_recaps_group">Background recaps</string>
     <string name="companion_settings_recaps">Recap chapters as you read</string>
     <string name="companion_settings_recaps_summary">Summarise each chapter in the background once you read past it, so lookups are faster. Each book can change this under Aa, Advanced.</string>

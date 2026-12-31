@@ -2113,6 +2113,10 @@ separate from translation's, moved and forgotten with server edits in
   is written the fallback prefers one at that level. Detailed prompts state
   the parsers' claim limits. Saved recaps keep their length and are
   not rewritten (no `Recaps.FORMAT` bump).
+- Chapter recaps default to the passages' language. The optional
+  `recap_instructions` setting (in the settings backup) goes only into
+  chapter recap requests, read per batch. As with length, language and
+  style changes leave saved recaps and summaries in place.
 - Chapters come from the contents (`ChapterMap`), not files; parts that
   open several files contribute their entries as chapters, and deeper
   entries never split one. Titles stay on the phone. Text of uncertain
@@ -2131,7 +2135,8 @@ separate from translation's, moved and forgotten with server edits in
 - Only these go into a request body: the selected name, the numeric scope,
   app-issued refs (`S1`…), and eligible passage text. Never
   `Locator.text.before/after`, chapter titles, notes, recap prose, or the
-  model's malformed reply. Exceptions: Story's running summary
+  model's malformed reply. Exceptions: chapter recaps include the reader's
+  optional instructions, Story's running summary
   (ADR-0057) sends recap summary sentences of listed chapters in `<summary
   chapter="N">` blocks, with chapter numbers only, and "Where was I?"
   (`Reimmersion`, ADR-0067) sends up to six such summaries as `C` refs plus
@@ -2188,7 +2193,7 @@ separate from translation's, moved and forgotten with server edits in
   other sha or format rows are dropped. Trimmed, swept with removed books,
   outside the Android auto-backup allowlist, included in the exported ZIP.
   Bump `PassageText.VERSION` when refs or passage splitting change, and
-  `Recap`'s prompt version when the prompt or JSON change.
+  `Recap`'s prompt version for incompatible prompt or JSON changes.
 - Story ([ADR-0057](docs/adr/0057-codex-tells-the-story-so-far.md)) is
   Codex's first tab while a service is chosen
   (`CompanionViewModel.storyAvailable`), over the `AskingScope` frozen on

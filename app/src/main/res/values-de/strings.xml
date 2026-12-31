@@ -1955,6 +1955,9 @@
     <string name="companion_settings_detail_brief">Kurz</string>
     <string name="companion_settings_detail_normal">Normal</string>
     <string name="companion_settings_detail_detailed">Ausführlich</string>
+    <string name="companion_settings_recap_instructions">Anweisungen für Kapitelzusammenfassungen</string>
+    <string name="companion_settings_recap_instructions_detail">Neue Zusammenfassungen werden standardmäßig in der Sprache des Buches verfasst. Diese Anweisungen werden mit jedem Kapitel an den gewählten Dienst gesendet.</string>
+    <string name="companion_settings_recap_instructions_hint">Schreibe immer auf Deutsch. Konzentriere dich auf die wichtigsten Ereignisse.</string>
     <string name="companion_settings_recaps_group">Hintergrund-Zusammenfassungen</string>
     <string name="companion_settings_recaps">Kapitel beim Lesen zusammenfassen</string>
     <string name="companion_settings_recaps_summary">Fasst jedes gelesene Kapitel im Hintergrund zusammen, damit Suchen schneller sind. Pro Buch unter Aa, Erweitert änderbar.</string>
