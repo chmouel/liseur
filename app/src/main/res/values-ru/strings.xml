@@ -2087,6 +2087,9 @@
     <string name="companion_settings_detail_brief">Кратко</string>
     <string name="companion_settings_detail_normal">Обычно</string>
     <string name="companion_settings_detail_detailed">Подробно</string>
+    <string name="companion_settings_recap_instructions">Инструкции для пересказа глав</string>
+    <string name="companion_settings_recap_instructions_detail">По умолчанию новые пересказы пишутся на языке книги. Эти инструкции отправляются выбранному сервису вместе с каждой главой.</string>
+    <string name="companion_settings_recap_instructions_hint">Всегда пиши по-русски. Сосредоточься на главных событиях.</string>
     <string name="companion_settings_recaps_group">Фоновые пересказы</string>
     <string name="companion_settings_recaps">Пересказывать главы во время чтения</string>
     <string name="companion_settings_recaps_summary">Пересказывает каждую дочитанную главу в фоне, чтобы поиск работал быстрее. Для отдельной книги: Aa, Дополнительно.</string>

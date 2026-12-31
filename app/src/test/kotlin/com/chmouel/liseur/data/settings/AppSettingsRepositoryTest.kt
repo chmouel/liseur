@@ -164,6 +164,18 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
+    fun `chapter recap instructions survive backup and can be cleared`() = runTest {
+        val repo = AppSettingsRepository(store("recaps.preferences_pb"))
+        assertEquals("", repo.settings.first().recapInstructions)
+        repo.setRecapInstructions("  Écris en français.  ")
+        val restored = AppSettingsRepository(store("recaps-restored.preferences_pb"))
+        restored.restoreBackupValues(repo.backupValues())
+        assertEquals("Écris en français.", restored.settings.first().recapInstructions)
+        restored.setRecapInstructions("  ")
+        assertEquals("", restored.settings.first().recapInstructions)
+    }
+
+    @Test
     fun `choosing Gemini for the companion stores the recommended model only when none was stored`() = runTest {
         val fresh = AppSettingsRepository(store("fresh.preferences_pb"))
         fresh.chooseCompanionGemini("gemini", "recommended")

@@ -365,6 +365,7 @@ enum class DefinitionTarget(val id: String) {
  * @param companionGeminiModel The Gemini model the reading companion uses,
  *   or null for the default.
  * @param companionDetail How long the reading companion's answers are.
+ * @param recapInstructions Extra instructions sent with new chapter recaps.
  */
 /**
  * Where the reader pressed the supporter rubber stamp on the support
@@ -475,6 +476,7 @@ data class AppSettings(
     val companionProvider: String? = null,
     val companionGeminiModel: String? = null,
     val companionDetail: CompanionDetail = CompanionDetail.Default,
+    val recapInstructions: String = "",
 ) {
     /** The server character profiles are set to use, when it is listed. */
     val companionServerConnection: ServerConnection?
@@ -568,6 +570,8 @@ enum class TranslationContextSize(val id: String, val sentences: Int, val charac
         fun fromId(id: String?): TranslationContextSize = entries.firstOrNull { it.id == id } ?: Default
     }
 }
+
+const val MAX_RECAP_INSTRUCTIONS = 1_000
 
 /** How long the reading companion's answers are; [NORMAL] asks what it always has. */
 enum class CompanionDetail(val id: String) {
@@ -690,6 +694,7 @@ class AppSettingsRepository(
         val COMPANION_PROVIDER = stringPreferencesKey(COMPANION_PROVIDER_NAME)
         val COMPANION_GEMINI_MODEL = stringPreferencesKey(COMPANION_GEMINI_MODEL_NAME)
         val COMPANION_DETAIL = stringPreferencesKey(COMPANION_DETAIL_NAME)
+        val RECAP_INSTRUCTIONS = stringPreferencesKey(RECAP_INSTRUCTIONS_NAME)
     }
 
     private fun Preferences.volumeKeyMode(): VolumeKeyMode =
@@ -846,6 +851,7 @@ class AppSettingsRepository(
             companionProvider = p[Keys.COMPANION_PROVIDER],
             companionGeminiModel = p[Keys.COMPANION_GEMINI_MODEL],
             companionDetail = CompanionDetail.fromId(p[Keys.COMPANION_DETAIL]),
+            recapInstructions = p[Keys.RECAP_INSTRUCTIONS].orEmpty().trim().take(MAX_RECAP_INSTRUCTIONS),
         )
     }
 
@@ -1409,6 +1415,9 @@ class AppSettingsRepository(
         store.edit { it[Keys.COMPANION_RECAPS] = enabled }
     }
 
+    suspend fun setRecapInstructions(text: String) =
+        setOrRemove(Keys.RECAP_INSTRUCTIONS, text.trim().take(MAX_RECAP_INSTRUCTIONS))
+
     suspend fun setCompanionDetail(detail: CompanionDetail) {
         store.edit { it[Keys.COMPANION_DETAIL] = detail.id }
     }
@@ -1708,6 +1717,7 @@ internal val APP_BACKUP_TYPES = mapOf(
     COMPANION_PROVIDER_NAME to BackupValueType.STRING,
     COMPANION_GEMINI_MODEL_NAME to BackupValueType.STRING,
     COMPANION_DETAIL_NAME to BackupValueType.STRING,
+    RECAP_INSTRUCTIONS_NAME to BackupValueType.STRING,
 ) + PageCorner.entries.associate { it.key to BackupValueType.STRING }
 
 private const val DICTIONARY_ALT_LANGUAGE_NAME = "dictionary_alt_language"
@@ -1722,3 +1732,4 @@ private const val STORY_AUTO_OK_NAME = "story_auto_ok"
 private const val COMPANION_PROVIDER_NAME = "companion_provider"
 private const val COMPANION_GEMINI_MODEL_NAME = "companion_gemini_model"
 private const val COMPANION_DETAIL_NAME = "companion_detail"
+private const val RECAP_INSTRUCTIONS_NAME = "recap_instructions"

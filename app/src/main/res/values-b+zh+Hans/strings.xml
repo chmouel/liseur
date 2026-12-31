@@ -1872,6 +1872,9 @@
     <string name="companion_settings_detail_brief">简短</string>
     <string name="companion_settings_detail_normal">标准</string>
     <string name="companion_settings_detail_detailed">详细</string>
+    <string name="companion_settings_recap_instructions">章节摘要指令</string>
+    <string name="companion_settings_recap_instructions_detail">新摘要默认使用原书的语言。这里的指令会随每个章节一起发送给所选服务。</string>
+    <string name="companion_settings_recap_instructions_hint">始终用简体中文撰写，重点概括主要事件。</string>
     <string name="companion_settings_recaps_group">后台章节摘要</string>
     <string name="companion_settings_recaps">阅读时为章节生成摘要</string>
     <string name="companion_settings_recaps_summary">读完一章后在后台为其生成摘要，加快查找。每本书可在 Aa › 高级中单独更改。</string>

@@ -70,6 +70,10 @@ class CompanionServer internal constructor(
 
     suspend fun setDetail(detail: CompanionDetail) = settings.setCompanionDetail(detail)
 
+    val recapInstructions: Flow<String> = settings.settings.map { it.recapInstructions }.distinctUntilChanged()
+
+    suspend fun setRecapInstructions(text: String) = settings.setRecapInstructions(text)
+
     /** Whether background recaps are on. */
     val recapsEnabled: Flow<Boolean> = settings.settings.map { it.companionRecaps }.distinctUntilChanged()
 

@@ -276,6 +276,10 @@ object SettingsEntries {
         "companion_detail", Route.ReadingCompanion, R.string.companion_settings_detail,
         R.string.companion_settings_detail_summary,
     )
+    val CompanionRecapInstructions = advanced(
+        "recap_instructions", Route.ReadingCompanion, R.string.companion_settings_recap_instructions,
+        R.string.companion_settings_recap_instructions_detail,
+    )
     val CompanionRecaps = advanced(
         "companion_recaps", Route.ReadingCompanion, R.string.companion_settings_recaps,
         R.string.companion_settings_recaps_summary,
