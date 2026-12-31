@@ -62,7 +62,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -720,18 +719,6 @@ private fun DefinitionLanguageSelector(
 private fun DefinitionModeTabs(onSelectText: () -> Unit) {
     val eInk = LocalEInk.current
     val accent = if (eInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
-    val colors = SegmentedButtonDefaults.colors(
-        activeContainerColor = Color.Transparent,
-        activeContentColor = accent,
-        inactiveContainerColor = Color.Transparent,
-        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        activeBorderColor = Color.Transparent,
-        inactiveBorderColor = Color.Transparent,
-        disabledActiveContainerColor = Color.Transparent,
-        disabledActiveBorderColor = Color.Transparent,
-        disabledInactiveContainerColor = Color.Transparent,
-        disabledInactiveBorderColor = Color.Transparent,
-    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -747,7 +734,7 @@ private fun DefinitionModeTabs(onSelectText: () -> Unit) {
                 selected = true,
                 onClick = {},
                 contentPadding = PaddingValues(0.dp),
-                colors = colors,
+                borderless = true,
                 icon = {},
             ) {
                 DefinitionModeTabContent(
@@ -762,7 +749,7 @@ private fun DefinitionModeTabs(onSelectText: () -> Unit) {
                 selected = false,
                 onClick = onSelectText,
                 contentPadding = PaddingValues(0.dp),
-                colors = colors,
+                borderless = true,
                 icon = {},
             ) {
                 DefinitionModeTabContent(

@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonColors
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SingleChoiceSegmentedButtonRowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 
 /**
  * A single-choice segmented row that keeps every segment one height.
@@ -54,10 +54,24 @@ internal fun SingleChoiceSegmentedButtonRowScope.Segment(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentPadding: PaddingValues = SegmentedButtonDefaults.ContentPadding,
-    colors: SegmentedButtonColors = SegmentedButtonDefaults.colors(),
+    borderless: Boolean = false,
     icon: @Composable () -> Unit = { SegmentedButtonDefaults.Icon(selected) },
     label: @Composable () -> Unit,
 ) {
+    val colors = if (borderless) {
+        SegmentedButtonDefaults.colors(
+            activeContainerColor = Color.Transparent,
+            inactiveContainerColor = Color.Transparent,
+            activeBorderColor = Color.Transparent,
+            inactiveBorderColor = Color.Transparent,
+            disabledActiveContainerColor = Color.Transparent,
+            disabledActiveBorderColor = Color.Transparent,
+            disabledInactiveContainerColor = Color.Transparent,
+            disabledInactiveBorderColor = Color.Transparent,
+        )
+    } else {
+        SegmentedButtonDefaults.colors()
+    }
     SegmentedButton(
         selected = selected,
         onClick = onClick,
