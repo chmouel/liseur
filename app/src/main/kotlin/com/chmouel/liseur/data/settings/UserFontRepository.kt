@@ -73,6 +73,7 @@ class UserFontRepository(
      * real recovery, and it needs to be reachable.
      */
     private val loadCheck: (File) -> Boolean = ::canBeLoaded,
+    private val reportImported: () -> Unit = {},
 ) {
     private val resolver = context.applicationContext.contentResolver
     private val dir = File(context.applicationContext.filesDir, DIR)
@@ -122,7 +123,7 @@ class UserFontRepository(
     // -- import -------------------------------------------------------------
 
     suspend fun import(uri: Uri, pickedName: String?): ImportResult = withContext(Dispatchers.IO) {
-        lock.withLock { importLocked(uri, pickedName) }
+        lock.withLock { importLocked(uri, pickedName) }.also { if (it is ImportResult.Imported) reportImported() }
     }
 
     /** Imports a restore batch under one lock and publishes it with one directory scan. */

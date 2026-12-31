@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.R
+import com.chmouel.liseur.container
+import com.chmouel.liseur.insights.UsageEvent
 import com.chmouel.liseur.reader.annotations.shareText
 import com.chmouel.liseur.ui.LocalEInk
 import kotlinx.coroutines.launch
@@ -93,6 +95,7 @@ internal fun VocabularyWordMenu(
             onClick = {
                 onDismiss()
                 context.shareText(word.word, null)
+                context.container.usageReporting.capture(UsageEvent.READER_EXPORTED, mapOf("scope" to "vocabulary"))
             },
         )
         DropdownMenuItem(

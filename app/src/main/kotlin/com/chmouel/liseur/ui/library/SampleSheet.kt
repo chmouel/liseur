@@ -66,6 +66,8 @@ internal data class SamplePicker(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SampleSheet(kind: SampleKind?, picker: SamplePicker, onDismiss: () -> Unit) {
+    val reporting = LocalContext.current.let { (it.applicationContext as com.chmouel.liseur.LiseurApplication).container.usageReporting }
+    LaunchedEffect(Unit) { reporting.capture(com.chmouel.liseur.insights.UsageEvent.SAMPLE_CATALOGUE_OPENED) }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val openedAtStart = rememberSaveable { picker.opened }
     LaunchedEffect(picker.opened) {

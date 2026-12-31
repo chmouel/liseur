@@ -21,21 +21,28 @@ class AudiobookDownloadWorker(context: Context, params: WorkerParameters) : Coro
         val book = task?.book ?: inputData.getString("book") ?: return Result.failure()
         val key = task?.audio ?: inputData.getString("recording") ?: return Result.failure()
         val identity = task ?: DownloadWork(book, audio = key)
+        val report = applicationContext.container.usageReporting.beginSession()
+        if (runAttemptCount == 0) report(com.chmouel.liseur.insights.UsageEvent.AUDIOBOOK_DOWNLOAD_STARTED)
+        fun failed(): Result {
+            report(com.chmouel.liseur.insights.UsageEvent.AUDIOBOOK_DOWNLOAD_FAILED)
+            return Result.failure()
+        }
         return try {
             onDownloadNetwork {
                 val recording = applicationContext.container.recordingToDownload(book, key)
-                    ?: return@onDownloadNetwork Result.failure()
+                    ?: return@onDownloadNetwork failed()
                 val download = recording.download ?: return@onDownloadNetwork Result.success()
                 DownloadNotification(applicationContext, id, recording.title, identity)
                     .run(this, recording.sizeBytes, download)
+                report(com.chmouel.liseur.insights.UsageEvent.AUDIOBOOK_DOWNLOAD_COMPLETED)
                 Result.success()
             } ?: Result.retry()
         } catch (e: CancellationException) {
             throw e
         } catch (_: IOException) {
-            if (runAttemptCount < 5) Result.retry() else Result.failure()
+            if (runAttemptCount < 5) Result.retry() else failed()
         } catch (_: Exception) {
-            Result.failure()
+            failed()
         }
     }
 

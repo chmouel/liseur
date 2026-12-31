@@ -784,7 +784,13 @@ internal fun ReaderContents(
                 annotations = annotations,
                 onAnnotationSelected = { annotation ->
                     if (annotation.kind == AnnotationKind.BOOK_NOTE.name) onOpenNote(annotation)
-                    else annotation.locator()?.let { onOpenPlace(it, false) }
+                    else annotation.locator()?.let {
+                        if (annotation.kind == AnnotationKind.BOOKMARK.name) {
+                            (context.applicationContext as com.chmouel.liseur.LiseurApplication).container.usageReporting
+                                .capture(com.chmouel.liseur.insights.UsageEvent.BOOKMARK_REVISITED)
+                        }
+                        onOpenPlace(it, false)
+                    }
                 },
                 onBookNoteAdded = { onOpenNote(null) },
                 onOpenVocabulary = { showVocabulary = true },

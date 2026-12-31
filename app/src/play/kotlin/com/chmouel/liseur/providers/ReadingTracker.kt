@@ -189,9 +189,25 @@ internal class ReadingTracker(context: Context, private val database: LiseurData
         HardcoverDatabase.open(this.context).also { storeOpened.value = true }
     }
 
+    private val reportedUsage = mutableMapOf<Pair<Boolean, String>, Long>()
+    private fun reportUsage(success: Boolean, category: String) {
+        val key = success to category
+        val now = android.os.SystemClock.elapsedRealtime()
+        synchronized(reportedUsage) {
+            val recovered = success && reportedUsage.keys.any { !it.first }
+            if (success) reportedUsage.keys.removeAll { !it.first }
+            val previous = reportedUsage[key]
+            if (!recovered && previous != null && now - previous < 6 * 60 * 60_000L) return
+            reportedUsage[key] = now
+        }
+        context.container.usageReporting.capture(if (success) com.chmouel.liseur.insights.UsageEvent.HARDCOVER_SYNC_SUCCEEDED
+            else com.chmouel.liseur.insights.UsageEvent.HARDCOVER_SYNC_FAILED, mapOf("outcome" to category))
+    }
+
     val hardcover: HardcoverRepository by lazy {
         HardcoverRepository(
             dao = store.hardcover(),
+            reportUsage = ::reportUsage,
             bookFor = { database.bookDao().getByUrl(it) },
             localFor = ::localReading,
             writeLocalEvaluation = ::writeLocalEvaluation,

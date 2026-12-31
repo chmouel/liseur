@@ -274,6 +274,7 @@ class ReaderViewModel(
     private val timeSpent = sessionManager.observeTotal(bookId)
 
     val focusReadingController = FocusReadingController(
+        usageReporting = usageReporting,
         scope = viewModelScope,
         appSettings = appSettings,
     )
@@ -639,6 +640,7 @@ class ReaderViewModel(
         val paths = readingOrderPaths().ifEmpty { return null }
         val target = pinnedTarget(annotationDao.byId(id), bookId, paths, ::locatorAtOrBeforeProgression)
         if (target == null) appSettings.clearBookmarkPin(bookId, id)
+        else usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.BOOKMARK_REVISITED)
         return target
     }
 
@@ -1837,7 +1839,15 @@ class ReaderViewModel(
             // A timed-out request must never move an already visible book.
             progressDao.openBooks.enter(bookId)
             readingDeclared = true
-            usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.BOOK_OPENED)
+            val sample = library.isSample(bookId)
+            bookHandle?.isSample = sample
+            usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.BOOK_OPENED,
+                mapOf("sample" to if (sample) "enabled" else "disabled",
+                    "embedded_narration" to if (publication?.readingOrder?.any { link ->
+                        link.alternates.any { it.mediaType.toString().substringBefore(';').trim().equals("application/smil+xml", true) }
+                    } == true) "enabled" else "disabled"))
+            if (sample) usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.SAMPLE_OPENED)
+            if (localEdition || alternate) usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.TRANSLATED_BOOK_OPENED)
             val latestStored = progressDao.get(bookId)
             val stillCurrent = latestStored == stored
             // A percentage-only BookOrbit place has no passage to verify, so
@@ -1999,7 +2009,6 @@ class ReaderViewModel(
         focusReadingController.stop()
         val handle = prepareListeningStart(translation) ?: return
         readAloud.start(handle, selection, reader, translation)
-        usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.READ_ALOUD_STARTED)
     }
 
     fun startRecording(start: com.chmouel.liseur.audiobook.AudioStart, reader: Intent) {
@@ -2379,6 +2388,7 @@ class ReaderViewModel(
      * the clock is stopped here rather than guessed at afterwards.
      */
     fun onReaderPaused() {
+        focusReadingController.reportForeground(false)
         readerActive = false
         speed.forgetLastPosition()
         sessions.onPaused()
@@ -2392,6 +2402,7 @@ class ReaderViewModel(
      * never counted merely because the activity is visible.
      */
     fun onReaderResumed() {
+        focusReadingController.reportForeground(true)
         readerActive = true
         sessions.onResumed()
         maybeOfferCatchUp()
@@ -3283,6 +3294,7 @@ class ReaderViewModel(
         val stamped = mark.copy(updatedAt = System.currentTimeMillis() * 1000)
         val job = viewModelScope.launch {
             sync.saveWithPendingAnnotationCreate(opened.context, stamped, cfi)
+            reportAnnotation(stamped)
             requestBookSync(stamped.bookId)
             sync.flushPending(opened.context, stamped.id)
         }
@@ -3401,6 +3413,7 @@ class ReaderViewModel(
         val stamped = mark.copy(updatedAt = System.currentTimeMillis() * 1000)
         val job = viewModelScope.launch {
             sync.saveWithPendingCreate(opened.context, stamped, cfi, stamped.chapter ?: "Bookmark")
+            reportAnnotation(stamped)
             requestBookSync(stamped.bookId)
             sync.flushPending(opened.context, stamped.id)
         }
@@ -3516,6 +3529,16 @@ class ReaderViewModel(
     private val pendingAnnotationSaves = java.util.concurrent.ConcurrentHashMap<String, Job>()
     private val pendingSpokenBookmarks = java.util.concurrent.ConcurrentHashMap.newKeySet<Locator>()
 
+    private fun reportAnnotation(mark: BookAnnotation) {
+        val event = when (mark.kind) {
+            AnnotationKind.HIGHLIGHT.name -> com.chmouel.liseur.insights.UsageEvent.HIGHLIGHT_CREATED
+            AnnotationKind.NOTE.name, AnnotationKind.BOOK_NOTE.name -> com.chmouel.liseur.insights.UsageEvent.NOTE_CREATED
+            AnnotationKind.BOOKMARK.name -> com.chmouel.liseur.insights.UsageEvent.BOOKMARK_CREATED
+            else -> return
+        }
+        usageReporting?.capture(event)
+    }
+
     /**
      * Writes a mark, stamping when it changed.
      *
@@ -3536,7 +3559,9 @@ class ReaderViewModel(
                 requestBookSync(stamped.bookId)
                 sync.flushPending(opened.context, bookOrbitUpdateId)
             } else {
+                val created = annotationDao.byId(stamped.id) == null
                 annotationDao.upsert(stamped)
+                if (created) reportAnnotation(stamped)
                 requestBookSync(stamped.bookId)
             }
         }
@@ -3606,6 +3631,7 @@ class ReaderViewModel(
         bookTypographyMutex.withLock {
             val current = typographyDao.get(bookId)
             if (current == null) shared() else typographyDao.upsert(own(current))
+            reportAppearance()
         }
     }
 
@@ -3635,7 +3661,12 @@ class ReaderViewModel(
         own = { it.copy(fontSize = TypographyRange.FONT_SIZE.require(size)) },
     )
 
-    fun setTheme(theme: ReaderThemeChoice) = viewModelScope.launch { prefsRepo.setTheme(theme) }
+    private val appearanceUsage = com.chmouel.liseur.insights.DailyUsage()
+    private fun reportAppearance(properties: Map<String, String> = emptyMap()) {
+        if (!appearanceUsage.accept(properties["layout"] ?: "appearance")) return
+        usageReporting?.capture(com.chmouel.liseur.insights.UsageEvent.READER_APPEARANCE_CHANGED, properties)
+    }
+    fun setTheme(theme: ReaderThemeChoice) = viewModelScope.launch { prefsRepo.setTheme(theme); reportAppearance() }
 
     fun setLightTheme(preset: com.chmouel.liseur.data.settings.ReaderTheme.Preset) =
         viewModelScope.launch { prefsRepo.setLightTheme(preset) }
@@ -3757,6 +3788,7 @@ class ReaderViewModel(
      */
     fun setScrollMode(enabled: Boolean) = viewModelScope.launch {
         readingModeDao.upsert(BookReadingMode(bookUrl = bookId, scroll = enabled))
+        reportAppearance(mapOf("layout" to if (enabled) "scrolling" else "paginated"))
     }
 
     fun setColumnMode(mode: ColumnMode) =

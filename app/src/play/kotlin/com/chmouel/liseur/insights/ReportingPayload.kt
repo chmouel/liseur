@@ -31,6 +31,10 @@ internal object ReportingPayload {
                     (extra[key] as? String)?.takeIf { it in ReportedProviders.values }?.let { put(key, it) }
                 }
             }
+            for ((key, allowed) in UsageProperties.values) {
+                (extra[key] as? String)?.takeIf { it in allowed }?.let { put(key, it) }
+            }
+            if (event == UsageEvent.APP_FOREGROUNDED.wireName) put("reporting_schema", "2")
             if (exception != null && event == "\$exception") {
                 put("\$exception_list", sanitizeExceptions(exception))
                 put("\$exception_level", "fatal")

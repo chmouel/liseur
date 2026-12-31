@@ -22,6 +22,7 @@ import com.chmouel.liseur.sync.SyncScope
 import com.chmouel.liseur.ui.launch.updateListeningShortcut
 import com.chmouel.liseur.ui.settings.AppLocales
 import com.chmouel.liseur.ui.widget.WidgetUpdater
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -132,7 +133,12 @@ class LiseurApplication : Application(), SingletonImageLoader.Factory {
         if (!container.usageReporting.enabled.value) return
         val report = container.usageReporting.beginForeground()
         appScope.launch {
-            report(foregroundProperties(driveActive = container.librarySync::isActive) { container.remoteAccount.current()?.kind })
+            val properties = foregroundProperties(driveActive = container.librarySync::isActive) { container.remoteAccount.current()?.kind }
+            val extra = runCatching { mapOf(
+                "drive_state" to container.librarySync.reportingState(),
+                "hardcover_state" to if (container.readingTracker.connected.first()) "active" else "disconnected",
+            ) }.getOrDefault(emptyMap())
+            report(properties + extra)
         }
     }
 

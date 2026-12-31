@@ -16,6 +16,8 @@ import java.util.Locale
  * chosen. [None] is never available and draws nothing.
  */
 interface TranslateFeature {
+    suspend fun reportingProvider(): String = "none"
+
     val isAvailable: Boolean
 
     /** Whether the reader has explicitly chosen a service. */

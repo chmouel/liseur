@@ -1,5 +1,7 @@
 package com.chmouel.liseur.tts
 
+import com.chmouel.liseur.insights.UsageEvent
+import com.chmouel.liseur.insights.listeningUsage
 import android.app.Application
 import android.content.Intent
 import android.os.SystemClock
@@ -74,6 +76,21 @@ internal class AudiobookSession(
     private val scope = MainScope()
     override val listeningMoves = ListeningMoves(scope)
     private val recording = request.recording
+    private val report = container.usageReporting.beginSession()
+    private var highlighted = false
+    private val usage = container.usageReporting.listeningUsage(
+        UsageEvent.AUDIOBOOK_STARTED, UsageEvent.AUDIOBOOK_SESSION,
+        mapOf("source" to when (recording.source) {
+            RecordingSource.STREAM -> "streamed"
+            RecordingSource.DOWNLOAD -> "downloaded"
+            RecordingSource.EMBEDDED -> "embedded"
+        }, "sample" to if (handle.isSample) "enabled" else "disabled"),
+        SystemClock::elapsedRealtime,
+        onStarted = { if (handle.isSample) report(UsageEvent.SAMPLE_PLAYED) },
+    )
+    private val failureReports = listOf("network", "auth", "service", "other").associateWith {
+        container.usageReporting.beginSession(mapOf("outcome" to it))
+    }
     private val tracks = recording.tracks
     private val chapters = recording.chapterStarts
     private val position = MutableStateFlow(request.time)
@@ -129,6 +146,10 @@ internal class AudiobookSession(
         val now = time()
         position.value = now
         val cue = request.timeline.at(now)?.takeIf { precise && it.path in resources }
+        if (following && player.isPlaying && cue != null && !highlighted) {
+            highlighted = true
+            report(UsageEvent.AUDIOBOOK_HIGHLIGHTING_USED)
+        }
         // The reader follows the sentence and finds the word itself. A new place
         // for every word would restart following before a page turn could land.
         if (passage.value !== cue) {
@@ -165,7 +186,9 @@ internal class AudiobookSession(
 
     override fun onEvents(player: Player, events: Player.Events) {
         if (ended) return
+        usage.playing(player.isPlaying)
         if (player.playbackState == Player.STATE_ENDED) {
+            if (usage.hasPlayed) report(UsageEvent.AUDIOBOOK_COMPLETED)
             stop()
             return
         }
@@ -221,7 +244,15 @@ internal class AudiobookSession(
     override fun onPlayerError(error: PlaybackException) {
         if (ended) return
         onFailure()
+        usage.playing(false)
         val http = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+        val category = when {
+            http == 401 || http == 403 -> "auth"
+            http != null -> "service"
+            error.errorCode in 2000..2999 -> "network"
+            else -> "other"
+        }
+        failureReports.getValue(category)(UsageEvent.AUDIOBOOK_FAILED)
         if (error.errorCode in PlaybackException.ERROR_CODE_IO_UNSPECIFIED..PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE && (http == null || http !in 400..499)) {
             putAway()
         } else {
@@ -293,6 +324,7 @@ internal class AudiobookSession(
             }
             resuming = null
             if (!current) {
+                failureReports.getValue("other")(UsageEvent.AUDIOBOOK_FAILED)
                 onFailure()
                 finish(save = false)
                 return@launch
@@ -384,6 +416,7 @@ internal class AudiobookSession(
         if (ended) return
         update()
         ended = true
+        usage.close()
         if (save) settle() else generation?.let(handle::handBack)
         // The TTS capture fallback has no offsets to disambiguate repeated passages.
         clearCapture()

@@ -108,6 +108,9 @@ class ReadAloudPlayback(
     /** The failures reported so far, which [played] carries so its reader can tell a newer one. */
     val failureCount: Int get() = failures
 
+    private val mutableAudiblePlayback = MutableStateFlow(false)
+    val audiblePlayback: StateFlow<Boolean> = mutableAudiblePlayback.asStateFlow()
+
     private var playingRequest: TtsEngine.RequestId? = null
     private var delayedLocation: kotlinx.coroutines.Job? = null
     private var waitingFor: TtsEngine.RequestId? = null
@@ -226,6 +229,7 @@ class ReadAloudPlayback(
     }
 
     fun pause() {
+        mutableAudiblePlayback.value = false
         playRequested = false
         delayedLocation?.cancel()
         prefetcher?.pause()
@@ -449,6 +453,7 @@ class ReadAloudPlayback(
                 return false
             }
         }
+        mutableAudiblePlayback.value = false
         playingRequest = null
         delayedLocation?.cancel()
         pendingSkipOrigin?.let { skipOrigins[requestId] = it }
@@ -537,6 +542,7 @@ class ReadAloudPlayback(
 
     override fun onPlaying(requestId: TtsEngine.RequestId) {
         if (requestId !in spoken) return
+        mutableAudiblePlayback.value = true
         mutablePlayed.tryEmit(failures)
         playingRequest = requestId
         publishHeard(requestId)

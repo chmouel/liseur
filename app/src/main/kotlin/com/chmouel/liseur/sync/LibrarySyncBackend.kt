@@ -47,6 +47,8 @@ interface LibrarySyncBackend {
     val active: Flow<Boolean>
 
     /** Whether this backend is currently active. */
+    suspend fun reportingState(): String = if (isActive()) "active" else "disconnected"
+
     suspend fun isActive(): Boolean
 
     /** Stops background workers and marks this backend paused, preserving all local state. */

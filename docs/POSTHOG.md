@@ -94,8 +94,8 @@ foreground reading session in one of four duration ranges: under 5, 5–15,
 15–30 and 30 or more minutes. Sessions do not include read-aloud playback. Position
 sync runs report success, continuation or a broad failure category, including
 partial failures. They contain no book identifier, position or error detail.
-Successful server connections, passage translation outcomes (including service
-tests), and read-aloud completion and broad failure categories are also
+Successful server connections, passage translation outcomes (with configuration
+tests marked separately), and read-aloud completion and broad failure categories are also
 reported. Page translation reports the first translated sentence and the first
 halt per run; whole-book runs report completion, partial completion or failure.
 
@@ -176,8 +176,93 @@ app on a real phone without permission.
 
 Foreground events also carry `translation_provider`, `read_aloud_provider` and
 `companion_provider`. Feature events carry their corresponding provider property.
-These describe the configured choice at capture time. Known hosted services use
+Foreground properties describe configured choices. Passage and page translations and actual speech playback report the resolved provider; delayed session reports retain their initial provider context. Known hosted services use
 fixed names (OpenAI, DeepInfra, OpenRouter, Mistral, Groq, Together, Gradium and
 DeepSeek); other endpoints are `custom`. Built-in choices are `device`, `mlkit`
 and `gemini`; an unconfigured service is `none`. Addresses and model names never
 leave the device. Older events have no provider property.
+
+## Feature usage and session measurements
+
+Foreground reports carry `reporting_schema=2`. It marks availability of the
+expanded measurements, not a second identity. `drive_state` independently
+records `active`, `configured` (retained but inactive), or `disconnected`, even
+with a primary server. `hardcover_state` records `active` or `disconnected`.
+Keep historical `server_type=none` as recorded; it cannot identify old
+Drive-only installations. Missing properties mean unknown, never disconnected.
+
+The event vocabulary remains `UsageEvent`; `UsageProperties` and
+`ReportedProviders` allow only fixed categories. No title, author, filename,
+URI, server address, account, model, content, selected word, annotation,
+prompt, translated text or exception message is included. All events use the
+existing opt-out and installation identity; FOSS keeps the no-op implementation.
+
+| Event | Meaning |
+| --- | --- |
+| `audiobook_started` | First actual playback in a narration session. `source` is `streamed`, `downloaded` or `embedded`; never TTS. Pauses, seeks, buffering and chapter transitions do not restart it. |
+| `audiobook_session`, `read_aloud_session` | A closed playback session with active wall time in `under_5_min`, `5_to_15_min`, `15_to_30_min` or `30_plus_min`. Pauses and buffering are excluded; background playback counts. Process termination can lose an unclosed session. |
+| `audiobook_completed` | After actual playback, the player reaches the end of its recording, including when seeking there. It does not assert that every second was heard. |
+| `audiobook_failed` | Playback or revalidation failure, categorized as `network`, `auth`, `service` or `other`. |
+| `audiobook_highlighting_used` | First verified text cue shown while the playing narration is followed by the reader. At most once per session. |
+| `audiobook_download_started` | An offline recording download worker begins its first attempt. Enqueueing the same work again and retry attempts do not emit more starts. |
+| `audiobook_download_completed`, `audiobook_download_failed` | A download attempt finishes or exhausts retries; retryable attempts do not emit failure events. |
+| `sample_catalogue_opened` | Entry into the sample picker. |
+| `sample_selected` | An ebook or audiobook sample is chosen while no other sample import is running. `kind` distinguishes them. |
+| `sample_download_started`, `sample_download_completed`, `sample_download_failed` | The sample becomes available through download or bundled copy, or the attempt fails. An already available sample does not emit another transfer pair. Cancellation is not failure. |
+| `sample_opened` | The reader successfully opens a known catalogue sample. |
+| `sample_played` | Narrated sample audio actually begins; synthesized speech does not count. |
+| `focus_reading_started`, `focus_reading_session` | Focus mode successfully opens and later closes. Duration excludes background time. `progression` records manual, automatic or both modes; current Focus Reading excludes narration (`narration=none`). No sentence events. |
+| `book_import_succeeded`, `book_import_failed` | File selection, Android share or a remote download is accepted or fails. Fixed `source` and format categories distinguish local, share, supported cloud document providers and remote libraries. |
+| `page_translation_started` | A page translation run is requested through the common start path. |
+| `whole_book_translation_started` | A whole-book translation run is accepted, including a resumed run. |
+| `translated_book_opened` | A local translated edition or alternate-language publication is opened. |
+| `book_language_switched` | The reader explicitly selects another language/edition. Background reconciliation does not count. |
+| `reader_shortcut_configured` | A custom corner or footer assignment is saved from settings. |
+| `reader_shortcut_invoked` | An available custom action is invoked; once per UTC day, surface and broad action category in a reader composition. No per-page-turn stream. |
+| `highlight_created`, `note_created`, `bookmark_created` | A new annotation is persisted. Recolouring, editing and imported marks do not count as new annotations. |
+| `bookmark_revisited` | A pinned bookmark resolves to a valid reading target or a saved bookmark is selected in Contents. |
+| `dictionary_lookup` | A term is displayed in the definition sheet, without recording the term. |
+| `reader_exported` | Sharing a passage, annotation or vocabulary word is requested, or a vocabulary file export succeeds. `scope` distinguishes them. Sharing does not claim delivery to another app. |
+| `library_search`, `library_filter_used`, `library_collection_used` | Nonempty search, filtering or opening a series shelf, at most once per UTC day in a library ViewModel. |
+| `reading_status_changed` | A local reading-status choice is persisted, including reaching the end. Remote status adoption is excluded. |
+| `reader_appearance_changed` | First successful appearance change per UTC day in a reader ViewModel; layout changes separately report `paginated` or `scrolling` once per day. |
+| `custom_font_imported` | A new font import succeeds; duplicates and backup restores are excluded. |
+| `drive_sync_succeeded`, `drive_sync_failed` | A Drive state-sync run finishes, with a broad failure category if applicable. Not-applicable runs are silent. |
+| `drive_upload_completed`, `drive_download_completed`, `drive_transfer_failed` | A bulk upload run sends at least one book, an on-demand download finishes, or a transfer run fails in a broad category. No per-sync-record events. |
+| `hardcover_sync_succeeded`, `hardcover_sync_failed` | Successful progress, status, rating or review writes, or a broad failure. Each category is limited to one report per six hours in the process; recovery is reported immediately. |
+
+`book_opened` now carries a sample boolean and whether the publication declares
+embedded EPUB narration. Subsequent non-sample opens use the existing event,
+so the funnel needs no new persistent state or identifier.
+`read_aloud_started` now means actual audio instead of a playback request.
+Speech starts and durations record the actual provider, translated playback,
+skipped-word use and sentence pauses as enabled/disabled categories. Sentence
+pauses are always enabled in the current implementation. Completion and each
+failure category are reported at most once per speech session.
+
+`translation_requested` is emitted at the common passage request boundary and
+at page/whole-book starts, with `scope` and `purpose=user|test`. Provider tests
+have `purpose=test` on requests and passage outcomes and are excluded from
+adoption. Passage and page events use the resolved provider; session reporting
+freezes provider configuration for delayed outcomes. Older passage outcomes
+included tests without a purpose property and cannot safely be reclassified.
+Whole-book cancellation or failure with retained translated passages reports
+partial completion. Failures before any retained progress report failure;
+cancellation before progress has no outcome. None of these reports include content.
+
+Position sync no longer emits `position_sync_started` or
+`position_sync_not_applicable`. The coordinator called its start hook before
+routing determined applicability, including automatic reader checkpoints and
+background retries. Reporting now waits for the outcome without changing any
+sync request, retry, merge or scheduling. Identical failure categories are
+limited to the first occurrence per six hours in the process; success resets
+the suppression. Drive uses the same policy independently. A process restart
+resets these in-memory limits, so failure counts measure reports, not attempts.
+
+The analytics tools count returning usage on two distinct UTC calendar days,
+merging related events per installation and feature. Weekly engaged readers
+have a reading session of at least five minutes on two days in the last seven
+days. Listening uses the same threshold in a separate combined metric; the
+original reading metric remains. Both compare with the preceding period.
+Durations are attributed to the UTC day the closing event is emitted; they
+are coarse session ranges, not exact minutes or a reconstruction of activity.

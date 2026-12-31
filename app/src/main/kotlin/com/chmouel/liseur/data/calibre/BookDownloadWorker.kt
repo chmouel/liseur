@@ -161,6 +161,7 @@ class BookDownloadWorker(
                 if (container.remoteRouter.maySyncBrowseBook()) {
                     container.requestBookSync(bookUrl)
                 }
+                container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.BOOK_IMPORT_SUCCEEDED, mapOf("source" to "remote", "format" to "epub"))
                 Result.success()
             }
 
@@ -254,6 +255,7 @@ class BookDownloadWorker(
     }
 
     private suspend fun fail(bookUrl: String, browserUrl: String? = null): Result {
+        applicationContext.container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.BOOK_IMPORT_FAILED, mapOf("source" to "remote", "format" to "epub"))
         applicationContext.container.database.bookDao()
             .setDownloadState(bookUrl, DownloadState.FAILED, null)
         return Result.failure(Data.Builder().putString(BookDownloadRepository.KEY_BROWSER_URL, browserUrl).build())

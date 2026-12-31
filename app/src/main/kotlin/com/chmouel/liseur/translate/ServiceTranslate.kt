@@ -51,7 +51,7 @@ internal class ServiceTranslate(
     override val offersSetup: Boolean = false,
     private val database: com.chmouel.liseur.data.db.LiseurDatabase? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-    private val beginPassage: () -> (TranslationError?) -> Unit = { {} },
+    private val beginPassage: (String, Boolean) -> (TranslationError?) -> Unit = { _, _ -> {} },
 ) : TranslateFeature {
     suspend fun preferences(bookUrl: String?, target: String): BookTranslationPreferences {
         val db = database ?: return BookTranslationPreferences()
@@ -66,6 +66,11 @@ internal class ServiceTranslate(
 
     private fun preferenceIdentity(identity: String, preferences: BookTranslationPreferences): String =
         identity + preferences.identity.takeIf { it.isNotEmpty() }?.let { "\u0000preferences=$it" }.orEmpty()
+
+    override suspend fun reportingProvider(): String {
+        val snapshot = settings.settings.first()
+        return com.chmouel.liseur.insights.ReportedProviders.provider(resolve(snapshot).id, snapshot.translationServerConnection?.url)
+    }
 
     override val isAvailable = true
 
@@ -165,8 +170,11 @@ internal class ServiceTranslate(
         target: String,
         book: BookFacts? = null,
         bookUrl: String? = null,
+        test: Boolean = false,
     ): String {
-        val report = beginPassage()
+        val configured = settings.settings.first()
+        val provider = com.chmouel.liseur.insights.ReportedProviders.provider(service.id, configured.translationServerConnection?.url)
+        val report = beginPassage(provider, test)
         return try {
             val result = requests.run({ service.owner(settings.settings.first()) }) {
                 val about = TranslationBookContext.render(bookOf(service, settings.settings.first()), book)

@@ -1,5 +1,7 @@
 package com.chmouel.liseur
 
+import com.chmouel.liseur.data.settings.ReaderAction
+
 import com.chmouel.liseur.companion.CompanionSettingsEntry
 import com.chmouel.liseur.companion.CompanionSettingsScreen
 import com.chmouel.liseur.data.bookorbit.BookOrbitCfiContext
@@ -1333,8 +1335,8 @@ private fun LiseurApp(
                             PageTapsScreen(
                                 corners = settings.corners,
                                 footerTap = settings.footerTap,
-                                onFooterTap = { scope.launch { repository.setFooterTap(it) } },
-                                onCorner = { corner, action -> scope.launch { repository.setCorner(corner, action) } },
+                                onFooterTap = { scope.launch { repository.setFooterTap(it); if (it != ReaderAction.DEFAULT && it != ReaderAction.DISABLED) context.container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.READER_SHORTCUT_CONFIGURED, mapOf("surface" to "footer")) } },
+                                onCorner = { corner, action -> scope.launch { repository.setCorner(corner, action); if (action != ReaderAction.DEFAULT && action != ReaderAction.DISABLED) context.container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.READER_SHORTCUT_CONFIGURED, mapOf("surface" to "corner")) } },
                                 onSize = { scope.launch { repository.setCornerSize(it) } },
                                 onReset = { scope.launch { repository.resetReaderShortcuts() } },
                                 tapZones = settings.tapZones,

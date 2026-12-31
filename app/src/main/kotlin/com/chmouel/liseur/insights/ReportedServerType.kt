@@ -57,8 +57,9 @@ internal suspend fun foregroundProperties(
 ): Map<String, String> =
     try {
         val kind = connectedKind()
-        val type = if (kind == null && driveActive()) ReportedServerType.GOOGLE_DRIVE else ReportedServerType.of(kind)
-        mapOf(SERVER_TYPE_PROPERTY to type.wireName)
+        val drive = driveActive()
+        val type = if (kind == null && drive) ReportedServerType.GOOGLE_DRIVE else ReportedServerType.of(kind)
+        mapOf(SERVER_TYPE_PROPERTY to type.wireName, "drive_state" to if (drive) "active" else "disconnected")
     } catch (cancel: CancellationException) {
         throw cancel
     } catch (_: Exception) {

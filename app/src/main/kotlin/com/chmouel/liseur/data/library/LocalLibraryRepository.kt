@@ -92,6 +92,7 @@ class LocalLibraryRepository(
     private val bookRemoval: BookRemoval,
     private val fingerprints: BookFingerprintStore,
     scope: CoroutineScope? = null,
+    private val usageReporting: com.chmouel.liseur.insights.UsageReporting? = null,
     private val onAudiobookNetwork: suspend (suspend () -> DownloadOutcome) -> DownloadOutcome? = { null },
 ) {
     // A sample comes from an https address; a redirect to plain http is refused, not followed.
@@ -252,7 +253,33 @@ class LocalLibraryRepository(
      * URL it has always had, which is where its place and its marks
      * are.
      */
-    suspend fun importBook(uri: Uri): ImportResult = importLock.withLock {
+    suspend fun importBook(uri: Uri): ImportResult {
+        val report = usageReporting?.beginSession(mapOf("source" to importSource(uri, "local"), "format" to importFormat(uri)))
+        val result = importPickedBook(uri)
+        if (!sampleCatalog().any { Uri.fromFile(File(File(context.filesDir, "books"), it.fileName)) == uri }) {
+            report?.invoke(if (result is ImportResult.Added || result is ImportResult.AlreadyShelved)
+                com.chmouel.liseur.insights.UsageEvent.BOOK_IMPORT_SUCCEEDED else com.chmouel.liseur.insights.UsageEvent.BOOK_IMPORT_FAILED)
+        }
+        return result
+    }
+
+    private suspend fun importFormat(uri: Uri): String = withContext(Dispatchers.IO) {
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        when {
+            mime == "application/epub+zip" || uri.lastPathSegment?.endsWith(".epub", true) == true -> "epub"
+            mime == "application/pdf" || uri.lastPathSegment?.endsWith(".pdf", true) == true -> "pdf"
+            mime in setOf("application/vnd.comicbook+zip", "application/vnd.comicbook-rar") -> "comic"
+            mime == "text/plain" -> "text"
+            else -> "other"
+        }
+    }
+
+    private fun importSource(uri: Uri, fallback: String): String = when (uri.authority) {
+        "com.google.android.apps.docs.storage" -> "google_drive"
+        else -> fallback
+    }
+
+    private suspend fun importPickedBook(uri: Uri): ImportResult = importLock.withLock {
         val url = uri.toAbsoluteUrl() ?: return@withLock ImportResult.Failed
         if (isPickedWebPage(uri)) return@withLock ImportResult.WebPage
         alreadyShelved(url)?.let { book ->
@@ -302,6 +329,12 @@ class LocalLibraryRepository(
             ?: ImportResult.Failed
     }
 
+    internal suspend fun isSample(bookUrl: String): Boolean {
+        val book = bookDao.getByUrl(bookUrl) ?: return false
+        val candidates = setOfNotNull(book.url, book.localUri)
+        return sampleCatalog().any { Uri.fromFile(File(File(context.filesDir, "books"), it.fileName)).toString() in candidates }
+    }
+
     internal suspend fun sampleCatalog(): List<SampleEntry> = withContext(Dispatchers.IO) {
         try {
             SampleCatalog.parse(context.assets.open(SampleCatalog.ASSET).bufferedReader().use { it.readText() })
@@ -317,12 +350,14 @@ class LocalLibraryRepository(
      */
     internal suspend fun importSample(
         entry: SampleEntry,
+        onTransfer: () -> Unit = {},
         onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> },
     ): ImportResult? = withContext(Dispatchers.IO) {
         val dir = File(context.filesDir, "books").apply { mkdirs() }
         val file = File(dir, entry.fileName)
         val uri = Uri.fromFile(file)
         if (file.isFile && file.length() > 0L) return@withContext importBook(uri)
+        onTransfer()
 
         try {
             val asset = entry.bundledAsset
@@ -601,7 +636,15 @@ class LocalLibraryRepository(
      * given, because failing to file a book is no reason to refuse to
      * show it.
      */
-    suspend fun importExternalBook(uri: Uri): Book? = importLock.withLock {
+    suspend fun importExternalBook(uri: Uri): Book? {
+        val report = usageReporting?.beginSession(mapOf("source" to importSource(uri, "share"), "format" to importFormat(uri)))
+        return importSharedBook(uri).also { book ->
+            report?.invoke(if (book != null) com.chmouel.liseur.insights.UsageEvent.BOOK_IMPORT_SUCCEEDED
+                else com.chmouel.liseur.insights.UsageEvent.BOOK_IMPORT_FAILED)
+        }
+    }
+
+    private suspend fun importSharedBook(uri: Uri): Book? = importLock.withLock {
         val incoming = uri.toAbsoluteUrl() ?: return@withLock null
         // A book arriving from a file manager is very often one the
         // library already has under the spelling a folder scan gave it,

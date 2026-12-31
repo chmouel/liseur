@@ -80,6 +80,11 @@ class DriveEpubUploadWorker(
             ?: return Result.success()
         if (!backend.isActive()) return Result.success()
         val summary = backend.epubTransfers.uploadPending()
+        if (summary.uploadedCount > 0) backend.reportUsage(com.chmouel.liseur.insights.UsageEvent.DRIVE_UPLOAD_COMPLETED)
+        if (summary.needsReconnect || summary.failedCount > 0 || summary.retryableFailure) {
+            backend.reportUsage(com.chmouel.liseur.insights.UsageEvent.DRIVE_TRANSFER_FAILED,
+                if (summary.needsReconnect) "auth" else if (summary.retryableFailure) "network" else "other")
+        }
         return when {
             summary.needsReconnect -> Result.failure()
             summary.retryableFailure -> Result.retry()
@@ -124,6 +129,11 @@ class DriveEpubDownloadWorker(
             DownloadWork.from(tags) ?: DownloadWork(bookUrl, externalTag = DriveSyncWorkers.EPUB_DOWNLOAD_TAG),
         )
         val outcome = notice.run(this, book.sizeBytes) { report -> backend.epubTransfers.downloadBook(bookUrl, report) }
+        when (outcome) {
+            is DriveEpubDownloadOutcome.Downloaded -> backend.reportUsage(com.chmouel.liseur.insights.UsageEvent.DRIVE_DOWNLOAD_COMPLETED)
+            else -> backend.reportUsage(com.chmouel.liseur.insights.UsageEvent.DRIVE_TRANSFER_FAILED,
+                if (outcome == DriveEpubDownloadOutcome.NeedsReconnect) "auth" else if (outcome is DriveEpubDownloadOutcome.RetryableFailure) "network" else "other")
+        }
         return when (outcome) {
             is DriveEpubDownloadOutcome.Downloaded -> {
                 AbsoluteUrl(outcome.localUri)?.let { fileUrl ->

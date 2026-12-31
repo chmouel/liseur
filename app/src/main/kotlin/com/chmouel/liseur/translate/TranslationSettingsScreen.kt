@@ -818,7 +818,7 @@ private fun TestRow(feature: ServiceTranslate, service: TranslationService, conf
         if (asked == 0) return@LaunchedEffect
         test = Test.Running
         test = try {
-            Test.Passed(feature.translate(service, TEST_SENTENCE, TEST_SOURCE, target))
+            Test.Passed(feature.translate(service, TEST_SENTENCE, TEST_SOURCE, target, test = true))
         } catch (e: TranslationError) {
             Test.Failed(e)
         }

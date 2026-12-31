@@ -468,6 +468,8 @@ class AppContainer(
             dao = database.workIdentityDao(),
         )
 
+    val usageReporting = com.chmouel.liseur.insights.createUsageReporting(context.applicationContext)
+
     val libraryRepository =
         LocalLibraryRepository(
             context = context.applicationContext,
@@ -478,6 +480,7 @@ class AppContainer(
             bookRemoval = bookRemoval,
             fingerprints = bookFingerprints,
             scope = applicationScope,
+            usageReporting = usageReporting,
             onAudiobookNetwork = { transfer ->
                 if (mobileDownloadPrompt.forRequest() == DownloadNetwork.ONCE) transfer()
                 else appContext.onPreferredNetwork(transfer)
@@ -510,17 +513,16 @@ class AppContainer(
             // tap is ordered after the choice instead of under it.
             inWriteOrder = { action -> readingPositions.inOrder(action) },
             hasPendingStatus = { database.syncPeerStateDao().hasPendingStatusForBook(it) },
-            onStatusChosen = { readingTracker.bookChanged(it) },
+            onStatusChosen = { readingTracker.bookChanged(it); usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.READING_STATUS_CHANGED) },
         )
 
     val readerPreferences = ReaderPreferencesRepository(context.applicationContext)
 
-    val userFonts = UserFontRepository(context.applicationContext, applicationScope)
+    val userFonts = UserFontRepository(context.applicationContext, applicationScope, reportImported = { usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.CUSTOM_FONT_IMPORTED) })
 
     /** What the app has learned about how fast this reader reads. */
     val readingPace = ReadingPaceRepository(context.applicationContext)
 
-    val usageReporting = com.chmouel.liseur.insights.createUsageReporting(context.applicationContext)
     internal val vocabulary by lazy {
         com.chmouel.liseur.vocabulary.VocabularyRepository(
             database = database,
@@ -1129,6 +1131,8 @@ class AppContainer(
      * and one of them being out of reach is no reason to stop syncing
      * with the other.
      */
+    private val syncUsage = com.chmouel.liseur.insights.SyncUsage(android.os.SystemClock::elapsedRealtime)
+
     val positionSync =
         PositionSyncCoordinator(
             CompositePositionSync(
@@ -1152,7 +1156,6 @@ class AppContainer(
             carryOn = { PositionSyncWorker.continueBootstrap(context.applicationContext) },
             onRun = {
                 val capture = usageReporting.beginSession()
-                capture(com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_STARTED)
                 val report: (com.chmouel.liseur.data.remote.SyncOutcome?) -> Unit = { outcome ->
                     val event = when (outcome) {
                         null -> com.chmouel.liseur.insights.UsageEvent.POSITION_SYNC_OTHER_FAILED
@@ -1173,7 +1176,7 @@ class AppContainer(
                             }
                         }
                     }
-                    capture(event)
+                    if (syncUsage.accept(event, event.wireName)) capture(event)
                 }
                 report
             },

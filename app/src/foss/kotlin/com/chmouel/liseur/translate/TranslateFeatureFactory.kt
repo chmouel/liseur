@@ -15,7 +15,7 @@ object TranslateFeatureFactory {
         connections = container.serverConnections,
         accounts = container.serviceAccounts,
         saved = lazy { container.savedTranslations },
-        beginPassage = { container.usageReporting.passageReporter() },
+        beginPassage = { provider, test -> container.usageReporting.passageReporter(provider, test) },
         services = listOf(
             DeviceTranslationService(context.applicationContext),
             ServerTranslationService(container.serverConnections, container.appSettings),

@@ -237,6 +237,10 @@ fun DefinitionSheet(
     val offline = remember(offlineState.packs, languages, bookLanguage) {
         OfflineDictionary.matchFor(context, languages, bookLanguage)
     }
+    LaunchedEffect(word) {
+        (context.applicationContext as com.chmouel.liseur.LiseurApplication).container.usageReporting
+            .capture(com.chmouel.liseur.insights.UsageEvent.DICTIONARY_LOOKUP)
+    }
     val term = word.trim()
     // Keyed, not just re-run: produceState keeps its last value when its keys change, and a
     // previous word's miss must never let this word go online before its own lookup finishes.

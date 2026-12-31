@@ -574,6 +574,7 @@ internal fun pendingOpenRequest(
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryViewModel(
     private val library: LocalLibraryRepository,
+    private val usageReporting: com.chmouel.liseur.insights.UsageReporting? = null,
     private val finishedState: FinishedState,
     private val catalog: RemoteCatalogRepository,
     private val positionSync: PositionSyncCoordinator,
@@ -1318,7 +1319,13 @@ class LibraryViewModel(
         viewModelScope.launch { homeQuotes?.another() }
     }
 
+    private val reportedUsage = com.chmouel.liseur.insights.DailyUsage()
+    private fun reportOnce(event: com.chmouel.liseur.insights.UsageEvent) {
+        if (reportedUsage.accept(event.wireName)) usageReporting?.capture(event)
+    }
+
     fun setSearchQuery(query: String) {
+        if (query.isNotBlank()) reportOnce(com.chmouel.liseur.insights.UsageEvent.LIBRARY_SEARCH)
         _searchQuery.value = query
     }
 
@@ -1330,6 +1337,7 @@ class LibraryViewModel(
      * copy would throw that choice away on the next unrelated tap.
      */
     private fun editFilters(edit: (LibraryFilters) -> LibraryFilters) {
+        reportOnce(com.chmouel.liseur.insights.UsageEvent.LIBRARY_FILTER_USED)
         viewModelScope.launch {
             appSettings.editLibraryFilters(edit)
         }
@@ -1664,6 +1672,7 @@ class LibraryViewModel(
      * and a summary of the wrong series is worse than none.
      */
     fun openSeries(shelf: SeriesShelf) {
+        reportOnce(com.chmouel.liseur.insights.UsageEvent.LIBRARY_COLLECTION_USED)
         seriesExtrasJob?.cancel()
         _openSeriesExtras.value = null
         openSeriesId = null
@@ -2067,15 +2076,22 @@ class LibraryViewModel(
 
     internal fun openSample(entry: SampleEntry) {
         if (sampleJob?.isActive == true) return
+        val report = usageReporting?.beginSession(mapOf("kind" to if (entry.kind == com.chmouel.liseur.data.library.SampleKind.Audiobook) "audiobook" else "ebook"))
+        report?.invoke(com.chmouel.liseur.insights.UsageEvent.SAMPLE_SELECTED)
         _sampleProgress.value = SampleProgress(entry.id, total = if (entry.bundled) 0L else entry.bytes)
         _sampleFailed.value = null
         sampleJob = viewModelScope.launch {
             try {
-                val result = library.importSample(entry) { done, total ->
+                var transferred = false
+                val result = library.importSample(entry, onTransfer = {
+                    transferred = true
+                    report?.invoke(com.chmouel.liseur.insights.UsageEvent.SAMPLE_DOWNLOAD_STARTED)
+                }) { done, total ->
                     _sampleProgress.value = SampleProgress(entry.id, done, total)
                 }
                 val book = when (result) {
                     null -> {
+                        report?.invoke(com.chmouel.liseur.insights.UsageEvent.SAMPLE_DOWNLOAD_FAILED)
                         _sampleFailed.value = SampleFailure(entry.id, wifiOnly = true)
                         return@launch
                     }
@@ -2085,9 +2101,11 @@ class LibraryViewModel(
                 }
                 val openable = book?.openableUri()
                 if (openable != null) {
+                    if (transferred) report?.invoke(com.chmouel.liseur.insights.UsageEvent.SAMPLE_DOWNLOAD_COMPLETED)
                     _sampleOpened.value++
                     _openImported.value = ImportedOpen(openable, book.url)
                 } else {
+                    report?.invoke(com.chmouel.liseur.insights.UsageEvent.SAMPLE_DOWNLOAD_FAILED)
                     _sampleFailed.value = SampleFailure(entry.id)
                 }
             } finally {
@@ -2229,6 +2247,7 @@ class LibraryViewModel(
                     val container = app.container
                     LibraryViewModel(
                         library = container.libraryRepository,
+                        usageReporting = container.usageReporting,
                         finishedState = container.finishedState,
                         catalog = container.remoteCatalog,
                         positionSync = container.positionSync,

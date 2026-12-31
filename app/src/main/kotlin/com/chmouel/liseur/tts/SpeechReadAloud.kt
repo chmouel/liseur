@@ -1,5 +1,7 @@
 package com.chmouel.liseur.tts
 
+import com.chmouel.liseur.insights.UsageEvent
+
 import android.app.Application
 import android.content.Intent
 import android.os.SystemClock
@@ -373,6 +375,8 @@ internal class SpeechReadAloud(
                     voice = voice,
                     language = pick.language,
                     sentencesPerRequest = current.readAloudSentencesPerRequest,
+                    usageProperties = mapOf("read_aloud_provider" to com.chmouel.liseur.insights.ReportedProviders.provider(service.id, current.readAloudServerConnection?.url),
+                        "sentence_pauses" to "enabled"),
                     excludedText = bookPreferences?.get(handle.bookId)?.excludedSpeechText().orEmpty(),
                     speed = speed,
                     timer = sleepTimer,
@@ -499,6 +503,7 @@ internal class SpeechReadAloud(
         paused?.forget()
         reading = null
         dismissProblem()
+        val reportFailure = application.container.usageReporting.beginSession(mapOf("outcome" to "other"))
         val active = try {
             AudiobookSession(application, handle, reader, start, checkpoints, speed,
                 onChapterEnded = { setSleepTimer(null) },
@@ -507,6 +512,7 @@ internal class SpeechReadAloud(
                 onResized = ::rememberPlayerSize,
             )
         } catch (_: RuntimeException) {
+            if (start.play) reportFailure(UsageEvent.AUDIOBOOK_FAILED)
             handle.release()
             mutableNotices.tryEmit(ReadAloudBookNotice(handle.bookId, ReadAloudNotice.Output))
             return
@@ -517,6 +523,7 @@ internal class SpeechReadAloud(
             active.start()
         } catch (_: RuntimeException) {
             if (!start.play) return active.putAway()
+            reportFailure(UsageEvent.AUDIOBOOK_FAILED)
             active.stop()
             mutableNotices.tryEmit(ReadAloudBookNotice(handle.bookId, ReadAloudNotice.Output))
         }
