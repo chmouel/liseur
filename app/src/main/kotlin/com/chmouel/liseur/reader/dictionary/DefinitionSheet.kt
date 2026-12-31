@@ -1,7 +1,6 @@
 package com.chmouel.liseur.reader.dictionary
 
 import android.icu.util.ULocale
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -37,39 +36,32 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.chmouel.liseur.ui.BusyIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Subject
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -123,6 +115,14 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import com.chmouel.liseur.R
 import com.chmouel.liseur.domain.DictionaryUrl
 import com.chmouel.liseur.domain.WiktionaryEditions
@@ -226,7 +226,6 @@ fun DefinitionSheet(
     onDismiss: () -> Unit,
     onLookupSuggestion: (String, String?) -> Unit,
     onSelectText: (() -> Unit)? = null,
-    onOpenSelectionToolbar: (() -> Unit)? = null,
     selectionActions: (@Composable () -> Unit)? = null,
     selectedDefinitionActions: (@Composable (String, String?) -> Unit)? = null,
     client: WiktionaryClient = remember { WiktionaryClient() },
@@ -398,39 +397,6 @@ fun DefinitionSheet(
                         .joinToString("\n").take(24000).ifBlank { null }
                 }
                 val translated = (translations as? TranslationsState.Found)?.first
-                DefinitionHeaderRow(
-                    word = {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = term,
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            if (firstPronunciation != null) {
-                                Text(
-                                    text = firstPronunciation,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    },
-                    badge = vocabularyAction?.let { action ->
-                        {
-                            action(
-                                definition ?: translated,
-                                target.takeIf { definition == null && translated != null },
-                            )
-                        }
-                    },
-                )
-
-                if (onSelectText != null) {
-                    DefinitionModeControl(onSelectText = onSelectText)
-                }
-
-                var choosingLanguage by remember(term) { mutableStateOf(false) }
-                val uiLocale = LocalConfiguration.current.locales[0]
                 val candidateActiveLanguage = activeDefinitionLanguage(
                     bookLanguage = bookLanguage,
                     definitionPackLanguage = definitionPack?.language,
@@ -444,39 +410,42 @@ fun DefinitionSheet(
                     )
                 }
                 val activeLanguage = candidateActiveLanguage ?: availableLanguages.firstOrNull()
-                if (activeLanguage != null && availableLanguages.isNotEmpty()) {
-                    val canSwitchLanguage = availableLanguages.size > 1
-                    Box {
-                        AssistChip(
-                            onClick = { if (canSwitchLanguage) choosingLanguage = true },
-                            enabled = canSwitchLanguage,
-                            label = { Text(dictionaryLanguageTitle(activeLanguage, uiLocale)) },
-                            leadingIcon = { Icon(Icons.Outlined.Language, contentDescription = null) },
-                        )
-                        if (canSwitchLanguage) {
-                            DropdownMenu(
-                                expanded = choosingLanguage,
-                                onDismissRequest = { choosingLanguage = false },
-                            ) {
-                                availableLanguages.forEach { language ->
-                                    val isSelected = OfflineDictionary.samePrimary(language, activeLanguage)
-                                    DropdownMenuItem(
-                                        text = { Text(dictionaryLanguageTitle(language, uiLocale)) },
-                                        trailingIcon = if (isSelected) {
-                                            { Icon(Icons.Outlined.Check, contentDescription = null) }
-                                        } else {
-                                            null
-                                        },
-                                        modifier = Modifier.semantics { selected = isSelected },
-                                        onClick = {
-                                            choosingLanguage = false
-                                            if (!isSelected) onLanguageSelected(language)
-                                        },
-                                    )
-                                }
+                DefinitionHeaderRow(
+                    word = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            DefinitionHeadword(term)
+                            if (firstPronunciation != null) {
+                                Text(
+                                    text = firstPronunciation,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (activeLanguage != null && availableLanguages.isNotEmpty()) {
+                                DefinitionLanguageSelector(
+                                    activeLanguage = activeLanguage,
+                                    availableLanguages = availableLanguages,
+                                    onLanguageSelected = onLanguageSelected,
+                                )
                             }
                         }
-                    }
+                    },
+                    badge = vocabularyAction?.let { action ->
+                        {
+                            // Pulls the icon's touch padding into the sheet margin so the
+                            // glyph lines up with the row chevrons below.
+                            Box(Modifier.offset(x = 12.dp, y = (-4).dp)) {
+                                action(
+                                    definition ?: translated,
+                                    target.takeIf { definition == null && translated != null },
+                                )
+                            }
+                        }
+                    },
+                )
+
+                if (onSelectText != null) {
+                    DefinitionModeTabs(onSelectText = onSelectText)
                 }
 
                 CompositionLocalProvider(
@@ -533,12 +502,11 @@ fun DefinitionSheet(
                             }
                         }
                     } else when (val current = state) {
-                        DictionaryState.Disabled -> DefinitionsDisabledSection(
+                        DictionaryState.Disabled -> ChooseDictionarySection(
                             baseUrl = baseUrl,
                             operation = offlineState.operation,
                             onChooseOffline = { choosingOffline = true },
                             onEnableOnline = onEnable,
-                            onOpenSelectionToolbar = onOpenSelectionToolbar,
                         )
 
                         else -> LookupResult(current, term) { onOpenInBrowser(it, baseUrl) }
@@ -588,11 +556,13 @@ fun DefinitionSheet(
                     }
                 }
 
-                SecondaryActionsRow(
-                    showFullEntry = enabled || offline == null,
-                    onOpenInApp = { onOpenInDictionaryApp(term) },
-                    onOpenFullEntry = { onOpenInBrowser(entry, baseUrl) },
-                )
+                if (offline != null || enabled) {
+                    SecondaryActionsRow(
+                        showFullEntry = enabled,
+                        onOpenInApp = { onOpenInDictionaryApp(term) },
+                        onOpenFullEntry = { onOpenInBrowser(entry, baseUrl) },
+                    )
+                }
             }
 
             val selectedText = selection?.second
@@ -664,104 +634,156 @@ private fun LookupResult(state: DictionaryState, term: String, onOpenInBrowser: 
 }
 
 @Composable
-private fun DefinitionModeControl(onSelectText: () -> Unit) {
-    val eInk = LocalEInk.current
-    Surface(
-        shape = CircleShape,
-        color = if (eInk) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+private fun DefinitionHeadword(term: String) {
+    val style = MaterialTheme.typography.headlineMedium.copy(
+        fontWeight = FontWeight.Medium,
+        hyphens = Hyphens.Auto,
+        lineBreak = LineBreak.Heading,
+    )
+    // A single word shrinks to stay on one line instead of breaking mid-word;
+    // a phrase wraps like a heading.
+    val singleWord = term.none(Char::isWhitespace)
+    Text(
+        text = term,
+        style = style,
+        maxLines = if (singleWord) 1 else 3,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(
+            minFontSize = 18.sp,
+            maxFontSize = style.fontSize,
+        ),
+    )
+}
+
+@Composable
+private fun DefinitionLanguageSelector(
+    activeLanguage: String,
+    availableLanguages: List<String>,
+    onLanguageSelected: (String) -> Unit,
+) {
+    val uiLocale = LocalConfiguration.current.locales[0]
+    val canSwitch = availableLanguages.size > 1
+    var choosing by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .then(if (canSwitch) Modifier.clickable(role = Role.Button) { choosing = true } else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = dictionaryLanguageTitle(activeLanguage, uiLocale),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (canSwitch) {
+                Icon(
+                    imageVector = Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        if (canSwitch) {
+            DropdownMenu(
+                expanded = choosing,
+                onDismissRequest = { choosing = false },
+            ) {
+                availableLanguages.forEach { language ->
+                    val isSelected = OfflineDictionary.samePrimary(language, activeLanguage)
+                    DropdownMenuItem(
+                        text = { Text(dictionaryLanguageTitle(language, uiLocale)) },
+                        trailingIcon = if (isSelected) {
+                            { Icon(Icons.Outlined.Check, contentDescription = null) }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.semantics { selected = isSelected },
+                        onClick = {
+                            choosing = false
+                            if (!isSelected) onLanguageSelected(language)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DefinitionModeTabs(onSelectText: () -> Unit) {
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .selectableGroup(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            DefinitionModeSegment(
+        HorizontalDivider(
+            modifier = Modifier.align(Alignment.BottomStart),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DefinitionModeTab(
                 label = stringResource(R.string.vocabulary_definition),
-                icon = Icons.AutoMirrored.Outlined.MenuBook,
                 selected = true,
-                eInk = eInk,
                 onClick = {},
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
             )
-            DefinitionModeSegment(
+            DefinitionModeTab(
                 label = stringResource(R.string.dictionary_select_text),
-                icon = Icons.Outlined.SelectAll,
                 selected = false,
-                eInk = eInk,
                 onClick = onSelectText,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
             )
         }
     }
 }
 
 @Composable
-private fun DefinitionModeSegment(
+private fun DefinitionModeTab(
     label: String,
-    icon: ImageVector,
     selected: Boolean,
-    eInk: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    val containerColor = when {
-        selected -> MaterialTheme.colorScheme.primary
-        else -> Color.Transparent
-    }
-    val contentColor = when {
-        selected -> MaterialTheme.colorScheme.onPrimary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Surface(
-        shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor,
-        border = if (eInk && selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
-        modifier = modifier
+    val eInk = LocalEInk.current
+    val accent = if (eInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+    Column(
+        modifier = Modifier
+            .width(IntrinsicSize.Max)
             .heightIn(min = 48.dp)
             .selectable(
                 selected = selected,
                 role = Role.Tab,
                 onClick = onClick,
             ),
+        verticalArrangement = Arrangement.Bottom,
     ) {
-        Row(
-            modifier = Modifier
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+        )
+        Box(
+            Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-            )
-        }
+                .height(2.dp)
+                .background(
+                    color = if (selected) accent else Color.Transparent,
+                    shape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp),
+                ),
+        )
     }
 }
 
 @Composable
-private fun DefinitionsDisabledSection(
+private fun ChooseDictionarySection(
     baseUrl: String,
     operation: OfflineDictionary.Operation,
     onChooseOffline: () -> Unit,
     onEnableOnline: () -> Unit,
-    onOpenSelectionToolbar: (() -> Unit)?,
 ) {
     val context = LocalContext.current
     val ui = LocalConfiguration.current.locales[0]
@@ -775,210 +797,102 @@ private fun DefinitionsDisabledSection(
         )
         is OfflineDictionary.Operation.Unpacking -> stringResource(R.string.offline_dictionary_working)
         is OfflineDictionary.Operation.Failed -> stringResource(R.string.offline_dictionary_download_error)
-        OfflineDictionary.Operation.Idle -> stringResource(R.string.dictionary_offline_card_body)
+        OfflineDictionary.Operation.Idle -> stringResource(R.string.dictionary_offline_row_body)
     }
     val offlineBodyColor = if (operation is OfflineDictionary.Operation.Failed) {
         MaterialTheme.colorScheme.error
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val offlineActionLabel = when (operation) {
-        is OfflineDictionary.Operation.Failed -> stringResource(R.string.offline_dictionary_retry)
-        else -> stringResource(R.string.dictionary_offline_choose)
+
+    val onlineName = if (WiktionaryEditions.isWiktionaryHost(baseUrl)) {
+        stringResource(R.string.dictionary_wiktionary_title)
+    } else {
+        DictionaryUrl.hostOf(baseUrl)
     }
 
-    val isWiktionary = WiktionaryEditions.isWiktionaryHost(baseUrl)
-    val host = DictionaryUrl.hostOf(baseUrl)
-    val onlineTitle = if (isWiktionary) {
-        stringResource(R.string.dictionary_online_wiktionary_title)
-    } else {
-        stringResource(R.string.dictionary_online_host_title, host)
-    }
-    val onlineBody = if (isWiktionary) {
-        stringResource(R.string.dictionary_online_wiktionary_body)
-    } else {
-        stringResource(R.string.dictionary_disabled_explanation, host)
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column {
         Text(
-            text = stringResource(R.string.dictionary_disabled_section_label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = stringResource(R.string.dictionary_choose_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .padding(top = 4.dp, bottom = 4.dp)
+                .semantics { heading() },
         )
-        DictionarySourceCard(
+        DictionarySourceRow(
             icon = Icons.Outlined.Download,
             title = stringResource(R.string.dictionary_offline_card_title),
             body = offlineBody,
             bodyColor = offlineBodyColor,
-            actionLabel = offlineActionLabel,
             busy = busy,
-            onAction = {
+            onClick = {
                 if (operation is OfflineDictionary.Operation.Failed) {
                     OfflineDictionary.clearFailure()
                 }
                 onChooseOffline()
             },
         )
-        DictionarySourceCard(
-            icon = Icons.Outlined.Language,
-            title = onlineTitle,
-            body = onlineBody,
-            bodyColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            actionLabel = stringResource(R.string.dictionary_enable),
-            busy = false,
-            onAction = onEnableOnline,
-        )
-        if (onOpenSelectionToolbar != null) {
-            SelectionToolbarTipRow(onClick = onOpenSelectionToolbar)
-        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        DictionarySourceRow(
+            icon = Icons.Outlined.Language,
+            title = onlineName,
+            body = stringResource(R.string.dictionary_online_row_body, onlineName),
+            bodyColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            busy = false,
+            onClick = onEnableOnline,
+        )
     }
 }
 
 @Composable
-private fun DictionarySourceCard(
+private fun DictionarySourceRow(
     icon: ImageVector,
     title: String,
     body: String,
     bodyColor: Color,
-    actionLabel: String,
     busy: Boolean,
-    onAction: () -> Unit,
+    onClick: () -> Unit,
 ) {
-    val eInk = LocalEInk.current
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (eInk) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = if (eInk) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = if (eInk) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-                modifier = Modifier.size(40.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = bodyColor,
-                    )
-                }
-                val buttonContent: @Composable () -> Unit = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (busy) {
-                            BusyIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        }
-                        Text(
-                            text = actionLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        )
-                    }
-                }
-                if (eInk) {
-                    OutlinedButton(
-                        onClick = onAction,
-                        enabled = !busy,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        buttonContent()
-                    }
-                } else {
-                    FilledTonalButton(
-                        onClick = onAction,
-                        enabled = !busy,
-                        shape = CircleShape,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        buttonContent()
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SelectionToolbarTipRow(onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
+            .heightIn(min = 64.dp)
+            .clickable(enabled = !busy, role = Role.Button, onClick = onClick)
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Outlined.Info,
+            imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .padding(top = 2.dp)
-                .size(18.dp),
+            tint = if (LocalEInk.current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
         )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(
-                text = stringResource(R.string.dictionary_selection_bar_tip),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.dictionary_selection_bar_tip_action),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                        textDecoration = TextDecoration.Underline,
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = bodyColor,
+            )
+        }
+        if (busy) {
+            BusyIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+        } else {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
         }
     }
 }
@@ -1016,11 +930,8 @@ private fun DefinitionHeaderRow(
             val wordPlaceable = wordMeasurable.measure(loose.copy(maxWidth = remainingForWord))
             val height = maxOf(wordPlaceable.height, badgePlaceable.height)
             layout(constraints.maxWidth, height) {
-                wordPlaceable.placeRelative(0, (height - wordPlaceable.height) / 2)
-                badgePlaceable.placeRelative(
-                    constraints.maxWidth - badgePlaceable.width,
-                    (height - badgePlaceable.height) / 2,
-                )
+                wordPlaceable.placeRelative(0, 0)
+                badgePlaceable.placeRelative(constraints.maxWidth - badgePlaceable.width, 0)
             }
         } else {
             val wordPlaceable = wordMeasurable.measure(loose)
