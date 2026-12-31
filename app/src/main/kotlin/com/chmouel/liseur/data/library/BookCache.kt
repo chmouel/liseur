@@ -57,6 +57,13 @@ internal class BookCaches(private val context: Context, private val app: AppCont
         })
     }
 
+    private suspend fun checkNoActiveEditionWork(edition: BookEditions) {
+        val work = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWorkFlow(edition.workName)
+            .first()
+        check(work.none { !it.state.isFinished })
+    }
+
     suspend fun clear(book: Book, cache: BookCache, selection: Set<BookCacheItem>) = withContext(Dispatchers.IO) {
         require(cache.canClear(selection))
         val url = book.url
@@ -69,14 +76,17 @@ internal class BookCaches(private val context: Context, private val app: AppCont
         check(current.id == book.id && current.linkGeneration == book.linkGeneration)
         if (download || audio) checkNoActiveTransfers(url, download, audio)
         if (download || editions) {
+            checkNoActiveEditionWork(BookEditions.forBook(context, current, app))
             check(app.wholeBookTranslations.withIdleBook(url, cache.generation, anyReader = true) { latest ->
                 check(latest.id == book.id && latest.linkGeneration == book.linkGeneration &&
                     latest.remoteUuid == book.remoteUuid && BookEditions.editionKey(latest) == BookEditions.editionKey(book))
+                val bookEditions = BookEditions.forBook(context, latest, app)
                 if (download || audio) checkNoActiveTransfers(url, download, audio)
+                checkNoActiveEditionWork(bookEditions)
                 if (download) check(removable(latest))
                 if (!editions) check(BookEditions.inventory(context, latest) == null)
                 if (editions) {
-                    BookEditions.forBook(context, latest, app).removeCachedEditions(checkNotNull(cache.editions))
+                    bookEditions.removeCachedEditions(checkNotNull(cache.editions))
                     cache.generation?.let { app.savedTranslations.remove(url, it) }
                 }
                 if (download) {
