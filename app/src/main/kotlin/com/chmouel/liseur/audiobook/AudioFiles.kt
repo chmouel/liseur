@@ -55,6 +55,8 @@ internal class AudioFiles(context: Context) {
 
     fun clearInterruptedDownloads() = cleanup
 
+    private fun bookLockKey(destination: File): String = destination.parentFile?.name ?: destination.path
+
     suspend fun pruneAbandonedDownloads(active: suspend (String) -> Boolean) {
         clearInterruptedDownloads()
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(7)
@@ -62,7 +64,7 @@ internal class AudioFiles(context: Context) {
             val marker = temp.resolve("resume")
             if (!marker.isFile || marker.lastModified() >= cutoff) return@forEach
             val destination = temp.resolveSibling(temp.nameWithoutExtension)
-            writes.withBook(destination.path) {
+            writes.withBook(bookLockKey(destination)) {
                 if (marker.isFile && marker.lastModified() < cutoff && !active(marker.readText())) {
                     temp.deleteRecursively()
                 }
@@ -73,7 +75,7 @@ internal class AudioFiles(context: Context) {
     suspend fun discardPartial(bookUrl: String, key: String) {
         if (!key.matches(Regex("[a-f0-9]{192}"))) return
         val destination = downloads.resolve(key.take(64)).resolve(audioKey(bookUrl)).resolve(key.takeLast(64))
-        writes.withBook(destination.path) {
+        writes.withBook(bookLockKey(destination)) {
             destination.resolveSibling("${destination.name}.part").deleteRecursively()
         }
     }
@@ -83,7 +85,7 @@ internal class AudioFiles(context: Context) {
         current: suspend () -> Boolean,
         resumeKey: String? = null,
         write: suspend (File) -> Unit,
-    ) = writes.withBook(destination.path) {
+    ) = writes.withBook(bookLockKey(destination)) {
         clearInterruptedDownloads()
         check(current())
         val temp = destination.resolveSibling("${destination.name}.part")
@@ -115,14 +117,23 @@ internal class AudioFiles(context: Context) {
         changes.update { it + 1 }
     }
 
-    fun forgetBooks(urls: List<String>) {
-        if (!downloads.exists() && !streams.exists()) return
+    fun hasBook(bookUrl: String): Boolean {
+        val id = audioKey(bookUrl)
+        return downloads.listFiles().orEmpty().any { !it.resolve(id).listFiles().isNullOrEmpty() } ||
+            (streams.exists() && cache.keys.any { it.substringAfter('/').substringBefore('/') == id })
+    }
+
+    suspend fun forgetBooks(urls: List<String>) {
+        if (urls.isEmpty()) return
         val ids = urls.mapTo(hashSetOf()) { audioKey(it) }
-        downloads.listFiles()?.forEach { account ->
-            account.listFiles()?.filter { it.name in ids }?.forEach { it.deleteRecursively() }
+        writes.withBooks(ids.toList()) {
+            if (!downloads.exists() && !streams.exists()) return@withBooks
+            downloads.listFiles()?.forEach { account ->
+                account.listFiles()?.filter { it.name in ids }?.forEach { it.deleteRecursively() }
+            }
+            if (streams.exists()) cache.keys.filter { it.substringAfter('/').substringBefore('/') in ids }.forEach(cache::removeResource)
+            changes.update { it + 1 }
         }
-        if (streams.exists()) cache.keys.filter { it.substringAfter('/').substringBefore('/') in ids }.forEach(cache::removeResource)
-        changes.update { it + 1 }
     }
 
     fun forgetAccount(prefix: String, replacement: String?): Boolean {

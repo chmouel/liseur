@@ -677,6 +677,17 @@
     <string name="book_actions_book_section">Buch</string>
     <string name="book_actions_manage">Buch verwalten</string>
     <string name="book_actions_manage_export">Exportieren</string>
+    <string name="book_cache_clear">Zwischenspeicher leeren</string>
+    <string name="book_cache_detail">Wähle aus, was von diesem Gerät entfernt werden soll. Notizen und Leseposition bleiben erhalten. Neue Übersetzungen oder Zusammenfassungen können Geld kosten.</string>
+    <string name="book_cache_recaps">Kapitel- und Handlungszusammenfassungen</string>
+    <string name="book_cache_pages">Seitenübersetzungen</string>
+    <string name="book_cache_audio">Heruntergeladene Hörbücher und zwischengespeicherte Audiodaten</string>
+    <string name="book_cache_scans">Index der Lesebegleitung und Zitate der Startseite</string>
+    <string name="book_cache_editions">Vollständig übersetzte Ausgaben auf diesem Gerät</string>
+    <string name="book_cache_download">Heruntergeladenes Buch</string>
+    <string name="book_cache_requires_editions">Wähle auch die übersetzten Ausgaben aus, um das heruntergeladene Buch zu entfernen.</string>
+    <string name="book_cache_empty">Für dieses Buch ist nichts zwischengespeichert.</string>
+    <string name="book_cache_failed">Der Zwischenspeicher konnte nicht geleert werden. Schließe das Buch und warte, bis Downloads und Übersetzungen abgeschlossen sind. Versuche es dann erneut.</string>
     <string name="book_actions_manage_device">Auf diesem Gerät</string>
     <string name="book_actions_share_epub">EPUB teilen</string>
     <string name="book_actions_share_epub_summary">An eine andere App senden</string>

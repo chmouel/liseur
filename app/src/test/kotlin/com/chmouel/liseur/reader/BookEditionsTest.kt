@@ -173,6 +173,69 @@ class BookEditionsTest {
     }
 
     @Test
+    fun clearingInstalledEditionsKeepsTheOriginalAndRefusesAChangedInventory() = runBlocking {
+        val original = File(context.cacheDir, "source.epub").apply { writeText("Source") }
+        val copy = book(android.net.Uri.fromFile(original).toString())
+        val edition = BookEditions.forBook(context, copy)
+        edition.serverFile.parentFile!!.mkdirs()
+        val server = multilingualBook()
+        edition.install(server, server.inputStream().editionDigest())
+        val before = checkNotNull(BookEditions.inventory(context, copy))
+        edition.installLocal(multilingualBook(), "fr", original.inputStream().editionDigest())
+        assertThrows(IllegalStateException::class.java) { edition.removeCachedEditions(before) }
+        assertTrue(edition.localFile.exists())
+        assertTrue(edition.serverFile.exists())
+        edition.removeCachedEditions(checkNotNull(BookEditions.inventory(context, copy)))
+        assertEquals(null, BookEditions.inventory(context, copy))
+        assertEquals("Source", original.readText())
+    }
+
+    @Test
+    fun clearingCachedEditionsRemovesStaleAndUnverifiedLocalCopies() = runBlocking {
+        val original = File(context.cacheDir, "stale-source.epub").apply { writeText("Original") }
+        val copy = book(android.net.Uri.fromFile(original).toString())
+        try {
+            val installed = BookEditions.forBook(context, copy)
+            installed.localFile.parentFile!!.mkdirs()
+            installed.installLocal(multilingualBook(), "fr", original.inputStream().editionDigest())
+            installed.choose("fr")
+            assertTrue(installed.hasLocal)
+
+            // Replace the source bytes so the local edition becomes stale (hasLocal == false).
+            original.writeText("Replaced source")
+            val stale = BookEditions.forBook(context, copy)
+            assertFalse(stale.hasLocal)
+            val staleInventory = checkNotNull(BookEditions.inventory(context, copy))
+            assertTrue(staleInventory.localRevision != null)
+
+            // Mismatched expected local revision is still refused.
+            val tampered = staleInventory.copy(localRevision = "wrong-digest")
+            assertThrows(IllegalStateException::class.java) { stale.removeCachedEditions(tampered) }
+            assertTrue(stale.localFile.exists())
+
+            // Matching stale inventory clears the stale localFile and its metadata without requiring hasLocal.
+            stale.removeCachedEditions(staleInventory)
+            assertFalse(stale.localFile.exists())
+            assertEquals(null, BookEditions.inventory(context, copy))
+            assertEquals("en", stale.chosen)
+
+            // An unverified localFile with no stored local-revision preference is also cleared.
+            multilingualBook().copyTo(stale.localFile, overwrite = true)
+            val unverified = BookEditions.forBook(context, copy)
+            assertFalse(unverified.hasLocal)
+            val unverifiedInventory = checkNotNull(BookEditions.inventory(context, copy))
+            assertEquals(null, unverifiedInventory.localRevision)
+            unverified.removeCachedEditions(unverifiedInventory)
+            assertFalse(unverified.localFile.exists())
+            assertEquals(null, BookEditions.inventory(context, copy))
+            assertEquals("Replaced source", original.readText())
+        } finally {
+            BookEditions.forget(context, listOf(copy.url))
+            original.delete()
+        }
+    }
+
+    @Test
     fun previouslyInstalledSyncLanguageStillWinsWhenALocalCopyExists() = runBlocking {
         val original = File(context.cacheDir, "source.epub").apply { writeText("Source") }
         val copy = book(android.net.Uri.fromFile(original).toString())

@@ -195,10 +195,17 @@ class OpenBookHandles {
     private val lock = Mutex()
     private val open = mutableMapOf<String, OpenBookHandle>()
     // Detached publications can still be held by the outgoing reader or narration.
+    private val live = mutableSetOf<OpenBookHandle>()
     private val local = mutableSetOf<OpenBookHandle>()
 
     internal suspend fun withoutLocalReader(bookId: String, block: suspend () -> Unit): Boolean = lock.withLock {
         if (synchronized(open) { local.any { it.bookId == bookId } }) return@withLock false
+        block()
+        true
+    }
+
+    internal suspend fun withoutOpenReader(bookId: String, block: suspend () -> Unit): Boolean = lock.withLock {
+        if (synchronized(open) { live.any { it.bookId == bookId } }) return@withLock false
         block()
         true
     }
@@ -226,12 +233,14 @@ class OpenBookHandles {
         val handle = acquire(bookId) ?: openBook()?.let { publication ->
             OpenBookHandle(bookId, publication) { closed ->
                 synchronized(open) {
+                    live.remove(closed)
                     local.remove(closed)
                     if (open[bookId] === closed) open.remove(bookId)
                 }
             }.also(onCreated).also {
                 synchronized(open) {
                     open[bookId] = it
+                    live.add(it)
                     if (it.localEdition) local.add(it)
                 }
             }

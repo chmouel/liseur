@@ -697,6 +697,17 @@
     <string name="book_actions_book_section">Livro</string>
     <string name="book_actions_manage">Gerenciar livro</string>
     <string name="book_actions_manage_export">Exportar</string>
+    <string name="book_cache_clear">Limpar cache do livro</string>
+    <string name="book_cache_detail">Escolha o que remover deste dispositivo. Suas notas e sua posição de leitura serão mantidas. Gerar traduções ou resumos novamente pode ter custo.</string>
+    <string name="book_cache_recaps">Resumos dos capítulos e da história</string>
+    <string name="book_cache_pages">Traduções de páginas</string>
+    <string name="book_cache_audio">Audiolivros baixados e áudio em cache</string>
+    <string name="book_cache_scans">Índice do assistente de leitura e citações da tela inicial</string>
+    <string name="book_cache_editions">Edições traduzidas na íntegra neste dispositivo</string>
+    <string name="book_cache_download">Livro baixado</string>
+    <string name="book_cache_requires_editions">Para remover o livro baixado, selecione também as edições traduzidas.</string>
+    <string name="book_cache_empty">Não há itens em cache para este livro.</string>
+    <string name="book_cache_failed">Não foi possível limpar o cache. Feche o livro e aguarde o fim dos downloads ou das traduções antes de tentar novamente.</string>
     <string name="book_actions_manage_device">Neste dispositivo</string>
     <string name="book_actions_share_epub">Compartilhar EPUB</string>
     <string name="book_actions_share_epub_summary">Enviar para outro app</string>

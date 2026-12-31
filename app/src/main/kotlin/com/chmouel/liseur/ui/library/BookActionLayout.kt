@@ -13,6 +13,7 @@ internal enum class BookAction {
     Translate,
     ShareFile,
     SaveCopy,
+    ClearCache,
     RemoveCopy,
     RemoveFromLibrary,
     DeleteFile,
@@ -97,6 +98,7 @@ internal fun bookActionLayout(state: BookActionState): BookActionLayout {
     val deviceActions =
         listOfNotNull(
             BookAction.ToggleArchive,
+            BookAction.ClearCache,
             // BookDownloadWorker marks the book downloaded before indexing finishes, so hide
             // remove-copy while downloading is still active
             BookAction.RemoveCopy.takeIf { state.downloadedCopy && state.canRemoveCopy && !state.downloading },

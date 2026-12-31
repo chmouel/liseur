@@ -202,6 +202,25 @@ internal class BookEditions(
         }
     }
 
+    internal fun removeCachedEditions(expected: EditionInventory) {
+        check(inventory(context, book) == expected)
+        if (localFile.exists()) {
+            if (expected.localRevision != null) {
+                check(localFile.inputStream().editionDigest() == expected.localRevision)
+            }
+            synchronized(preferences) {
+                if (!localFile.delete()) throw IOException("Could not remove local edition")
+                clearLocalMetadata()
+            }
+        }
+        synchronized(preferences) {
+            if (serverFile.exists() && !serverFile.delete()) throw IOException("Could not remove downloaded edition")
+            preferences.edit(commit = true) {
+                remove("$key-server-tags").remove("$key-revision")
+            }
+        }
+    }
+
     private fun clearLocalMetadata() {
         val reset = localTag(chosen)
         val original = preferences.getString("$key-original-tag", null)

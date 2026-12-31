@@ -76,7 +76,7 @@ class AudioStorage(context: Context) {
         }
     }
 
-    internal fun forgetBooks(urls: List<String>) {
+    internal fun forgetPositions(urls: List<String>) {
         val forgotten = urls.toSet()
         val active = positions.getString("active", null)
         val edit = positions.edit()
@@ -91,6 +91,10 @@ class AudioStorage(context: Context) {
             }
         }
         edit.apply()
+    }
+
+    internal suspend fun forgetBooks(urls: List<String>) {
+        forgetPositions(urls)
         files.forgetBooks(urls)
     }
 

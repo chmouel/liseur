@@ -151,7 +151,7 @@ class BookActionLayoutTest {
         assertEquals(BookAction.Download, layout.primaryAction)
         assertFalse(BookAction.RemoveCopy in allManageActions(state))
         assertFalse(BookAction.DeleteFile in allManageActions(state))
-        assertEquals(listOf(BookAction.ToggleArchive), allManageActions(state))
+        assertEquals(listOf(BookAction.ToggleArchive, BookAction.ClearCache), allManageActions(state))
         assertTrue(layout.hasManageBook)
     }
 
@@ -169,6 +169,7 @@ class BookActionLayoutTest {
         assertEquals(
             listOf(
                 BookAction.ToggleArchive,
+                BookAction.ClearCache,
                 BookAction.RemoveFromLibrary,
                 BookAction.DeleteFile,
             ),
@@ -187,6 +188,7 @@ class BookActionLayoutTest {
         assertEquals(
             listOf(
                 BookAction.ToggleArchive,
+                BookAction.ClearCache,
                 BookAction.RemoveCopy,
                 BookAction.RemoveFromLibrary,
             ),
@@ -234,6 +236,7 @@ class BookActionLayoutTest {
                 BookAction.ShareFile,
                 BookAction.SaveCopy,
                 BookAction.ToggleArchive,
+                BookAction.ClearCache,
                 BookAction.RemoveCopy,
                 BookAction.RemoveFromLibrary,
                 BookAction.DeleteFile,

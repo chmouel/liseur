@@ -232,6 +232,14 @@ interface CompanionRecapDao {
     )
     suspend fun books(): List<String>
 
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM chapter_recap WHERE book_url = :url) " +
+            "OR EXISTS(SELECT 1 FROM recap_part WHERE book_url = :url) " +
+            "OR EXISTS(SELECT 1 FROM recap_queue WHERE book_url = :url) " +
+            "OR EXISTS(SELECT 1 FROM story_summary WHERE book_url = :url)",
+    )
+    suspend fun hasRecaps(url: String): Boolean
+
     @Query("DELETE FROM chapter_recap WHERE book_url IN (:bookUrls)")
     suspend fun forgetRecaps(bookUrls: List<String>): Int
 
@@ -484,6 +492,27 @@ class CompanionStore(
         }
     }
 
+    internal suspend fun hasRecaps(url: String) = dao.hasRecaps(url)
+
+    internal suspend fun hasIndex(url: String) = database.codex().book(url) != null
+
+    internal suspend fun clearBook(url: String, recaps: Boolean, index: Boolean) = writes.withLock {
+        val urls = listOf(url)
+        database.withTransaction {
+            if (recaps) forgetRecaps(urls)
+            if (index) codex.forget(urls)
+        }
+        // A summary or batch already being written must not bring the cleared story back.
+        if (recaps) epochs.merge(url, 1L, Long::plus)
+    }
+
+    private suspend fun forgetRecaps(urls: List<String>) {
+        dao.forgetRecaps(urls)
+        dao.forgetParts(urls)
+        dao.forgetQueued(urls)
+        dao.forgetSummaries(urls)
+    }
+
     /** Keeps within the limits and drops the books gone from the library: once at start. */
     suspend fun tidy() {
         quietly("trim") { writes.withLock { trim() } }
@@ -500,11 +529,8 @@ class CompanionStore(
             gone.forEach { epochs.merge(it, 1L, Long::plus) }
             gone.chunked(BATCH).forEach {
                 database.withTransaction {
-                    dao.forgetRecaps(it)
-                    dao.forgetParts(it)
-                    dao.forgetQueued(it)
+                    forgetRecaps(it)
                     dao.forgetChoices(it)
-                    dao.forgetSummaries(it)
                     codex.forget(it)
                 }
             }
