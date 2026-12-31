@@ -22,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.chmouel.liseur.R
+import com.chmouel.liseur.container
+import com.chmouel.liseur.insights.UsageEvent
 import com.chmouel.liseur.ui.launchPicker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +44,7 @@ internal fun VocabularyMenu(
 
     fun export(uri: Uri?, json: Boolean) {
         if (uri == null || busy) return
+        val report = context.container.usageReporting.beginSession(mapOf("scope" to "vocabulary"))
         busy = true
         scope.launch {
             val message = try {
@@ -51,6 +54,7 @@ internal fun VocabularyMenu(
                         if (json) writeVocabularyJson(records, it) else writeVocabularyCsv(records, it)
                     }
                 }
+                report(UsageEvent.READER_EXPORTED)
                 R.string.vocabulary_exported
             } catch (error: CancellationException) {
                 throw error

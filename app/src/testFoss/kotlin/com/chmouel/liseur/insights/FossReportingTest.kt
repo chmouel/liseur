@@ -7,6 +7,7 @@ import com.chmouel.liseur.ui.settings.search.SettingsEntries
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,7 +24,13 @@ class FossReportingTest {
         val reporting = createUsageReporting(context)
         assertFalse(reporting.enabled.value)
         reporting.setEnabled(true)
+        UsageEvent.entries.forEach { event ->
+            reporting.capture(event, mapOf("source" to "embedded"))
+            reporting.beginSession(mapOf("duration_bucket" to "30_plus_min"))(event)
+        }
+        assertFalse(File(context.noBackupFilesDir, "usage-reporting-queue").exists())
         assertFalse(reporting.enabled.value)
         assertFalse(SettingsEntries.all(flavorSettingsEntries).any { it.key == "usage_reporting" })
+        assertTrue(runCatching { Class.forName("com.posthog.PostHog") }.exceptionOrNull() is ClassNotFoundException)
     }
 }

@@ -356,7 +356,11 @@ internal class WholeBookTranslations(
             stage.value = null
             val attempt = (_attempts.value[preview.bookUrl] ?: 0L) + 1
             _attempts.value = _attempts.value + (preview.bookUrl to attempt)
-            run = WholeBookRun(preview, attempt, container.usageReporting.beginSession()).also { pending = it }
+            run = WholeBookRun(preview, attempt, container.usageReporting.beginSession(mapOf("scope" to "whole_book", "purpose" to "user"))).also {
+                pending = it
+                it.report(com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_STARTED)
+                it.report(com.chmouel.liseur.insights.UsageEvent.TRANSLATION_REQUESTED)
+            }
             stopReason = "interrupted"
             stopped = false
         }
@@ -516,12 +520,21 @@ internal class WholeBookTranslations(
             withContext(NonCancellable) {
                 val reason = synchronized(lock) { stopReason }
                 val current = record
-                if (current != null) saved.pause(current.bookUrl, current.generation, reason)
+                if (current != null) {
+                    saved.pause(current.bookUrl, current.generation, reason)
+                    if ((saved.getKept(current.bookUrl)?.done ?: 0) > 0) {
+                        report(com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_PARTIAL)
+                    }
+                }
                 else saved.pauseBeforeBegin(preview, reason)
             }
             throw e
         } catch (e: Exception) {
-            runCatching { report(com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_FAILED) }
+            runCatching {
+                val partial = (saved.getKept(preview.bookUrl)?.done ?: 0) > 0
+                report(if (partial) com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_PARTIAL
+                    else com.chmouel.liseur.insights.UsageEvent.WHOLE_BOOK_TRANSLATION_FAILED)
+            }
             Log.w(TAG, "Whole-book translation paused: ${e.javaClass.simpleName}")
             val reason = wholeBookPauseReasonFor(e)
             val current = record

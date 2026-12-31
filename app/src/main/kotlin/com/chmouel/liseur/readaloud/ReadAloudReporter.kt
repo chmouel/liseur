@@ -5,6 +5,7 @@ import com.chmouel.liseur.insights.UsageReporting
 
 internal fun UsageReporting.readAloudReporter(): (ReadAloudNotice?) -> Unit {
     val capture = beginSession()
+    val reported = mutableSetOf<UsageEvent>()
     return { notice ->
         val event = when (notice) {
             null -> UsageEvent.READ_ALOUD_COMPLETED
@@ -13,6 +14,6 @@ internal fun UsageReporting.readAloudReporter(): (ReadAloudNotice?) -> Unit {
             ReadAloudNotice.Service, ReadAloudNotice.RateLimited, ReadAloudNotice.NoSpeech -> UsageEvent.READ_ALOUD_SERVICE_FAILED
             else -> UsageEvent.READ_ALOUD_OTHER_FAILED
         }
-        capture(event)
+        if (reported.add(event)) capture(event)
     }
 }

@@ -74,11 +74,12 @@ internal class PostHogUsageReporting(
         currentScreen = screen
     }
 
-    override fun beginSession(): (UsageEvent) -> Unit {
+    override fun beginSession(properties: Map<String, String>): (UsageEvent) -> Unit {
         val token = epoch?.token ?: return {}
+        val frozen = synchronized(epochLock) { providers + properties }
         return { event ->
             val current = epoch
-            if (current?.token === token) admit(current, event, emptyMap())
+            if (current?.token === token) admit(current, event, frozen)
         }
     }
 

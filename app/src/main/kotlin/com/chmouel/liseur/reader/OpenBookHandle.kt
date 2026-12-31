@@ -29,6 +29,7 @@ class OpenBookHandle internal constructor(
     positions: BookPositions? = null,
     private val onClosed: (OpenBookHandle) -> Unit,
 ) {
+    internal var isSample = false
     internal var readingLanguage: String? = null
     internal var googleCredit = false
     internal var alternateLanguage = false

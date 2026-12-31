@@ -1,5 +1,7 @@
 package com.chmouel.liseur.drive
 
+import com.chmouel.liseur.container
+
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -232,9 +234,22 @@ internal class DriveLibrarySync(
         )
     }
 
+    private val usageFailures = com.chmouel.liseur.insights.SyncUsage(android.os.SystemClock::elapsedRealtime)
+    internal fun reportUsage(event: com.chmouel.liseur.insights.UsageEvent, category: String = "other") {
+        if (usageFailures.accept(event, category)) appContext.container.usageReporting.capture(event, mapOf("outcome" to category))
+    }
+
     internal val changeEngine: DriveChangeEngine by lazy {
         DriveChangeEngine(
             store = store,
+            onUsage = { summary ->
+                when (val outcome = summary.outcome) {
+                    com.chmouel.liseur.data.remote.SyncOutcome.Success -> reportUsage(com.chmouel.liseur.insights.UsageEvent.DRIVE_SYNC_SUCCEEDED)
+                    is com.chmouel.liseur.data.remote.SyncOutcome.Failure -> reportUsage(com.chmouel.liseur.insights.UsageEvent.DRIVE_SYNC_FAILED, com.chmouel.liseur.insights.syncFailureCategory(outcome.reason))
+                    is com.chmouel.liseur.data.remote.SyncOutcome.Partial -> reportUsage(com.chmouel.liseur.insights.UsageEvent.DRIVE_SYNC_FAILED, com.chmouel.liseur.insights.syncFailureCategory(outcome.reason))
+                    else -> Unit
+                }
+            },
             driveApi = this.driveApi,
             workIdentity = workIdentity,
             catalogSync = catalogSync,
@@ -289,6 +304,13 @@ internal class DriveLibrarySync(
             if (exists) store.accounts().observeActive().map { it != null } else flowOf(false)
         }
         .distinctUntilChanged()
+
+    override suspend fun reportingState(): String = when {
+        !hasStore() -> "disconnected"
+        store.accounts().active() != null -> "active"
+        store.accounts().all().isNotEmpty() -> "configured"
+        else -> "disconnected"
+    }
 
     override suspend fun isActive(): Boolean {
         if (!hasStore()) return false

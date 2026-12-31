@@ -116,6 +116,7 @@ class HardcoverRepository(
     private val inTransaction: suspend (suspend () -> Unit) -> Unit = { it() },
     private val seal: (String) -> String = HardcoverAccount::seal,
     private val open: (HardcoverAccount) -> String? = { it.token },
+    private val reportUsage: (Boolean, String) -> Unit = { _, _ -> },
 ) {
     private val lock = Mutex()
 
@@ -430,6 +431,7 @@ class HardcoverRepository(
     private suspend fun pushNoting(bookUrl: String, asked: Boolean): HardcoverPushOutcome {
         val outcome = pushLocked(bookUrl, asked)
         val reason = (outcome as? HardcoverPushOutcome.Failed)?.reason
+        if (reason != null) reportUsage(false, com.chmouel.liseur.insights.syncFailureCategory(reason))
         if (reason == SyncFailure.Unauthorised || reason == SyncFailure.Forbidden) dao.setTokenRefused(true)
         return outcome
     }
@@ -585,6 +587,10 @@ class HardcoverRepository(
             if (sent is RemoteResult.Failed) return HardcoverPushOutcome.Failed(sent.reason)
             wrote = true
         }
+        if (read != null) reportUsage(true, "progress")
+        if (statusChanged) reportUsage(true, "status")
+        if (wroteRating) reportUsage(true, "rating")
+        if (wroteReview) reportUsage(true, "review")
         dao.setPushed(bookUrl, now(), ratingNow)
         return if (wrote) HardcoverPushOutcome.Pushed else HardcoverPushOutcome.UpToDate
     }

@@ -70,7 +70,22 @@ book identifiers, reading positions, server addresses or detailed errors.
 Reports also record successful server connections, passage translation
 outcomes, page translation starting to show translated text or halting,
 whole-book translation outcomes, and read-aloud completion or broad failure
-categories. Passage translation outcomes include service tests.
+categories. Configuration tests are marked separately from user translation.
+
+Reports also cover narrated audiobooks (separate from synthesized read aloud),
+coarse active listening time, playback/download outcomes, sample-book use,
+Focus Reading, imports, language/edition changes, annotation creation and
+bookmark use, dictionary lookups, sharing, custom shortcuts, library search
+and organisation, appearance changes and font imports. Properties use fixed
+categories such as streamed/downloaded/embedded audio, manual/automatic
+progression, and enabled/disabled reading options. They never contain the
+book, word, annotation, file, text or destination involved. Google Drive's
+configured/active state is measured independently of other servers; Drive and
+Hardcover outcomes contain only broad operation and failure categories.
+Repeated identical sync failures are limited, and no-work sync attempts are
+not reported. The existing installation identifier lets the developer count
+repeat feature use across days without adding an identifier or recording
+individual page turns, sentences, listening ticks or synced records.
 
 Uncaught JVM crash reports include exception types, stack frames, the active
 screen category (such as Library, Reader or Settings) and JVM heap usage in

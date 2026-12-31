@@ -142,7 +142,8 @@ class SampleCatalogTest {
     fun `importing a bundled sample copies it into app storage and unhides it if previously hidden`() = runTest {
         catalog = library.sampleCatalog()
         val fr = SampleCatalog.pick(catalog, "fr", SampleKind.Ebook)!!
-        val first = library.importSample(fr)
+        var transfers = 0
+        val first = library.importSample(fr, onTransfer = { transfers++ })
         assertTrue(first is ImportResult.Added)
         val added = (first as ImportResult.Added).book
         val expectedFile = File(File(context.filesDir, "books"), "sample-fr.epub")
@@ -150,9 +151,12 @@ class SampleCatalogTest {
         assertEquals(Uri.fromFile(expectedFile).toString(), added.url)
         assertEquals(DownloadState.DOWNLOADED, added.downloadState)
 
-        val second = library.importSample(fr)
+        val second = library.importSample(fr, onTransfer = { transfers++ })
         assertTrue(second is ImportResult.AlreadyShelved)
         assertEquals(added.url, (second as ImportResult.AlreadyShelved).book.url)
+        assertEquals(1, transfers)
+        assertTrue(library.isSample(added.url))
+        assertFalse(library.isSample("https://example.test/sample-fr.epub"))
 
         library.removeFromLibrary(added)
         assertTrue(db.bookDao().getByUrl(added.url)!!.hidden)

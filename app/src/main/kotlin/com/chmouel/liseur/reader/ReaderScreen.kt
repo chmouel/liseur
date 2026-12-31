@@ -518,6 +518,7 @@ internal data class PendingReaderTurn(
 
 private class ReaderShortcuts(
     val execute: (ReaderAction) -> Unit,
+    val report: (ReaderAction, String) -> Unit,
     val unavailable: (ReaderAction) -> Int?,
 )
 
@@ -3672,7 +3673,9 @@ internal fun ReaderScreen(
      * meanwhile, or another navigator, makes it give up.
      */
     suspend fun startTranslatingPage(nav: EpubNavigatorFragment, selection: Locator, source: String?, target: String): Boolean {
-        val report = context.container.usageReporting.beginSession()
+        val report = context.container.usageReporting.beginSession(mapOf("scope" to "page", "purpose" to "user", "translation_provider" to translate.reportingProvider()))
+        report(com.chmouel.liseur.insights.UsageEvent.TRANSLATION_REQUESTED)
+        report(com.chmouel.liseur.insights.UsageEvent.PAGE_TRANSLATION_STARTED)
         // This book read aloud in these languages: the page takes up the voice's translations.
         val shared = readAloud?.bookId?.let(readAloudFeature::translation)
             ?.takeIf { it.source == source && it.target == target }
@@ -3714,8 +3717,6 @@ internal fun ReaderScreen(
     }
 
     fun translatePage(selection: Locator, source: String?, target: String) {
-        context.applicationContext.let { it as com.chmouel.liseur.LiseurApplication }.container.usageReporting
-            .capture(com.chmouel.liseur.insights.UsageEvent.TRANSLATION_REQUESTED)
         val nav = navigatorNow ?: return
         effectScope.launch { startTranslatingPage(nav, selection, source, target) }
     }
@@ -5045,7 +5046,22 @@ internal fun ReaderScreen(
         }
 
         // Local function references compare equal even when they capture a new navigator.
-        val shortcuts = ReaderShortcuts(::executeShortcut, ::unavailable)
+        val reportedShortcuts = remember { com.chmouel.liseur.insights.DailyUsage() }
+        fun reportShortcut(action: ReaderAction, surface: String) {
+            if (action == ReaderAction.DEFAULT || action == ReaderAction.DISABLED || unavailable(action) != null) return
+            val category = if (action == ReaderAction.TRANSLATION) "translation" else when (action.info.category) {
+                R.string.shortcut_navigation -> "navigation"
+                R.string.settings_reading -> "reading"
+                R.string.book_details_annotations, R.string.reader_bookmarks -> "annotation"
+                R.string.book_details_a11y_mode_auditory -> "listening"
+                R.string.settings_appearance -> "appearance"
+                else -> "other"
+            }
+            if (!reportedShortcuts.accept("$surface:$category")) return
+            context.container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.READER_SHORTCUT_INVOKED,
+                mapOf("surface" to surface, "action" to category))
+        }
+        val shortcuts = ReaderShortcuts(::executeShortcut, ::reportShortcut, ::unavailable)
         val shortcutsNow by rememberUpdatedState(shortcuts)
 
         DisposableEffect(navigator) {
@@ -5061,7 +5077,7 @@ internal fun ReaderScreen(
                     isScrolling = { effectiveScrollingNow },
                     layout = { tapLayoutNow },
                     isPinching = isPinching,
-                    onAction = { action -> shortcutsNow.execute(action) },
+                    onAction = { action -> reportShortcut(action, "corner"); shortcutsNow.execute(action) },
                     onHideChrome = { chromeVisible = false },
                 )
                 listOf(
@@ -6029,7 +6045,10 @@ internal fun ReaderScreen(
             },
             onShortcut = when {
                 footerReturns -> returnToAsking
-                shortcut -> ({ shortcuts.execute(footerTap) })
+                shortcut -> ({
+                    shortcuts.report(footerTap, "footer")
+                    shortcuts.execute(footerTap)
+                })
                 else -> null
             },
             footerReserve = footerReserve,
@@ -6840,6 +6859,7 @@ internal fun ReaderScreen(
             onShare = {
                 act { live ->
                     context.shareText(live.text, publication.metadata.title)
+                    context.container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.READER_EXPORTED, mapOf("scope" to "passage"))
                     dismissSelection()
                 }
             },
@@ -6852,8 +6872,6 @@ internal fun ReaderScreen(
             onTranslate = if (translate.isAvailable && translateReady && !pageTranslated) {
                 {
                     act { live ->
-                        (context.applicationContext as com.chmouel.liseur.LiseurApplication).container.usageReporting
-                            .capture(com.chmouel.liseur.insights.UsageEvent.TRANSLATION_REQUESTED)
                         translatePassage = live
                         dismissSelection()
                     }
@@ -7031,6 +7049,7 @@ internal fun ReaderScreen(
                                     NoteText.share(passage, existing.note),
                                     publication.metadata.title,
                                 )
+                                context.container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.READER_EXPORTED, mapOf("scope" to "annotations"))
                                 dismissSelection()
                             },
                             onDelete = {
@@ -7166,7 +7185,11 @@ internal fun ReaderScreen(
                                     defineWord = nextQuery
                                 },
                                 onSearch = { closeCard(); searchFor = text },
-                                onShare = { closeCard(); context.shareText(text, title) },
+                                onShare = {
+                                    closeCard()
+                                    context.shareText(text, title)
+                                    context.container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.READER_EXPORTED, mapOf("scope" to "annotations"))
+                                },
                                 onCopy = { closeCard(); context.copySelection(text) },
                                 onOpenWith = if (processAvailable) ({
                                     closeCard()
@@ -7384,8 +7407,6 @@ internal fun ReaderScreen(
             )
         }
         val translateFromHere: (PageTranslationModes.Mode) -> Unit = { languages ->
-            (context.applicationContext as com.chmouel.liseur.LiseurApplication).container.usageReporting
-                .capture(com.chmouel.liseur.insights.UsageEvent.TRANSLATION_REQUESTED)
             effectScope.launch {
                 val nav = navigatorNow ?: return@launch
                 val locator = placeOnScreen(nav) ?: return@launch
@@ -7621,7 +7642,7 @@ internal fun ReaderScreen(
                     book = VocabularyBook(vocabularyBookId, publication.metadata.title.orEmpty()),
                     onOpenNote = { bookNoteEditor = BookNoteEditor(it) },
                     onDeleteNote = onAnnotationAction.remove,
-                    onExport = { context.shareText(onAnnotationAction.notebookMarkdown(), publication.metadata.title) },
+                    onExport = { context.container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.READER_EXPORTED, mapOf("scope" to "annotations")); context.shareText(onAnnotationAction.notebookMarkdown(), publication.metadata.title) },
                     onClose = { contentsTab = null },
                     onSyncBook = if (syncable) onBookSyncAction.start else null,
                     sidePane = sidePaneMetrics.enabled,

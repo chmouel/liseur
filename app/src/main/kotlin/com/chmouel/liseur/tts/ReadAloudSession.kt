@@ -1,5 +1,8 @@
 package com.chmouel.liseur.tts
 
+import com.chmouel.liseur.insights.UsageEvent
+import com.chmouel.liseur.insights.listeningUsage
+import com.chmouel.liseur.container
 import android.app.Application
 import android.content.Intent
 import com.chmouel.liseur.readaloud.ListeningCheckpoints
@@ -101,6 +104,7 @@ internal class ReadAloudSession(
     /** How many sentences each request carries. */
     private val sentencesPerRequest: Int,
     excludedText: Set<String> = emptySet(),
+    usageProperties: Map<String, String> = emptyMap(),
     /** How fast playback plays, read as it plays. */
     private val speed: StateFlow<Float>,
     private val timer: StateFlow<SleepTimer?>,
@@ -322,6 +326,13 @@ internal class ReadAloudSession(
     // Where it was asked to start, which is where it resumes when it ends before a sentence was reached.
     private var startedFrom: Locator? = null
 
+    private val usage = application.container.usageReporting.listeningUsage(
+        UsageEvent.READ_ALOUD_STARTED, UsageEvent.READ_ALOUD_SESSION,
+        usageProperties + mapOf("translated" to if (translation != null) "enabled" else "disabled",
+            "skipped_words" to if (excludedText.isNotEmpty()) "enabled" else "disabled"),
+        android.os.SystemClock::elapsedRealtime,
+    )
+
     /** Whether the listener has it playing, even while the first sentence is on its way. */
     val playRequested: Boolean get() = playback.playRequested
 
@@ -391,6 +402,11 @@ internal class ReadAloudSession(
             timer.value != SleepTimer.EndOfChapter ||
                 next.locator?.href == playback.navigator.value?.location?.value?.href
         }
+        scope.launch {
+            combine(playWhenReady, playback.waiting, playback.audiblePlayback) { requested, waiting, audible ->
+                requested && !waiting && audible
+            }.collect(usage::playing)
+        }
         scope.launch { speed.collect { prefetcher.refill() } }
         scope.launch { timer.collect { prefetcher.refill() } }
         scope.launch {
@@ -418,7 +434,7 @@ internal class ReadAloudSession(
             playback.navigator.flatMapLatest { it?.playback ?: emptyFlow() }
                 .collect {
                     if (it.state is TtsNavigator.State.Ended && !ended) {
-                        onCompleted()
+                        if (usage.hasPlayed) onCompleted()
                         stop()
                     }
                 }
@@ -651,6 +667,7 @@ internal class ReadAloudSession(
     private fun end(save: Boolean = true) {
         if (ended) return
         ended = true
+        usage.close()
         resumeWhenLanded.drop()
         endedAt = place() ?: startedFrom
         if (save) {

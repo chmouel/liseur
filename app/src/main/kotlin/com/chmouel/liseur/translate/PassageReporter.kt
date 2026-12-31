@@ -3,8 +3,9 @@ package com.chmouel.liseur.translate
 import com.chmouel.liseur.insights.UsageEvent
 import com.chmouel.liseur.insights.UsageReporting
 
-internal fun UsageReporting.passageReporter(): (TranslationError?) -> Unit {
-    val capture = beginSession()
+internal fun UsageReporting.passageReporter(provider: String, test: Boolean): (TranslationError?) -> Unit {
+    val capture = beginSession(mapOf("translation_provider" to provider, "purpose" to if (test) "test" else "user", "scope" to "passage"))
+    capture(UsageEvent.TRANSLATION_REQUESTED)
     return { error ->
         val event = when (error) {
             null -> UsageEvent.PASSAGE_TRANSLATION_SUCCEEDED

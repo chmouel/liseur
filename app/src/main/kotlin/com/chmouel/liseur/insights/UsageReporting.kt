@@ -3,6 +3,51 @@ package com.chmouel.liseur.insights
 import kotlinx.coroutines.flow.StateFlow
 
 enum class UsageEvent(val wireName: String, val feature: String) {
+    AUDIOBOOK_STARTED("audiobook_started", "audiobook"),
+    AUDIOBOOK_SESSION("audiobook_session", "audiobook"),
+    AUDIOBOOK_COMPLETED("audiobook_completed", "audiobook"),
+    AUDIOBOOK_FAILED("audiobook_failed", "audiobook"),
+    AUDIOBOOK_HIGHLIGHTING_USED("audiobook_highlighting_used", "audiobook"),
+    AUDIOBOOK_DOWNLOAD_STARTED("audiobook_download_started", "audiobook"),
+    AUDIOBOOK_DOWNLOAD_COMPLETED("audiobook_download_completed", "audiobook"),
+    AUDIOBOOK_DOWNLOAD_FAILED("audiobook_download_failed", "audiobook"),
+    READ_ALOUD_SESSION("read_aloud_session", "read_aloud"),
+    SAMPLE_CATALOGUE_OPENED("sample_catalogue_opened", "sample"),
+    SAMPLE_SELECTED("sample_selected", "sample"),
+    SAMPLE_DOWNLOAD_STARTED("sample_download_started", "sample"),
+    SAMPLE_DOWNLOAD_COMPLETED("sample_download_completed", "sample"),
+    SAMPLE_DOWNLOAD_FAILED("sample_download_failed", "sample"),
+    SAMPLE_OPENED("sample_opened", "sample"),
+    SAMPLE_PLAYED("sample_played", "sample"),
+    FOCUS_READING_STARTED("focus_reading_started", "focus_reading"),
+    FOCUS_READING_SESSION("focus_reading_session", "focus_reading"),
+    BOOK_IMPORT_SUCCEEDED("book_import_succeeded", "book_import"),
+    BOOK_IMPORT_FAILED("book_import_failed", "book_import"),
+    WHOLE_BOOK_TRANSLATION_STARTED("whole_book_translation_started", "translation"),
+    PAGE_TRANSLATION_STARTED("page_translation_started", "translation"),
+    BOOK_LANGUAGE_SWITCHED("book_language_switched", "book_language"),
+    TRANSLATED_BOOK_OPENED("translated_book_opened", "translation"),
+    READER_SHORTCUT_CONFIGURED("reader_shortcut_configured", "reader_shortcut"),
+    READER_SHORTCUT_INVOKED("reader_shortcut_invoked", "reader_shortcut"),
+    HIGHLIGHT_CREATED("highlight_created", "highlight"),
+    NOTE_CREATED("note_created", "note"),
+    BOOKMARK_CREATED("bookmark_created", "bookmark"),
+    BOOKMARK_REVISITED("bookmark_revisited", "bookmark"),
+    DICTIONARY_LOOKUP("dictionary_lookup", "dictionary"),
+    READER_EXPORTED("reader_exported", "reader"),
+    READER_APPEARANCE_CHANGED("reader_appearance_changed", "reader"),
+    CUSTOM_FONT_IMPORTED("custom_font_imported", "custom_font"),
+    LIBRARY_SEARCH("library_search", "library"),
+    LIBRARY_COLLECTION_USED("library_collection_used", "library"),
+    LIBRARY_FILTER_USED("library_filter_used", "library"),
+    READING_STATUS_CHANGED("reading_status_changed", "reading_status"),
+    DRIVE_SYNC_SUCCEEDED("drive_sync_succeeded", "drive"),
+    DRIVE_SYNC_FAILED("drive_sync_failed", "drive"),
+    DRIVE_UPLOAD_COMPLETED("drive_upload_completed", "drive"),
+    DRIVE_DOWNLOAD_COMPLETED("drive_download_completed", "drive"),
+    DRIVE_TRANSFER_FAILED("drive_transfer_failed", "drive"),
+    HARDCOVER_SYNC_SUCCEEDED("hardcover_sync_succeeded", "hardcover"),
+    HARDCOVER_SYNC_FAILED("hardcover_sync_failed", "hardcover"),
     APP_FOREGROUNDED("app_foregrounded", "app"),
     BOOK_OPENED("book_opened", "reader"),
     BOOK_FINISHED("book_finished", "reader"),
@@ -74,7 +119,7 @@ interface UsageReporting {
      * event reaches the queue.
      */
     fun capture(event: UsageEvent, properties: Map<String, String> = emptyMap())
-    fun beginSession(): (UsageEvent) -> Unit = {}
+    fun beginSession(properties: Map<String, String> = emptyMap()): (UsageEvent) -> Unit = {}
     fun beginForeground(): (Map<String, String>) -> Unit = {}
     fun setScreen(screen: String) = Unit
 }

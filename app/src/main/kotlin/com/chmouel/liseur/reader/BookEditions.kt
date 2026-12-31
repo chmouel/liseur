@@ -128,6 +128,7 @@ internal class BookEditions(
     }
 
     fun selectLanguage(language: String) {
+        context.container.usageReporting.capture(com.chmouel.liseur.insights.UsageEvent.BOOK_LANGUAGE_SWITCHED)
         choose(language)
         if (source != null && !localOnly(language)) EditionWorker.schedule(context, this, languageChanged = true)
     }

@@ -79,6 +79,7 @@ internal class DriveChangeEngine(
     private val compactionBytesThreshold: Long = DriveCompactor.DEFAULT_DELTA_BYTES_THRESHOLD,
     private val compactionMaxPartBytes: Int = DriveWireCodec.MAX_SNAPSHOT_PART_BYTES,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val onUsage: (DriveSyncRunSummary) -> Unit = {},
 ) {
     private val runMutex = Mutex()
     private val activeJobs: MutableSet<Job> = ConcurrentHashMap.newKeySet()
@@ -170,7 +171,7 @@ internal class DriveChangeEngine(
                         forceManifestRescan = forceManifestRescan,
                     )
                 }
-            }
+            }.also { runCatching { onUsage(it) } }
         } finally {
             job?.let(activeJobs::remove)
         }

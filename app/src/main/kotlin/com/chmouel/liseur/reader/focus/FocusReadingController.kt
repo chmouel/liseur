@@ -42,6 +42,7 @@ class FocusReadingController(
     initialAutoAdvance: Boolean = false,
     private val nowMs: () -> Long = SystemClock::elapsedRealtime,
     private val sleep: suspend (Long) -> Unit = ::delay,
+    private val usageReporting: com.chmouel.liseur.insights.UsageReporting? = null,
 ) {
     private val mutableWpm = MutableStateFlow(FocusReadingSpeed.of(initialWpm))
     val wpm: StateFlow<Int> = mutableWpm.asStateFlow()
@@ -51,6 +52,36 @@ class FocusReadingController(
 
     private val mutableState = MutableStateFlow<FocusReadingState?>(null)
     val state: StateFlow<FocusReadingState?> = mutableState.asStateFlow()
+
+    private var usageStarted: Long? = null
+    private var usageElapsed = 0L
+    private var usagePaused = false
+    private var usedManual = false
+    private var usedAuto = false
+    private var reportDuration: Map<String, (com.chmouel.liseur.insights.UsageEvent) -> Unit> = emptyMap()
+    private fun reportStart() {
+        reportEnd()
+        usageElapsed = 0L
+        usagePaused = false
+        usageStarted = nowMs()
+        usedManual = !autoAdvance.value
+        usedAuto = autoAdvance.value
+        val reporter = usageReporting ?: return
+        reporter.capture(com.chmouel.liseur.insights.UsageEvent.FOCUS_READING_STARTED,
+            mapOf("narration" to "none", "progression" to if (autoAdvance.value) "automatic" else "manual"))
+        reportDuration = listOf("manual", "automatic", "both").flatMap { mode ->
+            com.chmouel.liseur.insights.UsageProperties.values.getValue("duration_bucket").map { bucket ->
+                "$mode:$bucket" to reporter.beginSession(mapOf("duration_bucket" to bucket, "progression" to mode, "narration" to "none"))
+            }
+        }.toMap()
+    }
+    private fun reportEnd() {
+        val began = usageStarted ?: return
+        usageStarted = null
+        val mode = if (usedAuto && usedManual) "both" else if (usedAuto) "automatic" else "manual"
+        reportDuration["$mode:${com.chmouel.liseur.insights.durationBucket(usageElapsed + if (usagePaused) 0 else nowMs() - began)}"]
+            ?.invoke(com.chmouel.liseur.insights.UsageEvent.FOCUS_READING_SESSION)
+    }
 
     private var cursor: FocusReadingCursor? = null
     private var timerJob: Job? = null
@@ -123,6 +154,7 @@ class FocusReadingController(
             mutableState.value = null
             return false
         }
+        reportStart()
         cursor = opened
         mutableState.value = FocusReadingState(
             sentence = first.text,
@@ -148,6 +180,7 @@ class FocusReadingController(
             mutableState.value = null
             return false
         }
+        reportStart()
         cursor = opened
         mutableState.value = FocusReadingState(
             sentence = first.text,
@@ -161,6 +194,7 @@ class FocusReadingController(
     }
 
     fun stop(): Locator? {
+        reportEnd()
         ++sessionGeneration
         playRequested = false
         timerJob?.cancel()
@@ -195,9 +229,22 @@ class FocusReadingController(
         }
     }
 
-    fun pauseForBackground() = pause()
+    fun reportForeground(active: Boolean) {
+        val began = usageStarted ?: return
+        if (!active && !usagePaused) usageElapsed += nowMs() - began
+        if (active && usagePaused) usageStarted = nowMs()
+        usagePaused = !active
+    }
+
+    fun pauseForBackground() {
+        reportForeground(false)
+        pause()
+    }
 
     fun setAutoAdvance(enabled: Boolean) {
+        if (usageStarted != null) {
+            if (enabled) usedAuto = true else usedManual = true
+        }
         playRequested = false
         timerJob?.cancel()
         timerJob = null
@@ -256,6 +303,7 @@ class FocusReadingController(
     fun step(forward: Boolean) {
         val activeCursor = cursor ?: return
         mutableState.value ?: return
+        usedManual = true
         val generation = sessionGeneration
         timerJob?.cancel()
         timerJob = null

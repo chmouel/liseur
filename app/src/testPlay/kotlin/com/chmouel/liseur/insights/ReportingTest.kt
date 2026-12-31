@@ -310,7 +310,8 @@ class ReportingTest {
     @Test fun unknownEventsAreDroppedAndAllowedEventsContainOnlyFixedFields() {
         assertNull(ReportingPayload.properties("private book title", "1"))
         UsageEvent.entries.forEach { event ->
-            assertEquals(setOf("app_version", "distribution", "feature", "\$process_person_profile"),
+            assertEquals(setOf("app_version", "distribution", "feature", "\$process_person_profile") +
+                (if (event == UsageEvent.APP_FOREGROUNDED) setOf("reporting_schema") else emptySet()),
                 ReportingPayload.properties(event.wireName, "1")!!.keys)
         }
         assertEquals("play", ReportingPayload.properties("app_foregrounded", "1")!!["distribution"])
@@ -403,7 +404,10 @@ class ReportingTest {
             }
             assertEquals(expected, received)
             reports.setEnabled(false)
-            events.forEach(reports::capture)
+            UsageEvent.entries.forEach { event ->
+                reports.capture(event, mapOf("source" to "streamed"))
+                reports.beginSession(mapOf("duration_bucket" to "5_to_15_min"))(event)
+            }
             reports.flush()
             assertNull(server.takeRequest(1, TimeUnit.SECONDS))
         } finally {
@@ -421,8 +425,8 @@ class ReportingTest {
             reports.setEnabled(false)
             val disabled = reports.beginSession()
             reports.setEnabled(true)
-            before(UsageEvent.WHOLE_BOOK_TRANSLATION_COMPLETED)
-            disabled(UsageEvent.READING_SESSION_30_PLUS_MIN)
+            UsageEvent.entries.forEach(before)
+            UsageEvent.entries.forEach(disabled)
             val current = reports.beginSession()
             server.enqueue(MockResponse(code = 200, body = captureSuccess))
             current(UsageEvent.BOOK_FINISHED)
@@ -486,15 +490,15 @@ class ReportingTest {
 
     @Test fun aFailedAccountReadCostsOnlyTheServerKind() = runBlocking {
         assertEquals(
-            mapOf(SERVER_TYPE_PROPERTY to "komga"),
+            mapOf(SERVER_TYPE_PROPERTY to "komga", "drive_state" to "disconnected"),
             foregroundProperties { ServerKind.KOMGA },
         )
         assertEquals(
-            mapOf(SERVER_TYPE_PROPERTY to "none"),
+            mapOf(SERVER_TYPE_PROPERTY to "none", "drive_state" to "disconnected"),
             foregroundProperties { null },
         )
         assertEquals(
-            mapOf(SERVER_TYPE_PROPERTY to "google_drive"),
+            mapOf(SERVER_TYPE_PROPERTY to "google_drive", "drive_state" to "active"),
             foregroundProperties(driveActive = { true }) { null },
         )
         // The event still goes out when the account cannot be read; what
@@ -504,6 +508,22 @@ class ReportingTest {
             emptyMap<String, String>(),
             foregroundProperties { error("database unavailable") },
         )
+    }
+
+    @Test fun driveRemainsVisibleBesideAPrimaryServer() = runBlocking {
+        assertEquals(mapOf(SERVER_TYPE_PROPERTY to "komga", "drive_state" to "active"),
+            foregroundProperties(driveActive = { true }) { ServerKind.KOMGA })
+    }
+
+    @Test fun featurePayloadRejectsPrivateValuesForEveryNewProperty() {
+        val valid = UsageProperties.values.mapValues { it.value.first() }
+        val payload = ReportingPayload.properties("audiobook_session", "1", extra = valid)!!
+        valid.forEach { (key, value) -> assertEquals(value, payload[key]) }
+        val privateValues = valid.mapValues { "private book title https://private.example/account" } +
+            mapOf("title" to "private", "word" to "private", "exception" to "private")
+        val rejected = ReportingPayload.properties("audiobook_session", "1", extra = privateValues)!!
+        privateValues.keys.forEach { assertFalse(rejected.containsKey(it)) }
+        assertNull(ReportingPayload.properties("arbitrary_event", "1", extra = valid))
     }
 
     @Test fun aCancelledAccountReadStillCancels() = runBlocking {
@@ -539,7 +559,7 @@ class ReportingTest {
             assertEquals("liseur_sync", properties.getString(SERVER_TYPE_PROPERTY))
             assertEquals("gemini", properties.getString("translation_provider"))
             assertEquals(
-                setOf("app_version", "distribution", "feature", SERVER_TYPE_PROPERTY),
+                setOf("app_version", "distribution", "feature", SERVER_TYPE_PROPERTY, "reporting_schema"),
                 properties.keys().asSequence().toSet() - ReportedProviders.properties,
             )
             assertFalse(properties.toString().contains("private.example"))
