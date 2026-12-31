@@ -22,6 +22,7 @@ import com.chmouel.liseur.data.quotes.QuoteScanRow
 import com.chmouel.liseur.data.remote.TransferProgress
 import com.chmouel.liseur.reader.BookEditions
 import com.chmouel.liseur.reader.EditionInventory
+import com.chmouel.liseur.reader.EditionWorker
 import com.chmouel.liseur.reader.editionDigest
 import com.chmouel.liseur.translate.TranslationCacheDatabase
 import java.io.File
@@ -31,6 +32,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -409,6 +411,38 @@ class BookCacheTest {
             workManager.cancelUniqueWork(bookWork.name).await()
             workManager.cancelUniqueWork(audioWork.name).await()
             app.audioStorage.files.forgetBooks(listOf(book.url))
+            app.applicationScope.cancel()
+            file.delete()
+        }
+    }
+
+    @Test
+    fun `active edition download blocks clearing editions until finished`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val workManager = initWorkManager(context)
+        val app = AppContainer(context)
+        val (book, file) = seedBook(app, url = "remote:edition-work", uuid = "edition-work")
+        val edition = BookEditions.forBook(context, book, app)
+        try {
+            val serverEpub = multilingualBook(context, "edition-work-server.epub")
+            edition.serverFile.parentFile?.mkdirs()
+            edition.install(serverEpub, serverEpub.inputStream().editionDigest())
+            EditionWorker.schedule(context, edition, polling = true).await()
+
+            val inspected = app.bookCaches.inspect(book, true)
+            assertTrue(BookCacheItem.Editions in inspected.items)
+            assertTrue(
+                runCatching { app.bookCaches.clear(book, inspected, setOf(BookCacheItem.Editions)) }
+                    .exceptionOrNull() is IllegalStateException,
+            )
+            assertNotNull(BookEditions.inventory(context, book))
+
+            workManager.cancelUniqueWork(edition.workName).await()
+            app.bookCaches.clear(book, inspected, setOf(BookCacheItem.Editions))
+            assertNull(BookEditions.inventory(context, book))
+        } finally {
+            workManager.cancelUniqueWork(edition.workName).await()
+            BookEditions.forget(context, listOf(book.url))
             app.applicationScope.cancel()
             file.delete()
         }
