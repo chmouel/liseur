@@ -34,12 +34,12 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -62,6 +62,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -130,6 +131,8 @@ import com.chmouel.liseur.translate.TranslationLanguages
 import com.chmouel.liseur.tts.VoiceLabel
 import com.chmouel.liseur.ui.LiseurModalBottomSheet
 import com.chmouel.liseur.ui.LocalEInk
+import com.chmouel.liseur.ui.SegmentedChoiceRow
+import com.chmouel.liseur.ui.Segment
 import com.chmouel.liseur.ui.contentWidthCap
 import com.chmouel.liseur.ui.settings.OfflineDictionaryPickerSheet
 import com.chmouel.liseur.ui.settings.dictionaryLanguageTitle
@@ -715,47 +718,71 @@ private fun DefinitionLanguageSelector(
 
 @Composable
 private fun DefinitionModeTabs(onSelectText: () -> Unit) {
+    val eInk = LocalEInk.current
+    val accent = if (eInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
+    val colors = SegmentedButtonDefaults.colors(
+        activeContainerColor = Color.Transparent,
+        activeContentColor = accent,
+        inactiveContainerColor = Color.Transparent,
+        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        activeBorderColor = Color.Transparent,
+        inactiveBorderColor = Color.Transparent,
+        disabledActiveContainerColor = Color.Transparent,
+        disabledActiveBorderColor = Color.Transparent,
+        disabledInactiveContainerColor = Color.Transparent,
+        disabledInactiveBorderColor = Color.Transparent,
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .selectableGroup(),
     ) {
         HorizontalDivider(
             modifier = Modifier.align(Alignment.BottomStart),
             color = MaterialTheme.colorScheme.outlineVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DefinitionModeTab(
-                label = stringResource(R.string.vocabulary_definition),
+        SegmentedChoiceRow(Modifier.fillMaxWidth().selectableGroup()) {
+            Segment(
+                index = 0,
+                count = 2,
                 selected = true,
                 onClick = {},
-            )
-            DefinitionModeTab(
-                label = stringResource(R.string.dictionary_select_text),
+                contentPadding = PaddingValues(0.dp),
+                colors = colors,
+                icon = {},
+            ) {
+                DefinitionModeTabContent(
+                    label = stringResource(R.string.vocabulary_definition),
+                    selected = true,
+                    accent = accent,
+                )
+            }
+            Segment(
+                index = 1,
+                count = 2,
                 selected = false,
                 onClick = onSelectText,
-            )
+                contentPadding = PaddingValues(0.dp),
+                colors = colors,
+                icon = {},
+            ) {
+                DefinitionModeTabContent(
+                    label = stringResource(R.string.dictionary_select_text),
+                    selected = false,
+                    accent = accent,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun DefinitionModeTab(
+private fun DefinitionModeTabContent(
     label: String,
     selected: Boolean,
-    onClick: () -> Unit,
+    accent: Color,
 ) {
-    val eInk = LocalEInk.current
-    val accent = if (eInk) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
     Column(
-        modifier = Modifier
-            .width(IntrinsicSize.Max)
-            .heightIn(min = 48.dp)
-            .selectable(
-                selected = selected,
-                role = Role.Tab,
-                onClick = onClick,
-            ),
+        modifier = Modifier.fillMaxSize().heightIn(min = 48.dp),
         verticalArrangement = Arrangement.Bottom,
     ) {
         Text(

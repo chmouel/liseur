@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonColors
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SingleChoiceSegmentedButtonRowScope
@@ -53,6 +54,7 @@ internal fun SingleChoiceSegmentedButtonRowScope.Segment(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentPadding: PaddingValues = SegmentedButtonDefaults.ContentPadding,
+    colors: SegmentedButtonColors = SegmentedButtonDefaults.colors(),
     icon: @Composable () -> Unit = { SegmentedButtonDefaults.Icon(selected) },
     label: @Composable () -> Unit,
 ) {
@@ -63,6 +65,7 @@ internal fun SingleChoiceSegmentedButtonRowScope.Segment(
         modifier = modifier.fillMaxHeight(),
         enabled = enabled,
         contentPadding = contentPadding,
+        colors = colors,
         icon = icon,
         label = label,
     )
