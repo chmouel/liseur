@@ -28,6 +28,7 @@ sealed interface Route {
     data object ReadingCompanion : Route
     data object Services : Route
     data object WatchedFolders : Route
+    data object MissingBooks : Route
     data object HiddenBooks : Route
     data object ServerAccount : Route
     data object GoogleDrive : Route
@@ -63,6 +64,7 @@ internal val Route.tag: String
         Route.ReadingCompanion -> "ReadingCompanion"
         Route.Services -> "Services"
         Route.WatchedFolders -> "WatchedFolders"
+        Route.MissingBooks -> "MissingBooks"
         Route.HiddenBooks -> "HiddenBooks"
         Route.ServerAccount -> "ServerAccount"
         Route.GoogleDrive -> "GoogleDrive"
@@ -83,8 +85,8 @@ internal val Route.tag: String
 private val objectRoutes: Map<String, Route> = listOf(
     Route.Library, Route.Settings, Route.SettingsSearch, Route.SettingsBackup, Route.ReadingAppearance, Route.SelectionToolbar,
     Route.ReadingNavigation, Route.PageTaps, Route.ReadAloud, Route.Translation, Route.ReadingCompanion, Route.Services,
-    Route.WatchedFolders, Route.HiddenBooks, Route.ServerAccount, Route.GoogleDrive, Route.Hardcover, Route.BrowseLibraries, Route.Licences,
-    Route.About, Route.Support, Route.Notes, Route.Stats, Route.Vocabulary, Route.VocabularyReview, Route.VocabularySettings,
+    Route.WatchedFolders, Route.MissingBooks, Route.HiddenBooks, Route.ServerAccount, Route.GoogleDrive, Route.Hardcover,
+    Route.BrowseLibraries, Route.Licences, Route.About, Route.Support, Route.Notes, Route.Stats, Route.Vocabulary, Route.VocabularyReview, Route.VocabularySettings,
 ).associateBy { it.tag }
 
 /**
@@ -151,7 +153,7 @@ val Route.isSettingsPage: Boolean
     get() = when (this) {
         Route.ReadingAppearance, Route.SelectionToolbar, Route.ReadingNavigation, Route.PageTaps, Route.ReadAloud,
         Route.Translation, Route.ReadingCompanion, Route.Services, Route.SettingsBackup,
-        Route.WatchedFolders, Route.HiddenBooks, Route.About, Route.Support,
+        Route.WatchedFolders, Route.MissingBooks, Route.HiddenBooks, Route.About, Route.Support,
         Route.ServerAccount, Route.GoogleDrive, Route.Hardcover, Route.VocabularySettings,
         -> true
         else -> false
@@ -178,6 +180,7 @@ fun MutableList<Route>.openDetail(route: Route) {
 val Route.settingsParent: Route?
     get() = when (this) {
         Route.PageTaps, Route.SelectionToolbar, Route.VocabularySettings -> Route.ReadingNavigation
+        Route.MissingBooks -> Route.WatchedFolders
         else -> null
     }
 

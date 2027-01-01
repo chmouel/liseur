@@ -14,12 +14,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.FindInPage
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +59,10 @@ fun WatchedFoldersScreen(
     onRemoveFolder: (LibraryFolder) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    unreachable: Set<String> = emptySet(),
+    refreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
+    onOpenMissingBooks: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var folderToRemove by remember { mutableStateOf<LibraryFolder?>(null) }
@@ -94,6 +101,13 @@ fun WatchedFoldersScreen(
             LargeTopAppBar(
                 title = { Text(stringResource(R.string.library_folders)) },
                 navigationIcon = { PaneBackButton(onBack) },
+                actions = {
+                    if (folders.isNotEmpty()) {
+                        IconButton(onClick = onRefresh, enabled = !refreshing) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.refresh_folders))
+                        }
+                    }
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -107,6 +121,7 @@ fun WatchedFoldersScreen(
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 32.dp),
             ) {
+                if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 Text(
                     text = stringResource(R.string.add_folder_hint),
                     style = MaterialTheme.typography.bodyMedium,
@@ -127,7 +142,16 @@ fun WatchedFoldersScreen(
                             folders.forEach { folder ->
                                 ListItem(
                                     headlineContent = { Text(watchedFolderName(folder)) },
-                                    supportingContent = { Text(folder.url) },
+                                    supportingContent = {
+                                        if (folder.url in unreachable) {
+                                            Text(
+                                                stringResource(R.string.folder_unreachable),
+                                                color = MaterialTheme.colorScheme.error,
+                                            )
+                                        } else {
+                                            Text(folder.url)
+                                        }
+                                    },
                                     leadingContent = {
                                         Icon(Icons.Outlined.FileOpen, contentDescription = null)
                                     },
@@ -168,12 +192,23 @@ fun WatchedFoldersScreen(
                         )
                     }
                 }
+                Card(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                    ListItem(
+                        modifier = Modifier.clickable(role = Role.Button, onClick = onOpenMissingBooks),
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = { Icon(Icons.Outlined.FindInPage, contentDescription = null) },
+                        headlineContent = { Text(stringResource(R.string.missing_books)) },
+                        supportingContent = { Text(stringResource(R.string.missing_books_summary)) },
+                    )
+                }
             }
         }
     }
 }
 
-internal fun watchedFolderName(folder: LibraryFolder): String {
-    val segment = Uri.parse(folder.url).lastPathSegment ?: return folder.url
-    return segment.substringAfterLast(':').takeIf { it.isNotBlank() } ?: folder.url
+internal fun watchedFolderName(folder: LibraryFolder): String = watchedFolderName(folder.url)
+
+internal fun watchedFolderName(folderUrl: String): String {
+    val segment = Uri.parse(folderUrl).lastPathSegment ?: return folderUrl
+    return segment.substringAfterLast(':').takeIf { it.isNotBlank() } ?: folderUrl
 }

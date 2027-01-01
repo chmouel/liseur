@@ -86,7 +86,9 @@ you've already read, so it won't spoil anything.
 Your books can live on the phone, on [calibre-web](https://github.com/janeczku/calibre-web),
 [Komga](https://komga.org), [BookOrbit](https://bookorbit.app), [liseur-sync](https://chmouel.github.io/liseur-sync/)
 or any [OPDS](https://specs.opds.io/opds-1.2) catalog, and your place
-follows you between devices. Starting from nothing? Try a sample ebook or
+follows you between devices. Move your books to a memory card and Liseur
+can match them to their old entries, so your place and highlights come
+with them. Starting from nothing? Try a sample ebook or
 audiobook in your language, or browse free catalogs like Project Gutenberg. The [Google Play](https://play.google.com/store/apps/details?id=com.chmouel.liseur)
 build can also sync through Google Drive and log your reading on
 [Hardcover](https://hardcover.app/).

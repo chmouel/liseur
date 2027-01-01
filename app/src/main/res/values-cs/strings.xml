@@ -28,6 +28,49 @@
     </plurals>
     <string name="remove_folder">Odebrat složku</string>
     <string name="remove_folder_a11y">Odebrat %1$s</string>
+    <string name="refresh_folders">Obnovit</string>
+    <string name="folder_unreachable">Nelze otevřít</string>
+    <string name="missing_books">Chybějící knihy</string>
+    <string name="missing_books_summary">Položky, jejichž soubor zmizel, a přesunuté knihy</string>
+    <string name="missing_books_hint">Knihy, jejichž soubor nelze najít. Když potvrdíte přesunutou knihu, zůstane vám pozice, zvýraznění i čas čtení.</string>
+    <string name="missing_books_scanning">Procházím vaše složky…</string>
+    <string name="missing_books_none">Nic nechybí.</string>
+    <string name="missing_books_rescan">Hledat znovu</string>
+    <string name="missing_books_moved">Přesunuté</string>
+    <string name="missing_books_moved_to">Nyní v %1$s</string>
+    <string name="missing_books_conflicts">Obě kopie mají rozečtené čtení</string>
+    <string name="missing_books_conflicts_hint">Nová kopie má vlastní čtení, takže se nic neslučuje. Starou položku můžete přesto odebrat.</string>
+    <string name="missing_books_missing">Chybějící</string>
+    <string name="missing_books_reason_unreachable">%1$s nelze otevřít. Pokud je na paměťové kartě, zkontrolujte, že je vložená.</string>
+    <string name="missing_books_reason_not_in_folder">Už není v %1$s</string>
+    <string name="missing_books_reason_gone">Soubor nenalezen</string>
+    <string name="missing_books_select_all">Vybrat vše</string>
+    <string name="missing_books_clean_up">Uklidit</string>
+    <string name="missing_books_confirm_title">Uklidit knihovnu?</string>
+    <plurals name="missing_books_confirm_moves">
+        <item quantity="one">%d přesunutá kniha se propojí s novým souborem.</item>
+        <item quantity="few">%d přesunuté knihy se propojí s novými soubory.</item>
+        <item quantity="many">%d přesunuté knihy se propojí s novými soubory.</item>
+        <item quantity="other">%d přesunutých knih se propojí s novými soubory.</item>
+    </plurals>
+    <plurals name="missing_books_confirm_removals">
+        <item quantity="one">%d chybějící položka bude odebrána.</item>
+        <item quantity="few">%d chybějící položky budou odebrány.</item>
+        <item quantity="many">%d chybějící položky bude odebráno.</item>
+        <item quantity="other">%d chybějících položek bude odebráno.</item>
+    </plurals>
+    <plurals name="missing_books_done">
+        <item quantity="one">%d položka upravena</item>
+        <item quantity="few">%d položky upraveny</item>
+        <item quantity="many">%d položky upraveno</item>
+        <item quantity="other">%d položek upraveno</item>
+    </plurals>
+    <plurals name="missing_books_skipped">
+        <item quantity="one">%d přeskočena, protože se změnila</item>
+        <item quantity="few">%d přeskočeny, protože se změnily</item>
+        <item quantity="many">%d přeskočeno, protože se změnily</item>
+        <item quantity="other">%d přeskočeno, protože se změnily</item>
+    </plurals>
     <string name="remove_folder_warning">Liseur přestane sledovat „%1$s“. Knihy jen z této složky z knihovny zmizí. Žádné soubory se nesmažou.</string>
     <string name="add_book_hint">Vyber jeden soubor EPUB ze zařízení nebo cloudového úložiště.</string>
     <string name="connect_server_hint">Procházej katalogy calibre-web, Komga, liseur-sync nebo libovolný katalog OPDS.</string>

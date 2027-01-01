@@ -23,6 +23,41 @@
     </plurals>
     <string name="remove_folder">Ordner entfernen</string>
     <string name="remove_folder_a11y">%1$s entfernen</string>
+    <string name="refresh_folders">Aktualisieren</string>
+    <string name="folder_unreachable">Lässt sich nicht öffnen</string>
+    <string name="missing_books">Fehlende Bücher</string>
+    <string name="missing_books_summary">Einträge ohne Datei und verschobene Bücher</string>
+    <string name="missing_books_hint">Bücher, deren Datei nicht zu finden ist. Bestätigst du ein verschobenes Buch, bleiben Position, Markierungen und Lesezeit erhalten.</string>
+    <string name="missing_books_scanning">Deine Ordner werden durchsucht…</string>
+    <string name="missing_books_none">Es fehlt nichts.</string>
+    <string name="missing_books_rescan">Erneut suchen</string>
+    <string name="missing_books_moved">Verschoben</string>
+    <string name="missing_books_moved_to">Jetzt in %1$s</string>
+    <string name="missing_books_conflicts">Beide Kopien haben Lesedaten</string>
+    <string name="missing_books_conflicts_hint">Die neue Kopie hat eigene Lesedaten, daher wird nichts zusammengeführt. Den alten Eintrag kannst du trotzdem entfernen.</string>
+    <string name="missing_books_missing">Fehlend</string>
+    <string name="missing_books_reason_unreachable">%1$s lässt sich nicht öffnen. Liegt der Ordner auf einer Speicherkarte, prüfe, ob sie eingesetzt ist.</string>
+    <string name="missing_books_reason_not_in_folder">Nicht mehr in %1$s</string>
+    <string name="missing_books_reason_gone">Datei nicht gefunden</string>
+    <string name="missing_books_select_all">Alle auswählen</string>
+    <string name="missing_books_clean_up">Aufräumen</string>
+    <string name="missing_books_confirm_title">Bibliothek aufräumen?</string>
+    <plurals name="missing_books_confirm_moves">
+        <item quantity="one">%d verschobenes Buch wird mit seiner neuen Datei verknüpft.</item>
+        <item quantity="other">%d verschobene Bücher werden mit ihren neuen Dateien verknüpft.</item>
+    </plurals>
+    <plurals name="missing_books_confirm_removals">
+        <item quantity="one">%d fehlender Eintrag wird entfernt.</item>
+        <item quantity="other">%d fehlende Einträge werden entfernt.</item>
+    </plurals>
+    <plurals name="missing_books_done">
+        <item quantity="one">%d Eintrag aktualisiert</item>
+        <item quantity="other">%d Einträge aktualisiert</item>
+    </plurals>
+    <plurals name="missing_books_skipped">
+        <item quantity="one">%d übersprungen, weil er sich geändert hat</item>
+        <item quantity="other">%d übersprungen, weil sie sich geändert haben</item>
+    </plurals>
     <string name="remove_folder_warning">Liseur überwacht „%1$s“ nicht mehr. Bücher, die nur in diesem Ordner liegen, verschwinden aus der Bibliothek. Es werden keine Dateien gelöscht.</string>
     <string name="add_book_hint">Wähle ein einzelnes EPUB von deinem Gerät oder aus deinem Cloud-Speicher.</string>
     <string name="connect_server_hint">Durchsuche calibre-web, Komga, liseur-sync oder einen beliebigen OPDS-Katalog.</string>

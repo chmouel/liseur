@@ -1065,6 +1065,75 @@ class BookRemovalTest {
         durationMs = 60_000,
     )
 
+    @Test
+    fun `pruning a missing book keeps anything anyone did with it`() = runTest {
+        val urls = listOf("blank", "read", "session", "uploaded", "copy", "edited", "marked")
+        db.bookDao().upsert(book("blank"))
+        db.bookDao().upsert(book("read").copy(lastOpenedAt = 5))
+        db.bookDao().upsert(book("session"))
+        db.readingSessionDao().insert(session("session"))
+        db.bookDao().upsert(book("uploaded", remoteUuid = "remote").copy(downloadState = DownloadState.DOWNLOADED))
+        db.bookDao().upsert(book("copy").copy(localUri = "file:///books/copy.epub"))
+        db.bookDao().upsert(book("edited").copy(titleOverridden = true))
+        db.bookDao().upsert(book("marked"))
+        db.annotationDao().upsert(mark().copy(bookId = "marked"))
+
+        val kept = removal.pruneMissing(urls.map { db.bookDao().getByUrl(it)!! })
+
+        assertEquals(urls - "blank", kept)
+        assertNull(db.bookDao().getByUrl("blank"))
+        assertEquals((urls - "blank").toSet(), db.bookDao().allOnce().map { it.url }.toSet())
+    }
+
+    @Test
+    fun `pruning leaves a row recreated since the walk began`() = runTest {
+        db.bookDao().upsert(book("path"))
+        val seen = db.bookDao().getByUrl("path")!!
+        db.bookDao().deleteByUrls(listOf("path"))
+        db.bookDao().upsert(book("path"))
+
+        assertEquals(emptyList<String>(), removal.pruneMissing(listOf(seen)))
+        assertNotNull(db.bookDao().getByUrl("path"))
+    }
+
+    @Test
+    fun `removing the folder a moved book reads through takes the book`() = runTest {
+        val folder = "content://$DOCS_AUTHORITY/tree/card"
+        db.libraryFolderDao().upsert(LibraryFolder(folder, 1))
+        db.bookDao().upsert(
+            book("content://$DOCS_AUTHORITY/tree/old/document/book").copy(
+                source = folder,
+                localUri = "content://$DOCS_AUTHORITY/tree/card/document/card%2Fbook.epub",
+            ),
+        )
+
+        removal.deleteFolder(db.libraryFolderDao(), folder)
+
+        assertTrue(db.bookDao().allOnce().isEmpty())
+    }
+
+    @Test
+    fun `a moved book re-homed onto another folder reads through that folder`() = runTest {
+        val removed = "content://$DOCS_AUTHORITY/tree/card"
+        val survivor = "content://$DOCS_AUTHORITY/tree/card%2Fsub"
+        val url = "content://$DOCS_AUTHORITY/tree/old/document/book"
+        val respelled = "content://$DOCS_AUTHORITY/tree/card%2Fsub/document/card%2Fsub%2Fbook.epub"
+        db.libraryFolderDao().upsert(LibraryFolder(removed, 1))
+        db.libraryFolderDao().upsert(LibraryFolder(survivor, 2))
+        db.bookDao().upsert(
+            book(url).copy(
+                source = removed,
+                localUri = "content://$DOCS_AUTHORITY/tree/card/document/card%2Fsub%2Fbook.epub",
+            ),
+        )
+
+        removal.deleteFolder(db.libraryFolderDao(), removed, mapOf(url to survivor), mapOf(url to respelled))
+
+        val kept = db.bookDao().getByUrl(url)
+        assertEquals(survivor, kept?.source)
+        assertEquals(respelled, kept?.localUri)
+    }
+
     /**
      * A documents provider that answers the one question a scan asks.
      *
@@ -1088,6 +1157,7 @@ class BookRemovalTest {
             if (segments.lastOrNull() != "children") return null
             val parent = segments.getOrNull(segments.size - 2) ?: return null
             val rows = children[parent] ?: return null
+            duringWalk?.invoke()
             val columns = returnedColumns ?: projection ?: COLUMNS
             return MatrixCursor(columns).apply {
                 rows.forEach { row -> addRow(columns.map { row.getOrNull(COLUMNS.indexOf(it)) }) }
@@ -1130,6 +1200,9 @@ class BookRemovalTest {
 
             /** File contents by document id, for scans that open what they find. */
             var files: Map<String, java.io.File> = emptyMap()
+
+            /** Run as a listing is answered, to change the library mid-walk. */
+            var duringWalk: (() -> Unit)? = null
 
             /** When non-null, returned instead of the caller's requested projection. */
             var returnedColumns: Array<String>? = null

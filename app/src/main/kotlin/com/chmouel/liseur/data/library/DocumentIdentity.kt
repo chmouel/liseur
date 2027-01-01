@@ -125,6 +125,29 @@ internal fun askHoldingFolder(
     return Containment(held.maxByOrNull { documentIdLength(it) }, unanswered)
 }
 
+/**
+ * The granted tree a content URI reads through, or null for a bare
+ * document, a `file:` URL or anything else outside a tree grant.
+ *
+ * Compared parsed rather than by prefix, because the same tree can be
+ * spelled with different escaping.
+ */
+internal fun treeOf(url: String): String? {
+    val (authority, path) = contentPath(url) ?: return null
+    val marker = path.indexOf(TREE_SEGMENT)
+    if (marker < 0) return null
+    val treeId = path.substring(marker + TREE_SEGMENT.length)
+        .substringBefore('/')
+        .ifEmpty { return null }
+    return authority + '\u0000' + percentDecode(treeId)
+}
+
+/** Whether [fileUrl] is read through the grant on [folderUrl]. */
+internal fun readsThroughTree(fileUrl: String, folderUrl: String): Boolean {
+    val tree = treeOf(fileUrl) ?: return false
+    return tree == treeOf(folderUrl)
+}
+
 /** A shelved file, or the root of a watched tree when the picker omits `/document/`. */
 private fun treeOrDocument(url: String): Pair<String, String>? {
     contentDocument(url)?.let { return it }

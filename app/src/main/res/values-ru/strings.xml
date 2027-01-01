@@ -27,6 +27,49 @@
     </plurals>
     <string name="remove_folder">Убрать папку</string>
     <string name="remove_folder_a11y">Убрать %1$s</string>
+    <string name="refresh_folders">Обновить</string>
+    <string name="folder_unreachable">Не удаётся открыть</string>
+    <string name="missing_books">Пропавшие книги</string>
+    <string name="missing_books_summary">Записи без файла и перемещённые книги</string>
+    <string name="missing_books_hint">Книги, файл которых не найден. Если книгу переместили, подтвердите это — позиция, выделения и время чтения сохранятся.</string>
+    <string name="missing_books_scanning">Просматриваю ваши папки…</string>
+    <string name="missing_books_none">Ничего не пропало.</string>
+    <string name="missing_books_rescan">Поискать снова</string>
+    <string name="missing_books_moved">Перемещены</string>
+    <string name="missing_books_moved_to">Теперь в %1$s</string>
+    <string name="missing_books_conflicts">У обеих копий есть история чтения</string>
+    <string name="missing_books_conflicts_hint">У новой копии своя история чтения, поэтому ничего не объединяется. Старую запись всё равно можно удалить.</string>
+    <string name="missing_books_missing">Пропали</string>
+    <string name="missing_books_reason_unreachable">Не удаётся открыть %1$s. Если папка на карте памяти, проверьте, что карта вставлена.</string>
+    <string name="missing_books_reason_not_in_folder">Больше нет в %1$s</string>
+    <string name="missing_books_reason_gone">Файл не найден</string>
+    <string name="missing_books_select_all">Выбрать все</string>
+    <string name="missing_books_clean_up">Очистить</string>
+    <string name="missing_books_confirm_title">Очистить библиотеку?</string>
+    <plurals name="missing_books_confirm_moves">
+        <item quantity="one">%d перемещённая книга будет связана с новым файлом.</item>
+        <item quantity="few">%d перемещённые книги будут связаны с новыми файлами.</item>
+        <item quantity="many">%d перемещённых книг будут связаны с новыми файлами.</item>
+        <item quantity="other">%d перемещённой книги будут связаны с новыми файлами.</item>
+    </plurals>
+    <plurals name="missing_books_confirm_removals">
+        <item quantity="one">%d пропавшая запись будет удалена.</item>
+        <item quantity="few">%d пропавшие записи будут удалены.</item>
+        <item quantity="many">%d пропавших записей будут удалены.</item>
+        <item quantity="other">%d пропавшей записи будут удалены.</item>
+    </plurals>
+    <plurals name="missing_books_done">
+        <item quantity="one">Обновлена %d запись</item>
+        <item quantity="few">Обновлены %d записи</item>
+        <item quantity="many">Обновлено %d записей</item>
+        <item quantity="other">Обновлено %d записи</item>
+    </plurals>
+    <plurals name="missing_books_skipped">
+        <item quantity="one">%d пропущена, потому что изменилась</item>
+        <item quantity="few">%d пропущены, потому что изменились</item>
+        <item quantity="many">%d пропущено, потому что изменились</item>
+        <item quantity="other">%d пропущено, потому что изменились</item>
+    </plurals>
     <string name="remove_folder_warning">Liseur перестанет отслеживать «%1$s». Книги только из этой папки исчезнут из библиотеки. Файлы не удаляются.</string>
     <string name="add_book_hint">Выберите один EPUB с устройства или из облачного хранилища.</string>
     <string name="connect_server_hint">Просматривайте calibre-web, Komga, liseur-sync или любой каталог OPDS.</string>

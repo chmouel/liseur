@@ -82,6 +82,7 @@ class BookRemoval(
         folderDao: LibraryFolderDao,
         folderUrl: String,
         rehomedSources: Map<String, String?> = emptyMap(),
+        reboundFiles: Map<String, String> = emptyMap(),
     ) {
         var removedSessions = false
         transaction {
@@ -94,13 +95,29 @@ class BookRemoval(
                 .also { sources ->
                     sources.forEach { (bookUrl, source) -> bookDao.setSource(bookUrl, source) }
                 }
+            // A moved book reads its file through the folder's grant, so a
+            // surviving folder that holds it takes over the spelling too.
+            // One no folder could take keeps its old spelling: it cannot
+            // be read meanwhile, but clearing it would leave the row open
+            // to whatever file turns up at its URL, and the scan that finds
+            // the file again respells it.
+            books.forEach { book ->
+                val rebound = reboundFiles[book.url] ?: return@forEach
+                if (rehomed[book.url] != null) {
+                    bookDao.setDownloadState(book.url, book.downloadState, rebound, book.downloadedAt)
+                }
+            }
+            // A file read through this folder goes with it; only one the
+            // app can open some other way is the book's own copy.
+            fun ownCopy(book: Book) =
+                book.localUri != null && !readsThroughTree(book.localUri, folderUrl)
             // A null source is a book nothing could be shown to hold while
             // some tree would not be read. It keeps its row and belongs to
             // no folder, so no scan prunes it and the first one that finds
             // the file takes it back.
             val homed = rehomed.filterValues { it != null }.keys
             books
-                .filter { (it.remoteUuid != null || it.localUri != null) && it.url !in homed }
+                .filter { (it.remoteUuid != null || ownCopy(it)) && it.url !in homed }
                 .forEach { book ->
                     // An uploaded local book keeps its stable URL and server
                     // identity, and one with its own openable copy keeps
@@ -110,7 +127,7 @@ class BookRemoval(
                     // A copy the app can open on its own is not the
                     // folder's to take away: only a book that was readable
                     // *through* the folder loses its file along with it.
-                    if (book.remoteUuid != null && book.localUri == null) {
+                    if (book.remoteUuid != null && !ownCopy(book)) {
                         bookDao.setDownloadState(book.url, DownloadState.REMOTE, null)
                         // What was read from that file, and its hash,
                         // left with it.
@@ -127,7 +144,7 @@ class BookRemoval(
                     // deliberately leaves the download in place.
                     .filter {
                         it.remoteUuid == null &&
-                            it.localUri == null &&
+                            !ownCopy(it) &&
                             it.url !in rehomed.keys
                     }
                     .map { it.url },
@@ -335,6 +352,116 @@ class BookRemoval(
     }
 
     /**
+     * Prunes what a complete folder scan no longer found, as long as the
+     * entry holds nothing worth keeping.
+     *
+     * A file missing from its folder has as often been moved as deleted,
+     * and the entry is where the reader's place, time and marks hang. So
+     * only an entry nobody has done anything with goes; the rest stay on
+     * the shelf for the missing-books review, where a move can still be
+     * matched to them. [seen] is each row as the scan saw it before it
+     * walked: a row recreated or rebound since is not the one the walk
+     * failed to find, and is left alone.
+     *
+     * Returns the URLs of the rows that were kept.
+     */
+    suspend fun pruneMissing(seen: List<Book>): List<String> {
+        if (seen.isEmpty()) return emptyList()
+        val kept = mutableListOf<String>()
+        var removedSessions = false
+        transaction {
+            val removable = mutableListOf<String>()
+            for (before in seen.distinctBy { it.url }) {
+                val book = bookDao.getByUrl(before.url) ?: continue
+                if (!sameFileBinding(book, before)) continue
+                if (disposable(book)) removable += book.url else kept += book.url
+            }
+            if (removable.isNotEmpty()) removedSessions = forget(removable)
+        }
+        if (removedSessions) onReadingHistoryRemoved()
+        return kept
+    }
+
+    /** Whether removing this entry would lose nothing anyone did with it. */
+    /**
+     * Whether a moved book's new entry may be dropped for the old one.
+     * The same test as a scan's pruning, except that an alias liseur-sync
+     * worked out for the new file on its own does not count: the old
+     * entry names the same work.
+     */
+    suspend fun isDisposableCopy(bookUrl: String): Boolean =
+        bookDao.getByUrl(bookUrl)?.let { disposable(it, automaticNaming = true) } ?: false
+
+    /**
+     * Takes entries off the shelf whose file the reader confirmed is gone.
+     *
+     * Each row must still be bound exactly as the review showed it. An
+     * uploaded one keeps its row and server identity and only loses the
+     * file, as it would if its folder were removed. Returns how many were
+     * removed.
+     */
+    suspend fun removeMissing(seen: List<Book>): Int {
+        if (seen.isEmpty()) return 0
+        var removed = 0
+        var removedSessions = false
+        transaction {
+            val plain = mutableListOf<String>()
+            for (before in seen.distinctBy { it.url }) {
+                val book = bookDao.getByUrl(before.url) ?: continue
+                if (!sameFileBinding(book, before)) continue
+                if (book.remoteUuid != null) {
+                    bookDao.setSource(book.url, null)
+                    bookDao.setDownloadState(book.url, DownloadState.REMOTE, null)
+                    forgetFile(book.url)
+                } else {
+                    plain += book.url
+                }
+                removed++
+            }
+            if (plain.isNotEmpty()) removedSessions = forget(plain)
+        }
+        if (removedSessions) onReadingHistoryRemoved()
+        return removed
+    }
+
+    /**
+     * Drops [duplicate], the fresh entry a moved file got, and runs
+     * [adopt] to hand its file to [missing], the entry that holds the
+     * reading, all in one transaction.
+     *
+     * Both rows must still be bound as the review saw them and the
+     * duplicate must still be disposable; otherwise nothing is written.
+     * A failure inside [adopt] rolls the drop back with it.
+     */
+    suspend fun replaceWithMoved(missing: Book, duplicate: Book, adopt: suspend () -> Unit): Boolean {
+        var done = false
+        var removedSessions = false
+        transaction {
+            val current = bookDao.getByUrl(missing.url) ?: return@transaction
+            val copy = bookDao.getByUrl(duplicate.url) ?: return@transaction
+            if (!sameFileBinding(current, missing) || !sameFileBinding(copy, duplicate)) return@transaction
+            if (!disposable(copy, automaticNaming = true)) return@transaction
+            removedSessions = forget(listOf(copy.url))
+            adopt()
+            done = true
+        }
+        if (removedSessions) onReadingHistoryRemoved()
+        return done
+    }
+
+    private suspend fun disposable(book: Book, automaticNaming: Boolean = false): Boolean =
+        book.remoteUuid == null &&
+            book.localUri == null &&
+            !book.hasMetadataOverride &&
+            blank(book) &&
+            untouched(book.url, automaticNaming) &&
+            // No peer given, so every revision and every sync row counts.
+            (metadataOverrideDao == null || (
+                metadataOverrideDao.owedRevisionCountForBook(book.url, null) == 0 &&
+                    metadataOverrideDao.outstandingSyncCountForBook(book.url, null) == 0
+                ))
+
+    /**
      * Drops catalog entries that an upload's adoption would make a second
      * name for [remoteUuid], but only if every one of them is untouched.
      *
@@ -495,7 +622,7 @@ class BookRemoval(
             book.seriesName == book.fileSeriesName &&
             book.seriesIndex == book.fileSeriesIndex
 
-    private suspend fun untouched(bookUrl: String): Boolean =
+    private suspend fun untouched(bookUrl: String, automaticNaming: Boolean = false): Boolean =
         progressDao.get(bookUrl) == null &&
             (evaluationDao?.countForBook(bookUrl) ?: 0) == 0 &&
             annotationDao.count(bookUrl) == 0 &&
@@ -507,7 +634,7 @@ class BookRemoval(
             // So is what a server was persuaded to call it. A rejected
             // low-confidence match is a decision the reader made, and
             // nothing here could work it out again.
-            identityDao.namingCountForBook(bookUrl) == 0 &&
+            (if (automaticNaming) identityDao.decidedNamingCountForBook(bookUrl) else identityDao.namingCountForBook(bookUrl)) == 0 &&
             // A tracker edition picked or a book kept off it by hand.
             !trackerKeeps(bookUrl)
 
@@ -607,3 +734,14 @@ class BookRemoval(
         const val SQLITE_URL_BATCH_SIZE = 900
     }
 }
+
+/** Whether [now] is the same row, bound to the same file, as [before]. */
+internal fun sameFileBinding(now: Book, before: Book): Boolean =
+    now.id == before.id &&
+        now.url == before.url &&
+        now.localUri == before.localUri &&
+        now.source == before.source &&
+        now.remoteUuid == before.remoteUuid &&
+        now.downloadState == before.downloadState &&
+        now.fileModifiedAt == before.fileModifiedAt &&
+        now.downloadedAt == before.downloadedAt

@@ -65,6 +65,13 @@ class BookFingerprintStore(
     }
 
     /**
+     * The fingerprint kept for [book]'s file, without reading anything,
+     * or null when none was kept or the file has changed since.
+     */
+    suspend fun cached(book: Book): BookFingerprint? =
+        dao.fingerprint(book.url)?.takeIf { it.fileModifiedAt == book.fileModifiedAt }?.fingerprint
+
+    /**
      * The fingerprint of a file that has no library row yet.
      *
      * Nothing is cached, because there is nothing to cache it against:
