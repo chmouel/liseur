@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONException
+import org.json.JSONObject
+import java.security.MessageDigest
 
 /**
  * How recaps are written: the identity they are saved under, the chat
@@ -434,22 +437,49 @@ class RecapWorker<P>(
         val passages = catalog.passagesOf(unit.index)
         if (passages.any { it.range.hi != unit.index }) throw IllegalStateException("A passage is outside its chapter")
         val batches = Recaps.batches(passages, setup.batchCharacters)
-        val done = book.parts(identity, unit, batches.size).toMutableMap()
+        val recapDetail = detail()
+        val system = Recaps.system(recapDetail, setup.instructions())
+        val promptKey = promptKey(system)
+        val done = book.parts(identity, unit, batches.size)
+            .mapNotNull { (index, json) -> matchingPart(json, promptKey)?.let { index to it } }
+            .toMap()
+            .toMutableMap()
         val recaps = batches.mapIndexed { index, batch ->
             onBatch(index + 1, batches.size)
-            done[index]?.let(ChapterRecap::decode) ?: ask(batch, unit, setup, allowed).also {
-                if (!book.savePart(identity, unit, index, batches.size, it.encode(), ticket)) return false
+            done[index]?.let(ChapterRecap::decode) ?: ask(batch, unit, setup, recapDetail, system, allowed).also {
+                if (!book.savePart(identity, unit, index, batches.size, taggedPart(it.encode(), promptKey), ticket)) return false
             }
         }
         return book.saveRecap(identity, unit, ChapterRecap.merge(recaps).encode(), ticket)
     }
 
-    private suspend fun ask(batch: List<Passage<P>>, unit: RecapUnit, setup: RecapSetup, allowed: () -> Boolean): ChapterRecap {
-        val detail = detail()
-        val system = Recaps.system(detail, setup.instructions())
+    private suspend fun ask(
+        batch: List<Passage<P>>,
+        unit: RecapUnit,
+        setup: RecapSetup,
+        detail: CompanionDetail,
+        system: String,
+        allowed: () -> Boolean,
+    ): ChapterRecap {
         return Recaps.ask(setup.chat, system, Recaps.user(batch, unit.index, catalog.map.chapterCount), allowed) {
             Recaps.parse(it, batch, detail)
         }
+    }
+
+    private fun promptKey(system: String): String = MessageDigest.getInstance("SHA-256")
+        .digest(system.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+    private fun taggedPart(json: String, key: String): String = JSONObject(json).put(PROMPT_KEY, key).toString()
+
+    private fun matchingPart(json: String, key: String): String? = try {
+        json.takeIf { JSONObject(it).optString(PROMPT_KEY) == key }
+    } catch (_: JSONException) {
+        null
+    }
+
+    private companion object {
+        const val PROMPT_KEY = "recap_prompt"
     }
 }
 
