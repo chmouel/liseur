@@ -382,6 +382,35 @@ class RecapTest {
     }
 
     @Test
+    fun `resuming at a new detail level reuses only matching batches`() = runTest {
+        val long = (0 until 30).map { k -> "Chapter 1. Mira walks, step $k. " + "x".repeat(1_050) }
+        val book = FakeBook()
+        val first = harness(book = book, hold = true, longChapter = long, detail = { CompanionDetail.BRIEF })
+        first.book.queue += first.unit(0)
+        first.scheduler.moved(2, movement = false)
+        first.chat.holdAfter = 2 // the third request hangs
+        runCurrent()
+        assertEquals(3, first.chat.requests.size)
+        first.close()
+        runCurrent()
+        assertEquals(2, book.parts.size)
+
+        var detailReads = 0
+        val second = harness(book = book, longChapter = long, detail = {
+            detailReads++
+            if (detailReads == 1) CompanionDetail.BRIEF else CompanionDetail.DETAILED
+        })
+        second.scheduler.moved(2, movement = false)
+        runCurrent()
+
+        assertEquals("the matching first batch is reused", 2, second.chat.requests.size)
+        assertEquals(3, detailReads)
+        assertTrue(second.chat.requests.all { it.first().content.contains("five to eight sentences") })
+        assertTrue(book.parts.isEmpty())
+        assertEquals(3, ChapterRecap.decode(book.saved.values.single())!!.summary.size)
+    }
+
+    @Test
     fun `a chapter that cannot be recapped stays queued for the next opening`() = runTest {
         val book = FakeBook()
         val h = harness(book = book, malformed = true)
@@ -429,7 +458,7 @@ class RecapTest {
     fun `a saved recap from another format is written again, one from another server or model is kept`() = runTest {
         val h = harness()
         h.book.saved[h.unit(0)] = "{}"
-        h.book.savedBy[h.unit(0)] = h.setup.identity.copy(format = h.setup.identity.format - 1_000)
+        h.book.savedBy[h.unit(0)] = h.setup.identity.copy(format = h.setup.identity.format + 1)
         h.book.queue += h.unit(0)
         h.scheduler.moved(3, movement = false)
         runCurrent()
@@ -709,6 +738,7 @@ class RecapTest {
         truncateFirst: Boolean = false,
         consent: StateFlow<Boolean> = MutableStateFlow(true),
         report: (UsageEvent) -> Unit = {},
+        detail: () -> CompanionDetail = { CompanionDetail.NORMAL },
     ): Harness {
         val catalog = FakeCatalog(8, longChapter)
         val chat = RecapChat(hold, malformed, truncateFirst)
@@ -716,7 +746,7 @@ class RecapTest {
         val settings = MutableStateFlow(RecapSettings(enabled, setup))
         val foreground = MutableStateFlow(true)
         val scope = CoroutineScope(backgroundScope.coroutineContext + kotlinx.coroutines.Job(backgroundScope.coroutineContext[kotlinx.coroutines.Job]))
-        val scheduler = RecapScheduler(scope, book, catalog, settings, foreground, consent, report)
+        val scheduler = RecapScheduler(scope, book, catalog, settings, foreground, consent, report, detail)
         scheduler.start()
         return Harness(scheduler, book, chat, settings, foreground, setup, catalog, scope)
     }
