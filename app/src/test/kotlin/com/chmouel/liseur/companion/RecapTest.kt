@@ -386,7 +386,7 @@ class RecapTest {
     fun `a saved recap from another format is written again, one from another server or model is kept`() = runTest {
         val h = harness()
         h.book.saved[h.unit(0)] = "{}"
-        h.book.savedBy[h.unit(0)] = h.setup.identity.copy(format = h.setup.identity.format + 1)
+        h.book.savedBy[h.unit(0)] = h.setup.identity.copy(format = h.setup.identity.format - 1_000)
         h.book.queue += h.unit(0)
         h.scheduler.moved(3, movement = false)
         runCurrent()
