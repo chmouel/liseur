@@ -2120,7 +2120,8 @@ separate from translation's, moved and forgotten with server edits in
   so far and new chapter recaps. `NORMAL` sends the prompts unchanged, so
   its cache and summary keys stay the same. The level stays out of
   `CompanionChoice` and `RecapSetup`, so changing it never fences or
-  cancels requests in flight. Lookup and Where was I caches key on it; the
+  cancels requests in flight; a chapter recap uses the new level on its
+  next batch. Lookup and Where was I caches key on it; the
   story-so-far top summary key carries it (windows are shared), so each
   level is saved apart and reused. Saved summaries record their level
   (`story_summary.detail`, old rows `normal`), and until the chosen level

@@ -1,5 +1,6 @@
 package com.chmouel.liseur.companion
 
+import com.chmouel.liseur.data.settings.CompanionDetail
 import com.chmouel.liseur.insights.UsageEvent
 import com.chmouel.liseur.translate.TranslationError
 import kotlinx.coroutines.CompletableDeferred
@@ -336,6 +337,48 @@ class RecapTest {
         assertTrue(second.chat.requests.all { it.last().content.contains(languageReminder) })
         assertTrue(book.parts.isEmpty())
         assertEquals(3, ChapterRecap.decode(book.saved.values.single())!!.summary.size)
+    }
+
+    @Test
+    fun `saved batches are not reused when a new batch size changes passage grouping`() = runTest {
+        val long = (0 until 30).map { k -> "Chapitre 1. Mira avance, pas $k. " + "x".repeat(1_050) }
+        val book = FakeBook()
+        val first = harness(book = book, hold = true, longChapter = long)
+        assertEquals(3, Recaps.batches(first.catalog.passagesOf(0), 12_000).size)
+        assertEquals(3, Recaps.batches(first.catalog.passagesOf(0), 13_000).size)
+        first.settings.value = RecapSettings(true, first.setup.copy(batchCharacters = 12_000))
+        first.book.queue += first.unit(0)
+        first.scheduler.moved(2, movement = false)
+        first.chat.holdAfter = 2 // the third request hangs
+        runCurrent()
+        first.close()
+        runCurrent()
+        assertEquals(2, book.parts.size)
+
+        val second = harness(book = book, longChapter = long)
+        second.settings.value = RecapSettings(true, second.setup.copy(batchCharacters = 13_000))
+        second.scheduler.moved(2, movement = false)
+        runCurrent()
+
+        assertEquals("all batches are written again for the new passage grouping", 3, second.chat.requests.size)
+        assertTrue(book.parts.isEmpty())
+    }
+
+    @Test
+    fun `chapter detail is read again for each batch`() = runTest {
+        val long = (0 until 30).map { k -> "Chapter 1. Mira walks, step $k. " + "x".repeat(1_050) }
+        val h = harness(longChapter = long)
+        var detailReads = 0
+        val worker = RecapWorker(h.book, h.catalog) {
+            detailReads++
+            if (detailReads == 1) CompanionDetail.BRIEF else CompanionDetail.DETAILED
+        }
+
+        assertTrue(worker.recap(h.unit(0), h.setup) { true })
+
+        assertEquals(3, detailReads)
+        assertTrue(h.chat.requests.first().first().content.contains("one or two sentences"))
+        assertTrue(h.chat.requests.drop(1).all { it.first().content.contains("five to eight sentences") })
     }
 
     @Test
