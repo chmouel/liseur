@@ -1174,6 +1174,20 @@ changing reader behavior.
   delivers the reset while a page turned during it stays dirty
   ([ADR 0065](docs/adr/0065-marking-a-book-unread.md)).
 
+### Local folders
+
+- A complete folder walk prunes only disposable missing rows
+  (`BookRemoval.pruneMissing`); a row with reading, marks, an upload or an
+  edit stays for the Missing books review. An unreachable or incomplete
+  walk prunes nothing, and prune candidates come from the pre-walk snapshot
+  of that folder generation.
+- A moved book keeps its `url`; the review relinks it by pointing
+  `localUri` at the new file and setting `source`. Folder code matches rows
+  on `localUri ?: url`, a file at a moved row's old `url` is skipped unless it
+  is the same work, and `deleteFolder` treats a `localUri` read through the
+  removed tree as the folder's file. Relinking never goes through
+  `reindexBook`/`contentReplaced`.
+
 ### liseur-sync positions and accounts
 
 - Furthest and current position are separate facts. Locally authored

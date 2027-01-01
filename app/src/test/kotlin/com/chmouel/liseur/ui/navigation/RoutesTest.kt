@@ -26,6 +26,8 @@ class RoutesTest {
         assertEquals(search, decodeRoutes(encodeRoutes(search)))
         val servers = listOf(Route.Library, Route.Settings, Route.ServerAccount, Route.GoogleDrive, Route.Hardcover)
         assertEquals(servers, decodeRoutes(encodeRoutes(servers)))
+        val missing = listOf(Route.Library, Route.Settings, Route.WatchedFolders, Route.MissingBooks)
+        assertEquals(missing, decodeRoutes(encodeRoutes(missing)))
     }
 
     @Test
@@ -203,6 +205,10 @@ class RoutesTest {
         val nested = mutableListOf<Route>(Route.Library, Route.ReadingNavigation, Route.PageTaps)
         nested.restoreSettingsParent()
         assertEquals(listOf(Route.Library, Route.Settings, Route.ReadingNavigation, Route.PageTaps), nested)
+
+        val missing = mutableListOf<Route>(Route.Library, Route.WatchedFolders, Route.MissingBooks)
+        missing.restoreSettingsParent()
+        assertEquals(listOf(Route.Library, Route.Settings, Route.WatchedFolders, Route.MissingBooks), missing)
 
         val licences = mutableListOf<Route>(Route.Library, Route.About, Route.Licences)
         licences.restoreSettingsParent()

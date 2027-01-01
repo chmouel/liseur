@@ -29,7 +29,11 @@ import com.chmouel.liseur.data.db.UploadRefusal
 import com.chmouel.liseur.data.db.UploadRefusalDao
 import com.chmouel.liseur.data.library.FinishedState
 import com.chmouel.liseur.data.library.ImportResult
+import com.chmouel.liseur.data.library.CleanupResult
 import com.chmouel.liseur.data.library.LocalLibraryRepository
+import com.chmouel.liseur.data.library.MissingBook
+import com.chmouel.liseur.data.library.MissingReport
+import com.chmouel.liseur.data.library.MovedBook
 import com.chmouel.liseur.data.library.SampleEntry
 import com.chmouel.liseur.data.library.shareLatest
 import com.chmouel.liseur.data.library.fileBookInSeries
@@ -2148,6 +2152,65 @@ class LibraryViewModel(
         viewModelScope.launch { library.removeFolder(folder) }
     }
 
+    /** The watched folders the last walk could not open at all. */
+    val unreachableFolders: StateFlow<Set<String>> = library.unreachableFolders
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    private val _foldersRefreshing = MutableStateFlow(false)
+    val foldersRefreshing: StateFlow<Boolean> = _foldersRefreshing.asStateFlow()
+
+    /** Walks every watched folder now, adding new books and noting folders that no longer open. */
+    fun refreshFolders() {
+        if (_foldersRefreshing.value) return
+        _foldersRefreshing.value = true
+        viewModelScope.launch {
+            try {
+                library.rescanAll()
+            } finally {
+                _foldersRefreshing.value = false
+            }
+        }
+    }
+
+    private val _missingBooks = MutableStateFlow<MissingBooksState>(MissingBooksState.Idle)
+
+    /** The missing-books review, on the view model so a rotation does not restart a long walk. */
+    val missingBooks: StateFlow<MissingBooksState> = _missingBooks.asStateFlow()
+
+    private val _cleanupResults = MutableSharedFlow<CleanupResult>(extraBufferCapacity = 1)
+    val cleanupResults: Flow<CleanupResult> = _cleanupResults
+
+    fun findMissingBooks() {
+        if (_missingBooks.value is MissingBooksState.Working) return
+        _missingBooks.value = MissingBooksState.Working
+        viewModelScope.launch {
+            _missingBooks.value = try {
+                MissingBooksState.Ready(library.findMissing())
+            } catch (e: IOException) {
+                Log.w(TAG, "Could not look for missing books", e)
+                MissingBooksState.Idle
+            }
+        }
+    }
+
+    fun cleanUpMissingBooks(moves: List<MovedBook>, removals: List<MissingBook>) {
+        if (_missingBooks.value is MissingBooksState.Working) return
+        _missingBooks.value = MissingBooksState.Working
+        viewModelScope.launch {
+            try {
+                _cleanupResults.emit(library.cleanUpMissing(moves, removals))
+            } catch (e: IOException) {
+                Log.w(TAG, "Could not clean up missing books", e)
+            }
+            _missingBooks.value = try {
+                MissingBooksState.Ready(library.findMissing())
+            } catch (e: IOException) {
+                Log.w(TAG, "Could not look for missing books", e)
+                MissingBooksState.Idle
+            }
+        }
+    }
+
     /** Books taken off the shelf, with their files left where they are. */
     val hidden: Flow<List<Book>> = library.hidden
 
@@ -2447,3 +2510,11 @@ internal fun Book.mayGoUp(): Boolean = livesOnlyOnThisDevice() && archivedAt == 
 val LibraryUiState.shownShelfGrouping: ShelfGrouping
     get() = if (seriesView) ShelfGrouping.SERIES else layout.shelfGrouping
 
+
+/** Where the missing-books review stands. */
+sealed interface MissingBooksState {
+    data object Idle : MissingBooksState
+    /** Walking the folders, or applying what the reader confirmed. */
+    data object Working : MissingBooksState
+    data class Ready(val report: MissingReport) : MissingBooksState
+}

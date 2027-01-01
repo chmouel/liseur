@@ -499,6 +499,9 @@ class AppContainer(
 
     val usageReporting = com.chmouel.liseur.insights.createUsageReporting(context.applicationContext)
 
+    /** One lock per book, held by both downloads and the local library. */
+    private val bookLocks = com.chmouel.liseur.data.calibre.BookDownloadLocks()
+
     val libraryRepository =
         LocalLibraryRepository(
             context = context.applicationContext,
@@ -514,6 +517,8 @@ class AppContainer(
                 if (mobileDownloadPrompt.forRequest() == DownloadNetwork.ONCE) transfer()
                 else appContext.onPreferredNetwork(transfer)
             },
+            metadataDao = database.bookMetadataDao(),
+            bookLocks = bookLocks,
         )
 
     /** Highlights and notes written to a file, and read back on another device. */
@@ -821,6 +826,7 @@ class AppContainer(
             externalDownload = { book -> librarySync.enqueueDownload(book) },
             externalCancel = { book -> librarySync.cancelDownload(book) },
             externalCanRemoveDownload = { book -> !librarySync.ownsBook(book) || librarySync.canDownloadAgain(book) },
+            bookLocks = bookLocks,
         )
 
     internal val bookCaches = BookCaches(appContext, this)

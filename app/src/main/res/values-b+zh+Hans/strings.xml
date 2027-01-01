@@ -190,6 +190,37 @@
     </plurals>
     <string name="remove_folder">移除文件夹</string>
     <string name="remove_folder_a11y">移除 %1$s</string>
+    <string name="refresh_folders">刷新</string>
+    <string name="folder_unreachable">无法打开</string>
+    <string name="missing_books">丢失的书</string>
+    <string name="missing_books_summary">文件已不存在的条目和已移动的书</string>
+    <string name="missing_books_hint">找不到文件的书。如果书只是被移动了，确认后会保留阅读位置、高亮和阅读时间。</string>
+    <string name="missing_books_scanning">正在查看你的文件夹…</string>
+    <string name="missing_books_none">没有丢失的书。</string>
+    <string name="missing_books_rescan">重新查找</string>
+    <string name="missing_books_moved">已移动</string>
+    <string name="missing_books_moved_to">现在位于 %1$s</string>
+    <string name="missing_books_conflicts">两个副本都有阅读记录</string>
+    <string name="missing_books_conflicts_hint">新副本有自己的阅读记录，因此不会合并。你仍然可以移除旧条目。</string>
+    <string name="missing_books_missing">丢失</string>
+    <string name="missing_books_reason_unreachable">无法打开 %1$s。如果它在存储卡上，请检查存储卡是否已插入。</string>
+    <string name="missing_books_reason_not_in_folder">已不在 %1$s 中</string>
+    <string name="missing_books_reason_gone">找不到文件</string>
+    <string name="missing_books_select_all">全选</string>
+    <string name="missing_books_clean_up">清理</string>
+    <string name="missing_books_confirm_title">清理书库？</string>
+    <plurals name="missing_books_confirm_moves">
+        <item quantity="other">%d 本已移动的书将关联到新文件。</item>
+    </plurals>
+    <plurals name="missing_books_confirm_removals">
+        <item quantity="other">将移除 %d 个丢失的条目。</item>
+    </plurals>
+    <plurals name="missing_books_done">
+        <item quantity="other">已更新 %d 个条目</item>
+    </plurals>
+    <plurals name="missing_books_skipped">
+        <item quantity="other">%d 个条目已更改，已跳过</item>
+    </plurals>
     <string name="remove_folder_warning">Liseur 将停止监视“%1$s”。仅在此文件夹中的书会从书库移除。不会删除任何文件。</string>
     <string name="add_book_hint">从您的设备或云存储中选择单个 EPUB 文件。</string>
     <string name="connect_server_hint">浏览 calibre-web、Komga、liseur-sync 或任意 OPDS 书库。</string>

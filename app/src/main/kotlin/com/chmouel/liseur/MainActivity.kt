@@ -120,6 +120,7 @@ import com.chmouel.liseur.ui.settings.ReadingAppearanceScreen
 import com.chmouel.liseur.ui.settings.HiddenBooksScreen
 import com.chmouel.liseur.ui.settings.ReadingNavigationScreen
 import com.chmouel.liseur.ui.settings.RowDivider
+import com.chmouel.liseur.ui.settings.MissingBooksScreen
 import com.chmouel.liseur.ui.settings.WatchedFoldersScreen
 import com.chmouel.liseur.ui.settings.rememberSettingsZipBackup
 import com.chmouel.liseur.ui.LocalEInk
@@ -1195,10 +1196,28 @@ private fun LiseurApp(
                             if (uri != null) library.addFolder(uri)
                         }
                         val context = LocalContext.current
+                        val unreachable by library.unreachableFolders.collectAsStateWithLifecycle()
+                        val refreshing by library.foldersRefreshing.collectAsStateWithLifecycle()
                         WatchedFoldersScreen(
                             folders = folders,
                             onAddFolder = { folderPicker.launchPicker(context, null) },
                             onRemoveFolder = { library.removeFolder(it) },
+                            onBack = back,
+                            unreachable = unreachable,
+                            refreshing = refreshing,
+                            onRefresh = library::refreshFolders,
+                            onOpenMissingBooks = { backStack.push(Route.MissingBooks) },
+                        )
+                    }
+
+                    Route.MissingBooks -> {
+                        val library: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)
+                        val state by library.missingBooks.collectAsStateWithLifecycle()
+                        MissingBooksScreen(
+                            state = state,
+                            cleanupResults = library.cleanupResults,
+                            onFind = library::findMissingBooks,
+                            onCleanUp = library::cleanUpMissingBooks,
                             onBack = back,
                         )
                     }

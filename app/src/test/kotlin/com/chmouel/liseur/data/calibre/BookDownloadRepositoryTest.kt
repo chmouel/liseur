@@ -3,6 +3,7 @@ package com.chmouel.liseur.data.calibre
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
+import android.net.Uri
 import android.os.Looper
 import androidx.room.Room
 import androidx.work.Configuration
@@ -21,8 +22,10 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import com.chmouel.liseur.data.DownloadWork
 import com.chmouel.liseur.data.db.Book
+import com.chmouel.liseur.data.db.DownloadState
 import com.chmouel.liseur.data.db.LiseurDatabase
 import com.chmouel.liseur.data.library.BookRemoval
+import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -37,6 +40,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -131,6 +135,40 @@ class BookDownloadRepositoryTest {
     private suspend fun <T> awaitWithMainLooper(deferred: Deferred<T>): T {
         idleUntil { deferred.isCompleted }
         return deferred.await()
+    }
+
+    @Test
+    fun `an uploaded book reading through a folder keeps its file when its download is removed`() = runBlocking {
+        val folder = "content://docs/tree/card"
+        val file = "content://docs/tree/card/document/card%2Fbook.epub"
+        val book = insertRemoteBook("content://docs/tree/old/document/old%2Fbook.epub")
+        db.bookDao().setSource(book.url, folder)
+        db.bookDao().setDownloadState(book.url, DownloadState.DOWNLOADED, file)
+        val stray = repository.fileFor(book.remoteUuid!!).apply { parentFile?.mkdirs(); writeText("server copy") }
+
+        repository.removeDownload(db.bookDao().getByUrl(book.url)!!)
+
+        val after = db.bookDao().getByUrl(book.url)!!
+        assertEquals(file, after.localUri)
+        assertEquals(folder, after.source)
+        assertEquals(DownloadState.DOWNLOADED, after.downloadState)
+        assertFalse(stray.exists())
+        // Nor is it offered as a download, folder or no folder.
+        assertTrue(repository.downloaded.first().none { it.url == book.url })
+        db.bookDao().setSource(book.url, null)
+        assertTrue(repository.downloaded.first().none { it.url == book.url })
+    }
+
+    @Test
+    fun `deleting a book refuses when its file changed since it was shown`() = runBlocking {
+        val shown = insertRemoteBook("content://docs/tree/old/document/old%2Fbook.epub")
+        val copy = File(context.cacheDir, "moved.epub").apply { writeText("epub") }
+        db.bookDao().setDownloadState(shown.url, DownloadState.DOWNLOADED, Uri.fromFile(copy).toString())
+
+        assertFalse(repository.deleteLocalBook(shown))
+
+        assertTrue(copy.exists())
+        assertNotNull(db.bookDao().getByUrl(shown.url))
     }
 
     private suspend fun insertRemoteBook(url: String): Book {

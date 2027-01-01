@@ -19,6 +19,7 @@ import com.chmouel.liseur.data.db.DownloadState
 import com.chmouel.liseur.data.db.RemoteServer
 import com.chmouel.liseur.data.library.BookRemoval
 import com.chmouel.liseur.data.library.openableUri
+import com.chmouel.liseur.data.library.readsThroughFolder
 import com.chmouel.liseur.data.remote.BookDeleter
 import com.chmouel.liseur.data.remote.DownloadFormats
 import com.chmouel.liseur.data.remote.ServerDeleteResult
@@ -110,7 +111,7 @@ class BulkTransferGate(maxConcurrent: Int = DEFAULT_MAX_CONCURRENT) {
 }
 
 /** Keeps file writes and catalog removal from crossing for the same book. */
-internal class BookDownloadLocks {
+class BookDownloadLocks {
     private class Entry(val mutex: Mutex = Mutex(), var users: Int = 0)
     private val entries = mutableMapOf<String, Entry>()
 
@@ -172,9 +173,10 @@ class BookDownloadRepository(
     private val externalDownload: suspend (Book) -> UUID? = { null },
     private val externalCancel: suspend (Book) -> Unit = {},
     private val externalCanRemoveDownload: suspend (Book) -> Boolean = { true },
+    /** Shared with the local library, so a relink and a deletion of one book take turns. */
+    private val bookLocks: BookDownloadLocks = BookDownloadLocks(),
 ) {
     private val workManager get() = WorkManager.getInstance(context)
-    private val bookLocks = BookDownloadLocks()
     private val priorFinished = object : LinkedHashMap<UUID, Set<UUID>>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, Set<UUID>>?): Boolean = size > 64
     }
@@ -188,7 +190,8 @@ class BookDownloadRepository(
     suspend fun <T> withBulkTransferSlot(block: suspend () -> T): T =
         bulkTransferGate.withSlot(block)
 
-    val downloaded: Flow<List<Book>> = bookDao.observeDownloaded()
+    // A moved book's file, read through its watched folder, is no download.
+    val downloaded: Flow<List<Book>> = bookDao.observeDownloaded().map { books -> books.filterNot { it.readsThroughFolder } }
 
     /** Progress for every download currently running, keyed by book URL. */
     val progress: Flow<Map<String, DownloadProgress>> =
@@ -529,6 +532,10 @@ class BookDownloadRepository(
             File(booksDir(), "$key.epub.part").delete()
             File(booksDir(), "$key.epub.etag").delete()
         }
+        // An uploaded book that moved reads through a folder grant. A
+        // stray server copy can go, but the folder's file is not this
+        // method's to take away.
+        if (current.readsThroughFolder) return
         val owned = ownedCopyOf(current)
         if (key == null && owned == null) return
         if (key == null && !externalCanRemoveDownload(current)) return
@@ -693,10 +700,19 @@ class BookDownloadRepository(
      * folder, and it has to be added again.
      */
     suspend fun deleteLocalBook(book: Book): Boolean = withContext(Dispatchers.IO) {
-        val uri = book.openableUri()?.toUri() ?: return@withContext false
-        if (!deleteFile(uri)) return@withContext false
-        bookRemoval.deleteByUrls(listOf(book.url))
-        true
+        bookLocks.withBook(book.url) {
+            // The book may have been moved onto another file since it was
+            // shown. Deleting whatever it opens now would delete a file the
+            // reader never asked about.
+            val current = bookDao.getByUrl(book.url)
+            if (current == null || current.localUri != book.localUri || current.source != book.source) {
+                return@withBook false
+            }
+            val uri = current.openableUri()?.toUri() ?: return@withBook false
+            if (!deleteFile(uri)) return@withBook false
+            bookRemoval.deleteByUrls(listOf(current.url))
+            true
+        }
     }
 
     /** True once the file is not there any more, however that came about. */

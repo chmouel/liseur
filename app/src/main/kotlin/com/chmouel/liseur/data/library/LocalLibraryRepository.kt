@@ -40,6 +40,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -94,6 +97,10 @@ class LocalLibraryRepository(
     scope: CoroutineScope? = null,
     private val usageReporting: com.chmouel.liseur.insights.UsageReporting? = null,
     private val onAudiobookNetwork: suspend (suspend () -> DownloadOutcome) -> DownloadOutcome? = { null },
+    private val metadataDao: com.chmouel.liseur.data.db.BookMetadataDao? = null,
+    /** Shared with downloads, so deleting or unloading a book waits for a relink of it. */
+    private val bookLocks: com.chmouel.liseur.data.calibre.BookDownloadLocks =
+        com.chmouel.liseur.data.calibre.BookDownloadLocks(),
 ) {
     // A sample comes from an https address; a redirect to plain http is refused, not followed.
     private val sampleDownloader by lazy {
@@ -107,6 +114,16 @@ class LocalLibraryRepository(
         scope?.let { bookDao.observeAll().shareLatest(it) } ?: bookDao.observeAll()
     val mostRecent: Flow<Book?> = bookDao.observeMostRecent()
     val folders: Flow<List<LibraryFolder>> = folderDao.observeAll()
+
+    // Each folder that would not open, with the addedAt of the row that
+    // was walked. A walk can finish after its folder was removed or added
+    // back, and its verdict is then about a folder that is not watched.
+    private val unreachableWalks = MutableStateFlow(emptyMap<String, Long>())
+
+    /** The watched folders the last walk of each could not open at all. */
+    val unreachableFolders: Flow<Set<String>> = combine(unreachableWalks, folders) { walks, watched ->
+        watched.filter { walks[it.url] == it.addedAt }.mapTo(HashSet()) { it.url }
+    }
 
     /**
      * Held by everything that can put a local book on the shelf.
@@ -167,12 +184,35 @@ class LocalLibraryRepository(
     suspend fun removeFolder(folder: LibraryFolder) = withContext(Dispatchers.IO) {
         importLock.withLock {
             val otherFolders = folderDao.getAll().filter { it.url != folder.url }
-            val bookUrls = bookDao.booksForSource(folder.url).map { it.url }
+            val books = bookDao.booksForSource(folder.url)
             val survivors = otherFolders.map { it.url }
-            val rehomedSources = folderHoldingDocuments(bookUrls, survivors)
+            // Looked for by the file each row opens, which for a moved
+            // book is not its URL, and answered by the row's URL.
+            val byFile = books.groupBy { it.effectiveFile }
+            val rehomedSources = mutableMapOf<String, String?>()
+            folderHoldingDocuments(byFile.keys.toList(), survivors).forEach { (file, home) ->
+                byFile[file].orEmpty().forEach { rehomedSources[it.url] = home }
+            }
+            // A moved book reads through this folder's grant, which is
+            // about to be released, so the surviving folder's spelling of
+            // the same document takes over. One that cannot be respelled
+            // is kept under no folder rather than left reading through a
+            // grant that is gone.
+            val reboundFiles = mutableMapOf<String, String>()
+            for (book in books) {
+                val local = book.localUri ?: continue
+                val home = rehomedSources[book.url] ?: continue
+                if (!readsThroughTree(local, folder.url)) continue
+                val rebound = documentId(local)?.let { docId ->
+                    runCatching {
+                        DocumentsContract.buildDocumentUriUsingTree(Uri.parse(home), docId).toString()
+                    }.getOrNull()
+                }
+                if (rebound != null) reboundFiles[book.url] = rebound else rehomedSources[book.url] = null
+            }
             // BookRemoval applies the source changes inside the same
             // transaction that deletes the folder and the books it owns.
-            bookRemoval.deleteFolder(folderDao, folder.url, rehomedSources)
+            bookRemoval.deleteFolder(folderDao, folder.url, rehomedSources, reboundFiles)
             // Inside the lock with the deletion, or adding this folder
             // back meanwhile takes a fresh grant that this then releases,
             // leaving a watched folder nothing may read.
@@ -235,6 +275,186 @@ class LocalLibraryRepository(
     }
 
     /**
+     * Walks every watched folder and reports the entries whose file is
+     * gone, with the moved files that look like the same books.
+     *
+     * Nothing is changed: the report is for the reader to confirm.
+     */
+    suspend fun findMissing(): MissingReport = withContext(Dispatchers.IO) { missingReport() }
+
+    /**
+     * Applies what the reader confirmed from a [findMissing] report.
+     *
+     * The report may be minutes old by now: a card put back, a file
+     * returned, a book read or rebound meanwhile. So the folders are
+     * walked again, and an entry is acted on only if the fresh report
+     * still says the same thing about the same rows.
+     */
+    suspend fun cleanUpMissing(moves: List<MovedBook>, removals: List<MissingBook>): CleanupResult =
+        withContext(Dispatchers.IO) {
+            importLock.withLock {
+                val urls = moves.flatMap { listOf(it.missing.book.url, it.copy.url) } + removals.map { it.book.url }
+                bookLocks.withBooks(urls) {
+                    val fresh = missingReport()
+                    val freshMoves = fresh.moves.associateBy { it.missing.book.url to it.copy.url }
+                    val freshMissing = (fresh.missing + fresh.conflicts.map { it.missing } + fresh.moves.map { it.missing })
+                        .associateBy { it.book.url }
+                    var applied = 0
+                    for (move in moves) {
+                        val now = freshMoves[move.missing.book.url to move.copy.url] ?: continue
+                        val unchanged = now.missing.reason == move.missing.reason &&
+                            sameFileBinding(now.missing.book, move.missing.book) &&
+                            sameFileBinding(now.copy, move.copy)
+                        if (unchanged && adoptMovedFile(move.missing.book, move.copy)) applied++
+                    }
+                    val stillMissing = removals.filter { entry ->
+                        val now = freshMissing[entry.book.url] ?: return@filter false
+                        now.reason == entry.reason && sameFileBinding(now.book, entry.book)
+                    }
+                    applied += bookRemoval.removeMissing(stillMissing.map { it.book })
+                    CleanupResult(applied = applied, skipped = moves.size + removals.size - applied)
+                }
+            }
+        }
+
+    private suspend fun missingReport(): MissingReport {
+        val statuses = linkedMapOf<String, FolderStatus>()
+        for (folder in folderDao.getAll()) {
+            val scan = findEpubs(Uri.parse(folder.url))
+            noteReachability(folder.url, folder.addedAt, scan)
+            statuses[folder.url] = when (scan) {
+                FolderScan.Unreachable -> FolderStatus.Unreachable
+                is FolderScan.Incomplete -> FolderStatus.Incomplete(listingOf(scan))
+                is FolderScan.Complete -> FolderStatus.Complete(listingOf(scan))
+            }
+        }
+        val listings = statuses.values.mapNotNull {
+            when (it) {
+                is FolderStatus.Complete -> it.listing
+                is FolderStatus.Incomplete -> it.listing
+                FolderStatus.Unreachable -> null
+            }
+        }
+        val shelf = bookDao.allOnce()
+        // A walk's verdict is only a suspicion until the file itself
+        // refuses to open: a moved book can read from outside the folder.
+        val missing = missingCandidates(shelf, statuses)
+            .filter { !isOpenableUriReadable(it.book.openableUri()) }
+        val missingUrls = missing.mapTo(HashSet()) { it.book.url }
+        // What a walk listed is what is certainly here, and the new
+        // entry of a moved book is exactly such a file.
+        val present = shelf.filter { book ->
+            book.url !in missingUrls &&
+                !ServerKind.isRemoteUrl(book.url) &&
+                listings.any { book.effectiveFile in it }
+        }
+        val pairs = uniquePairs(
+            moveCandidates(missing, present).filter { sameFile(moveEvidence(it, listings)) },
+        )
+        val (moves, conflicts) = pairs.partition {
+            !ServerKind.isRemoteUrl(it.copy.url) && bookRemoval.isDisposableCopy(it.copy.url)
+        }
+        val paired = pairs.mapTo(HashSet()) { it.missing.book.url }
+        return MissingReport(
+            moves = moves,
+            conflicts = conflicts,
+            missing = missing.filter { it.book.url !in paired },
+            unreachableFolders = statuses.filterValues { it == FolderStatus.Unreachable }.keys,
+        )
+    }
+
+    private fun listingOf(scan: FolderScan): FolderListing =
+        FolderListing(scan.files.map { it.uri.toString() to it.sizeBytes })
+
+    private suspend fun moveEvidence(pair: MovedBook, listings: List<FolderListing>): MoveEvidence {
+        val old = pair.missing.book
+        val fingerprint = fingerprints.cached(old)
+        val copyFile = pair.copy.openableUri()
+        val oldSize = if (fingerprint != null) {
+            fingerprint.size
+        } else {
+            metadataDao?.forBook(old.url)
+                ?.firstOrNull { it.source == MetadataSource.FILE.key }
+                ?.fileSizeBytes
+        }
+        val copySize = listings.firstNotNullOfOrNull { it.sizeOf(pair.copy.effectiveFile) }
+            ?: copyFile?.let { measuredFileSize(context, Uri.parse(it)) }
+        return MoveEvidence(
+            missingSha256 = fingerprint?.sha256,
+            missingSize = oldSize,
+            // Hashing reads the whole file, so only when there is a hash
+            // to compare it with, and cached against the copy's row so
+            // confirming does not read it again.
+            copySha256 = if (fingerprint != null) fingerprints.of(pair.copy)?.sha256 else null,
+            copySize = copySize,
+        )
+    }
+
+    /**
+     * Hands [copy]'s file to [missing], the entry holding the reading, and
+     * drops [copy].
+     *
+     * Not [reindexBook]: that one treats a different work at a path as a
+     * reason to clear the entry, and this must never clear anything. The
+     * file is read first and must be the same work, then the copy goes
+     * and the entry takes its file in one transaction. The entry keeps its
+     * URL, so its place, marks, time, sync agreements and server identity
+     * are all exactly where they were.
+     */
+    private suspend fun adoptMovedFile(missing: Book, copy: Book): Boolean {
+        val work = missing.workId ?: return false
+        val fileText = copy.openableUri() ?: return false
+        val fileUrl = Uri.parse(fileText).toAbsoluteUrl() ?: return false
+        val asset = assetRetriever.retrieve(fileUrl).getOrElse { return false }
+        val publication = publicationOpener.open(asset, allowUserInteraction = false)
+            .getOrElse {
+                asset.close()
+                return false
+            }
+        val staged = File(coverFile(missing.url).path + ".${System.nanoTime()}.tmp")
+        try {
+            val title = publication.metadata.title
+                ?: fileUrl.filename?.removeSuffix(".epub")
+                ?: "Untitled"
+            val keptIdentityAuthor = missing.identityAuthor?.takeIf { it.isNotBlank() }
+            val matchedKept = keptIdentityAuthor != null &&
+                workIdOf(publication.metadata.identifier, title, keptIdentityAuthor) == work
+            val matchedFile = workIdOf(publication.metadata.identifier, title, publication.identityAuthor()) == work
+            if (!matchedKept && !matchedFile) {
+                Log.i(TAG, "A moved file turned out to hold another work; leaving both entries alone")
+                return false
+            }
+            val author = (primaryEpubAuthors(publication) ?: publication.metadata.authors.map { it.name })
+                .joinToString(", ").ifBlank { null }
+            val series = seriesOf(publication)
+            val cover = saveCover(publication, missing.url, staged)
+            val metadataRow = fileMetadataRow(missing.url, publication, fileUrl, null)
+            return bookRemoval.replaceWithMoved(missing, copy) {
+                val target = coverFile(missing.url)
+                bookDao.setDownloadState(missing.url, DownloadState.DOWNLOADED, fileText, missing.downloadedAt)
+                bookDao.setSource(missing.url, copy.source)
+                bookDao.refreshIndexedFile(
+                    url = missing.url,
+                    title = title,
+                    author = author,
+                    coverPath = target.absolutePath.takeIf { cover != null && staged.renameTo(target) },
+                    fileModifiedAt = copy.fileModifiedAt,
+                    workId = work,
+                    // Whichever author the work id was matched with, as
+                    // a reindex would keep it.
+                    identityAuthor = if (matchedKept) keptIdentityAuthor.orEmpty() else publication.identityAuthor().orEmpty(),
+                    seriesName = series.name,
+                    seriesIndex = series.index,
+                )
+                bookRemoval.fileMetadataRead(missing.url, metadataRow, missing.downloadedAt)
+            }
+        } finally {
+            staged.delete()
+            publication.close()
+        }
+    }
+
+    /**
      * Adds a single, individually picked book to the library.
      *
      * The file may well be one the library already has. A folder scan
@@ -283,6 +503,7 @@ class LocalLibraryRepository(
         val url = uri.toAbsoluteUrl() ?: return@withLock ImportResult.Failed
         if (isPickedWebPage(uri)) return@withLock ImportResult.WebPage
         alreadyShelved(url)?.let { book ->
+            if (!mayStandFor(book, url)) return@withLock ImportResult.Failed
             val staleBinding = book.openableUrl != null && !isOpenableUriReadable(book.openableUri())
             if (book.openableUrl == null || staleBinding) {
                 // The launcher already tried to persist the grant, but a
@@ -581,10 +802,31 @@ class LocalLibraryRepository(
 
         val shelf = bookDao.allOnce()
         documentIdentity(urlText)?.let { identity ->
-            shelf.firstOrNull { it.url != urlText && documentIdentity(it.url) == identity }
-                ?.let { return it }
+            // The file a row opens first: a moved book is found by its new
+            // home, and only then by the address it used to have.
+            (
+                shelf.firstOrNull { it.url != urlText && documentIdentity(it.effectiveFile) == identity }
+                    ?: shelf.firstOrNull { it.url != urlText && documentIdentity(it.url) == identity }
+                )?.let { return it }
         }
         return sameContentOnShelf(url, shelf)
+    }
+
+    /**
+     * Whether a file at [url] may be taken as [book] when the book has
+     * since moved away from that address.
+     *
+     * Whatever now sits where a moved book used to be is only that book
+     * if it is the same work. Anything else would be restored into the
+     * entry, and a different work there clears its reading.
+     */
+    private suspend fun mayStandFor(book: Book, url: AbsoluteUrl): Boolean {
+        val local = book.localUri ?: return true
+        val text = url.toString()
+        if (sameDocument(local, text) || !sameDocument(book.url, text)) return true
+        val allowed = book.workId != null && workIdOfFile(url) == book.workId
+        if (!allowed) Log.i(TAG, "A different file sits at a moved book's old address; leaving the book alone")
+        return allowed
     }
 
     private suspend fun sameContentOnShelf(url: AbsoluteUrl, shelf: List<Book>): Book? {
@@ -650,6 +892,7 @@ class LocalLibraryRepository(
         // library already has under the spelling a folder scan gave it,
         // so ask what the file is and not only what it is called.
         alreadyShelved(incoming)?.let { book ->
+            if (!mayStandFor(book, incoming)) return@withLock null
             // Sharing in a book that was taken off the shelf asks for it
             // back just as plainly as picking it does.
             if (book.hidden) unhide(book.url)
@@ -968,8 +1211,8 @@ class LocalLibraryRepository(
             // What the walk did find still counts; only its silences are
             // untrustworthy, so a partial listing is used *and* fallen
             // back over for the books it never mentioned.
-            if (scanned == null || !scanned.complete) unreadable += folderUrl
-            for (file in scanned?.files.orEmpty()) {
+            if (scanned !is FolderScan.Complete) unreadable += folderUrl
+            for (file in scanned.files) {
                 val foundUrl = file.uri.toAbsoluteUrl()?.toString() ?: continue
                 val identity = documentIdentity(foundUrl) ?: continue
                 for (bookUrl in booksByIdentity[identity].orEmpty()) {
@@ -986,27 +1229,45 @@ class LocalLibraryRepository(
     }
 
     private suspend fun scanFolder(treeUri: Uri) = withContext(Dispatchers.IO) {
-        val scanned = findEpubs(treeUri) ?: return@withContext
+        val folderUrl = treeUri.toString()
+        // Re-adding a folder writes a new `addedAt`, so it tells this walk
+        // apart from one of a folder that was removed and added back.
+        val generation = folderDao.getAll().firstOrNull { it.url == folderUrl }?.addedAt
+            ?: return@withContext
+        // What the folder held before the walk. Only these rows can be
+        // judged by its silences: one indexed or relinked while it ran
+        // was never in question.
+        val before = bookDao.booksForSource(folderUrl)
+        val scanned = findEpubs(treeUri)
+        noteReachability(folderUrl, generation, scanned)
+        if (scanned is FolderScan.Unreachable) return@withContext
         importLock.withLock {
             // Walking the folder takes long enough for it to have been
             // removed in the meantime, and shelving the walk's results
             // then would file books under a folder nothing watches any
             // more: never scanned again, and never pruned.
-            if (folderDao.getAll().none { it.url == treeUri.toString() }) return@withLock
-            shelve(treeUri, scanned.files, prune = scanned.complete)
+            if (folderDao.getAll().none { it.url == folderUrl && it.addedAt == generation }) return@withLock
+            shelve(treeUri, scanned.files, pruneFrom = before.takeIf { scanned is FolderScan.Complete })
         }
     }
 
-    private suspend fun shelve(treeUri: Uri, found: List<ScannedEpub>, prune: Boolean) {
-        val knownUrls = bookDao.booksForSource(treeUri.toString())
-            .mapTo(mutableSetOf()) { it.url }
+    private fun noteReachability(folderUrl: String, generation: Long, scanned: FolderScan) {
+        unreachableWalks.update {
+            if (scanned is FolderScan.Unreachable) it + (folderUrl to generation) else it - folderUrl
+        }
+    }
+
+    private suspend fun shelve(treeUri: Uri, found: List<ScannedEpub>, pruneFrom: List<Book>?) {
         // Everything on the shelf, read once. Looking each file up as it
         // was met meant a query per book per scan, on every cold start.
         val shelf = bookDao.allOnce()
-        val knownBooks = shelf.associateBy { it.url }
+        // Keyed by the file each row opens. A moved book keeps its URL
+        // but reads from somewhere else, and it is that file a walk meets.
+        val knownBooks = shelf.associateBy { if (it.relocatedFrom(it.url)) it.effectiveFile else it.url }
         // The same file under its other spelling: what a duplicate entry
         // made by an older version looks like.
-        val byIdentity = shelf.groupBy { documentIdentity(it.url) }
+        val byIdentity = knownBooks.entries.groupBy({ documentIdentity(it.key) }, { it.value })
+        val relocated = shelf.filter { it.relocatedFrom(it.url) }.associateBy { it.url }
         val foundUrls = mutableSetOf<String>()
         val duplicates = mutableListOf<String>()
 
@@ -1017,16 +1278,33 @@ class LocalLibraryRepository(
                 continue
             }
             val urlText = url.toString()
+            val moved = relocated[urlText]
+            if (moved != null) {
+                // A file at the address a moved book used to have. The
+                // row's URL is unique and its reading belongs to the book
+                // it now opens elsewhere, so the file is neither shelved
+                // over it nor read into it. Only the same work may bring
+                // the row back under this folder.
+                val sameWork = moved.workId != null && workIdOfFile(url) == moved.workId
+                if (sameWork && knownBooks[moved.effectiveFile] == moved) {
+                    readopt(moved, treeUri, urlText)
+                    foundUrls += moved.url
+                } else {
+                    Log.i(TAG, "Skipping a file at a moved book's old address: $urlText")
+                }
+                continue
+            }
             val identity = documentIdentity(urlText)
             foundUrls += urlText
+            val existing = knownBooks[urlText]
+            existing?.let { foundUrls += it.url }
             val aliases = identity
-                ?.let { id -> byIdentity[id].orEmpty().filter { it.url != urlText } }
+                ?.let { id -> byIdentity[id].orEmpty().filter { it.url != urlText && it.url != existing?.url } }
                 .orEmpty()
             // A row under the file's other spelling must survive this
             // scan whatever its source says, or adopting it below would
             // hand the book to a row that the pruning then deletes.
             aliases.forEach { foundUrls += it.url }
-            val existing = knownBooks[urlText]
             when {
                 existing != null -> {
                     // Any other spelling of a file the shelf already has
@@ -1041,13 +1319,13 @@ class LocalLibraryRepository(
                     // reaches it, and an uploaded one was demoted to
                     // REMOTE and would only ever offer a download of the
                     // file already sitting here.
-                    readopt(existing, treeUri)
+                    readopt(existing, treeUri, urlText)
                     // The path is the same but the file behind it is not, so the
                     // title and cover we cached are no longer the book's.
                     if (file.modifiedAt != null && existing.fileModifiedAt != file.modifiedAt) {
                         reindexBook(
                             openableUrl = url,
-                            bookUrl = url.toString(),
+                            bookUrl = existing.url,
                             modifiedAt = file.modifiedAt,
                             previousWorkId = existing.workId,
                             previousAuthor = existing.author,
@@ -1058,7 +1336,7 @@ class LocalLibraryRepository(
                         // Removing the folder dropped what the file said
                         // about itself. The same file is back, so read it
                         // now rather than on the next launch.
-                        readFileMetadata(urlText, url, file.sizeBytes)
+                        readFileMetadata(existing.url, url, file.sizeBytes)
                     }
                 }
                 // The file is on the shelf already, under the name the
@@ -1090,7 +1368,7 @@ class LocalLibraryRepository(
                     // joining the folder without taking the file back
                     // would leave an uploaded book offering a download
                     // of the file it is standing on.
-                    readopt(alias, treeUri)
+                    readopt(alias, treeUri, urlText)
                     if (file.modifiedAt != null && alias.fileModifiedAt != file.modifiedAt) {
                         reindexBook(
                             openableUrl = url,
@@ -1109,13 +1387,17 @@ class LocalLibraryRepository(
             }
         }
 
-        bookRemoval.deleteByUrls(
-            // Only what the walk could actually account for. A directory
-            // that refused to be read leaves its books unseen, and
-            // deleting a book because a folder would not say it is still
-            // there is the whole mistake this scan must not make.
-            if (prune) (knownUrls - foundUrls).toList() else emptyList(),
-        )
+        // Only what the walk could actually account for. A directory that
+        // refused to be read leaves its books unseen, and deleting a book
+        // because a folder would not say it is still there is the whole
+        // mistake this scan must not make. Even a complete walk only
+        // removes entries with nothing on them: a file gone from here has
+        // as often been moved, and the missing-books review can still
+        // hand a moved file to the entry holding its reading.
+        if (pruneFrom != null) {
+            val kept = bookRemoval.pruneMissing(pruneFrom.filter { it.url !in foundUrls })
+            if (kept.isNotEmpty()) Log.i(TAG, "Kept ${kept.size} missing books with reading on them")
+        }
         bookRemoval.dropUntouchedDuplicates(duplicates)
     }
 
@@ -1129,31 +1411,54 @@ class LocalLibraryRepository(
      * row that belongs to nothing is claimed: one already looked after by
      * another watched folder stays with it.
      */
-    private suspend fun readopt(existing: Book, treeUri: Uri) {
+    private suspend fun readopt(existing: Book, treeUri: Uri, fileUrl: String) {
         // Only a row that belongs to nothing. One still looked after by
         // another watched folder stays with it, and a download the reader
         // removed by hand stays removed.
         if (existing.source != null) return
         bookDao.setSource(existing.url, treeUri.toString())
-        if (existing.localUri == null && existing.downloadState != DownloadState.DOWNLOADED) {
-            bookDao.setDownloadState(existing.url, DownloadState.DOWNLOADED, null)
+        val local = existing.localUri
+        when {
+            local == null -> if (existing.downloadState != DownloadState.DOWNLOADED) {
+                bookDao.setDownloadState(existing.url, DownloadState.DOWNLOADED, null)
+            }
+            // A moved book left reading through a folder that was removed:
+            // this folder's spelling of the file is the one it may read now.
+            treeOf(local) != null -> bookDao.setDownloadState(
+                existing.url,
+                DownloadState.DOWNLOADED,
+                fileUrl.takeIf { it != existing.url },
+                existing.downloadedAt,
+            )
+            // A copy of its own still opens without any folder.
+            else -> Unit
         }
     }
 
     private class ScannedEpub(val uri: Uri, val modifiedAt: Long?, val sizeBytes: Long?)
 
     /**
-     * A folder's EPUBs, and whether the walk reached all of it.
+     * A folder's EPUBs, and how far the walk got.
      *
-     * [complete] is false when a directory inside the tree would not be
+     * [Incomplete] is a walk where a directory inside the tree would not be
      * queried. The files are still the files; only the *absence* of a
-     * file becomes unsafe to act on.
+     * file becomes unsafe to act on. [Unreachable] is a folder that did
+     * not open at all, which is not the same as it being empty.
      */
-    private class ScannedFolder(val files: List<ScannedEpub>, val complete: Boolean)
+    private sealed interface FolderScan {
+        val files: List<ScannedEpub>
+
+        data object Unreachable : FolderScan {
+            override val files: List<ScannedEpub> = emptyList()
+        }
+
+        class Incomplete(override val files: List<ScannedEpub>) : FolderScan
+        class Complete(override val files: List<ScannedEpub>) : FolderScan
+    }
 
     /**
-     * Walks a folder with one query per directory, or null when the
-     * folder cannot be read at all.
+     * Walks a folder with one query per directory, or [FolderScan.Unreachable]
+     * when the folder cannot be opened at all.
      *
      * `DocumentFile` answers every question about a file — its name, its
      * type, when it changed — with a ContentResolver round trip of its
@@ -1161,7 +1466,7 @@ class LocalLibraryRepository(
      * Asking the provider for its children with a projection gets the
      * whole directory in one go.
      *
-     * Null rather than empty on failure, because the two mean opposite
+     * Unreachable rather than empty on failure, because the two mean opposite
      * things to the caller: an empty folder prunes every book that came
      * from it, and a folder that would not open must prune nothing.
      *
@@ -1173,7 +1478,7 @@ class LocalLibraryRepository(
      * arrives while the provider is still fetching is the other, and a
      * cloud provider's first answer routinely is one.
      */
-    private fun findEpubs(treeUri: Uri): ScannedFolder? {
+    private fun findEpubs(treeUri: Uri): FolderScan {
         val projection = arrayOf(
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -1183,8 +1488,9 @@ class LocalLibraryRepository(
         )
         val found = mutableListOf<ScannedEpub>()
         var complete = true
+        var opened = false
 
-        fun walk(documentId: String) {
+        fun walk(documentId: String, root: Boolean = false) {
             val children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, documentId)
             val cursor = runCatching {
                 context.contentResolver.query(children, projection, null, null, null)
@@ -1199,6 +1505,7 @@ class LocalLibraryRepository(
                 complete = false
                 return
             }
+            if (root) opened = true
             cursor.use {
                 // A provider that is still fetching hands back what it
                 // has so far and says so in the cursor's extras, and one
@@ -1253,13 +1560,14 @@ class LocalLibraryRepository(
 
         val rootId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }
             .onFailure { Log.w(TAG, "Could not resolve tree document id for $treeUri", it) }
-            .getOrNull() ?: return null
-        walk(rootId)
-        Log.i(TAG, "Scanned folder $treeUri: ${found.size} EPUBs (complete=$complete)")
-        // Nothing came back and something refused: the folder did not
-        // open, which is not the same as it being empty.
-        if (!complete && found.isEmpty()) return null
-        return ScannedFolder(found, complete)
+            .getOrNull() ?: return FolderScan.Unreachable
+        walk(rootId, root = true)
+        Log.i(TAG, "Scanned folder $treeUri: ${found.size} EPUBs (complete=$complete, opened=$opened)")
+        return when {
+            !opened -> FolderScan.Unreachable
+            complete -> FolderScan.Complete(found)
+            else -> FolderScan.Incomplete(found)
+        }
     }
 
     /**

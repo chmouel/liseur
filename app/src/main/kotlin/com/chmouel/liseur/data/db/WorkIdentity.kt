@@ -382,6 +382,21 @@ interface WorkIdentityDao {
     )
     suspend fun userOrForeignNamingCountForBook(bookUrl: String, currentPeerId: String?): Int
 
+    /**
+     * Naming records that represent a user decision or an open ambiguity,
+     * for any peer. An automatic alias is left out: the resolver works it
+     * out again from the book.
+     */
+    @Query(
+        """
+        SELECT (SELECT COUNT(*) FROM work_alias
+                WHERE book_url = :bookUrl
+                  AND (confirmed = 1 OR confidence = 'rejected')) +
+               (SELECT COUNT(*) FROM work_ambiguity WHERE book_url = :bookUrl)
+        """,
+    )
+    suspend fun decidedNamingCountForBook(bookUrl: String): Int
+
     @Query("DELETE FROM work_ambiguity WHERE book_url IN (:bookUrls)")
     suspend fun forgetAmbiguities(bookUrls: List<String>)
 

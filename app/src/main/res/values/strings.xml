@@ -26,6 +26,41 @@
     </plurals>
     <string name="remove_folder">Remove folder</string>
     <string name="remove_folder_a11y">Remove %1$s</string>
+    <string name="refresh_folders">Refresh</string>
+    <string name="folder_unreachable">Can\'t be opened</string>
+    <string name="missing_books">Missing books</string>
+    <string name="missing_books_summary">Entries whose file is gone, and books that moved</string>
+    <string name="missing_books_hint">Books whose file can\'t be found. When a book has moved, confirming it keeps your place, highlights and reading time.</string>
+    <string name="missing_books_scanning">Looking through your folders…</string>
+    <string name="missing_books_none">Nothing is missing.</string>
+    <string name="missing_books_rescan">Look again</string>
+    <string name="missing_books_moved">Moved</string>
+    <string name="missing_books_moved_to">Now in %1$s</string>
+    <string name="missing_books_conflicts">Both copies have reading data</string>
+    <string name="missing_books_conflicts_hint">The new copy has reading of its own, so nothing is merged. You can still remove the old entry.</string>
+    <string name="missing_books_missing">Missing</string>
+    <string name="missing_books_reason_unreachable">%1$s can\'t be opened. If it\'s on a memory card, check that the card is in.</string>
+    <string name="missing_books_reason_not_in_folder">No longer in %1$s</string>
+    <string name="missing_books_reason_gone">File not found</string>
+    <string name="missing_books_select_all">Select all</string>
+    <string name="missing_books_clean_up">Clean up</string>
+    <string name="missing_books_confirm_title">Clean up the library?</string>
+    <plurals name="missing_books_confirm_moves">
+        <item quantity="one">%d moved book will be linked to its new file.</item>
+        <item quantity="other">%d moved books will be linked to their new files.</item>
+    </plurals>
+    <plurals name="missing_books_confirm_removals">
+        <item quantity="one">%d missing entry will be removed.</item>
+        <item quantity="other">%d missing entries will be removed.</item>
+    </plurals>
+    <plurals name="missing_books_done">
+        <item quantity="one">%d entry updated</item>
+        <item quantity="other">%d entries updated</item>
+    </plurals>
+    <plurals name="missing_books_skipped">
+        <item quantity="one">%d skipped because it changed</item>
+        <item quantity="other">%d skipped because they changed</item>
+    </plurals>
     <string name="remove_folder_warning">Liseur will stop watching “%1$s”. Books found only in this folder leave your library. No files are deleted.</string>
     <string name="add_book_hint">Pick a single EPUB from your device or your cloud storage.</string>
     <string name="connect_server_hint">Browse calibre-web, Komga, liseur-sync or any OPDS catalog.</string>

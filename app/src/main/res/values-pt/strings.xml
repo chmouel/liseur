@@ -26,6 +26,45 @@
     </plurals>
     <string name="remove_folder">Remover pasta</string>
     <string name="remove_folder_a11y">Remover %1$s</string>
+    <string name="refresh_folders">Atualizar</string>
+    <string name="folder_unreachable">Não é possível abrir</string>
+    <string name="missing_books">Livros sumidos</string>
+    <string name="missing_books_summary">Entradas cujo arquivo sumiu e livros que foram movidos</string>
+    <string name="missing_books_hint">Livros cujo arquivo não foi encontrado. Quando um livro foi movido, confirmar mantém sua posição, seus destaques e seu tempo de leitura.</string>
+    <string name="missing_books_scanning">Verificando suas pastas…</string>
+    <string name="missing_books_none">Nada está faltando.</string>
+    <string name="missing_books_rescan">Procurar de novo</string>
+    <string name="missing_books_moved">Movidos</string>
+    <string name="missing_books_moved_to">Agora em %1$s</string>
+    <string name="missing_books_conflicts">As duas cópias têm leitura</string>
+    <string name="missing_books_conflicts_hint">A nova cópia tem leitura própria, então nada é mesclado. Você ainda pode remover a entrada antiga.</string>
+    <string name="missing_books_missing">Sumidos</string>
+    <string name="missing_books_reason_unreachable">Não é possível abrir %1$s. Se estiver em um cartão de memória, verifique se ele está inserido.</string>
+    <string name="missing_books_reason_not_in_folder">Não está mais em %1$s</string>
+    <string name="missing_books_reason_gone">Arquivo não encontrado</string>
+    <string name="missing_books_select_all">Selecionar tudo</string>
+    <string name="missing_books_clean_up">Limpar</string>
+    <string name="missing_books_confirm_title">Limpar a biblioteca?</string>
+    <plurals name="missing_books_confirm_moves">
+        <item quantity="one">%d livro movido será vinculado ao novo arquivo.</item>
+        <item quantity="many">%d livros movidos serão vinculados aos novos arquivos.</item>
+        <item quantity="other">%d livros movidos serão vinculados aos novos arquivos.</item>
+    </plurals>
+    <plurals name="missing_books_confirm_removals">
+        <item quantity="one">%d entrada sumida será removida.</item>
+        <item quantity="many">%d entradas sumidas serão removidas.</item>
+        <item quantity="other">%d entradas sumidas serão removidas.</item>
+    </plurals>
+    <plurals name="missing_books_done">
+        <item quantity="one">%d entrada atualizada</item>
+        <item quantity="many">%d entradas atualizadas</item>
+        <item quantity="other">%d entradas atualizadas</item>
+    </plurals>
+    <plurals name="missing_books_skipped">
+        <item quantity="one">%d ignorada porque mudou</item>
+        <item quantity="many">%d ignoradas porque mudaram</item>
+        <item quantity="other">%d ignoradas porque mudaram</item>
+    </plurals>
     <string name="remove_folder_warning">O Liseur deixará de monitorar “%1$s”. Livros que estão só nesta pasta saem da biblioteca. Nenhum arquivo é apagado.</string>
     <string name="add_book_hint">Escolha um EPUB no dispositivo ou no seu armazenamento em nuvem.</string>
     <string name="connect_server_hint">Explore o calibre-web, o Komga, o liseur-sync ou qualquer catálogo OPDS.</string>

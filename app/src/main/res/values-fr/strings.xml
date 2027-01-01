@@ -23,6 +23,41 @@
     </plurals>
     <string name="remove_folder">Retirer le dossier</string>
     <string name="remove_folder_a11y">Retirer %1$s</string>
+    <string name="refresh_folders">Actualiser</string>
+    <string name="folder_unreachable">Impossible à ouvrir</string>
+    <string name="missing_books">Livres introuvables</string>
+    <string name="missing_books_summary">Entrées dont le fichier a disparu, et livres déplacés</string>
+    <string name="missing_books_hint">Livres dont le fichier est introuvable. Quand un livre a été déplacé, le confirmer garde votre position, vos surlignages et votre temps de lecture.</string>
+    <string name="missing_books_scanning">Parcours de vos dossiers…</string>
+    <string name="missing_books_none">Rien ne manque.</string>
+    <string name="missing_books_rescan">Chercher à nouveau</string>
+    <string name="missing_books_moved">Déplacés</string>
+    <string name="missing_books_moved_to">Maintenant dans %1$s</string>
+    <string name="missing_books_conflicts">Les deux copies ont une lecture en cours</string>
+    <string name="missing_books_conflicts_hint">La nouvelle copie a sa propre lecture, rien n\'est fusionné. Vous pouvez quand même retirer l\'ancienne entrée.</string>
+    <string name="missing_books_missing">Introuvables</string>
+    <string name="missing_books_reason_unreachable">Impossible d\'ouvrir %1$s. S\'il est sur une carte mémoire, vérifiez qu\'elle est insérée.</string>
+    <string name="missing_books_reason_not_in_folder">N\'est plus dans %1$s</string>
+    <string name="missing_books_reason_gone">Fichier introuvable</string>
+    <string name="missing_books_select_all">Tout sélectionner</string>
+    <string name="missing_books_clean_up">Nettoyer</string>
+    <string name="missing_books_confirm_title">Nettoyer la bibliothèque ?</string>
+    <plurals name="missing_books_confirm_moves">
+        <item quantity="one">%d livre déplacé sera relié à son nouveau fichier.</item>
+        <item quantity="other">%d livres déplacés seront reliés à leurs nouveaux fichiers.</item>
+    </plurals>
+    <plurals name="missing_books_confirm_removals">
+        <item quantity="one">%d entrée introuvable sera retirée.</item>
+        <item quantity="other">%d entrées introuvables seront retirées.</item>
+    </plurals>
+    <plurals name="missing_books_done">
+        <item quantity="one">%d entrée mise à jour</item>
+        <item quantity="other">%d entrées mises à jour</item>
+    </plurals>
+    <plurals name="missing_books_skipped">
+        <item quantity="one">%d ignorée car elle a changé</item>
+        <item quantity="other">%d ignorées car elles ont changé</item>
+    </plurals>
     <string name="remove_folder_warning">Liseur ne surveillera plus « %1$s ». Les livres présents uniquement dans ce dossier quittent votre bibliothèque. Aucun fichier n\'est supprimé.</string>
     <string name="add_book_hint">Choisissez un seul EPUB sur votre appareil ou dans votre stockage cloud.</string>
     <string name="connect_server_hint">Parcourez calibre-web, Komga, liseur-sync ou n\'importe quel catalogue OPDS.</string>
