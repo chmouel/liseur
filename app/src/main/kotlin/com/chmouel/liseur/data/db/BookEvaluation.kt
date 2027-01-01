@@ -63,12 +63,14 @@ interface BookEvaluationDao {
     @Query("SELECT book_url FROM book_evaluation WHERE field = 'rating' AND value IS NOT NULL")
     fun observeRatedBooks(): Flow<List<String>>
 
+    @Transaction
     @Query("SELECT * FROM book_evaluation ORDER BY book_url, field")
     suspend fun all(): List<BookEvaluation>
 
     @Upsert
     suspend fun upsert(row: BookEvaluation)
 
+    @Transaction
     @Query("SELECT * FROM evaluation_sync WHERE peer_id = :peerId")
     suspend fun states(peerId: String): List<EvaluationSync>
 

@@ -78,6 +78,7 @@ data class LibraryNote(
 
 @Dao
 interface BookAnnotationDao {
+    @Transaction
     @Query("""
         SELECT a.id, a.book_id AS bookId, b.title, b.author, a.kind, a.chapter,
             a.text AS passage, a.note AS body, a.locator_json AS locatorJson, a.tint
@@ -87,6 +88,7 @@ interface BookAnnotationDao {
     """)
     fun observeLibraryNotes(): Flow<List<LibraryNote>>
 
+    @Transaction
     @Query("SELECT * FROM annotations WHERE book_id = :bookId ORDER BY total_progression, created_at")
     fun observe(bookId: String): Flow<List<BookAnnotation>>
 
@@ -98,6 +100,7 @@ interface BookAnnotationDao {
     fun observeMarkCount(bookId: String): Flow<Int>
 
     /** Everything marked anywhere, for a backup. */
+    @Transaction
     @Query("SELECT * FROM annotations ORDER BY book_id, created_at")
     suspend fun all(): List<BookAnnotation>
 
@@ -112,6 +115,7 @@ interface BookAnnotationDao {
     suspend fun byId(id: String): BookAnnotation?
 
     /** Everything marked in one book, as a list rather than a stream. */
+    @Transaction
     @Query("SELECT * FROM annotations WHERE book_id = :bookId ORDER BY created_at")
     suspend fun forBook(bookId: String): List<BookAnnotation>
 

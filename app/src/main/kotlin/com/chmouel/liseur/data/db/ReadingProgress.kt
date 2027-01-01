@@ -306,6 +306,7 @@ abstract class ReadingProgressDao {
     @Query("SELECT * FROM reading_progress WHERE book_url = :bookUrl")
     abstract fun observe(bookUrl: String): kotlinx.coroutines.flow.Flow<ReadingProgress?>
 
+    @Transaction
     @Query("SELECT * FROM reading_progress")
     abstract suspend fun getAll(): List<ReadingProgress>
 
@@ -676,6 +677,7 @@ abstract class ReadingProgressDao {
     }
 
     /** Every row still holding an unsettled state from this account. */
+    @Transaction
     @Query("SELECT * FROM reading_progress WHERE pending_account = :account")
     abstract suspend fun pendingFor(account: String): List<ReadingProgress>
 
@@ -1430,6 +1432,7 @@ abstract class ReadingProgressDao {
     )
 
     /** Books carrying reading that was done under a different account. */
+    @Transaction
     @Query(
         """
         SELECT * FROM reading_progress
