@@ -437,38 +437,50 @@ class RecapWorker<P>(
         val passages = catalog.passagesOf(unit.index)
         if (passages.any { it.range.hi != unit.index }) throw IllegalStateException("A passage is outside its chapter")
         val batches = Recaps.batches(passages, setup.batchCharacters)
-        val recapDetail = detail()
-        val system = Recaps.system(recapDetail, setup.instructions())
-        val promptKey = promptKey(system)
         val done = book.parts(identity, unit, batches.size)
-            .mapNotNull { (index, json) -> matchingPart(json, promptKey)?.let { index to it } }
-            .toMap()
-            .toMutableMap()
+        val instructions = setup.instructions()
         val recaps = batches.mapIndexed { index, batch ->
             onBatch(index + 1, batches.size)
-            done[index]?.let(ChapterRecap::decode) ?: ask(batch, unit, setup, recapDetail, system, allowed).also {
-                if (!book.savePart(identity, unit, index, batches.size, taggedPart(it.encode(), promptKey), ticket)) return false
-            }
+            val recapDetail = detail()
+            val system = Recaps.system(recapDetail, instructions)
+            val user = Recaps.user(batch, unit.index, catalog.map.chapterCount)
+            val promptKey = promptKey(system, user)
+            done[index]?.let { matchingPart(it, promptKey)?.let(ChapterRecap::decode) }
+                ?: ask(batch, setup, recapDetail, system, user, allowed).also {
+                    if (!book.savePart(identity, unit, index, batches.size, taggedPart(it.encode(), promptKey), ticket)) return false
+                }
         }
         return book.saveRecap(identity, unit, ChapterRecap.merge(recaps).encode(), ticket)
     }
 
     private suspend fun ask(
         batch: List<Passage<P>>,
-        unit: RecapUnit,
         setup: RecapSetup,
         detail: CompanionDetail,
         system: String,
+        user: String,
         allowed: () -> Boolean,
     ): ChapterRecap {
-        return Recaps.ask(setup.chat, system, Recaps.user(batch, unit.index, catalog.map.chapterCount), allowed) {
+        return Recaps.ask(setup.chat, system, user, allowed) {
             Recaps.parse(it, batch, detail)
         }
     }
 
-    private fun promptKey(system: String): String = MessageDigest.getInstance("SHA-256")
-        .digest("${Recaps.FORMAT}\n$system".toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    private fun promptKey(system: String, user: String): String {
+        val input = buildString {
+            append(Recaps.FORMAT)
+            append(':')
+            append(system.length)
+            append(':')
+            append(system)
+            append(user.length)
+            append(':')
+            append(user)
+        }
+        return MessageDigest.getInstance("SHA-256")
+            .digest(input.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
 
     private fun taggedPart(json: String, key: String): String = JSONObject(json).put(PROMPT_KEY, key).toString()
 
