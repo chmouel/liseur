@@ -21,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecapTest {
+    private val languageReminder =
+        "Write all recap text in the language of these passages unless the reader specified another language."
 
     // -- Batches and merging -----------------------------------------------
 
@@ -266,28 +268,74 @@ class RecapTest {
 
     @Test
     fun `a long chapter resumes on reopening without paying again for finished batches`() = runTest {
-        // About 33,000 characters: three batches.
-        val long = (0 until 30).map { k -> "Chapter 1 text. Mira walks on, step $k. " + "x".repeat(1_050) }
+        // About 33,000 French characters: three batches.
+        val long = (0 until 30).map { k -> "Chapitre 1. Mira avance, pas $k. " + "x".repeat(1_050) }
         val book = FakeBook()
         val first = harness(book = book, hold = true, longChapter = long)
+        val instructions = "Write all recap text in Italian."
+        first.settings.value = RecapSettings(true, first.setup.copy(instructions = { instructions }))
         first.book.queue += first.unit(0)
         first.scheduler.moved(2, movement = false)
         first.chat.holdAfter = 2 // the third request hangs
         runCurrent()
         assertEquals(3, first.chat.requests.size)
+        assertTrue(first.chat.requests.all { it.first().content.contains(instructions) })
+        assertTrue(first.chat.requests.all { it.last().content.contains(languageReminder) })
         first.close() // the book is closed mid-chapter
         runCurrent()
         assertEquals(2, book.parts.size)
 
         val second = harness(book = book, longChapter = long)
+        second.settings.value = RecapSettings(true, second.setup.copy(instructions = { instructions }))
         second.scheduler.moved(2, movement = false)
         runCurrent()
 
         assertEquals("only the unfinished batch is sent again", 1, second.chat.requests.size)
+        assertTrue(second.chat.requests.all { it.first().content.contains(instructions) })
+        assertTrue(second.chat.requests.all { it.last().content.contains(languageReminder) })
         val recap = ChapterRecap.decode(book.saved.values.single())!!
         assertEquals(3, recap.summary.size)
         assertEquals(3, recap.characters.single().refs.size)
         assertTrue(book.parts.isEmpty())
+    }
+
+    @Test
+    fun `a chapter keeps one language preference across batches and does not reuse parts from another`() = runTest {
+        // About 33,000 French characters: three batches.
+        val long = (0 until 30).map { k -> "Chapitre 1. Mira avance, pas $k. " + "x".repeat(1_050) }
+        val book = FakeBook()
+        var instructionReads = 0
+        val italian = "Write all recap text in Italian."
+        val german = "Write all recap text in German."
+        val first = harness(book = book, hold = true, longChapter = long)
+        first.settings.value = RecapSettings(true, first.setup.copy(instructions = {
+            instructionReads++
+            if (instructionReads == 1) italian else german
+        }))
+        first.book.queue += first.unit(0)
+        first.scheduler.moved(2, movement = false)
+        first.chat.holdAfter = 2 // the third request hangs
+        runCurrent()
+        assertEquals(3, first.chat.requests.size)
+        assertEquals(1, instructionReads)
+        assertTrue(first.chat.requests.all { it.first().content.contains(italian) })
+        assertFalse(first.chat.requests.any { it.first().content.contains(german) })
+
+        first.close()
+        runCurrent()
+        assertEquals(2, book.parts.size)
+
+        val second = harness(book = book, longChapter = long)
+        val spanish = "Write all recap text in Spanish."
+        second.settings.value = RecapSettings(true, second.setup.copy(instructions = { spanish }))
+        second.scheduler.moved(2, movement = false)
+        runCurrent()
+
+        assertEquals("all batches are written again for the new language preference", 3, second.chat.requests.size)
+        assertTrue(second.chat.requests.all { it.first().content.contains(spanish) })
+        assertTrue(second.chat.requests.all { it.last().content.contains(languageReminder) })
+        assertTrue(book.parts.isEmpty())
+        assertEquals(3, ChapterRecap.decode(book.saved.values.single())!!.summary.size)
     }
 
     @Test

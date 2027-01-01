@@ -2129,8 +2129,9 @@ separate from translation's, moved and forgotten with server edits in
   not rewritten (no `Recaps.FORMAT` bump).
 - Chapter recaps default to the passages' language. The optional
   `recap_instructions` setting (in the settings backup) goes only into
-  chapter recap requests, read per batch. As with length, language and
-  style changes leave saved recaps and summaries in place.
+  chapter recap requests, read once at the start of each chapter run. Saved
+  batches are reused only when that prompt is unchanged. As with length,
+  language and style changes leave saved recaps and summaries in place.
 - Chapters come from the contents (`ChapterMap`), not files; parts that
   open several files contribute their entries as chapters, and deeper
   entries never split one. Titles stay on the phone. Text of uncertain
