@@ -1,8 +1,12 @@
 package com.chmouel.liseur.data.db
 
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -62,6 +66,27 @@ class AnnotationRestoreTest {
         assertEquals(null, notes.first().title)
         assertEquals("Known", notes.last().title)
         assertEquals("Author", notes.last().author)
+    }
+
+    @Test
+    fun `library notes flow emits complete lists while rows change`() = runTest {
+        dao.insertMissing(listOf(mark("a"), mark("b")))
+        val snapshots = mutableListOf<List<String>>()
+
+        dao.observeLibraryNotes()
+            .onEach { notes ->
+                snapshots += notes.map { it.id }
+                if (snapshots.size == 1) {
+                    db.withTransaction {
+                        dao.deleteById("a")
+                        dao.upsert(mark("c"))
+                    }
+                }
+            }
+            .take(2)
+            .collect()
+
+        assertEquals(listOf(listOf("a", "b"), listOf("b", "c")), snapshots)
     }
 
     @Test
