@@ -203,6 +203,12 @@ import com.chmouel.liseur.ui.settings.search.SettingsFocus
 import com.chmouel.liseur.ui.settings.search.SettingsSearchScreen
 import com.chmouel.liseur.ui.settings.search.settingsAnchor
 
+internal const val PLATFORM_FRAGMENTS_STATE_KEY = "android:fragments"
+
+internal fun stripPlatformFragments(savedInstanceState: Bundle?) {
+    savedInstanceState?.remove(PLATFORM_FRAGMENTS_STATE_KEY)
+}
+
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -224,6 +230,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Activity extras seed SavedStateHandle. Only restored state may supply a pending playback request.
         intent.removeExtra(LaunchViewModel.PENDING_ACTION)
+        // Drop platform Fragment state before super.onCreate: MainActivity has no platform
+        // fragments of its own, and ReportFragment (re-injected by ComponentActivity on
+        // API < 29) may be stored under an obfuscated class name from an older release.
+        stripPlatformFragments(savedInstanceState)
         val splash = installSplashScreen()
         splash.setKeepOnScreenCondition { deciding || launchModel.resolving.value }
         super.onCreate(savedInstanceState)
