@@ -467,7 +467,7 @@ class RecapWorker<P>(
     }
 
     private fun promptKey(system: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(system.toByteArray(Charsets.UTF_8))
+        .digest("${Recaps.FORMAT}\n$system".toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private fun taggedPart(json: String, key: String): String = JSONObject(json).put(PROMPT_KEY, key).toString()

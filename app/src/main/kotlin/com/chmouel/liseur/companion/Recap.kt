@@ -103,7 +103,7 @@ object Recaps {
     const val BATCH_CHARACTERS = 12_000
 
     /** The recap prompt and schema; with [PassageText.VERSION], a stored recap's format. */
-    private const val PROMPT_VERSION = 1
+    private const val PROMPT_VERSION = 2
 
     const val FORMAT = PROMPT_VERSION * 1_000 + PassageText.VERSION
 
