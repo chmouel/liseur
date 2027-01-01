@@ -166,7 +166,8 @@ class RecapTest {
         assertEquals(setOf(0, 1), h.book.saved.keys.map { it.index }.toSet())
         assertEquals(2, h.chat.requests.size)
         for ((k, request) in h.chat.requests.withIndex()) {
-            assertTrue(request.first().content.contains("in the language of the passages"))
+            assertTrue(request.first().content.contains("Identify the language of the passages"))
+            assertTrue(request.last().content.contains("Write all recap text in the language of these passages"))
             val sent = request.joinToString("\n") { it.content }
             assertTrue(sent.contains("Chapter ${k + 1} text"))
             for (later in k + 2..h.chapters) assertFalse("chapter $later sent", sent.contains("Chapter $later text"))
