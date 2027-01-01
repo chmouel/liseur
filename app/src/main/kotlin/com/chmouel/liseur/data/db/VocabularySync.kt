@@ -7,6 +7,7 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 
 /**
  * Per-peer sync state for one vocabulary word `(language, normalized)`.
@@ -112,6 +113,7 @@ data class VocabularyStagedReview(
 interface VocabularySyncDao {
     // -- Word sync -------------------------------------------------------
 
+    @Transaction
     @Query("SELECT * FROM vocabulary_word_sync WHERE peer_id = :peerId")
     suspend fun allWords(peerId: String): List<VocabularyWordSync>
 
@@ -138,6 +140,7 @@ interface VocabularySyncDao {
 
     // -- Review sync -----------------------------------------------------
 
+    @Transaction
     @Query("SELECT * FROM vocabulary_review_sync WHERE peer_id = :peerId")
     suspend fun allReviews(peerId: String): List<VocabularyReviewSync>
 

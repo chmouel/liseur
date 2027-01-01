@@ -348,6 +348,7 @@ interface BookDao {
      * history offers the book that was actually left open rather than
      * whichever one the sync mentioned last.
      */
+    @Transaction
     @Query(RECENT_BOOKS)
     fun observeRecentBooks(): Flow<List<Book>>
 
@@ -398,6 +399,7 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE url = :url")
     fun observeByUrl(url: String): Flow<Book?>
 
+    @Transaction
     @Query("SELECT * FROM books WHERE url IN (:urls)")
     suspend fun getByUrls(urls: List<String>): List<Book>
 
@@ -431,6 +433,7 @@ interface BookDao {
     @Query("SELECT EXISTS(SELECT 1 FROM books WHERE catalog_missing_since IS NOT NULL AND browse_server_id IS NULL)")
     suspend fun hasSuspectedCatalogRemovals(): Boolean
 
+    @Transaction
     @Query("""SELECT b.id, b.url, b.file_modified_at AS modifiedAt, f.sha256
         FROM books b LEFT JOIN book_fingerprint f ON f.book_url = b.url AND f.file_modified_at IS b.file_modified_at
         WHERE b.remote_uuid IS NULL AND b.browse_server_id IS NULL AND b.hidden_at IS NULL
@@ -1410,10 +1413,12 @@ interface BookDao {
     @Query("DELETE FROM books WHERE url IN (:urls)")
     suspend fun deleteByUrls(urls: List<String>)
 
+    @Transaction
     @Query("SELECT * FROM books WHERE remote_uuid IN (:remoteUuids) AND browse_server_id IS NULL")
     suspend fun byRemoteUuids(remoteUuids: List<String>): List<Book>
 
     /** [byRemoteUuids], plus rows of the saved catalogs in [browseServerIds]. */
+    @Transaction
     @Query("SELECT * FROM books WHERE remote_uuid IN (:remoteUuids) AND (browse_server_id IS NULL OR browse_server_id IN (:browseServerIds))")
     suspend fun byRemoteUuidsWithin(remoteUuids: List<String>, browseServerIds: List<Long>): List<Book>
 

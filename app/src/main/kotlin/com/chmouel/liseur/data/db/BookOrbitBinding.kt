@@ -91,6 +91,7 @@ interface BookOrbitBindingDao {
     @Query("SELECT * FROM book_orbit_binding WHERE account_key = :accountKey AND book_url = :bookUrl")
     suspend fun get(accountKey: String, bookUrl: String): BookOrbitBinding?
 
+    @Transaction
     @Query("SELECT * FROM book_orbit_binding WHERE account_key = :accountKey")
     suspend fun forAccount(accountKey: String): List<BookOrbitBinding>
 

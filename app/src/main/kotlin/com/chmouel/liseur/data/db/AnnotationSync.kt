@@ -5,6 +5,7 @@ import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 
 /**
@@ -95,12 +96,15 @@ data class AnnotationSync(
 
 @Dao
 interface AnnotationSyncDao {
+    @Transaction
     @Query("SELECT * FROM annotation_sync WHERE peer_id = :peerId")
     suspend fun forPeer(peerId: String): List<AnnotationSync>
 
+    @Transaction
     @Query("SELECT * FROM annotation_sync WHERE peer_id = :peerId AND pending_kind IS NOT NULL")
     suspend fun pendingFor(peerId: String): List<AnnotationSync>
 
+    @Transaction
     @Query("""
         SELECT s.* FROM annotation_sync s
         WHERE s.peer_id = :peerId AND s.pending_kind IS NULL

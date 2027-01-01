@@ -8,6 +8,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -120,6 +121,7 @@ interface ReadingSessionDao {
      * Closed, locally recorded sessions eligible for cross-device sync
      * (excluding imported backup sessions and sessions pulled from other devices).
      */
+    @Transaction
     @Query(
         """
         SELECT * FROM reading_sessions
@@ -217,6 +219,7 @@ interface ReadingSessionDao {
     suspend fun get(id: Long): ReadingSession?
 
     /** Every session anywhere, newest first. The dashboard's whole input. */
+    @Transaction
     @Query("SELECT * FROM reading_sessions ORDER BY started_at DESC")
     fun observeAll(): Flow<List<ReadingSession>>
 
@@ -231,9 +234,11 @@ interface ReadingSessionDao {
     )
     fun observeSupportReading(): Flow<List<SupportReading>>
 
+    @Transaction
     @Query("SELECT * FROM reading_sessions ORDER BY id")
     suspend fun allOnce(): List<ReadingSession>
 
+    @Transaction
     @Query("SELECT * FROM reading_sessions WHERE ended_at IS NOT NULL ORDER BY book_url, started_at")
     suspend fun closedForBackup(): List<ReadingSession>
 

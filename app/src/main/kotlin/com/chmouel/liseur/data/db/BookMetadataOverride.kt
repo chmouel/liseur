@@ -61,6 +61,7 @@ interface BookMetadataOverrideDao {
     @Query("SELECT * FROM metadata_override_revision WHERE book_url = :bookUrl AND field = :field")
     suspend fun revision(bookUrl: String, field: String): MetadataOverrideRevision?
 
+    @Transaction
     @Query("SELECT * FROM metadata_override_revision ORDER BY book_url, field")
     suspend fun allRevisions(): List<MetadataOverrideRevision>
 
@@ -80,6 +81,7 @@ interface BookMetadataOverrideDao {
     @Query("SELECT COALESCE(MAX(revision), 0) + 1 FROM metadata_override_revision")
     suspend fun nextRevision(): Long
 
+    @Transaction
     @Query("SELECT * FROM metadata_override_sync WHERE peer_id = :peerId")
     suspend fun states(peerId: String): List<MetadataOverrideSync>
 

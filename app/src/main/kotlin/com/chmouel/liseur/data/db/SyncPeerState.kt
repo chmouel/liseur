@@ -114,6 +114,7 @@ abstract class SyncPeerStateDao {
     @Query("SELECT EXISTS(SELECT 1 FROM sync_peer_state WHERE book_url = :bookUrl AND has_pending_status = 1)")
     abstract suspend fun hasPendingStatusForBook(bookUrl: String): Boolean
 
+    @Transaction
     @Query("SELECT * FROM sync_peer_state WHERE peer_id = :peerId")
     abstract suspend fun forPeer(peerId: String): List<SyncPeerState>
 
@@ -128,6 +129,7 @@ abstract class SyncPeerStateDao {
     abstract suspend fun pendingForDriveBook(bookUrl: String, account: String): List<SyncPeerState>
 
     /** Disagreements this partner reported and nobody has settled. */
+    @Transaction
     @Query("SELECT * FROM sync_peer_state WHERE peer_id = :peerId AND has_pending = 1")
     abstract suspend fun pendingFor(peerId: String): List<SyncPeerState>
 
