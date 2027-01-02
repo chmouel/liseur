@@ -54,6 +54,15 @@ fun previewParagraphGapSp(value: Double?, textSp: Double): Double =
     if (value == null) 0.5 * textSp else value * textSp
 
 /**
+ * A pending font-weight preview. The wrapped [value] may itself be null,
+ * meaning the default weight is being previewed (a reset). Distinct from
+ * "no preview pending", which is the enclosing nullable being null — a
+ * bare `Double?` cannot tell the two apart, and the preview fell back to
+ * the persisted weight after a reset.
+ */
+class PendingFontWeight(val value: Double?)
+
+/**
  * Weight as a Compose [FontWeight].
  *
  * Readium's multiplier is against the element's own weight, which for

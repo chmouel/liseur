@@ -616,7 +616,7 @@ internal fun AdvancedTypographySection(
     fineTypography: FineTypographyActions,
     onLineHeightChanged: (Double?) -> Unit,
     showPreview: Boolean = true,
-    onFontWeightPreview: ((Double?) -> Unit)? = null,
+    onFontWeightPreview: ((PendingFontWeight?) -> Unit)? = null,
     fineSpacingExpanded: Boolean? = null,
     onFineSpacingExpandedChange: ((Boolean) -> Unit)? = null,
     anchors: AdvancedReadingAnchors = AdvancedReadingAnchors(),
@@ -628,14 +628,14 @@ internal fun AdvancedTypographySection(
     val isFineExpanded = fineSpacingExpanded ?: internalFineExpanded
     val setFineExpanded: (Boolean) -> Unit = onFineSpacingExpandedChange ?: { internalFineExpanded = it }
 
-    var previewWeight by remember(prefs.fontWeight) { mutableStateOf<Double?>(null) }
+    var previewWeight by remember(prefs.fontWeight) { mutableStateOf<PendingFontWeight?>(null) }
     val currentFontWeightPreview by rememberUpdatedState(onFontWeightPreview)
     DisposableEffect(Unit) {
         onDispose { currentFontWeightPreview?.invoke(null) }
     }
     if (showPreview) {
         TypographyLivePreview(
-            prefs = prefs.copy(fontWeight = previewWeight ?: prefs.fontWeight),
+            prefs = previewWeight?.let { prefs.copy(fontWeight = it.value) } ?: prefs,
             readingCss = readingCss,
             palette = palette,
         )
@@ -716,11 +716,11 @@ internal fun AdvancedTypographySection(
                 ?: stringResource(R.string.reader_spacing_value_default)
         },
         onPreviewChanged = {
-            previewWeight = it
-            onFontWeightPreview?.invoke(it)
+            previewWeight = PendingFontWeight(it)
+            onFontWeightPreview?.invoke(previewWeight)
         },
         onChanged = {
-            val pending = it.takeIf { next -> next != prefs.fontWeight }
+            val pending = PendingFontWeight(it).takeIf { p -> p.value != prefs.fontWeight }
             previewWeight = pending
             onFontWeightPreview?.invoke(pending)
             fineTypography.onFontWeightChanged(it)

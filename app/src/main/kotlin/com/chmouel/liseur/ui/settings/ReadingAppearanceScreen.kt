@@ -67,6 +67,7 @@ import com.chmouel.liseur.ui.reading.advancedAppearanceFocusTarget
 import com.chmouel.liseur.ui.reading.applyWordSpacingPreview
 import com.chmouel.liseur.ui.reading.hasAppearanceTabOverrides
 import com.chmouel.liseur.ui.reading.labelRes
+import com.chmouel.liseur.ui.reading.PendingFontWeight
 import com.chmouel.liseur.ui.reading.previewFontWeight
 import com.chmouel.liseur.ui.reading.previewLetterSpacing
 import com.chmouel.liseur.ui.reading.previewParagraphGapSp
@@ -129,7 +130,7 @@ fun ReadingAppearanceScreen(
     val eInk = LocalEInk.current
     val nowMinutes = rememberCurrentMinutesOfDay(prefs.autoNightMode)
     val resolved = prefs.resolveTheme(appIsDark, nowMinutes, eInk)
-    var previewWeight by remember(prefs.fontWeight) { mutableStateOf<Double?>(null) }
+    var previewWeight by remember(prefs.fontWeight) { mutableStateOf<PendingFontWeight?>(null) }
     val palette = resolveAdvancedPalette(MaterialTheme.colorScheme, eInk)
 
     Scaffold(
@@ -153,7 +154,7 @@ fun ReadingAppearanceScreen(
             ) {
                 val fontLibrary = rememberFontLibrary(onSelected = onFont)
                 ReadingPreview(
-                    prefs = prefs.copy(fontWeight = previewWeight ?: prefs.fontWeight),
+                    prefs = previewWeight?.let { prefs.copy(fontWeight = it.value) } ?: prefs,
                     theme = resolved,
                     imported = fontLibrary.fonts,
                 )
