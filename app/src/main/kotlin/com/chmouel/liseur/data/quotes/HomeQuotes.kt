@@ -399,6 +399,11 @@ class HomeQuotes internal constructor(
             // Not an EPUB, fixed layout or unreadable: not opened again until read on.
             Log.i(TAG, "No quotes from a book: ${e.javaClass.simpleName}")
             null
+        } catch (_: OutOfMemoryError) {
+            // Low-RAM device exhausted heap during Readium extraction or scoring:
+            // record the scan as unusable so Home does not crash-loop on this book.
+            Log.w(TAG, "No quotes from a book: OutOfMemoryError")
+            null
         }
         // The walk takes seconds, and the book can be removed or
         // replaced under it meanwhile. Writing then would put the old
@@ -515,6 +520,7 @@ internal object QuoteScanner {
     private const val CONTEXT = 40
     private const val MAX_TEXT_CHARS = 1024 * 1024
     private const val MAX_BLOCKS = 8192
+    private const val MAX_ELEMENTS = MAX_BLOCKS * 4
 
     internal class Block(val text: String, val locator: Locator, val path: String?, val end: Double)
 
@@ -554,9 +560,15 @@ internal object QuoteScanner {
         val blocks = ArrayList<Block>()
         var held: Pair<String, Locator>? = null
         var retainedChars = 0
+        var seenElements = 0
         while (true) {
             currentCoroutineContext().ensureActive()
+            if (seenElements >= MAX_ELEMENTS) {
+                held = null
+                break
+            }
             val element = iterator.nextOrNull() ?: break
+            seenElements++
             val start = element.locator.locations.totalProgression
             // Each block ends where the next begins: one that runs past the read point is left out.
             if (!whole && (start == null || start > readPoint)) break

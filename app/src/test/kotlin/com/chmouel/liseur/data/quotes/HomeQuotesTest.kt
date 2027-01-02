@@ -483,6 +483,27 @@ class HomeQuotesTest {
         assertNull(quoted.note)
     }
 
+    @Test
+    fun `an out of memory error during quote scan marks the book unusable without crashing`() = runTest {
+        db.bookDao().upsert(book())
+        db.readingProgressDao().upsert(progress(total = 0.5, locator = chapter(0.5)))
+        var attempts = 0
+        val resilient = homeQuotes(opener = {
+            attempts++
+            throw OutOfMemoryError("simulated low-RAM heap exhaustion")
+        })
+
+        resilient.scanDue()
+        val recorded = dao().scans().single()
+        assertEquals(url, recorded.bookUrl)
+        assertFalse(recorded.usable)
+        assertEquals(1, attempts)
+
+        // A second pass at the same reading position does not retry the book that OOMed.
+        resilient.scanDue()
+        assertEquals(1, attempts)
+    }
+
     private fun dao(): QuoteDao = quoteDb.quotes()
 
     private fun book(url: String = this.url) = Book(
