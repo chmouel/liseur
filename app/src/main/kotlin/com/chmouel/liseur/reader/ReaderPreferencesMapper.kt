@@ -108,7 +108,7 @@ fun ReaderPrefs.toEpubPreferences(
             ReaderTextAlign.RAGGED -> TextAlign.START
             ReaderTextAlign.JUSTIFIED -> TextAlign.JUSTIFY
         },
-        fontWeight = prefs.fontWeight.multiplier,
+        fontWeight = prefs.fontWeight,
         hyphens = prefs.hyphens,
         letterSpacing = prefs.letterSpacing,
         wordSpacing = prefs.wordSpacing,

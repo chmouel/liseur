@@ -563,6 +563,22 @@ class SyncableSettingsTest {
     }
 
     @Test
+    fun `weight sync canonicalizes aliases and ignores invalid values`() = runTest {
+        val entry = syncableSettings(app(), reader()).single { it.key == "reader.font_weight" }
+        for (raw in listOf("light", "normal", "bold", "default", "1.125")) {
+            assertTrue(entry.write(raw))
+            assertEquals(raw, entry.read())
+        }
+        assertTrue(entry.write("1.0"))
+        assertEquals("normal", entry.read())
+        assertTrue(entry.write("1.250"))
+        for (bad in listOf("bad", "NaN", "Infinity", "0.49", "2.26", " 1.25")) {
+            assertFalse(entry.write(bad))
+            assertEquals("1.25", entry.read())
+        }
+    }
+
+    @Test
     fun `light theme, dark theme, night schedule, and custom accent validate on sync`() = runTest {
         val r = reader()
         val registry = syncableSettings(app(), r).associateBy { it.key }
@@ -647,7 +663,7 @@ class SyncableSettingsTest {
         r.setWordSpacing(0.1)
         r.setParagraphSpacing(0.4)
         r.setTextAlign(ReaderTextAlign.JUSTIFIED)
-        r.setFontWeight(ReaderFontWeight.LIGHT)
+        r.setFontWeight(0.75)
         r.setFooterField(FooterSlot.LEFT, FooterField.PAGES_LEFT_CHAPTER)
         r.setFooterField(FooterSlot.RIGHT, FooterField.CLOCK)
         a.setScrollMode(true)

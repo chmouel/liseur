@@ -268,9 +268,16 @@ fun syncableSettings(
     ),
     SyncableSetting(
         key = "reader.font_weight",
-        read = { reader.prefs.first().fontWeight.id },
+        // On downgrade, older builds reject numeric weights (Applied.NEVER) and upload their
+        // local value with a newer timestamp. This key is per-device, including restored backups.
+        read = { ReaderFontWeight.toStoredString(reader.prefs.first().fontWeight) },
         write = { raw ->
-            writeById(raw, ReaderFontWeight::fromId, { it.id }) { reader.setFontWeight(it) }
+            if (!ReaderFontWeight.isValidStoredString(raw)) {
+                false
+            } else {
+                reader.setFontWeight(ReaderFontWeight.fromStoredString(raw))
+                true
+            }
         },
     ),
     SyncableSetting(

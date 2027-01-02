@@ -84,7 +84,6 @@ import com.chmouel.liseur.sync.ReadingPositionPublisher
 import com.chmouel.liseur.tts.SpeechTranslation
 import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.PageTurnStyle
-import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ReaderPrefs
 import com.chmouel.liseur.data.settings.ReaderTextAlign
 import com.chmouel.liseur.data.settings.ReaderThemeChoice
@@ -3736,7 +3735,7 @@ class ReaderViewModel(
     fun setTextAlign(align: ReaderTextAlign) =
         viewModelScope.launch { prefsRepo.setTextAlign(align) }
 
-    fun setFontWeight(weight: ReaderFontWeight) =
+    fun setFontWeight(weight: Double?) =
         viewModelScope.launch { prefsRepo.setFontWeight(weight) }
 
     fun setHyphens(value: Boolean?) = viewModelScope.launch { prefsRepo.setHyphens(value) }

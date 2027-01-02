@@ -830,14 +830,11 @@
     <string name="reader_text_align_justified">Justificada</string>
     <string name="reader_hyphens">Separación silábica</string>
     <string name="reader_hyphens_default">Predeterminada</string>
+    <string name="reader_control_reset">Restablecer %1$s</string>
     <string name="reader_hyphens_off">Desactivada</string>
     <string name="reader_hyphens_on">Activada</string>
     <string name="reader_hyphens_justified_note">El texto justificado se separa en sílabas automáticamente. Desactiva la separación silábica para impedirlo.</string>
     <string name="reader_font_weight">Grosor</string>
-    <string name="reader_font_weight_default">Predeterminado</string>
-    <string name="reader_font_weight_light">Fino</string>
-    <string name="reader_font_weight_normal">Normal</string>
-    <string name="reader_font_weight_bold">Negrita</string>
     <string name="reader_letter_spacing">Espaciado entre letras</string>
     <string name="reader_word_spacing">Espaciado entre palabras</string>
     <string name="reader_paragraph_spacing">Espaciado entre párrafos</string>

@@ -173,18 +173,22 @@ class TypographyRangeTest {
     fun `a stored id nobody recognises falls back rather than failing`() {
         for (id in listOf(null, "", "  ", "centre", "semibold")) {
             assertEquals(ReaderTextAlign.DEFAULT, ReaderTextAlign.fromId(id))
-            assertEquals(ReaderFontWeight.DEFAULT, ReaderFontWeight.fromId(id))
+            assertNull(ReaderFontWeight.fromStoredString(id))
         }
         assertEquals(ReaderTextAlign.JUSTIFIED, ReaderTextAlign.fromId("justified"))
-        assertEquals(ReaderFontWeight.BOLD, ReaderFontWeight.fromId("bold"))
+        assertEquals(1.75, ReaderFontWeight.fromStoredString("bold"))
     }
 
     @Test
-    fun `no font weight on offer is one Readium would refuse`() {
-        // EpubPreferences requires 0.0..2.5, and storing an id rather
-        // than a number is what makes that unreachable.
-        ReaderFontWeight.entries.forEach { weight ->
-            weight.multiplier?.let { assertTrue(it in 0.0..2.5) }
+    fun `font weight spans 15 notches but preserves valid unsnapped values`() {
+        val range = TypographyRange.FONT_WEIGHT
+        assertEquals(14, range.tickCount)
+        assertEquals(0.5, range.min, 0.0)
+        assertEquals(2.25, range.max, 0.0)
+        assertEquals(1.125, range.snap(1.1), 0.0)
+        assertEquals(1.1, range.sanitize(1.1))
+        for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, 0.499, 2.251)) {
+            assertNull(ReaderPrefs(fontWeight = bad).sanitized().fontWeight)
         }
     }
 

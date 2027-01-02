@@ -41,7 +41,7 @@ class ReaderPreferencesRepositoryTest {
     fun `nothing set is the page the book asked for`() = runTest {
         val prefs = ReaderPreferencesRepository(store()).prefs.first()
         assertEquals(ReaderTextAlign.DEFAULT, prefs.textAlign)
-        assertEquals(ReaderFontWeight.DEFAULT, prefs.fontWeight)
+        assertNull(prefs.fontWeight)
         assertNull(prefs.hyphens)
         assertNull(prefs.letterSpacing)
         assertNull(prefs.wordSpacing)
@@ -62,7 +62,7 @@ class ReaderPreferencesRepositoryTest {
     fun `each setting survives being written down`() = runTest {
         val repo = ReaderPreferencesRepository(store())
         repo.setTextAlign(ReaderTextAlign.JUSTIFIED)
-        repo.setFontWeight(ReaderFontWeight.LIGHT)
+        repo.setFontWeight(0.75)
         repo.setHyphens(false)
         repo.setLetterSpacing(0.05)
         repo.setWordSpacing(0.1)
@@ -70,7 +70,7 @@ class ReaderPreferencesRepositoryTest {
 
         val prefs = repo.prefs.first()
         assertEquals(ReaderTextAlign.JUSTIFIED, prefs.textAlign)
-        assertEquals(ReaderFontWeight.LIGHT, prefs.fontWeight)
+        assertEquals(0.75, prefs.fontWeight)
         assertEquals(false, prefs.hyphens)
         assertEquals(5, TypographyRange.LETTER_SPACING.tickOf(prefs.letterSpacing))
         assertEquals(5, TypographyRange.WORD_SPACING.tickOf(prefs.wordSpacing))
@@ -103,6 +103,26 @@ class ReaderPreferencesRepositoryTest {
     }
 
     @Test
+    fun `weights round trip through canonical string preferences and backups`() = runTest {
+        val data = store()
+        val repo = ReaderPreferencesRepository(data)
+        val key = stringPreferencesKey("font_weight")
+        for ((raw, weight) in mapOf(
+            "default" to null, "light" to 0.75, "normal" to 1.0, "bold" to 1.75,
+            "1.125" to 1.125, "1.25" to 1.25, "1.5" to 1.5,
+        )) {
+            repo.setFontWeight(weight)
+            assertEquals(raw, data.data.first()[key])
+            assertEquals(weight, repo.prefs.first().fontWeight)
+        }
+        for ((raw, canonical) in mapOf("1.0" to "normal", "1.250" to "1.25")) {
+            repo.restoreBackupValues(org.json.JSONObject().put("font_weight", raw))
+            assertEquals(canonical, data.data.first()[key])
+            assertEquals(canonical, repo.backupValues().getString("font_weight"))
+        }
+    }
+
+    @Test
     fun `legacy backup overrides an existing modern page turn choice`() = runTest {
         val repo = ReaderPreferencesRepository(store())
         repo.setPageTurnStyle(PageTurnStyle.SLIDE)
@@ -120,7 +140,7 @@ class ReaderPreferencesRepositoryTest {
         val data = store()
         val repo = ReaderPreferencesRepository(data)
         repo.setTextAlign(ReaderTextAlign.RAGGED)
-        repo.setFontWeight(ReaderFontWeight.BOLD)
+        repo.setFontWeight(1.75)
         repo.setHyphens(true)
         repo.setLetterSpacing(0.05)
         repo.setWordSpacing(0.1)
@@ -177,7 +197,7 @@ class ReaderPreferencesRepositoryTest {
         val repo = ReaderPreferencesRepository(data)
         repo.setTextAlign(ReaderTextAlign.JUSTIFIED)
         repo.setTextAlign(ReaderTextAlign.DEFAULT)
-        repo.setFontWeight(ReaderFontWeight.DEFAULT)
+        repo.setFontWeight(null)
 
         val raw = data.data.first()
         assertEquals("default", raw[stringPreferencesKey("text_align")])

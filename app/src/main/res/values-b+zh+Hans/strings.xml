@@ -900,14 +900,11 @@
     <string name="reader_text_align_justified">两端对齐</string>
     <string name="reader_hyphens">断字</string>
     <string name="reader_hyphens_default">默认</string>
+    <string name="reader_control_reset">重置 %1$s</string>
     <string name="reader_hyphens_off">关</string>
     <string name="reader_hyphens_on">开</string>
     <string name="reader_hyphens_justified_note">两端对齐的文本会自动断字。关闭断字即可停用。</string>
     <string name="reader_font_weight">字重</string>
-    <string name="reader_font_weight_default">默认</string>
-    <string name="reader_font_weight_light">细体</string>
-    <string name="reader_font_weight_normal">常规</string>
-    <string name="reader_font_weight_bold">粗体</string>
     <string name="reader_letter_spacing">字距</string>
     <string name="reader_word_spacing">词距</string>
     <string name="reader_paragraph_spacing">段距</string>

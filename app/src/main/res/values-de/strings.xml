@@ -840,14 +840,11 @@
     <string name="reader_text_align_justified">Blocksatz</string>
     <string name="reader_hyphens">Silbentrennung</string>
     <string name="reader_hyphens_default">Standard</string>
+    <string name="reader_control_reset">Zurücksetzen %1$s</string>
     <string name="reader_hyphens_off">Aus</string>
     <string name="reader_hyphens_on">An</string>
     <string name="reader_hyphens_justified_note">Blocksatz trennt Silben automatisch. Schalte die Silbentrennung aus, um das zu stoppen.</string>
     <string name="reader_font_weight">Stärke</string>
-    <string name="reader_font_weight_default">Standard</string>
-    <string name="reader_font_weight_light">Leicht</string>
-    <string name="reader_font_weight_normal">Normal</string>
-    <string name="reader_font_weight_bold">Fett</string>
     <string name="reader_letter_spacing">Zeichenabstand</string>
     <string name="reader_word_spacing">Wortabstand</string>
     <string name="reader_paragraph_spacing">Absatzabstand</string>

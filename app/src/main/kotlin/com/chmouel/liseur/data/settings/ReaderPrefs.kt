@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import com.chmouel.liseur.data.settings.fonts.UserFont
 import com.chmouel.liseur.ui.theme.contrastRatio
+import java.math.BigDecimal
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -849,25 +850,27 @@ enum class ReaderTextAlign(val id: String) {
 /**
  * How heavy the text is drawn, as a multiplier of the book's own weight.
  *
- * Stored as an id rather than a number so that a value Readium would
- * reject — its `EpubPreferences` requires `0.0..2.5` — can never reach
- * the store in the first place.
- *
  * An override reaches everything that inherits it, headings included, so
  * a book's own emphasis flattens towards the chosen weight. That is the
  * setting working as asked, and why the default is to send nothing.
  */
-enum class ReaderFontWeight(val id: String, val multiplier: Double?) {
-    DEFAULT("default", null),
-    LIGHT("light", 0.75),
-    NORMAL("normal", 1.0),
-    BOLD("bold", 1.75),
-    ;
+object ReaderFontWeight {
+    fun isValidStoredString(raw: String): Boolean = raw == "default" || fromStoredString(raw) != null
 
-    companion object {
-        val Default = DEFAULT
+    fun fromStoredString(raw: String?): Double? = when (raw) {
+        null, "default" -> null
+        "light" -> 0.75
+        "normal" -> 1.0
+        "bold" -> 1.75
+        else -> if (raw == raw.trim()) TypographyRange.FONT_WEIGHT.sanitize(raw.toDoubleOrNull()) else null
+    }
 
-        fun fromId(id: String?): ReaderFontWeight = entries.firstOrNull { it.id == id } ?: Default
+    fun toStoredString(value: Double?): String = when (val weight = TypographyRange.FONT_WEIGHT.sanitize(value)) {
+        null -> "default"
+        0.75 -> "light"
+        1.0 -> "normal"
+        1.75 -> "bold"
+        else -> BigDecimal.valueOf(weight).stripTrailingZeros().toPlainString()
     }
 }
 
@@ -981,6 +984,8 @@ sealed class TypographyRange(
             ReaderPrefs.MAX_FONT_SIZE,
             fallback = ReaderPrefs.DEFAULT_FONT_SIZE,
         )
+
+        val FONT_WEIGHT = Slider(min = 0.5, max = 2.25, increment = 0.125, snapsStoredValues = false)
 
         /** Readium's `lineHeight` range. Zero is below it, and discarded. */
         val LINE_HEIGHT = Segmented(min = 1.0, max = 2.0)
@@ -1223,7 +1228,7 @@ data class ReaderPrefs(
     val columnMode: ColumnMode = ColumnMode.Default,
     val autoScrollSpeed: Float = AutoScrollPreference.DEFAULT_STEP,
     val textAlign: ReaderTextAlign = ReaderTextAlign.Default,
-    val fontWeight: ReaderFontWeight = ReaderFontWeight.Default,
+    val fontWeight: Double? = null,
     val hyphens: Boolean? = null,
     val letterSpacing: Double? = null,
     val wordSpacing: Double? = null,
@@ -1326,6 +1331,7 @@ fun ReaderPrefs.sanitized(): ReaderPrefs = copy(
     nightStartMinutes = nightStartMinutes.coerceIn(0, 1439),
     nightEndMinutes = nightEndMinutes.coerceIn(0, 1439),
     customAccentRgb = customAccentRgb?.and(RGB_MASK),
+    fontWeight = TypographyRange.FONT_WEIGHT.sanitize(fontWeight),
     lineHeight = TypographyRange.LINE_HEIGHT.sanitize(lineHeight),
     pageMargins = TypographyRange.PAGE_MARGINS.sanitize(pageMargins),
     topMargin = TypographyRange.VERTICAL_MARGINS.sanitize(topMargin),
@@ -1398,8 +1404,8 @@ fun justificationHyphenates(align: ReaderTextAlign, hyphens: Boolean?): Boolean 
  * there is no drag from one to the other, and a press that moves nothing
  * is not guaranteed to report itself.
  */
-fun spacingThumb(value: Double?, range: TypographyRange.Slider): Float =
-    range.snap(value ?: range.min).toFloat()
+fun spacingThumb(value: Double?, range: TypographyRange.Slider, defaultThumb: Double = range.min): Float =
+    range.snap(value ?: defaultThumb).toFloat()
 
 /**
  * The top and bottom margins once they are tied together: unchanged when

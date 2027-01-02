@@ -912,14 +912,11 @@
     <string name="reader_text_align_justified">Do bloku</string>
     <string name="reader_hyphens">Dělení slov</string>
     <string name="reader_hyphens_default">Výchozí</string>
+    <string name="reader_control_reset">Obnovit %1$s</string>
     <string name="reader_hyphens_off">Vypnuto</string>
     <string name="reader_hyphens_on">Zapnuto</string>
     <string name="reader_hyphens_justified_note">Při zarovnání do bloku se slova dělí automaticky. Pokud tomu chceš zabránit, vypni dělení slov.</string>
     <string name="reader_font_weight">Tloušťka písma</string>
-    <string name="reader_font_weight_default">Výchozí</string>
-    <string name="reader_font_weight_light">Tenké</string>
-    <string name="reader_font_weight_normal">Normální</string>
-    <string name="reader_font_weight_bold">Tučné</string>
     <string name="reader_letter_spacing">Proklad písmen</string>
     <string name="reader_word_spacing">Mezery mezi slovy</string>
     <string name="reader_paragraph_spacing">Mezery mezi odstavci</string>

@@ -2,7 +2,6 @@ package com.chmouel.liseur.reader
 
 import androidx.compose.ui.graphics.toArgb
 import com.chmouel.liseur.data.settings.ColumnMode
-import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ReaderPrefs
 import com.chmouel.liseur.data.settings.ReaderTextAlign
 import com.chmouel.liseur.data.settings.ReaderTheme
@@ -202,7 +201,7 @@ class ReaderPreferencesMapperTest {
             assertNull(ReaderPrefs().advancedIn(css))
             assertNull(ReaderPrefs(fontSize = 1.4).advancedIn(css))
             assertNull(ReaderPrefs(pageMargins = 1.5).advancedIn(css))
-            assertNull(ReaderPrefs(fontWeight = ReaderFontWeight.BOLD).advancedIn(css))
+            assertNull(ReaderPrefs(fontWeight = 1.125).advancedIn(css))
         }
     }
 
@@ -289,7 +288,7 @@ class ReaderPreferencesMapperTest {
     fun `each fine typography setting reaches the field Readium reads`() {
         val prefs = ReaderPrefs(
             textAlign = ReaderTextAlign.RAGGED,
-            fontWeight = ReaderFontWeight.LIGHT,
+            fontWeight = 1.125,
             hyphens = false,
             letterSpacing = 0.05,
             wordSpacing = 0.1,
@@ -297,7 +296,7 @@ class ReaderPreferencesMapperTest {
         ).toEpubPreferences(theme, css = ReadingCss.Default)
 
         assertEquals(TextAlign.START, prefs.textAlign)
-        assertEquals(0.75, prefs.fontWeight!!, 1e-9)
+        assertEquals(1.125, prefs.fontWeight!!, 1e-9)
         assertEquals(false, prefs.hyphens)
         assertEquals(0.05, prefs.letterSpacing!!, 1e-9)
         assertEquals(0.1, prefs.wordSpacing!!, 1e-9)

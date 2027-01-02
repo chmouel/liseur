@@ -129,6 +129,7 @@ fun ReadingAppearanceScreen(
     val eInk = LocalEInk.current
     val nowMinutes = rememberCurrentMinutesOfDay(prefs.autoNightMode)
     val resolved = prefs.resolveTheme(appIsDark, nowMinutes, eInk)
+    var previewWeight by remember(prefs.fontWeight) { mutableStateOf<Double?>(null) }
     val palette = resolveAdvancedPalette(MaterialTheme.colorScheme, eInk)
 
     Scaffold(
@@ -152,7 +153,7 @@ fun ReadingAppearanceScreen(
             ) {
                 val fontLibrary = rememberFontLibrary(onSelected = onFont)
                 ReadingPreview(
-                    prefs = prefs,
+                    prefs = prefs.copy(fontWeight = previewWeight ?: prefs.fontWeight),
                     theme = resolved,
                     imported = fontLibrary.fonts,
                 )
@@ -302,6 +303,7 @@ fun ReadingAppearanceScreen(
                                 fineTypography = fineTypography,
                                 onLineHeightChanged = onLineHeight,
                                 showPreview = false,
+                                onFontWeightPreview = { previewWeight = it },
                                 fineSpacingExpanded = fineSpacingExpanded,
                                 onFineSpacingExpandedChange = { fineSpacingExpanded = it },
                                 anchors = anchors,
@@ -354,7 +356,7 @@ private fun ReadingPreview(
     theme: ReaderTheme,
     imported: List<UserFont>,
 ) {
-    val family = prefs.font.readingFamily(imported)
+    val family = prefs.font.readingFamily(imported, previewFontWeight(prefs.fontWeight))
     val textSp = 17 * prefs.fontSize
     val paragraphGap = with(LocalDensity.current) {
         previewParagraphGapSp(prefs.paragraphSpacing, textSp).sp.toDp()

@@ -890,14 +890,11 @@
     <string name="reader_text_align_justified">По ширине</string>
     <string name="reader_hyphens">Переносы</string>
     <string name="reader_hyphens_default">По умолчанию</string>
+    <string name="reader_control_reset">Сбросить %1$s</string>
     <string name="reader_hyphens_off">Выкл.</string>
     <string name="reader_hyphens_on">Вкл.</string>
     <string name="reader_hyphens_justified_note">Текст по ширине переносится автоматически. Чтобы это отключить, выключите переносы.</string>
     <string name="reader_font_weight">Насыщенность</string>
-    <string name="reader_font_weight_default">По умолчанию</string>
-    <string name="reader_font_weight_light">Светлый</string>
-    <string name="reader_font_weight_normal">Обычный</string>
-    <string name="reader_font_weight_bold">Жирный</string>
     <string name="reader_letter_spacing">Межбуквенный интервал</string>
     <string name="reader_word_spacing">Межсловный интервал</string>
     <string name="reader_paragraph_spacing">Интервал между абзацами</string>

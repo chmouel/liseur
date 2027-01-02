@@ -830,14 +830,11 @@
     <string name="reader_text_align_justified">Giustificato</string>
     <string name="reader_hyphens">Sillabazione</string>
     <string name="reader_hyphens_default">Predefinita</string>
+    <string name="reader_control_reset">Ripristina %1$s</string>
     <string name="reader_hyphens_off">Spenta</string>
     <string name="reader_hyphens_on">Accesa</string>
     <string name="reader_hyphens_justified_note">Il testo giustificato si sillaba automaticamente. Disattiva la sillabazione per fermarla.</string>
     <string name="reader_font_weight">Spessore</string>
-    <string name="reader_font_weight_default">Predefinito</string>
-    <string name="reader_font_weight_light">Leggero</string>
-    <string name="reader_font_weight_normal">Normale</string>
-    <string name="reader_font_weight_bold">Grassetto</string>
     <string name="reader_letter_spacing">Spaziatura lettere</string>
     <string name="reader_word_spacing">Spaziatura parole</string>
     <string name="reader_paragraph_spacing">Spaziatura paragrafi</string>
