@@ -350,11 +350,18 @@ class WholeBookTranslationsTest {
                     coordinator.release(run)
                 }
                 if (stage == "cancelled") {
+                    // The pause write lands on the application scope, not the worker.
+                    withTimeout(10_000) {
+                        while (saved.getKept(book)?.reason != "interrupted") kotlinx.coroutines.delay(20)
+                    }
                     assertEquals("interrupted", saved.getKept(book)?.reason)
                     assertTrue(resumable(saved.getKept(book)?.reason))
                 } else {
                     // Foreground resume waits for the application-scoped pause write.
                     coordinator.resumeInterrupted()
+                    withTimeout(10_000) {
+                        while (saved.getKept(book)?.reason != "paused") kotlinx.coroutines.delay(20)
+                    }
                     assertEquals("$stage pause reason", "paused", saved.getKept(book)?.reason)
                     assertFalse(coordinator.resumeAutomatically(book))
                 }
