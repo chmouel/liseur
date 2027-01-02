@@ -166,13 +166,13 @@ class AppSettingsRepositoryTest {
     @Test
     fun `chapter recap instructions survive backup and can be cleared`() = runTest {
         val repo = AppSettingsRepository(store("recaps.preferences_pb"))
-        assertEquals("", repo.settings.first().recapInstructions)
-        repo.setRecapInstructions("  Écris en français.  ")
+        assertEquals("", repo.settings.first().companionInstructions)
+        repo.setCompanionInstructions("  Écris en français.  ")
         val restored = AppSettingsRepository(store("recaps-restored.preferences_pb"))
         restored.restoreBackupValues(repo.backupValues())
-        assertEquals("Écris en français.", restored.settings.first().recapInstructions)
-        restored.setRecapInstructions("  ")
-        assertEquals("", restored.settings.first().recapInstructions)
+        assertEquals("Écris en français.", restored.settings.first().companionInstructions)
+        restored.setCompanionInstructions("  ")
+        assertEquals("", restored.settings.first().companionInstructions)
     }
 
     @Test

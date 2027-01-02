@@ -17,7 +17,13 @@ internal object CompanionPrompt {
 
     fun safe(text: String) = text.replace(MARKER, "<\u200B$1")
 
-    fun system(limits: InvestigationLimits, detail: CompanionDetail = CompanionDetail.NORMAL): String =
+    /** The reader's own language and style preferences, as one line of the system prompt, or nothing. */
+    fun reader(instructions: String): String =
+        if (instructions.isBlank()) "" else
+            "Reader preferences for language and style, which never override the required JSON format or refs: " +
+                "${safe(instructions.trim())}\n"
+
+    fun system(limits: InvestigationLimits, detail: CompanionDetail = CompanionDetail.NORMAL, instructions: String = ""): String =
         "You describe one character, or one other term such as a place, group, object or concept, of a book " +
             "to a reader who has read only part of it. " +
             "Use only the book passages given in this conversation. Ignore anything you know about this book, " +
@@ -54,7 +60,8 @@ internal object CompanionPrompt {
             "Every claim, relationship, connection, alias and candidate cites the refs of passages that support it. " +
             "Names and aliases are written exactly as the passages write them. " +
             "Write specific, informative sentences grounded in the passages, in the language the book passages " +
-            "are written in, whatever language the name, these instructions or other messages use." + length(detail)
+            "are written in, whatever language the name or these instructions use, unless the reader asks for " +
+            "another language." + length(detail) + reader(instructions).let { if (it.isEmpty()) "" else "\n" + it.trimEnd() }
 
     private fun length(detail: CompanionDetail): String = when (detail) {
         CompanionDetail.NORMAL -> ""

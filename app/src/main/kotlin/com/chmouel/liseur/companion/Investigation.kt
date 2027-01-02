@@ -122,6 +122,7 @@ class Investigation<P>(
     passages: List<Passage<P>>,
     private val limits: InvestigationLimits = InvestigationLimits(),
     private val detail: CompanionDetail = CompanionDetail.NORMAL,
+    private val instructions: String = "",
 ) {
     private val eligible = passages.filter { Eligibility.allows(scope, it) }
     private val positions = eligible.withIndex().associate { it.value.ref to it.index }
@@ -179,7 +180,7 @@ class Investigation<P>(
             val mentions = asked.flatMap(::mentioning).distinct().sorted()
             val hinted = hintedFor(asked, hints)
             if (mentions.isEmpty() && hinted.isEmpty()) return CompanionAnswer.Insufficient
-            history += ChatMessage("system", CompanionPrompt.system(limits, detail))
+            history += ChatMessage("system", CompanionPrompt.system(limits, detail, instructions))
             history += ChatMessage("user", seed(mentions, hinted))
             while (true) {
                 val parsed = try {

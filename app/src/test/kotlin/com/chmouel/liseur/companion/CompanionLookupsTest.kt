@@ -55,6 +55,7 @@ class CompanionLookupsTest {
     private var replies: suspend (List<ChatMessage>) -> String = { profileFor(it) }
     private val requests = mutableListOf<List<ChatMessage>>()
     private var detail = CompanionDetail.NORMAL
+    private var instructions = ""
     private val events = mutableListOf<UsageEvent>()
 
     private fun TestScope.lookups(bookCatalog: BookCatalog<Int> = catalog) = CompanionLookups(
@@ -72,6 +73,7 @@ class CompanionLookupsTest {
         hints = { _, _, _ -> emptyList() },
         aside = { it() },
         detail = { detail },
+        instructions = { instructions },
         report = { events.add(it) },
     )
 
@@ -395,6 +397,20 @@ class CompanionLookupsTest {
 
         lookups.close()
         assertNull(lookups.panel.value)
+    }
+
+    @Test
+    fun `reader instructions go into the lookup prompt and a change asks afresh`() = runTest {
+        val lookups = lookups()
+        lookups.open("Mira", place = 400, translated = false)
+        advanceUntilIdle()
+        assertFalse(requests.single().first().content.contains("Reader preferences"))
+
+        instructions = "Schreibe immer auf Deutsch."
+        lookups.open("Mira", place = 400, translated = false)
+        advanceUntilIdle()
+        assertEquals(2, requests.size)
+        assertTrue(requests.last().first().content.contains("Reader preferences for language and style, which never override the required JSON format or refs: Schreibe immer auf Deutsch."))
     }
 
     @Test

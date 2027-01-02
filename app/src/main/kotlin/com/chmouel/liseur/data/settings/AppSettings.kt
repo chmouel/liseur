@@ -365,7 +365,7 @@ enum class DefinitionTarget(val id: String) {
  * @param companionGeminiModel The Gemini model the reading companion uses,
  *   or null for the default.
  * @param companionDetail How long the reading companion's answers are.
- * @param recapInstructions Extra instructions sent with new chapter recaps.
+ * @param companionInstructions Extra instructions sent with every companion request.
  */
 /**
  * Where the reader pressed the supporter rubber stamp on the support
@@ -476,7 +476,7 @@ data class AppSettings(
     val companionProvider: String? = null,
     val companionGeminiModel: String? = null,
     val companionDetail: CompanionDetail = CompanionDetail.Default,
-    val recapInstructions: String = "",
+    val companionInstructions: String = "",
 ) {
     /** The server character profiles are set to use, when it is listed. */
     val companionServerConnection: ServerConnection?
@@ -571,7 +571,7 @@ enum class TranslationContextSize(val id: String, val sentences: Int, val charac
     }
 }
 
-const val MAX_RECAP_INSTRUCTIONS = 1_000
+const val MAX_COMPANION_INSTRUCTIONS = 1_000
 
 /** How long the reading companion's answers are; [NORMAL] asks what it always has. */
 enum class CompanionDetail(val id: String) {
@@ -851,7 +851,7 @@ class AppSettingsRepository(
             companionProvider = p[Keys.COMPANION_PROVIDER],
             companionGeminiModel = p[Keys.COMPANION_GEMINI_MODEL],
             companionDetail = CompanionDetail.fromId(p[Keys.COMPANION_DETAIL]),
-            recapInstructions = p[Keys.RECAP_INSTRUCTIONS].orEmpty().trim().take(MAX_RECAP_INSTRUCTIONS),
+            companionInstructions = p[Keys.RECAP_INSTRUCTIONS].orEmpty().trim().take(MAX_COMPANION_INSTRUCTIONS),
         )
     }
 
@@ -1415,8 +1415,8 @@ class AppSettingsRepository(
         store.edit { it[Keys.COMPANION_RECAPS] = enabled }
     }
 
-    suspend fun setRecapInstructions(text: String) =
-        setOrRemove(Keys.RECAP_INSTRUCTIONS, text.trim().take(MAX_RECAP_INSTRUCTIONS))
+    suspend fun setCompanionInstructions(text: String) =
+        setOrRemove(Keys.RECAP_INSTRUCTIONS, text.trim().take(MAX_COMPANION_INSTRUCTIONS))
 
     suspend fun setCompanionDetail(detail: CompanionDetail) {
         store.edit { it[Keys.COMPANION_DETAIL] = detail.id }

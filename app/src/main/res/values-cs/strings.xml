@@ -2170,9 +2170,9 @@
     <string name="companion_settings_detail_brief">Stručné</string>
     <string name="companion_settings_detail_normal">Běžné</string>
     <string name="companion_settings_detail_detailed">Podrobné</string>
-    <string name="companion_settings_recap_instructions">Pokyny pro shrnutí kapitol</string>
-    <string name="companion_settings_recap_instructions_detail">Nová shrnutí jsou ve výchozím nastavení v jazyce knihy. Tyto pokyny se odešlou vybrané službě s každou kapitolou.</string>
-    <string name="companion_settings_recap_instructions_hint">Piš vždy česky. Zaměř se na hlavní události.</string>
+    <string name="companion_settings_instructions">Pokyny pro odpovědi</string>
+    <string name="companion_settings_instructions_detail">Shrnutí kapitol, vyhledávání jmen a pojmů, „Kde jsem skončil?“ a shrnutí pro poslech jsou ve výchozím nastavení v jazyce knihy. Tyto pokyny se odešlou vybrané službě s každým z těchto požadavků. Souhrn „Zatím“ v Story zachovává jazyk svých shrnutí.</string>
+    <string name="companion_settings_instructions_hint">Piš vždy česky.</string>
     <string name="companion_settings_recaps_group">Shrnutí na pozadí</string>
     <string name="companion_settings_recaps">Shrnovat kapitoly během čtení</string>
     <string name="companion_settings_recaps_summary">Po dočtení kapitoly se na pozadí vytvoří její shrnutí pro rychlejší hledání. Pro jednotlivé knihy v nabídce Aa → Pokročilé.</string>

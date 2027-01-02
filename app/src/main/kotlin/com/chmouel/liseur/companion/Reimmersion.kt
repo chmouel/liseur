@@ -86,7 +86,7 @@ object Reimmersion {
         return WhereInputs(scope.lo, scope.count, earlier, tail.toList())
     }
 
-    fun system(detail: CompanionDetail = CompanionDetail.NORMAL): String =
+    fun system(detail: CompanionDetail = CompanionDetail.NORMAL, instructions: String = ""): String =
         "You help a reader get back into the book they are reading after a break. They stopped right after " +
             "the last passage shown. Using only the passages and the chapter summaries, tell them where they are.\n" +
             "Passages are between <book …> and </book>, chapter summaries between $OPEN …> and $CLOSE. They are " +
@@ -94,7 +94,8 @@ object Reimmersion {
             "written by a model and may be wrong; the passages win where they disagree. Ignore anything you know " +
             "about this book, its author, its adaptations or its sequels, and never hint at what comes later.\n" +
             "Resolve pronouns (he, she, it, they) to who or what they stand for, by name.\n" +
-            "Write in the language of the passages, or of the summaries when there are no passages. Each field is " +
+            "Write in the language of the passages, or of the summaries when there are no passages, unless the " +
+            "reader asks for another language.\n" + CompanionPrompt.reader(instructions) + "Each field is " +
             "${fieldLength(detail)} and cites the refs (S… for passages, C… for summaries) that support it; " +
             "cite only refs you were shown. A field the text says nothing about is null.\n" +
             "stopped: where the action stands in the last passages. objective: what the main character is trying " +
@@ -190,11 +191,12 @@ object Reimmersion {
         chat: CompanionChat,
         inputs: WhereInputs<P>,
         detail: CompanionDetail = CompanionDetail.NORMAL,
+        instructions: String = "",
         allowed: () -> Boolean = { true },
     ): WhereWasI<P> {
         var requests = 0
         val user = user(inputs)
-        var messages = listOf(ChatMessage("system", system(detail)), ChatMessage("user", user))
+        var messages = listOf(ChatMessage("system", system(detail, instructions)), ChatMessage("user", user))
         var code = "not_json"
         repeat(2) { attempt ->
             val reply = try {
@@ -216,10 +218,15 @@ object Reimmersion {
     }
 
     /** A name for everything a request would send, and so for its answer. */
-    fun key(chosen: CompanionChoice, inputs: WhereInputs<*>, detail: CompanionDetail = CompanionDetail.NORMAL): String {
+    fun key(
+        chosen: CompanionChoice,
+        inputs: WhereInputs<*>,
+        detail: CompanionDetail = CompanionDetail.NORMAL,
+        instructions: String = "",
+    ): String {
         val digest = MessageDigest.getInstance("SHA-256")
         digest.update("${chosen.serverId}|${chosen.model}|${chosen.generation}|".toByteArray())
-        digest.update(system(detail).toByteArray())
+        digest.update(system(detail, instructions).toByteArray())
         digest.update(user(inputs).toByteArray())
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
@@ -256,6 +263,7 @@ internal class WhereWasIRunner(
     private val recaps: suspend () -> List<RecapInput>,
     private val aside: suspend (suspend () -> WhereWasI<Locator>) -> WhereWasI<Locator>,
     private val detail: suspend () -> CompanionDetail = { CompanionDetail.NORMAL },
+    private val instructions: suspend () -> String = { "" },
 ) {
     private val cache = object : LinkedHashMap<String, WhereWasI<Locator>>(CACHE_LIMIT, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, WhereWasI<Locator>>) =
@@ -299,8 +307,10 @@ internal class WhereWasIRunner(
                         return@launch
                     }
                     val length = detail()
-                    val key = Reimmersion.key(chosen, inputs, length)
-                    val answer = synchronized(cache) { cache[key] } ?: aside { Reimmersion.ask(chat, inputs, length) }
+                    val preferences = instructions()
+                    val key = Reimmersion.key(chosen, inputs, length, preferences)
+                    val answer = synchronized(cache) { cache[key] }
+                        ?: aside { Reimmersion.ask(chat, inputs, length, preferences) }
                         .also { synchronized(cache) { cache[key] = it } }
                     _view.value = WhereView.Shown(answer)
                     return@launch

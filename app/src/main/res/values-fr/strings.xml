@@ -1986,9 +1986,9 @@
     <string name="companion_settings_detail_brief">Brève</string>
     <string name="companion_settings_detail_normal">Normale</string>
     <string name="companion_settings_detail_detailed">Détaillée</string>
-    <string name="companion_settings_recap_instructions">Consignes pour les résumés de chapitre</string>
-    <string name="companion_settings_recap_instructions_detail">Les nouveaux résumés sont rédigés par défaut dans la langue du livre. Ces consignes sont envoyées au service choisi avec chaque chapitre.</string>
-    <string name="companion_settings_recap_instructions_hint">Écris toujours en français. Concentre-toi sur les événements principaux.</string>
+    <string name="companion_settings_instructions">Consignes pour les réponses</string>
+    <string name="companion_settings_instructions_detail">Les résumés de chapitre, les recherches de noms et de termes, « Où en étais-je ? » et les récapitulatifs d’écoute sont rédigés par défaut dans la langue du livre. Ces consignes sont envoyées au service choisi avec chacune de ces requêtes. Le résumé « Jusqu’ici » de Story garde la langue de ses résumés.</string>
+    <string name="companion_settings_instructions_hint">Écris toujours en français.</string>
     <string name="companion_settings_recaps_group">Résumés en arrière-plan</string>
     <string name="companion_settings_recaps">Résumer les chapitres pendant la lecture</string>
     <string name="companion_settings_recaps_summary">Résume chaque chapitre en arrière-plan une fois dépassé, pour des recherches plus rapides. Réglable par livre dans Aa, Avancé.</string>
