@@ -866,6 +866,12 @@
     <string name="reader_brightness_level">Jas: %1$d%%</string>
     <string name="reader_brightness_level_extra_dim">Jas: %1$d%%, extra ztlumení</string>
     <string name="reader_brightness_edge">Přejetím prstem nahoru nebo dolů podél tohoto okraje stránky změníš jas.</string>
+    <string name="reader_brightness_timeout">Vrátit na Auto</string>
+    <string name="reader_brightness_timeout_detail">Po ruční úpravě se vrátit k jasu systému.</string>
+    <string name="brightness_timeout_never">Nikdy</string>
+    <string name="brightness_timeout_15m">15 min</string>
+    <string name="brightness_timeout_30m">30 min</string>
+    <string name="brightness_timeout_1h">1 h</string>
     <string name="brightness_edge_off">Vypnuto</string>
     <string name="brightness_edge_left">Levý</string>
     <string name="brightness_edge_right">Pravý</string>

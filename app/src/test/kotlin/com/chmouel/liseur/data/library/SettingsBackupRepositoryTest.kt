@@ -635,6 +635,7 @@ class SettingsBackupRepositoryTest {
         val preciseDark = 0.33333334f
         sourceReader.setBrightness(com.chmouel.liseur.data.settings.BrightnessSlot.DARK, preciseDark)
         sourceReader.setBrightness(com.chmouel.liseur.data.settings.BrightnessSlot.NIGHT, null)
+        sourceReader.setBrightnessTimeout(com.chmouel.liseur.data.settings.BrightnessTimeout.THIRTY_MINUTES)
         sourceReader.setDimImagesInDark(false)
 
         val backup = File(folder.root, "settings.zip")
@@ -643,7 +644,7 @@ class SettingsBackupRepositoryTest {
 
         assertEquals(SettingsBackupExportResult.Exported(0), source.exportTo(uri))
         val inspected = source.inspect(uri) as SettingsBackupInspection.Ready
-        assertEquals(SettingsBackupPreview(settingCount = 8, fontCount = 0), inspected.preview)
+        assertEquals(SettingsBackupPreview(settingCount = 9, fontCount = 0), inspected.preview)
         source.discardInspection(inspected.archiveId)
 
         val settings = ZipFile(backup).use { zip ->
@@ -670,6 +671,10 @@ class SettingsBackupRepositoryTest {
         assertEquals(
             com.chmouel.liseur.data.settings.BrightnessOverride.System,
             restoredReader.prefs.first().nightBrightness,
+        )
+        assertEquals(
+            com.chmouel.liseur.data.settings.BrightnessTimeout.THIRTY_MINUTES,
+            restoredReader.prefs.first().brightnessTimeout,
         )
         assertEquals(false, restoredReader.prefs.first().dimImagesInDark)
     }
@@ -1100,6 +1105,7 @@ class SettingsBackupRepositoryTest {
             JSONObject().put("dark_brightness", "Infinity"),
             JSONObject().put("dark_brightness", "1.2"),
             JSONObject().put("night_brightness", "-0.1"),
+            JSONObject().put("brightness_timeout", "bogus"),
             JSONObject().put("night_brightness", "junk"),
         )
 

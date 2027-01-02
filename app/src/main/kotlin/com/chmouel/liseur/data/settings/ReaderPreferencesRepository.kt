@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,7 @@ internal val READER_BACKUP_TYPES = mapOf(
     "brightness" to BackupValueType.FLOAT,
     "dark_brightness" to BackupValueType.STRING,
     "night_brightness" to BackupValueType.STRING,
+    "brightness_timeout" to BackupValueType.STRING,
     "dim_images_in_dark" to BackupValueType.BOOLEAN,
     "page_turn_style" to BackupValueType.STRING, "page_turn_animation" to BackupValueType.BOOLEAN,
     "footer_mode" to BackupValueType.STRING, "footer_left" to BackupValueType.STRING,
@@ -50,7 +52,10 @@ internal val READER_BACKUP_TYPES = mapOf(
  * tested against a real one on a temporary file, without an emulator;
  * `ReadingPaceRepository` is the same shape for the same reason.
  */
-class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
+class ReaderPreferencesRepository(
+    private val store: DataStore<Preferences>,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
 
     constructor(context: Context) : this(context.readerPrefsStore)
 
@@ -81,6 +86,13 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
             if (!values.has("page_turn_style") && values.has("page_turn_animation")) {
                 it[Keys.PAGE_TURN_STYLE] = pageTurnStyleFrom(null, values.getBoolean("page_turn_animation")).id
             }
+            it.remove(Keys.BRIGHTNESS_UPDATED_AT)
+            it.remove(Keys.DARK_BRIGHTNESS_UPDATED_AT)
+            it.remove(Keys.NIGHT_BRIGHTNESS_UPDATED_AT)
+            val restoredTimeout = BrightnessTimeout.fromId(it[Keys.BRIGHTNESS_TIMEOUT])
+            if (restoredTimeout.durationMs != null) {
+                seedActiveBrightnessTimestamps(it, clock())
+            }
         }
     }
 
@@ -103,6 +115,10 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
         val BRIGHTNESS = floatPreferencesKey("brightness")
         val DARK_BRIGHTNESS = stringPreferencesKey("dark_brightness")
         val NIGHT_BRIGHTNESS = stringPreferencesKey("night_brightness")
+        val BRIGHTNESS_TIMEOUT = stringPreferencesKey("brightness_timeout")
+        val BRIGHTNESS_UPDATED_AT = longPreferencesKey("brightness_updated_at")
+        val DARK_BRIGHTNESS_UPDATED_AT = longPreferencesKey("dark_brightness_updated_at")
+        val NIGHT_BRIGHTNESS_UPDATED_AT = longPreferencesKey("night_brightness_updated_at")
         val DIM_IMAGES_IN_DARK = booleanPreferencesKey("dim_images_in_dark")
         val PAGE_TURN_STYLE = stringPreferencesKey("page_turn_style")
 
@@ -161,6 +177,10 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
             brightness = p[Keys.BRIGHTNESS],
             darkBrightness = BrightnessOverride.fromStoredString(p[Keys.DARK_BRIGHTNESS]),
             nightBrightness = BrightnessOverride.fromStoredString(p[Keys.NIGHT_BRIGHTNESS]),
+            brightnessTimeout = BrightnessTimeout.fromId(p[Keys.BRIGHTNESS_TIMEOUT]),
+            brightnessUpdatedAt = p[Keys.BRIGHTNESS_UPDATED_AT],
+            darkBrightnessUpdatedAt = p[Keys.DARK_BRIGHTNESS_UPDATED_AT],
+            nightBrightnessUpdatedAt = p[Keys.NIGHT_BRIGHTNESS_UPDATED_AT],
             dimImagesInDark = p[Keys.DIM_IMAGES_IN_DARK] ?: true,
             pageTurnStyle = pageTurnStyleFrom(
                 stored = p[Keys.PAGE_TURN_STYLE],
@@ -313,7 +333,9 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
     suspend fun setBrightness(slot: BrightnessSlot, brightness: Float?) {
         val safe = brightness?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
         val override = if (safe == null) BrightnessOverride.System else BrightnessOverride.Level(safe)
+        val nowMs = clock()
         store.edit {
+            val updatedAtKey = slot.updatedAtKey()
             when (slot) {
                 BrightnessSlot.DAY -> {
                     if (safe == null) it.remove(Keys.BRIGHTNESS) else it[Keys.BRIGHTNESS] = safe
@@ -325,7 +347,78 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
                     it[Keys.NIGHT_BRIGHTNESS] = requireNotNull(override.toStoredString())
                 }
             }
+            if (safe == null) {
+                it.remove(updatedAtKey)
+            } else {
+                it[updatedAtKey] = nowMs
+            }
         }
+    }
+
+    suspend fun setBrightnessTimeout(timeout: BrightnessTimeout) {
+        val nowMs = clock()
+        store.edit { prefs ->
+            val previous = BrightnessTimeout.fromId(prefs[Keys.BRIGHTNESS_TIMEOUT])
+            prefs[Keys.BRIGHTNESS_TIMEOUT] = timeout.id
+            if (timeout.durationMs == null) {
+                prefs.remove(Keys.BRIGHTNESS_UPDATED_AT)
+                prefs.remove(Keys.DARK_BRIGHTNESS_UPDATED_AT)
+                prefs.remove(Keys.NIGHT_BRIGHTNESS_UPDATED_AT)
+            } else if (previous.durationMs == null) {
+                seedActiveBrightnessTimestamps(prefs, nowMs)
+            }
+        }
+    }
+
+    suspend fun expireBrightnessIfNeeded(nowMs: Long = clock()): Boolean {
+        var expiredAny = false
+        store.edit { prefs ->
+            val durationMs = BrightnessTimeout.fromId(prefs[Keys.BRIGHTNESS_TIMEOUT]).durationMs
+                ?: return@edit
+            if (prefs[Keys.BRIGHTNESS] != null) {
+                val updatedAt = prefs[Keys.BRIGHTNESS_UPDATED_AT]
+                if (updatedAt != null && nowMs >= updatedAt && nowMs - updatedAt >= durationMs) {
+                    prefs.remove(Keys.BRIGHTNESS)
+                    prefs.remove(Keys.BRIGHTNESS_UPDATED_AT)
+                    expiredAny = true
+                }
+            }
+            if (BrightnessOverride.fromStoredString(prefs[Keys.DARK_BRIGHTNESS]) is BrightnessOverride.Level) {
+                val updatedAt = prefs[Keys.DARK_BRIGHTNESS_UPDATED_AT]
+                if (updatedAt != null && nowMs >= updatedAt && nowMs - updatedAt >= durationMs) {
+                    prefs[Keys.DARK_BRIGHTNESS] = BrightnessOverride.SYSTEM_VALUE
+                    prefs.remove(Keys.DARK_BRIGHTNESS_UPDATED_AT)
+                    expiredAny = true
+                }
+            }
+            if (BrightnessOverride.fromStoredString(prefs[Keys.NIGHT_BRIGHTNESS]) is BrightnessOverride.Level) {
+                val updatedAt = prefs[Keys.NIGHT_BRIGHTNESS_UPDATED_AT]
+                if (updatedAt != null && nowMs >= updatedAt && nowMs - updatedAt >= durationMs) {
+                    prefs[Keys.NIGHT_BRIGHTNESS] = BrightnessOverride.SYSTEM_VALUE
+                    prefs.remove(Keys.NIGHT_BRIGHTNESS_UPDATED_AT)
+                    expiredAny = true
+                }
+            }
+        }
+        return expiredAny
+    }
+
+    private fun seedActiveBrightnessTimestamps(prefs: MutablePreferences, nowMs: Long) {
+        if (prefs[Keys.BRIGHTNESS] != null) {
+            prefs[Keys.BRIGHTNESS_UPDATED_AT] = nowMs
+        }
+        if (BrightnessOverride.fromStoredString(prefs[Keys.DARK_BRIGHTNESS]) is BrightnessOverride.Level) {
+            prefs[Keys.DARK_BRIGHTNESS_UPDATED_AT] = nowMs
+        }
+        if (BrightnessOverride.fromStoredString(prefs[Keys.NIGHT_BRIGHTNESS]) is BrightnessOverride.Level) {
+            prefs[Keys.NIGHT_BRIGHTNESS_UPDATED_AT] = nowMs
+        }
+    }
+
+    private fun BrightnessSlot.updatedAtKey() = when (this) {
+        BrightnessSlot.DAY -> Keys.BRIGHTNESS_UPDATED_AT
+        BrightnessSlot.DARK -> Keys.DARK_BRIGHTNESS_UPDATED_AT
+        BrightnessSlot.NIGHT -> Keys.NIGHT_BRIGHTNESS_UPDATED_AT
     }
 
     suspend fun setDimImagesInDark(enabled: Boolean) {

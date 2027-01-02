@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chmouel.liseur.R
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.settings.BrightnessTimeout
 import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
@@ -116,6 +117,7 @@ internal enum class AdvancedAppearanceTab {
     TYPOGRAPHY,
     LAYOUT,
     PROGRESS,
+    BRIGHTNESS,
 }
 
 internal val AdvancedAppearanceTab.labelRes: Int
@@ -123,6 +125,15 @@ internal val AdvancedAppearanceTab.labelRes: Int
         AdvancedAppearanceTab.TYPOGRAPHY -> R.string.reader_advanced_tab_typography
         AdvancedAppearanceTab.LAYOUT -> R.string.reader_advanced_tab_layout
         AdvancedAppearanceTab.PROGRESS -> R.string.reader_footer
+        AdvancedAppearanceTab.BRIGHTNESS -> R.string.reader_brightness
+    }
+
+val BrightnessTimeout.label: Int
+    get() = when (this) {
+        BrightnessTimeout.NEVER -> R.string.brightness_timeout_never
+        BrightnessTimeout.FIFTEEN_MINUTES -> R.string.brightness_timeout_15m
+        BrightnessTimeout.THIRTY_MINUTES -> R.string.brightness_timeout_30m
+        BrightnessTimeout.ONE_HOUR -> R.string.brightness_timeout_1h
     }
 
 internal data class AdvancedReadingAnchors(
@@ -138,6 +149,7 @@ internal data class AdvancedReadingAnchors(
     val verticalMargins: Modifier = Modifier,
     val columns: Modifier = Modifier,
     val footer: Modifier = Modifier,
+    val brightnessTimeout: Modifier = Modifier,
 )
 
 internal data class AdvancedAppearanceFocusTarget(
@@ -165,6 +177,9 @@ internal fun advancedAppearanceFocusTarget(key: String?): AdvancedAppearanceFocu
 
     SettingsEntries.Footer.key,
     -> AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.PROGRESS)
+
+    SettingsEntries.BrightnessTimeout.key,
+    -> AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.BRIGHTNESS)
 
     else -> null
 }
@@ -308,6 +323,9 @@ internal fun hasProgressOverrides(prefs: ReaderPrefs): Boolean =
         prefs.footerMode != FooterMode.Default ||
         prefs.footerRight != FooterField.defaultFor(FooterSlot.RIGHT)
 
+internal fun hasBrightnessOverrides(prefs: ReaderPrefs): Boolean =
+    prefs.brightnessTimeout != BrightnessTimeout.Default
+
 internal fun hasAppearanceTabOverrides(
     tab: AdvancedAppearanceTab,
     prefs: ReaderPrefs,
@@ -323,6 +341,7 @@ internal fun hasAppearanceTabOverrides(
         isAtLeastMediumWidth = isAtLeastMediumWidth,
     )
     AdvancedAppearanceTab.PROGRESS -> hasProgressOverrides(prefs)
+    AdvancedAppearanceTab.BRIGHTNESS -> hasBrightnessOverrides(prefs)
 }
 
 internal fun resetTypographySection(
@@ -394,6 +413,7 @@ internal fun resetAppearanceTab(
     onColumnModeChanged: (ColumnMode) -> Unit,
     onFooterModeChanged: (FooterMode) -> Unit,
     onFooterFieldChanged: (FooterSlot, FooterField) -> Unit,
+    onBrightnessTimeoutChanged: (BrightnessTimeout) -> Unit = {},
 ) {
     when (tab) {
         AdvancedAppearanceTab.TYPOGRAPHY -> resetTypographySection(
@@ -415,6 +435,7 @@ internal fun resetAppearanceTab(
             onFooterModeChanged = onFooterModeChanged,
             onFooterFieldChanged = onFooterFieldChanged,
         )
+        AdvancedAppearanceTab.BRIGHTNESS -> onBrightnessTimeoutChanged(BrightnessTimeout.Default)
     }
 }
 
@@ -2026,4 +2047,47 @@ internal fun FlatSwitchRow(
             enabled = enabled,
         )
     }
+}
+
+@Composable
+internal fun BrightnessTimeoutControl(
+    selected: BrightnessTimeout,
+    palette: AdvancedPalette,
+    onSelected: (BrightnessTimeout) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FlatLabeledChoiceGroup(
+        label = stringResource(R.string.reader_brightness_timeout),
+        palette = palette,
+        note = stringResource(R.string.reader_brightness_timeout_detail),
+        modifier = modifier,
+    ) {
+        FlatChoiceRow(palette = palette) {
+            BrightnessTimeout.entries.forEach { option ->
+                FlatChoiceSegment(
+                    text = stringResource(option.label),
+                    selected = selected == option,
+                    enabled = true,
+                    palette = palette,
+                    onClick = { onSelected(option) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun AdvancedBrightnessSection(
+    brightnessTimeout: BrightnessTimeout,
+    palette: AdvancedPalette,
+    onBrightnessTimeoutChanged: (BrightnessTimeout) -> Unit,
+    anchors: AdvancedReadingAnchors = AdvancedReadingAnchors(),
+) {
+    BrightnessTimeoutControl(
+        selected = brightnessTimeout,
+        palette = palette,
+        onSelected = onBrightnessTimeoutChanged,
+        modifier = anchors.brightnessTimeout,
+    )
 }

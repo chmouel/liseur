@@ -788,6 +788,12 @@
     <string name="reader_brightness_level">Brillo %1$d %%</string>
     <string name="reader_brightness_level_extra_dim">Brillo %1$d %%, atenuación extra</string>
     <string name="reader_brightness_edge">Desliza hacia arriba o abajo por este borde de la página para ajustar el brillo.</string>
+    <string name="reader_brightness_timeout">Volver a Auto</string>
+    <string name="reader_brightness_timeout_detail">Volver al brillo del sistema tras un ajuste manual.</string>
+    <string name="brightness_timeout_never">Nunca</string>
+    <string name="brightness_timeout_15m">15 min</string>
+    <string name="brightness_timeout_30m">30 min</string>
+    <string name="brightness_timeout_1h">1 h</string>
     <string name="brightness_edge_off">Desactivado</string>
     <string name="brightness_edge_left">Izquierda</string>
     <string name="brightness_edge_right">Derecha</string>

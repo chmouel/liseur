@@ -732,6 +732,8 @@ class ReaderActivity : FragmentActivity() {
                                             setSyncVerticalMargins = viewModel::setSyncVerticalMargins,
                                             setBrightness = viewModel::setBrightness,
                                             commitBrightness = viewModel::commitBrightness,
+                                            setBrightnessTimeout = viewModel::setBrightnessTimeout,
+                                            expireBrightnessIfNeeded = viewModel::expireBrightnessIfNeeded,
                                             setPageTurnStyle = viewModel::setPageTurnStyle,
                                             setColumnMode = viewModel::setColumnMode,
                                             setAutoScrollSpeed = viewModel::setAutoScrollSpeed,

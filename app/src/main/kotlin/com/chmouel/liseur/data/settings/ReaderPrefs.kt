@@ -1127,6 +1127,21 @@ private fun isRtlLanguage(language: String?): Boolean {
 
 enum class BrightnessSlot { DAY, DARK, NIGHT }
 
+enum class BrightnessTimeout(val id: String, val durationMs: Long?) {
+    NEVER("never", null),
+    FIFTEEN_MINUTES("15m", 15 * 60_000L),
+    THIRTY_MINUTES("30m", 30 * 60_000L),
+    ONE_HOUR("1h", 60 * 60_000L),
+    ;
+
+    companion object {
+        val Default: BrightnessTimeout = NEVER
+
+        fun fromId(id: String?): BrightnessTimeout =
+            entries.firstOrNull { it.id == id } ?: Default
+    }
+}
+
 fun brightnessSlotFor(theme: ReaderTheme): BrightnessSlot = when {
     !theme.isDarkPage -> BrightnessSlot.DAY
     theme.isDim || theme == ReaderTheme.AMBER -> BrightnessSlot.NIGHT
@@ -1220,6 +1235,10 @@ data class ReaderPrefs(
     val brightness: Float? = null,
     val darkBrightness: BrightnessOverride = BrightnessOverride.Unset,
     val nightBrightness: BrightnessOverride = BrightnessOverride.Unset,
+    val brightnessTimeout: BrightnessTimeout = BrightnessTimeout.Default,
+    val brightnessUpdatedAt: Long? = null,
+    val darkBrightnessUpdatedAt: Long? = null,
+    val nightBrightnessUpdatedAt: Long? = null,
     val dimImagesInDark: Boolean = true,
     val pageTurnStyle: PageTurnStyle = PageTurnStyle.Default,
     val footerMode: FooterMode = FooterMode.Default,
@@ -1247,6 +1266,63 @@ data class ReaderPrefs(
             }
             BrightnessSlot.NIGHT -> when (val b = nightBrightness) {
                 is BrightnessOverride.Level -> b.value
+                BrightnessOverride.System -> null
+                BrightnessOverride.Unset -> if (eInk) null else DEFAULT_NIGHT_BRIGHTNESS
+            }
+        }
+
+    fun hasManualBrightness(slot: BrightnessSlot): Boolean = when (slot) {
+        BrightnessSlot.DAY -> brightness != null
+        BrightnessSlot.DARK -> darkBrightness is BrightnessOverride.Level
+        BrightnessSlot.NIGHT -> nightBrightness is BrightnessOverride.Level
+    }
+
+    fun brightnessUpdatedAt(slot: BrightnessSlot): Long? = when (slot) {
+        BrightnessSlot.DAY -> brightnessUpdatedAt
+        BrightnessSlot.DARK -> darkBrightnessUpdatedAt
+        BrightnessSlot.NIGHT -> nightBrightnessUpdatedAt
+    }
+
+    fun brightnessDeadlineMs(slot: BrightnessSlot): Long? {
+        val durationMs = brightnessTimeout.durationMs ?: return null
+        if (!hasManualBrightness(slot)) return null
+        val updatedAt = brightnessUpdatedAt(slot) ?: return null
+        return updatedAt + durationMs
+    }
+
+    fun activeBrightnessDeadlineMs(theme: ReaderTheme): Long? = when (brightnessSlotFor(theme)) {
+        BrightnessSlot.DAY -> brightnessDeadlineMs(BrightnessSlot.DAY)
+        BrightnessSlot.DARK -> when (darkBrightness) {
+            is BrightnessOverride.Level -> brightnessDeadlineMs(BrightnessSlot.DARK)
+            BrightnessOverride.System -> null
+            BrightnessOverride.Unset -> brightnessDeadlineMs(BrightnessSlot.DAY)
+        }
+        BrightnessSlot.NIGHT -> when (nightBrightness) {
+            is BrightnessOverride.Level -> brightnessDeadlineMs(BrightnessSlot.NIGHT)
+            BrightnessOverride.System, BrightnessOverride.Unset -> null
+        }
+    }
+
+    fun isBrightnessExpired(slot: BrightnessSlot, nowMs: Long): Boolean {
+        val durationMs = brightnessTimeout.durationMs ?: return false
+        if (!hasManualBrightness(slot)) return false
+        val updatedAt = brightnessUpdatedAt(slot) ?: return false
+        return nowMs >= updatedAt && nowMs - updatedAt >= durationMs
+    }
+
+    fun effectiveBrightnessAt(theme: ReaderTheme, eInk: Boolean = false, nowMs: Long): Float? =
+        when (brightnessSlotFor(theme)) {
+            BrightnessSlot.DAY -> if (isBrightnessExpired(BrightnessSlot.DAY, nowMs)) null else brightness
+            BrightnessSlot.DARK -> when (val b = darkBrightness) {
+                is BrightnessOverride.Level ->
+                    if (isBrightnessExpired(BrightnessSlot.DARK, nowMs)) null else b.value
+                BrightnessOverride.System -> null
+                BrightnessOverride.Unset ->
+                    if (isBrightnessExpired(BrightnessSlot.DAY, nowMs)) null else brightness
+            }
+            BrightnessSlot.NIGHT -> when (val b = nightBrightness) {
+                is BrightnessOverride.Level ->
+                    if (isBrightnessExpired(BrightnessSlot.NIGHT, nowMs)) null else b.value
                 BrightnessOverride.System -> null
                 BrightnessOverride.Unset -> if (eInk) null else DEFAULT_NIGHT_BRIGHTNESS
             }

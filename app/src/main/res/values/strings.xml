@@ -816,6 +816,12 @@
     <string name="reader_brightness_level">Brightness %1$d%%</string>
     <string name="reader_brightness_level_extra_dim">Brightness %1$d%%, extra dim</string>
     <string name="reader_brightness_edge">Swipe up or down along this edge of the page to change the brightness.</string>
+    <string name="reader_brightness_timeout">Return to Auto</string>
+    <string name="reader_brightness_timeout_detail">Switch back to system brightness after a manual adjustment.</string>
+    <string name="brightness_timeout_never">Never</string>
+    <string name="brightness_timeout_15m">15 min</string>
+    <string name="brightness_timeout_30m">30 min</string>
+    <string name="brightness_timeout_1h">1 hr</string>
     <string name="brightness_edge_off">Off</string>
     <string name="brightness_edge_left">Left</string>
     <string name="brightness_edge_right">Right</string>

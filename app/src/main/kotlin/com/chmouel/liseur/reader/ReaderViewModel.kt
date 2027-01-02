@@ -67,6 +67,7 @@ import com.chmouel.liseur.data.library.shareLatest
 import com.chmouel.liseur.data.library.ReadingSessionManager
 import com.chmouel.liseur.data.settings.AppSettingsRepository
 import com.chmouel.liseur.data.settings.BrightnessSlot
+import com.chmouel.liseur.data.settings.BrightnessTimeout
 import com.chmouel.liseur.data.settings.DefinitionTarget
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
@@ -3750,6 +3751,12 @@ class ReaderViewModel(
 
     fun setBrightness(slot: BrightnessSlot, value: Float?) =
         viewModelScope.launch { prefsRepo.setBrightness(slot, value) }
+
+    fun setBrightnessTimeout(timeout: BrightnessTimeout) =
+        viewModelScope.launch { prefsRepo.setBrightnessTimeout(timeout) }
+
+    fun expireBrightnessIfNeeded() =
+        viewModelScope.launch { prefsRepo.expireBrightnessIfNeeded() }
 
     /**
      * Saves a brightness an edge swipe reached, and returns once it is

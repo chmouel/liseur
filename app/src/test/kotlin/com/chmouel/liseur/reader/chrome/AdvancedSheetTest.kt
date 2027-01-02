@@ -3,6 +3,7 @@ package com.chmouel.liseur.reader.chrome
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.em
 import com.chmouel.liseur.data.settings.AutoScrollPreference
+import com.chmouel.liseur.data.settings.BrightnessTimeout
 import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.EdgeBrightness
 import com.chmouel.liseur.data.settings.FooterField
@@ -644,6 +645,10 @@ class AdvancedSheetTest {
             AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.PROGRESS, expandFineSpacing = false),
             advancedAppearanceFocusTarget(SettingsEntries.Footer.key),
         )
+        assertEquals(
+            AdvancedAppearanceFocusTarget(AdvancedAppearanceTab.BRIGHTNESS, expandFineSpacing = false),
+            advancedAppearanceFocusTarget(SettingsEntries.BrightnessTimeout.key),
+        )
 
         assertNull(advancedAppearanceFocusTarget(null))
         assertNull(advancedAppearanceFocusTarget(SettingsEntries.ReaderTheme.key))
@@ -668,5 +673,73 @@ class AdvancedSheetTest {
                 isAtLeastMediumWidth = false,
             ),
         )
+    }
+
+    @Test
+    fun `brightness timeout counts as override and resets in appearance brightness tab and reader behaviour section`() {
+        val defaultPrefs = ReaderPrefs()
+        val withTimeout = ReaderPrefs(brightnessTimeout = BrightnessTimeout.FIFTEEN_MINUTES)
+
+        assertFalse(hasAppearanceTabOverrides(AdvancedAppearanceTab.BRIGHTNESS, defaultPrefs))
+        assertTrue(hasAppearanceTabOverrides(AdvancedAppearanceTab.BRIGHTNESS, withTimeout))
+
+        var resetAppearanceTimeout: BrightnessTimeout? = null
+        resetAppearanceTab(
+            tab = AdvancedAppearanceTab.BRIGHTNESS,
+            prefs = withTimeout,
+            fineTypography = FineTypographyActions({}, {}, {}, {}, {}, {}),
+            onLineHeightChanged = {},
+            onPageMarginsChanged = {},
+            onVerticalMarginsChanged = {},
+            onSyncVerticalMarginsChanged = {},
+            onColumnModeChanged = {},
+            onFooterModeChanged = {},
+            onFooterFieldChanged = { _, _ -> },
+            onBrightnessTimeoutChanged = { resetAppearanceTimeout = it },
+        )
+        assertEquals(BrightnessTimeout.NEVER, resetAppearanceTimeout)
+
+        assertTrue(
+            hasSectionOverrides(
+                section = AdvancedSection.BEHAVIOUR,
+                prefs = withTimeout,
+                scrolling = false,
+                autoScrollSpeed = AutoScrollPreference.DEFAULT_STEP,
+                typographyIsOwn = false,
+                readingCss = ReadingCss.Default,
+                edgeBrightness = EdgeBrightness.LEFT,
+                orientation = ReaderOrientation.AUTO,
+                isAtLeastMediumWidth = true,
+                orientationHonoured = true,
+                keepScreenOn = true,
+            ),
+        )
+
+        var resetBehaviourTimeout: BrightnessTimeout? = null
+        resetSection(
+            section = AdvancedSection.BEHAVIOUR,
+            prefs = withTimeout,
+            scrolling = false,
+            readingCss = ReadingCss.Default,
+            isAtLeastMediumWidth = true,
+            orientationHonoured = true,
+            keepScreenOn = true,
+            fineTypography = FineTypographyActions({}, {}, {}, {}, {}, {}),
+            onLineHeightChanged = {},
+            onPageMarginsChanged = {},
+            onVerticalMarginsChanged = {},
+            onSyncVerticalMarginsChanged = {},
+            onColumnModeChanged = {},
+            onFooterModeChanged = {},
+            onFooterFieldChanged = { _, _ -> },
+            onPageTurnStyleChanged = {},
+            onAutoScrollSpeedChanged = {},
+            onKeepScreenOnChanged = {},
+            onTypographyIsOwnChanged = {},
+            onEdgeBrightnessChanged = {},
+            onBrightnessTimeoutChanged = { resetBehaviourTimeout = it },
+            onOrientationChanged = {},
+        )
+        assertEquals(BrightnessTimeout.NEVER, resetBehaviourTimeout)
     }
 }

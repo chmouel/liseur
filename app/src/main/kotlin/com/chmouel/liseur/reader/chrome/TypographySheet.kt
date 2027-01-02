@@ -113,7 +113,7 @@ fun TypographySheet(
             )
             val brightnessSlot = brightnessSlotFor(readingTheme)
             ReadingBrightnessSlider(
-                value = prefs.effectiveBrightness(readingTheme, eInk),
+                value = prefs.effectiveBrightnessAt(readingTheme, eInk, System.currentTimeMillis()),
                 slot = brightnessSlot,
                 onChanged = { onBrightnessChanged(brightnessSlot, it) },
             )

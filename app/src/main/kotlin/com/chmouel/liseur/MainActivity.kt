@@ -1336,6 +1336,12 @@ private fun LiseurApp(
                             onBrightness = { slot, value ->
                                 scope.launch { readerPreferences.setBrightness(slot, value) }
                             },
+                            onBrightnessTimeout = {
+                                scope.launch { readerPreferences.setBrightnessTimeout(it) }
+                            },
+                            onExpireBrightnessIfNeeded = {
+                                scope.launch { readerPreferences.expireBrightnessIfNeeded() }
+                            },
                             onColumnMode = { scope.launch { readerPreferences.setColumnMode(it) } },
                             onFooterMode = { scope.launch { readerPreferences.setFooterMode(it) } },
                             onFooterField = { slot, field ->
