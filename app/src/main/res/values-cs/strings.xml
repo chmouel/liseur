@@ -869,7 +869,7 @@
     <string name="brightness_edge_off">Vypnuto</string>
     <string name="brightness_edge_left">Levý</string>
     <string name="brightness_edge_right">Pravý</string>
-    <string name="reader_progress">Průběh čtení</string>
+    <string name="reader_footer">Zápatí</string>
     <string name="reader_line_spacing">Řádkování</string>
     <string name="reader_spacing_compact">Úsporné</string>
     <string name="reader_spacing_default">Výchozí</string>

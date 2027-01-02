@@ -819,7 +819,7 @@
     <string name="brightness_edge_off">Off</string>
     <string name="brightness_edge_left">Left</string>
     <string name="brightness_edge_right">Right</string>
-    <string name="reader_progress">Progress</string>
+    <string name="reader_footer">Footer</string>
     <string name="reader_line_spacing">Line spacing</string>
     <string name="reader_spacing_compact">Compact</string>
     <string name="reader_spacing_default">Default</string>

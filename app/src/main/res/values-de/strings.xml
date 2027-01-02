@@ -799,7 +799,7 @@
     <string name="brightness_edge_off">Aus</string>
     <string name="brightness_edge_left">Links</string>
     <string name="brightness_edge_right">Rechts</string>
-    <string name="reader_progress">Fortschritt</string>
+    <string name="reader_footer">Fußzeile</string>
     <string name="reader_line_spacing">Zeilenabstand</string>
     <string name="reader_spacing_compact">Kompakt</string>
     <string name="reader_spacing_default">Standard</string>

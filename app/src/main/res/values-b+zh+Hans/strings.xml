@@ -861,7 +861,7 @@
     <string name="brightness_edge_off">关闭</string>
     <string name="brightness_edge_left">左侧</string>
     <string name="brightness_edge_right">右侧</string>
-    <string name="reader_progress">进度</string>
+    <string name="reader_footer">页脚</string>
     <string name="reader_line_spacing">行距</string>
     <string name="reader_spacing_compact">紧凑</string>
     <string name="reader_spacing_default">默认</string>

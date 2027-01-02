@@ -121,7 +121,7 @@ internal val AdvancedAppearanceTab.labelRes: Int
     get() = when (this) {
         AdvancedAppearanceTab.TYPOGRAPHY -> R.string.reader_advanced_tab_typography
         AdvancedAppearanceTab.LAYOUT -> R.string.reader_advanced_tab_layout
-        AdvancedAppearanceTab.PROGRESS -> R.string.reader_progress
+        AdvancedAppearanceTab.PROGRESS -> R.string.reader_footer
     }
 
 internal data class AdvancedReadingAnchors(

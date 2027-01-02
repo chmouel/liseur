@@ -101,7 +101,7 @@ private val AdvancedSection.labelRes: Int
     get() = when (this) {
         AdvancedSection.TYPOGRAPHY -> R.string.reader_advanced_tab_typography
         AdvancedSection.LAYOUT -> R.string.reader_advanced_tab_layout
-        AdvancedSection.PROGRESS -> R.string.reader_progress
+        AdvancedSection.PROGRESS -> R.string.reader_footer
         AdvancedSection.BEHAVIOUR -> R.string.reader_advanced_tab_behaviour
         AdvancedSection.BOOK -> R.string.reader_advanced_tab_book
     }

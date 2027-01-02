@@ -821,7 +821,7 @@
     <string name="brightness_edge_off">Desativado</string>
     <string name="brightness_edge_left">Esquerda</string>
     <string name="brightness_edge_right">Direita</string>
-    <string name="reader_progress">Progresso</string>
+    <string name="reader_footer">Rodapé</string>
     <string name="reader_line_spacing">Espaçamento entre linhas</string>
     <string name="reader_spacing_compact">Compacto</string>
     <string name="reader_spacing_default">Padrão</string>

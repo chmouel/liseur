@@ -791,7 +791,7 @@
     <string name="brightness_edge_off">Désactivé</string>
     <string name="brightness_edge_left">Gauche</string>
     <string name="brightness_edge_right">Droite</string>
-    <string name="reader_progress">Progression</string>
+    <string name="reader_footer">Pied de page</string>
     <string name="reader_line_spacing">Interligne</string>
     <string name="reader_spacing_compact">Compact</string>
     <string name="reader_spacing_default">Par défaut</string>

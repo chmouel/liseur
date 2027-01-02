@@ -851,7 +851,7 @@
     <string name="brightness_edge_off">Выкл.</string>
     <string name="brightness_edge_left">Слева</string>
     <string name="brightness_edge_right">Справа</string>
-    <string name="reader_progress">Прогресс</string>
+    <string name="reader_footer">Подвал</string>
     <string name="reader_line_spacing">Межстрочный интервал</string>
     <string name="reader_spacing_compact">Плотный</string>
     <string name="reader_spacing_default">Обычный</string>
