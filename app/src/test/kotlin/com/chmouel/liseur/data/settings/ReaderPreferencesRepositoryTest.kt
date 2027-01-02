@@ -34,8 +34,8 @@ class ReaderPreferencesRepositoryTest {
     @get:Rule
     val folder = TemporaryFolder()
 
-    private fun store() =
-        PreferenceDataStoreFactory.create { folder.newFile("reader.preferences_pb") }
+    private fun store(name: String = "reader.preferences_pb") =
+        PreferenceDataStoreFactory.create { folder.newFile(name) }
 
     @Test
     fun `nothing set is the page the book asked for`() = runTest {
@@ -530,5 +530,141 @@ class ReaderPreferencesRepositoryTest {
         assertEquals(BrightnessOverride.System, systemized.nightBrightness)
         assertEquals("system", data.data.first()[stringPreferencesKey("dark_brightness")])
         assertEquals("system", data.data.first()[stringPreferencesKey("night_brightness")])
+    }
+
+    @Test
+    fun `brightness timeout defaults to never and parses presets`() = runTest {
+        val repo = ReaderPreferencesRepository(store())
+        assertEquals(BrightnessTimeout.NEVER, repo.prefs.first().brightnessTimeout)
+        assertEquals(BrightnessTimeout.NEVER, BrightnessTimeout.fromId(null))
+        assertEquals(BrightnessTimeout.NEVER, BrightnessTimeout.fromId("unknown"))
+        assertEquals(BrightnessTimeout.FIFTEEN_MINUTES, BrightnessTimeout.fromId("15m"))
+        assertEquals(BrightnessTimeout.THIRTY_MINUTES, BrightnessTimeout.fromId("30m"))
+        assertEquals(BrightnessTimeout.ONE_HOUR, BrightnessTimeout.fromId("1h"))
+    }
+
+    @Test
+    fun `brightness timeout expires manual slots after elapsed duration and restarts on new adjustment`() = runTest {
+        var nowMs = 1_000_000L
+        val repo = ReaderPreferencesRepository(store(), clock = { nowMs })
+
+        repo.setBrightnessTimeout(BrightnessTimeout.FIFTEEN_MINUTES)
+        repo.setBrightness(BrightnessSlot.DAY, 0.8f)
+
+        val beforeExpiry = repo.prefs.first()
+        assertEquals(0.8f, beforeExpiry.effectiveBrightnessAt(ReaderTheme.LIGHT, nowMs = nowMs + 14 * 60_000L))
+        assertFalse(repo.expireBrightnessIfNeeded(nowMs + 14 * 60_000L))
+        assertEquals(0.8f, repo.prefs.first().brightness)
+
+        // Manual adjustment restarts the timer.
+        nowMs += 10 * 60_000L
+        repo.setBrightness(BrightnessSlot.DAY, 0.7f)
+        assertFalse(repo.expireBrightnessIfNeeded(nowMs + 14 * 60_000L))
+        assertEquals(0.7f, repo.prefs.first().brightness)
+
+        // Once 15 min elapse after the last manual adjustment, effectiveBrightnessAt returns null immediately
+        // and expireBrightnessIfNeeded persists the reset to Auto.
+        val afterExpiry = nowMs + 15 * 60_000L
+        assertNull(repo.prefs.first().effectiveBrightnessAt(ReaderTheme.LIGHT, nowMs = afterExpiry))
+        assertNull(repo.prefs.first().effectiveBrightnessAt(ReaderTheme.DARK, nowMs = afterExpiry))
+        assertTrue(repo.expireBrightnessIfNeeded(afterExpiry))
+
+        val expired = repo.prefs.first()
+        assertNull(expired.brightness)
+        assertNull(expired.brightnessUpdatedAt)
+    }
+
+    @Test
+    fun `brightness timeout expires dark and night manual overrides but leaves untouched night default alone`() = runTest {
+        var nowMs = 2_000_000L
+        val repo = ReaderPreferencesRepository(store(), clock = { nowMs })
+
+        repo.setBrightnessTimeout(BrightnessTimeout.THIRTY_MINUTES)
+        repo.setBrightness(BrightnessSlot.DARK, 0.4f)
+        // NIGHT is untouched (Unset -> default night dim).
+        nowMs += 30 * 60_000L
+        assertTrue(repo.expireBrightnessIfNeeded(nowMs))
+
+        val afterDarkExpiry = repo.prefs.first()
+        assertEquals(BrightnessOverride.System, afterDarkExpiry.darkBrightness)
+        assertNull(afterDarkExpiry.darkBrightnessUpdatedAt)
+        assertEquals(BrightnessOverride.Unset, afterDarkExpiry.nightBrightness)
+        assertEquals(ReaderPrefs.DEFAULT_NIGHT_BRIGHTNESS, afterDarkExpiry.effectiveBrightnessAt(ReaderTheme.AMBER, nowMs = nowMs))
+
+        // Manual NIGHT override does expire back to System (Auto).
+        repo.setBrightness(BrightnessSlot.NIGHT, 0.25f)
+        nowMs += 30 * 60_000L
+        assertTrue(repo.expireBrightnessIfNeeded(nowMs))
+        val afterNightExpiry = repo.prefs.first()
+        assertEquals(BrightnessOverride.System, afterNightExpiry.nightBrightness)
+        assertNull(afterNightExpiry.nightBrightnessUpdatedAt)
+        assertNull(afterNightExpiry.effectiveBrightness(ReaderTheme.AMBER))
+    }
+
+    @Test
+    fun `switching back to auto clears timer and backward clock jump does not expire`() = runTest {
+        var nowMs = 5_000_000L
+        val repo = ReaderPreferencesRepository(store(), clock = { nowMs })
+
+        repo.setBrightnessTimeout(BrightnessTimeout.FIFTEEN_MINUTES)
+        repo.setBrightness(BrightnessSlot.DAY, 0.9f)
+        assertEquals(nowMs, repo.prefs.first().brightnessUpdatedAt)
+
+        // Clock jumps backward: must not prematurely expire.
+        assertFalse(repo.prefs.first().isBrightnessExpired(BrightnessSlot.DAY, nowMs - 60_000L))
+        assertFalse(repo.expireBrightnessIfNeeded(nowMs - 60_000L))
+        assertEquals(0.9f, repo.prefs.first().brightness)
+
+        // Switching back to Auto manually clears the timer.
+        repo.setBrightness(BrightnessSlot.DAY, null)
+        val afterAuto = repo.prefs.first()
+        assertNull(afterAuto.brightness)
+        assertNull(afterAuto.brightnessUpdatedAt)
+        assertNull(afterAuto.activeBrightnessDeadlineMs(ReaderTheme.LIGHT))
+    }
+
+    @Test
+    fun `enabling timeout seeds active manual brightness from now and tightening preserves timestamp`() = runTest {
+        var nowMs = 1_000_000L
+        val repo = ReaderPreferencesRepository(store(), clock = { nowMs })
+
+        // Manual brightness set while timeout is NEVER.
+        repo.setBrightness(BrightnessSlot.DAY, 0.85f)
+        nowMs += 2 * 60 * 60_000L // 2 hours later
+
+        // Enabling 15m starts counting from now instead of snapping immediately.
+        repo.setBrightnessTimeout(BrightnessTimeout.ONE_HOUR)
+        assertFalse(repo.expireBrightnessIfNeeded(nowMs))
+        assertEquals(0.85f, repo.prefs.first().brightness)
+
+        // 20 minutes later, shortening from 1h to 15m preserves the timestamp, so it is now expired.
+        nowMs += 20 * 60_000L
+        repo.setBrightnessTimeout(BrightnessTimeout.FIFTEEN_MINUTES)
+        assertTrue(repo.expireBrightnessIfNeeded(nowMs))
+        assertNull(repo.prefs.first().brightness)
+    }
+
+    @Test
+    fun `brightness timeout is backed up and restored without ephemeral timestamps`() = runTest {
+        var nowMs = 10_000_000L
+        val repo = ReaderPreferencesRepository(store(), clock = { nowMs })
+
+        repo.setBrightnessTimeout(BrightnessTimeout.THIRTY_MINUTES)
+        repo.setBrightness(BrightnessSlot.DAY, 0.75f)
+
+        val backup = repo.backupValues()
+        assertEquals("30m", backup.getString("brightness_timeout"))
+        assertFalse(backup.has("brightness_updated_at"))
+        assertFalse(backup.has("dark_brightness_updated_at"))
+        assertFalse(backup.has("night_brightness_updated_at"))
+
+        val restoredNowMs = 20_000_000L
+        val restoredRepo = ReaderPreferencesRepository(store("restored.preferences_pb"), clock = { restoredNowMs })
+        restoredRepo.restoreBackupValues(backup)
+
+        val restored = restoredRepo.prefs.first()
+        assertEquals(BrightnessTimeout.THIRTY_MINUTES, restored.brightnessTimeout)
+        assertEquals(0.75f, restored.brightness)
+        assertEquals(restoredNowMs, restored.brightnessUpdatedAt)
     }
 }

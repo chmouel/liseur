@@ -796,6 +796,12 @@
     <string name="reader_brightness_level">Helligkeit %1$d %%</string>
     <string name="reader_brightness_level_extra_dim">Helligkeit %1$d %%, extra dunkel</string>
     <string name="reader_brightness_edge">An diesem Seitenrand nach oben oder unten wischen, um die Helligkeit anzupassen.</string>
+    <string name="reader_brightness_timeout">Zu Auto zurückkehren</string>
+    <string name="reader_brightness_timeout_detail">Nach einer manuellen Anpassung zur Systemhelligkeit zurückkehren.</string>
+    <string name="brightness_timeout_never">Nie</string>
+    <string name="brightness_timeout_15m">15 Min.</string>
+    <string name="brightness_timeout_30m">30 Min.</string>
+    <string name="brightness_timeout_1h">1 Std.</string>
     <string name="brightness_edge_off">Aus</string>
     <string name="brightness_edge_left">Links</string>
     <string name="brightness_edge_right">Rechts</string>

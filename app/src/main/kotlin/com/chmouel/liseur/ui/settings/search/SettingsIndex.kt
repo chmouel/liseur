@@ -142,6 +142,12 @@ object SettingsEntries {
     val WordSpacing = advanced("word_spacing", Route.ReadingAppearance, R.string.reader_word_spacing)
     val ParagraphSpacing = advanced("paragraph_spacing", Route.ReadingAppearance, R.string.reader_paragraph_spacing)
     val Footer = advanced("footer", Route.ReadingAppearance, R.string.reader_footer)
+    val BrightnessTimeout = advanced(
+        "brightness_timeout",
+        Route.ReadingAppearance,
+        R.string.reader_brightness_timeout,
+        R.string.reader_brightness_timeout_detail,
+    )
 
     // Reading navigation
     val Resume = entry(

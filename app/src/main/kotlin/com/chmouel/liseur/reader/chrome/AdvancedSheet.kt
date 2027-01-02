@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.settings.AutoScrollPreference
+import com.chmouel.liseur.data.settings.BrightnessTimeout
 import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.EdgeBrightness
 import com.chmouel.liseur.data.settings.FooterField
@@ -66,6 +67,7 @@ import com.chmouel.liseur.ui.reading.AdvancedProgressSection
 import com.chmouel.liseur.ui.reading.AdvancedSectionResetButton
 import com.chmouel.liseur.ui.reading.AdvancedTabStrip
 import com.chmouel.liseur.ui.reading.AdvancedTypographySection
+import com.chmouel.liseur.ui.reading.BrightnessTimeoutControl
 import com.chmouel.liseur.ui.reading.FineTypographyActions
 import com.chmouel.liseur.ui.reading.FixedLayoutNotice
 import com.chmouel.liseur.ui.reading.FlatChoiceRow
@@ -137,10 +139,11 @@ internal fun hasSectionOverrides(
             )
         val scrollModified = scrolling &&
             autoScrollSpeed != AutoScrollPreference.DEFAULT_STEP
+        val brightnessTimeoutModified = prefs.brightnessTimeout != BrightnessTimeout.Default
         val orientationModified = orientationHonoured &&
             orientation != ReaderOrientation.AUTO
         val keepScreenOnModified = !keepScreenOn
-        pagedModified || scrollModified || orientationModified || keepScreenOnModified
+        pagedModified || scrollModified || brightnessTimeoutModified || orientationModified || keepScreenOnModified
     }
 
     AdvancedSection.BOOK -> typographyIsOwn
@@ -167,6 +170,7 @@ internal fun resetSection(
     onKeepScreenOnChanged: (Boolean) -> Unit,
     onTypographyIsOwnChanged: (Boolean) -> Unit,
     onEdgeBrightnessChanged: (EdgeBrightness) -> Unit,
+    onBrightnessTimeoutChanged: (BrightnessTimeout) -> Unit = {},
     onOrientationChanged: (ReaderOrientation) -> Unit,
 ) {
     when (section) {
@@ -198,6 +202,9 @@ internal fun resetSection(
                 onEdgeBrightnessChanged(EdgeBrightness.LEFT)
             } else {
                 onAutoScrollSpeedChanged(AutoScrollPreference.DEFAULT_STEP)
+            }
+            if (prefs.brightnessTimeout != BrightnessTimeout.Default) {
+                onBrightnessTimeoutChanged(BrightnessTimeout.Default)
             }
             if (orientationHonoured) {
                 onOrientationChanged(ReaderOrientation.AUTO)
@@ -266,6 +273,7 @@ fun AdvancedSheet(
     onTypographyIsOwnChanged: (Boolean) -> Unit,
     edgeBrightness: EdgeBrightness,
     onEdgeBrightnessChanged: (EdgeBrightness) -> Unit,
+    onBrightnessTimeoutChanged: (BrightnessTimeout) -> Unit = {},
     orientation: ReaderOrientation,
     onOrientationChanged: (ReaderOrientation) -> Unit,
     selectedSection: AdvancedSection = AdvancedSection.TYPOGRAPHY,
@@ -344,6 +352,7 @@ fun AdvancedSheet(
                         onKeepScreenOnChanged = onKeepScreenOnChanged,
                         onTypographyIsOwnChanged = onTypographyIsOwnChanged,
                         onEdgeBrightnessChanged = onEdgeBrightnessChanged,
+                        onBrightnessTimeoutChanged = onBrightnessTimeoutChanged,
                         onOrientationChanged = onOrientationChanged,
                     )
                 },
@@ -435,6 +444,7 @@ fun AdvancedSheet(
                         palette = palette,
                         onPageTurnStyleChanged = onPageTurnStyleChanged,
                         onEdgeBrightnessChanged = onEdgeBrightnessChanged,
+                        onBrightnessTimeoutChanged = onBrightnessTimeoutChanged,
                         onAutoScrollSpeedChanged = onAutoScrollSpeedChanged,
                         onOrientationChanged = onOrientationChanged,
                         onKeepScreenOnChanged = onKeepScreenOnChanged,
@@ -496,6 +506,7 @@ private fun BehaviourSectionContent(
     palette: AdvancedPalette,
     onPageTurnStyleChanged: (PageTurnStyle) -> Unit,
     onEdgeBrightnessChanged: (EdgeBrightness) -> Unit,
+    onBrightnessTimeoutChanged: (BrightnessTimeout) -> Unit,
     onAutoScrollSpeedChanged: (Float) -> Unit,
     onOrientationChanged: (ReaderOrientation) -> Unit,
     onKeepScreenOnChanged: (Boolean) -> Unit,
@@ -553,6 +564,14 @@ private fun BehaviourSectionContent(
 
         SectionHairline(palette)
     }
+
+    BrightnessTimeoutControl(
+        selected = prefs.brightnessTimeout,
+        palette = palette,
+        onSelected = onBrightnessTimeoutChanged,
+    )
+
+    SectionHairline(palette)
 
     if (orientationHonoured) {
         FlatLabeledChoiceGroup(

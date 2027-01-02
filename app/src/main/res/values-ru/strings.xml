@@ -848,6 +848,12 @@
     <string name="reader_brightness_level">Яркость %1$d%%</string>
     <string name="reader_brightness_level_extra_dim">Яркость %1$d%%, экстра-затемнение</string>
     <string name="reader_brightness_edge">Проведите вверх или вниз вдоль этого края страницы, чтобы изменить яркость.</string>
+    <string name="reader_brightness_timeout">Вернуться к Авто</string>
+    <string name="reader_brightness_timeout_detail">Вернуться к системной яркости после ручной настройки.</string>
+    <string name="brightness_timeout_never">Никогда</string>
+    <string name="brightness_timeout_15m">15 мин</string>
+    <string name="brightness_timeout_30m">30 мин</string>
+    <string name="brightness_timeout_1h">1 ч</string>
     <string name="brightness_edge_off">Выкл.</string>
     <string name="brightness_edge_left">Слева</string>
     <string name="brightness_edge_right">Справа</string>

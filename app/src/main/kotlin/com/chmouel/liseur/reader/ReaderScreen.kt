@@ -178,6 +178,7 @@ import com.chmouel.liseur.readaloud.ReadAloudUi
 import com.chmouel.liseur.data.db.AnnotationKind
 import com.chmouel.liseur.data.db.BookAnnotation
 import com.chmouel.liseur.data.settings.BrightnessSlot
+import com.chmouel.liseur.data.settings.BrightnessTimeout
 import com.chmouel.liseur.data.settings.DefinitionTarget
 import com.chmouel.liseur.data.settings.brightnessSlotFor
 import com.chmouel.liseur.readaloud.withoutListeningMetadata
@@ -265,6 +266,7 @@ import com.chmouel.liseur.reader.focus.FocusReadingHud
 import com.chmouel.liseur.reader.focus.FocusReadingState
 import com.chmouel.liseur.ui.reading.previewFontWeight
 import com.chmouel.liseur.ui.reading.readingFamily
+import com.chmouel.liseur.ui.reading.rememberActiveBrightness
 import com.chmouel.liseur.reader.chrome.ExtendSelectionPill
 import com.chmouel.liseur.reader.chrome.JumpBackPill
 import com.chmouel.liseur.reader.chrome.PageCurl
@@ -915,13 +917,15 @@ internal fun ReaderScreen(
     val setFontSizeNow by rememberUpdatedState(onPrefsAction.setFontSize)
     val touch = remember { TouchProbe() }
     val activeBrightnessSlot = brightnessSlotFor(readingTheme)
-    val activeBrightness = prefs.effectiveBrightness(readingTheme, eInk)
-    // The brightness an edge swipe is showing, ahead of the saved one.
-    // Kept until the store holds the value and the screen has read it
-    // back, so the page does not drop to the old brightness for a frame
-    // (ADR 64).
     var brightnessPreview by remember { mutableStateOf<BrightnessPreview?>(null) }
     var brightnessSwiping by remember { mutableStateOf(false) }
+    val activeBrightness = rememberActiveBrightness(
+        prefs = prefs,
+        readingTheme = readingTheme,
+        eInk = eInk,
+        brightnessSwiping = brightnessSwiping,
+        onExpireBrightnessIfNeeded = onPrefsAction.expireBrightnessIfNeeded,
+    )
     LaunchedEffect(activeBrightnessSlot) { brightnessPreview = null }
     val edgeBrightnessNow by rememberUpdatedState(screenHandling.edgeBrightness)
     val brightnessNow by rememberUpdatedState(activeBrightness)
@@ -7896,6 +7900,7 @@ private fun ReaderSheetHost(
             onTypographyIsOwnChanged = onPrefsAction.setTypographyIsOwn,
             edgeBrightness = screenHandling.edgeBrightness,
             onEdgeBrightnessChanged = onEdgeBrightnessChanged,
+            onBrightnessTimeoutChanged = onPrefsAction.setBrightnessTimeout,
             orientation = screenHandling.orientation,
             onOrientationChanged = onPrefsAction.setReaderOrientation,
             selectedSection = advancedSelectedSection,
@@ -8268,6 +8273,8 @@ class ReaderPrefsActions(
     // Saves the value an edge swipe reached, and returns once the store
     // has it, so the preview can stay up until then (ADR 64).
     val commitBrightness: suspend (BrightnessSlot, Float) -> Unit,
+    val setBrightnessTimeout: (BrightnessTimeout) -> Unit = {},
+    val expireBrightnessIfNeeded: () -> Unit = {},
     val setPageTurnStyle: (PageTurnStyle) -> Unit,
     val setColumnMode: (ColumnMode) -> Unit,
     val setAutoScrollSpeed: (Float) -> Unit,

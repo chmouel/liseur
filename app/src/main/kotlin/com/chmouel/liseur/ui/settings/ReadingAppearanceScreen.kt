@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.settings.BrightnessSlot
+import com.chmouel.liseur.data.settings.BrightnessTimeout
 import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.brightnessSlotFor
 import com.chmouel.liseur.data.settings.FooterField
@@ -52,6 +53,7 @@ import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.contentWidthCap
 import com.chmouel.liseur.ui.navigation.Route
 import com.chmouel.liseur.ui.reading.AdvancedAppearanceTab
+import com.chmouel.liseur.ui.reading.AdvancedBrightnessSection
 import com.chmouel.liseur.ui.reading.AdvancedLayoutSection
 import com.chmouel.liseur.ui.reading.AdvancedProgressSection
 import com.chmouel.liseur.ui.reading.AdvancedReadingAnchors
@@ -73,6 +75,7 @@ import com.chmouel.liseur.ui.reading.previewLetterSpacing
 import com.chmouel.liseur.ui.reading.previewParagraphGapSp
 import com.chmouel.liseur.ui.reading.previewTextAlign
 import com.chmouel.liseur.ui.reading.readingFamily
+import com.chmouel.liseur.ui.reading.rememberActiveBrightness
 import com.chmouel.liseur.ui.reading.rememberCurrentMinutesOfDay
 import com.chmouel.liseur.ui.reading.rememberFontLibrary
 import com.chmouel.liseur.ui.reading.resetAppearanceTab
@@ -119,6 +122,8 @@ fun ReadingAppearanceScreen(
     onVerticalMargins: (Double?) -> Unit,
     onSyncVerticalMargins: (Boolean) -> Unit,
     onBrightness: (BrightnessSlot, Float?) -> Unit,
+    onBrightnessTimeout: (BrightnessTimeout) -> Unit = {},
+    onExpireBrightnessIfNeeded: () -> Unit = {},
     onColumnMode: (ColumnMode) -> Unit,
     onFooterMode: (FooterMode) -> Unit,
     onFooterField: (FooterSlot, FooterField) -> Unit,
@@ -132,6 +137,12 @@ fun ReadingAppearanceScreen(
     val resolved = prefs.resolveTheme(appIsDark, nowMinutes, eInk)
     var previewWeight by remember(prefs.fontWeight) { mutableStateOf<PendingFontWeight?>(null) }
     val palette = resolveAdvancedPalette(MaterialTheme.colorScheme, eInk)
+    val activeBrightness = rememberActiveBrightness(
+        prefs = prefs,
+        readingTheme = resolved,
+        eInk = eInk,
+        onExpireBrightnessIfNeeded = onExpireBrightnessIfNeeded,
+    )
 
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -190,7 +201,7 @@ fun ReadingAppearanceScreen(
                         Column(Modifier.settingsAnchor(SettingsEntries.Brightness)) {
                             val brightnessSlot = brightnessSlotFor(resolved)
                             ReadingBrightnessSlider(
-                                value = prefs.effectiveBrightness(resolved, eInk),
+                                value = activeBrightness,
                                 slot = brightnessSlot,
                                 onChanged = { onBrightness(brightnessSlot, it) },
                             )
@@ -250,6 +261,7 @@ fun ReadingAppearanceScreen(
                     verticalMargins = Modifier.settingsAnchor(SettingsEntries.VerticalMargins),
                     columns = Modifier.settingsAnchor(SettingsEntries.Columns),
                     footer = Modifier.settingsAnchor(SettingsEntries.Footer),
+                    brightnessTimeout = Modifier.settingsAnchor(SettingsEntries.BrightnessTimeout),
                 )
 
                 SettingsExpandableGroup(
@@ -289,6 +301,7 @@ fun ReadingAppearanceScreen(
                                 onColumnModeChanged = onColumnMode,
                                 onFooterModeChanged = onFooterMode,
                                 onFooterFieldChanged = onFooterField,
+                                onBrightnessTimeoutChanged = onBrightnessTimeout,
                             )
                         },
                     )
@@ -332,6 +345,13 @@ fun ReadingAppearanceScreen(
                                 palette = palette,
                                 onModeSelected = onFooterMode,
                                 onFieldSelected = onFooterField,
+                                anchors = anchors,
+                            )
+
+                            AdvancedAppearanceTab.BRIGHTNESS -> AdvancedBrightnessSection(
+                                brightnessTimeout = prefs.brightnessTimeout,
+                                palette = palette,
+                                onBrightnessTimeoutChanged = onBrightnessTimeout,
                                 anchors = anchors,
                             )
                         }

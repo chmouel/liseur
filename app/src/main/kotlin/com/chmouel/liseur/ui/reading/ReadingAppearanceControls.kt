@@ -122,6 +122,8 @@ import com.chmouel.liseur.ui.LocalEInk
 import com.chmouel.liseur.ui.Segment
 import com.chmouel.liseur.ui.SegmentedChoiceRow
 import com.chmouel.liseur.ui.theme.contrastRatio
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import kotlin.math.roundToInt
@@ -1645,6 +1647,38 @@ val EdgeBrightness.label: Int
 
 private const val BRIGHTNESS_STEP = 0.1f
 private const val BRIGHTNESS_BOUNDARY_EPSILON = 0.0001f
+
+@Composable
+fun rememberActiveBrightness(
+    prefs: ReaderPrefs,
+    readingTheme: ReaderTheme,
+    eInk: Boolean,
+    brightnessSwiping: Boolean = false,
+    onExpireBrightnessIfNeeded: () -> Unit,
+): Float? {
+    var checkTick by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        checkTick++
+        onExpireBrightnessIfNeeded()
+    }
+    LaunchedEffect(Unit) {
+        onExpireBrightnessIfNeeded()
+    }
+    val deadlineMs = prefs.activeBrightnessDeadlineMs(readingTheme)
+    LaunchedEffect(deadlineMs, brightnessSwiping, checkTick) {
+        val targetMs = deadlineMs ?: return@LaunchedEffect
+        if (brightnessSwiping) return@LaunchedEffect
+        while (true) {
+            val remainingMs = targetMs - System.currentTimeMillis()
+            if (remainingMs <= 0L) break
+            delay(remainingMs)
+        }
+        onExpireBrightnessIfNeeded()
+    }
+    return remember(prefs, readingTheme, eInk, checkTick) {
+        prefs.effectiveBrightnessAt(readingTheme, eInk, System.currentTimeMillis())
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

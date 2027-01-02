@@ -788,6 +788,12 @@
     <string name="reader_brightness_level">Luminosità %1$d%%</string>
     <string name="reader_brightness_level_extra_dim">Luminosità %1$d%%, extra scuro</string>
     <string name="reader_brightness_edge">Scorri in su o in giù lungo questo bordo della pagina per regolare la luminosità.</string>
+    <string name="reader_brightness_timeout">Torna ad Auto</string>
+    <string name="reader_brightness_timeout_detail">Torna alla luminosità di sistema dopo una regolazione manuale.</string>
+    <string name="brightness_timeout_never">Mai</string>
+    <string name="brightness_timeout_15m">15 min</string>
+    <string name="brightness_timeout_30m">30 min</string>
+    <string name="brightness_timeout_1h">1 h</string>
     <string name="brightness_edge_off">Disattivato</string>
     <string name="brightness_edge_left">Sinistra</string>
     <string name="brightness_edge_right">Destra</string>

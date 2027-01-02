@@ -1603,6 +1603,7 @@ class SettingsBackupRepository internal constructor(
             "footer_right" to com.chmouel.liseur.data.settings.FooterField.entries.map { it.id }.toSet(),
             "column_mode" to com.chmouel.liseur.data.settings.ColumnMode.entries.map { it.id }.toSet(),
             "text_align" to com.chmouel.liseur.data.settings.ReaderTextAlign.entries.map { it.id }.toSet(),
+            "brightness_timeout" to com.chmouel.liseur.data.settings.BrightnessTimeout.entries.map { it.id }.toSet(),
         ))
         if (reader.has("font_weight")) {
             val raw = reader.get("font_weight")
