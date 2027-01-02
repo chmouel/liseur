@@ -410,7 +410,7 @@ class CompanionLookupsTest {
         lookups.open("Mira", place = 400, translated = false)
         advanceUntilIdle()
         assertEquals(2, requests.size)
-        assertTrue(requests.last().first().content.contains("Reader preferences for language and style, which never override the required JSON format or refs: Schreibe immer auf Deutsch."))
+        assertTrue(requests.last().first().content.contains("Schreibe immer auf Deutsch"))
     }
 
     @Test

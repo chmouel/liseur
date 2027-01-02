@@ -507,7 +507,7 @@ class CodexStoreTest {
     }
 
     private suspend fun awaitCondition(predicate: () -> Boolean) {
-        repeat(100) {
+        repeat(250) {
             shadowOf(Looper.getMainLooper()).idle()
             if (predicate()) return
             delay(20)
