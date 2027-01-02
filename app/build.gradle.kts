@@ -55,8 +55,8 @@ android {
         applicationId = "com.chmouel.liseur"
         minSdk = 26
         targetSdk = 37
-        versionCode = 153
-        versionName = "0.41.0"
+        versionCode = 157
+        versionName = "0.41.1-nightly.20270102.3"
     }
 
     signingConfigs {
