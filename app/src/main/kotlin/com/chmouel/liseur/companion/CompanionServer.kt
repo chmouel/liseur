@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 
 /**
  * The service and model the reading companion uses, as chosen now:
@@ -38,6 +39,7 @@ class CompanionServer internal constructor(
     private val settings: AppSettingsRepository,
     internal val server: ServerCompanionService,
     others: List<CompanionService> = emptyList(),
+    private val appLocale: () -> Locale,
 ) {
     internal val services: List<CompanionService> = listOf(server) + others
 
@@ -73,6 +75,18 @@ class CompanionServer internal constructor(
     val companionInstructions: Flow<String> = settings.settings.map { it.companionInstructions }.distinctUntilChanged()
 
     suspend fun setCompanionInstructions(text: String) = settings.setCompanionInstructions(text)
+
+    /** The chosen answer language, as stored: "", "follow_app" or a BCP-47 tag. */
+    val companionLanguage: Flow<String> = settings.settings.map { it.companionLanguage }.distinctUntilChanged()
+
+    suspend fun setCompanionLanguage(value: String) = settings.setCompanionLanguage(value)
+
+    /** The language and the reader's free-text instructions, as one line for the prompt. */
+    suspend fun preferences(): String {
+        val s = settings.settings.first()
+        val language = answerLanguage(s.companionLanguage, appLocale())
+        return readerPreferences(language, s.companionInstructions)
+    }
 
     /** Whether background recaps are on. */
     val recapsEnabled: Flow<Boolean> = settings.settings.map { it.companionRecaps }.distinctUntilChanged()

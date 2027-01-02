@@ -1,6 +1,21 @@
 package com.chmouel.liseur.companion
 
+import com.chmouel.liseur.data.settings.COMPANION_LANGUAGE_APP
 import com.chmouel.liseur.data.settings.CompanionDetail
+import com.chmouel.liseur.translate.TranslationLanguages
+import java.util.Locale
+
+/** The language answers are written in, as an English name for the prompt; null keeps the passages' language. */
+internal fun answerLanguage(stored: String, app: Locale): String? = when (stored) {
+    "" -> null
+    COMPANION_LANGUAGE_APP -> TranslationLanguages.of(app.toLanguageTag())?.let(TranslationLanguages::englishName)
+    else -> TranslationLanguages.of(stored)?.let(TranslationLanguages::englishName)
+}
+
+/** The language and the reader's free text as one preference line, or nothing when both are absent. */
+internal fun readerPreferences(language: String?, instructions: String): String =
+    listOfNotNull(language?.let { "Write all answer text in $it." }, instructions.trim().ifBlank { null })
+        .joinToString(" ")
 
 /**
  * What a character lookup says to the model. Book text and the selected

@@ -2,6 +2,7 @@ package com.chmouel.liseur.companion
 
 import android.content.Context
 import com.chmouel.liseur.AppContainer
+import com.chmouel.liseur.ui.settings.AppLocales
 
 /**
  * The Play build's reading companion asks a listed server or Gemini on
@@ -14,5 +15,6 @@ internal object CompanionFeatureFactory {
         others = listOf(
             GeminiCompanionService(container.serviceAccounts.gemini, container.appSettings),
         ),
+        appLocale = { AppLocales.locale(context) },
     )
 }

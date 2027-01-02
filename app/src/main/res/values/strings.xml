@@ -2056,9 +2056,13 @@
     <string name="companion_settings_detail_brief">Brief</string>
     <string name="companion_settings_detail_normal">Normal</string>
     <string name="companion_settings_detail_detailed">Detailed</string>
+    <string name="companion_answer_language">Answer language</string>
+    <string name="companion_answer_language_book">Book’s language</string>
+    <string name="companion_answer_language_app">App language</string>
+    <string name="companion_answer_language_app_named">App language (%1$s)</string>
     <string name="companion_settings_instructions">Answer instructions</string>
-    <string name="companion_settings_instructions_detail">Chapter recaps, name and term lookups, Where was I? and listening recaps use the book’s language by default. Any instructions here go to your chosen service with each of these requests. Story’s so-far summary keeps the language of its recaps.</string>
-    <string name="companion_settings_instructions_hint">Always write in French.</string>
+    <string name="companion_settings_instructions_detail">Chapter recaps, name and term lookups, Where was I? and listening recaps use the book’s language by default. Requests for tone or style go here; to change the language, use Answer language. Story’s so-far summary keeps the language of its recaps.</string>
+    <string name="companion_settings_instructions_hint">Keep it casual.</string>
     <string name="companion_settings_recaps_group">Background recaps</string>
     <string name="companion_settings_recaps">Recap chapters as you read</string>
     <string name="companion_settings_recaps_summary">Summarise each chapter in the background once you read past it, so lookups are faster. Each book can change this under Aa, Advanced.</string>

@@ -102,7 +102,7 @@ class CompanionViewModel(
                         RecapIdentity(sha, chosen.serverId, chosen.model, Recaps.FORMAT),
                         server.chat(chosen),
                         chosen.limits.recapBatch,
-                        instructions = { server.companionInstructions.first() },
+                        instructions = { server.preferences() },
                     )
                 } else {
                     null
@@ -120,7 +120,7 @@ class CompanionViewModel(
         aside = { block -> scheduler?.aside(block) ?: block() },
         log = { Log.w(TAG, "Character lookup failed: ${CompanionError.describe(it)}") },
         detail = { server.detail.first() },
-        instructions = { server.companionInstructions.first() },
+        instructions = { server.preferences() },
         report = report,
     )
 
@@ -138,7 +138,7 @@ class CompanionViewModel(
         },
         aside = { block -> scheduler?.aside(block) ?: block() },
         detail = { server.detail.first() },
-        instructions = { server.companionInstructions.first() },
+        instructions = { server.preferences() },
     )
 
     // Follows the stored switch, and is true at once on Allow so the picks it makes are accepted.
@@ -368,7 +368,7 @@ class CompanionViewModel(
             from = from,
             chat = server.chat(chosen),
             size = size,
-            instructions = server.companionInstructions.first(),
+            instructions = server.preferences(),
             aside = { block -> scheduler?.aside(block) ?: block() },
             onPart = onPart,
         )

@@ -2128,11 +2128,17 @@ separate from translation's, moved and forgotten with server edits in
   is written the fallback prefers one at that level. Detailed prompts state
   the parsers' claim limits. Saved recaps keep their length and are
   not rewritten (no `Recaps.FORMAT` bump).
-- Companion answers default to the passages' language. The optional
-  `recap_instructions` setting (in the settings backup, shown as answer
-  instructions) goes into the system prompt of chapter recaps, lookups,
+- Companion answers default to the passages' language. The `recap_instructions`
+  setting (in the settings backup, shown as answer instructions) and the
+  `companion_language` setting (also in the backup; `""` for the book's
+  language, `"follow_app"` to resolve to the app language per request, or a
+  BCP-47 tag) go into the system prompt of chapter recaps, lookups,
   "Where was I?" and listening recaps through `CompanionPrompt.reader`.
-  Chapter runs read it once at their start, and saved batches are reused
+  `CompanionServer.preferences()` combines them in one string through
+  `readerPreferences` (`answerLanguage` resolves the stored value and the
+  app locale from `AppLocales.locale(context)` at request time), so the
+  caches and `promptKey` invalidate as for any preference change. Chapter
+  runs read it once at their start, and saved batches are reused
   only when that prompt is unchanged; the lookup and "Where was I?"
   in-memory caches key on it. Changing the reader's language or style
   preference leaves saved recaps in place.
@@ -2155,7 +2161,7 @@ separate from translation's, moved and forgotten with server edits in
   app-issued refs (`S1`…), and eligible passage text. Never
   `Locator.text.before/after`, chapter titles, notes, recap prose, or the
   model's malformed reply. Exceptions: recaps, lookups, "Where was I?" and
-  listening recaps include the reader's optional instructions, Story's running summary
+  listening recaps include the reader's optional instructions and answer language, Story's running summary
   (ADR-0057) sends recap summary sentences of listed chapters in `<summary
   chapter="N">` blocks, with chapter numbers only, and "Where was I?"
   (`Reimmersion`, ADR-0067) sends up to six such summaries as `C` refs plus

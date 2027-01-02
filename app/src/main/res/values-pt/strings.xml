@@ -2047,9 +2047,13 @@
     <string name="companion_settings_detail_brief">Breve</string>
     <string name="companion_settings_detail_normal">Normal</string>
     <string name="companion_settings_detail_detailed">Detalhado</string>
+    <string name="companion_answer_language">Idioma das respostas</string>
+    <string name="companion_answer_language_book">Idioma do livro</string>
+    <string name="companion_answer_language_app">Idioma do app</string>
+    <string name="companion_answer_language_app_named">Idioma do app (%1$s)</string>
     <string name="companion_settings_instructions">Instruções para as respostas</string>
-    <string name="companion_settings_instructions_detail">Resumos de capítulos, buscas de nomes e termos, «Onde eu estava?» e resumos para ouvir usam por padrão o idioma do livro. Estas instruções são enviadas ao serviço escolhido com cada uma dessas solicitações. O resumo «Até agora» do Story mantém o idioma dos seus resumos.</string>
-    <string name="companion_settings_instructions_hint">Escreva sempre em português.</string>
+    <string name="companion_settings_instructions_detail">Resumos de capítulos, buscas de nomes e termos, «Onde eu estava?» e resumos para ouvir usam por padrão o idioma do livro. Pedidos de tom ou estilo vão aqui; para mudar o idioma, use Idioma das respostas. O resumo «Até agora» do Story mantém o idioma dos seus resumos.</string>
+    <string name="companion_settings_instructions_hint">Escreva de forma descontraída.</string>
     <string name="companion_settings_recaps_group">Resumos em segundo plano</string>
     <string name="companion_settings_recaps">Resumir capítulos durante a leitura</string>
     <string name="companion_settings_recaps_summary">Resume cada capítulo em segundo plano depois de lido, para consultas mais rápidas. Cada livro pode mudar isso em Aa, Avançado.</string>
