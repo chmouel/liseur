@@ -2265,13 +2265,17 @@ class LiseurSyncPositionSync(
                 return null
             }
             val result = answer.optJSONArray("results")?.optJSONObject(0)
-            if (replay != null && result?.optString("op_id") == opId && result.optString("status") == CONFLICT) {
+            if (result == null) {
+                trouble.refused(SyncFailure.Malformed)
+                return null
+            }
+            if (replay != null && result.optString("op_id") == opId && result.optString("status") == CONFLICT) {
                 // That id is taken by something else; the peak's own id is next.
                 forAccount(account) { dao.acknowledge(delivery.copy(sentOp = null)) }
                 trouble.refused(SyncFailure.ServerError(LiseurSyncHttp.CONFLICT))
                 return null
             }
-            if (result?.optString("op_id") != opId || result.optString("status") !in ACCEPTED) {
+            if (result.optString("op_id") != opId || result.optString("status") !in ACCEPTED) {
                 trouble.refused(SyncFailure.Malformed)
                 return null
             }
