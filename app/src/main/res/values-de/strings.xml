@@ -1998,9 +1998,13 @@
     <string name="companion_settings_detail_brief">Kurz</string>
     <string name="companion_settings_detail_normal">Normal</string>
     <string name="companion_settings_detail_detailed">Ausführlich</string>
+    <string name="companion_answer_language">Antwortsprache</string>
+    <string name="companion_answer_language_book">Sprache des Buches</string>
+    <string name="companion_answer_language_app">App-Sprache</string>
+    <string name="companion_answer_language_app_named">App-Sprache (%1$s)</string>
     <string name="companion_settings_instructions">Anweisungen für Antworten</string>
-    <string name="companion_settings_instructions_detail">Kapitelzusammenfassungen, Namens- und Begriffssuchen, „Wo war ich?“ und Zusammenfassungen zum Hören sind standardmäßig in der Sprache des Buches. Diese Anweisungen werden mit jeder dieser Anfragen an den gewählten Dienst gesendet. Die Zusammenfassung „Bisher“ in Story behält die Sprache ihrer Zusammenfassungen bei.</string>
-    <string name="companion_settings_instructions_hint">Schreibe immer auf Deutsch.</string>
+    <string name="companion_settings_instructions_detail">Kapitelzusammenfassungen, Namens- und Begriffssuchen, „Wo war ich?“ und Zusammenfassungen zum Hören sind standardmäßig in der Sprache des Buches. Anforderungen an Ton oder Stil kommen hier hin; die Sprache ändern Sie unter „Antwortsprache“. Die Zusammenfassung „Bisher“ in Story behält die Sprache ihrer Zusammenfassungen bei.</string>
+    <string name="companion_settings_instructions_hint">Schreibe locker.</string>
     <string name="companion_settings_recaps_group">Hintergrund-Zusammenfassungen</string>
     <string name="companion_settings_recaps">Kapitel beim Lesen zusammenfassen</string>
     <string name="companion_settings_recaps_summary">Fasst jedes gelesene Kapitel im Hintergrund zusammen, damit Suchen schneller sind. Pro Buch unter Aa, Erweitert änderbar.</string>

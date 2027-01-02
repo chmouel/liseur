@@ -282,6 +282,9 @@ object SettingsEntries {
         "companion_detail", Route.ReadingCompanion, R.string.companion_settings_detail,
         R.string.companion_settings_detail_summary,
     )
+    val CompanionLanguage = entry(
+        "companion_answer_language", Route.ReadingCompanion, R.string.companion_answer_language,
+    )
     val CompanionInstructions = advanced(
         "recap_instructions", Route.ReadingCompanion, R.string.companion_settings_instructions,
         R.string.companion_settings_instructions_detail,

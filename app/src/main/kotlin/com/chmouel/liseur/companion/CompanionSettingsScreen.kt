@@ -1,6 +1,7 @@
 package com.chmouel.liseur.companion
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,17 +9,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,18 +36,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.chmouel.liseur.R
 import com.chmouel.liseur.container
+import com.chmouel.liseur.data.settings.COMPANION_LANGUAGE_APP
 import com.chmouel.liseur.data.settings.CompanionDetail
 import com.chmouel.liseur.data.settings.MAX_COMPANION_INSTRUCTIONS
 import com.chmouel.liseur.data.settings.ServerList
 import com.chmouel.liseur.providers.ServiceRow
 import com.chmouel.liseur.providers.ServiceSheet
+import com.chmouel.liseur.translate.LanguagePicker
 import com.chmouel.liseur.translate.OptionField
+import com.chmouel.liseur.translate.TranslationLanguages
+import com.chmouel.liseur.ui.LiseurModalBottomSheet
 import com.chmouel.liseur.ui.contentWidthCap
 import com.chmouel.liseur.ui.navigation.Route
 import com.chmouel.liseur.ui.settings.ChipRow
@@ -102,6 +115,8 @@ internal fun CompanionSettingsScreen(
     val detail by remember { server.detail }.collectAsState(initial = CompanionDetail.Default)
     val instructions by server.companionInstructions.collectAsState(initial = "")
     val container = LocalContext.current.container
+    val appSettings by container.appSettings.settings.collectAsState(initial = null)
+    val translationTarget = appSettings?.translationTarget
     val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf(false) }
     var advancedOpen by remember { mutableStateOf(false) }
@@ -188,6 +203,11 @@ internal fun CompanionSettingsScreen(
                     onSelected = { option -> scope.launch { server.setDetail(option) } },
                     modifier = Modifier.settingsAnchor(SettingsEntries.CompanionDetail),
                 )
+                AnswerLanguageRow(
+                    server = server,
+                    translationTarget = translationTarget,
+                    modifier = Modifier.settingsAnchor(SettingsEntries.CompanionLanguage),
+                )
                 SettingsExpandableGroup(
                     title = stringResource(R.string.settings_advanced),
                     expanded = advancedOpen,
@@ -243,4 +263,89 @@ internal fun CompanionSettingsScreen(
             }
         }
     }
+}
+
+/**
+ * The language the companion writes answers in, from the book's language
+ * (the default), the app's language, or a chosen one.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AnswerLanguageRow(server: CompanionServer, translationTarget: String?, modifier: Modifier = Modifier) {
+    val ui = LocalConfiguration.current.locales[0]
+    val scope = rememberCoroutineScope()
+    val stored by server.companionLanguage.collectAsState(initial = "")
+    var picking by remember { mutableStateOf(false) }
+    val appTag = TranslationLanguages.of(ui.toLanguageTag())
+    val appLabel = appTag?.let { stringResource(R.string.companion_answer_language_app_named, TranslationLanguages.name(it, ui)) }
+        ?: stringResource(R.string.companion_answer_language_app)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button) { picking = true }
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.companion_answer_language),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            text = when (stored) {
+                "" -> stringResource(R.string.companion_answer_language_book)
+                COMPANION_LANGUAGE_APP -> appLabel
+                else -> TranslationLanguages.name(stored, ui)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+    if (!picking) return
+    val pick = { tag: String ->
+        scope.launch { server.setCompanionLanguage(tag) }
+        picking = false
+    }
+    LiseurModalBottomSheet(
+        onDismissRequest = { picking = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        LanguagePicker(
+            title = stringResource(R.string.companion_answer_language),
+            languages = remember { TranslationLanguages.all() },
+            pinned = listOfNotNull(appTag, TranslationLanguages.of(translationTarget)),
+            selected = stored.takeIf { it.isNotEmpty() && it != COMPANION_LANGUAGE_APP },
+            needsDownload = emptySet(),
+            onPick = pick,
+            onBack = { picking = false },
+            header = {
+                AnswerLanguageChoice(
+                    label = stringResource(R.string.companion_answer_language_book),
+                    selected = stored == "",
+                    onClick = { pick("") },
+                )
+                AnswerLanguageChoice(
+                    label = appLabel,
+                    selected = stored == COMPANION_LANGUAGE_APP,
+                    onClick = { pick(COMPANION_LANGUAGE_APP) },
+                )
+            },
+        )
+    }
+}
+
+/** One of the answer-language picker's choices above its languages. */
+@Composable
+private fun AnswerLanguageChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    ListItem(
+        modifier = Modifier.selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        headlineContent = {
+            Text(label, color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified)
+        },
+        trailingContent = if (selected) {
+            { Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+        } else {
+            null
+        },
+    )
 }

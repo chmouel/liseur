@@ -1986,9 +1986,13 @@
     <string name="companion_settings_detail_brief">Breve</string>
     <string name="companion_settings_detail_normal">Normale</string>
     <string name="companion_settings_detail_detailed">Dettagliata</string>
+    <string name="companion_answer_language">Lingua delle risposte</string>
+    <string name="companion_answer_language_book">Lingua del libro</string>
+    <string name="companion_answer_language_app">Lingua dell’app</string>
+    <string name="companion_answer_language_app_named">Lingua dell’app (%1$s)</string>
     <string name="companion_settings_instructions">Istruzioni per le risposte</string>
-    <string name="companion_settings_instructions_detail">Riassunti dei capitoli, ricerche di nomi e termini, «Dove ero rimasto?» e riassunti per l’ascolto sono per impostazione predefinita nella lingua del libro. Queste istruzioni vengono inviate al servizio scelto con ciascuna di queste richieste. Il riassunto «Finora» di Story mantiene la lingua dei suoi riassunti.</string>
-    <string name="companion_settings_instructions_hint">Scrivi sempre in italiano.</string>
+    <string name="companion_settings_instructions_detail">Riassunti dei capitoli, ricerche di nomi e termini, «Dove ero rimasto?» e riassunti per l’ascolto sono per impostazione predefinita nella lingua del libro. Le richieste di tono o stile vanno qui; per cambiare lingua, usa Lingua delle risposte. Il riassunto «Finora» di Story mantiene la lingua dei suoi riassunti.</string>
+    <string name="companion_settings_instructions_hint">Scrivi in modo informale.</string>
     <string name="companion_settings_recaps_group">Riassunti in background</string>
     <string name="companion_settings_recaps">Riassumi i capitoli durante la lettura</string>
     <string name="companion_settings_recaps_summary">Riassume ogni capitolo in background dopo averlo superato, per ricerche più rapide. Ogni libro può cambiarlo in Aa, Avanzate.</string>

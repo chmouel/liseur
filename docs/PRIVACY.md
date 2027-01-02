@@ -474,7 +474,7 @@ If you enter answer instructions for the companion, Liseur sends them
 to your chosen service with every companion request: each part of each
 chapter it recaps, whether in the background or from Story, each name you
 look up, "Where was I?" and listening catch-up recaps. Story's "so far"
-summary does not get them. Settings backups include those instructions.
+summary does not get them. The chosen answer language is sent with the same requests, as a language name only. Settings backups include those instructions and the chosen language.
 
 Companion's Story tab, shown once a companion server is chosen, lists the
 chapters before yours with their recaps. Recapping a chapter from there,

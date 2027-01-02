@@ -9,6 +9,7 @@ import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
 import androidx.annotation.ChecksSdkIntAtLeast
+import java.util.Locale
 import androidx.annotation.RequiresApi
 
 /**
@@ -95,6 +96,15 @@ internal object AppLocales {
         legacyTagToAdopt(platformTag(context), saved)?.let { setPlatformTag(context, it) }
         prefs(context).edit().remove(KEY_TAG).apply()
     }
+
+    /**
+     * The locale the app is in right now, for work done away from a screen,
+     * such as resolving a setting at request time.
+     */
+    fun locale(context: Context): Locale =
+        current(context).tag?.let(Locale::forLanguageTag)
+            ?: Resources.getSystem().configuration.locales.takeUnless { it.isEmpty }?.get(0)
+            ?: Locale.getDefault()
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun platformTag(context: Context): String? {

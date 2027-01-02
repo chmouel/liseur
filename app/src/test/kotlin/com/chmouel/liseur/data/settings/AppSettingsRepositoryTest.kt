@@ -164,6 +164,40 @@ class AppSettingsRepositoryTest {
     }
 
     @Test
+    fun `companion answer language survives backup, can be cleared and rejects junk`() = runTest {
+        val repo = AppSettingsRepository(store("companion-language.preferences_pb"))
+        assertEquals("", repo.settings.first().companionLanguage)
+
+        repo.setCompanionLanguage("pt-BR")
+        assertEquals("pt-BR", repo.settings.first().companionLanguage)
+        repo.setCompanionLanguage(COMPANION_LANGUAGE_APP)
+        assertEquals(COMPANION_LANGUAGE_APP, repo.settings.first().companionLanguage)
+
+        val restored = AppSettingsRepository(store("companion-language-restored.preferences_pb"))
+        restored.restoreBackupValues(repo.backupValues())
+        assertEquals(COMPANION_LANGUAGE_APP, restored.settings.first().companionLanguage)
+
+        restored.setCompanionLanguage("not a language")
+        assertEquals("", restored.settings.first().companionLanguage)
+
+        restored.setCompanionLanguage("fr")
+        val backup = restored.backupValues()
+        assertTrue(backup.has("companion_language"))
+        val destination = AppSettingsRepository(store("companion-language-destination.preferences_pb"))
+        destination.restoreBackupValues(backup)
+        assertEquals("fr", destination.settings.first().companionLanguage)
+
+        destination.setCompanionLanguage("")
+        assertEquals("", destination.settings.first().companionLanguage)
+
+        // A junk value in the backup falls back to the book's language on read.
+        backup.put("companion_language", "junk")
+        val junk = AppSettingsRepository(store("companion-language-junk.preferences_pb"))
+        junk.restoreBackupValues(backup)
+        assertEquals("", junk.settings.first().companionLanguage)
+    }
+
+    @Test
     fun `chapter recap instructions survive backup and can be cleared`() = runTest {
         val repo = AppSettingsRepository(store("recaps.preferences_pb"))
         assertEquals("", repo.settings.first().companionInstructions)

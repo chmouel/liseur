@@ -366,6 +366,8 @@ enum class DefinitionTarget(val id: String) {
  *   or null for the default.
  * @param companionDetail How long the reading companion's answers are.
  * @param companionInstructions Extra instructions sent with every companion request.
+ * @param companionLanguage The language companion answers are written in, as a BCP-47 tag,
+ *   [COMPANION_LANGUAGE_APP] to follow the app, or "" for the book's language.
  */
 /**
  * Where the reader pressed the supporter rubber stamp on the support
@@ -477,6 +479,7 @@ data class AppSettings(
     val companionGeminiModel: String? = null,
     val companionDetail: CompanionDetail = CompanionDetail.Default,
     val companionInstructions: String = "",
+    val companionLanguage: String = "",
 ) {
     /** The server character profiles are set to use, when it is listed. */
     val companionServerConnection: ServerConnection?
@@ -572,6 +575,9 @@ enum class TranslationContextSize(val id: String, val sentences: Int, val charac
 }
 
 const val MAX_COMPANION_INSTRUCTIONS = 1_000
+
+/** Stored in [AppSettings.companionLanguage] for "follow the app language"; longer than a 2-3 letter code. */
+const val COMPANION_LANGUAGE_APP = "follow_app"
 
 /** How long the reading companion's answers are; [NORMAL] asks what it always has. */
 enum class CompanionDetail(val id: String) {
@@ -695,6 +701,7 @@ class AppSettingsRepository(
         val COMPANION_GEMINI_MODEL = stringPreferencesKey(COMPANION_GEMINI_MODEL_NAME)
         val COMPANION_DETAIL = stringPreferencesKey(COMPANION_DETAIL_NAME)
         val RECAP_INSTRUCTIONS = stringPreferencesKey(RECAP_INSTRUCTIONS_NAME)
+        val COMPANION_LANGUAGE = stringPreferencesKey(COMPANION_LANGUAGE_NAME)
     }
 
     private fun Preferences.volumeKeyMode(): VolumeKeyMode =
@@ -852,6 +859,7 @@ class AppSettingsRepository(
             companionGeminiModel = p[Keys.COMPANION_GEMINI_MODEL],
             companionDetail = CompanionDetail.fromId(p[Keys.COMPANION_DETAIL]),
             companionInstructions = p[Keys.RECAP_INSTRUCTIONS].orEmpty().trim().take(MAX_COMPANION_INSTRUCTIONS),
+            companionLanguage = normalizeCompanionLanguage(p[Keys.COMPANION_LANGUAGE].orEmpty()),
         )
     }
 
@@ -1418,6 +1426,10 @@ class AppSettingsRepository(
     suspend fun setCompanionInstructions(text: String) =
         setOrRemove(Keys.RECAP_INSTRUCTIONS, text.trim().take(MAX_COMPANION_INSTRUCTIONS))
 
+    /** Sets the language companion answers are written in; "" keeps the book's. */
+    suspend fun setCompanionLanguage(value: String) =
+        setOrRemove(Keys.COMPANION_LANGUAGE, normalizeCompanionLanguage(value))
+
     suspend fun setCompanionDetail(detail: CompanionDetail) {
         store.edit { it[Keys.COMPANION_DETAIL] = detail.id }
     }
@@ -1621,6 +1633,14 @@ class AppSettingsRepository(
         store.edit { it[Keys.READ_ALOUD_CONTEXT] = enabled }
     }
 
+    private fun normalizeCompanionLanguage(tag: String): String {
+        val trimmed = tag.trim()
+        return when (trimmed) {
+            "", COMPANION_LANGUAGE_APP -> trimmed
+            else -> TranslationLanguages.of(trimmed).orEmpty()
+        }
+    }
+
     private suspend fun setOrRemove(key: Preferences.Key<String>, value: String) {
         val trimmed = value.trim()
         store.edit { p -> if (trimmed.isEmpty()) p.remove(key) else p[key] = trimmed }
@@ -1718,6 +1738,7 @@ internal val APP_BACKUP_TYPES = mapOf(
     COMPANION_GEMINI_MODEL_NAME to BackupValueType.STRING,
     COMPANION_DETAIL_NAME to BackupValueType.STRING,
     RECAP_INSTRUCTIONS_NAME to BackupValueType.STRING,
+    COMPANION_LANGUAGE_NAME to BackupValueType.STRING,
 ) + PageCorner.entries.associate { it.key to BackupValueType.STRING }
 
 private const val DICTIONARY_ALT_LANGUAGE_NAME = "dictionary_alt_language"
@@ -1733,3 +1754,4 @@ private const val COMPANION_PROVIDER_NAME = "companion_provider"
 private const val COMPANION_GEMINI_MODEL_NAME = "companion_gemini_model"
 private const val COMPANION_DETAIL_NAME = "companion_detail"
 private const val RECAP_INSTRUCTIONS_NAME = "recap_instructions"
+private const val COMPANION_LANGUAGE_NAME = "companion_language"

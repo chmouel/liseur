@@ -1986,9 +1986,13 @@
     <string name="companion_settings_detail_brief">Breve</string>
     <string name="companion_settings_detail_normal">Normal</string>
     <string name="companion_settings_detail_detailed">Detallada</string>
+    <string name="companion_answer_language">Idioma de las respuestas</string>
+    <string name="companion_answer_language_book">Idioma del libro</string>
+    <string name="companion_answer_language_app">Idioma de la aplicación</string>
+    <string name="companion_answer_language_app_named">Idioma de la aplicación (%1$s)</string>
     <string name="companion_settings_instructions">Instrucciones para las respuestas</string>
-    <string name="companion_settings_instructions_detail">Los resúmenes de capítulos, las búsquedas de nombres y términos, «¿Dónde estaba?» y los resúmenes para escuchar usan por defecto el idioma del libro. Estas instrucciones se envían al servicio elegido con cada una de estas solicitudes. El resumen «Hasta ahora» de Story mantiene el idioma de sus resúmenes.</string>
-    <string name="companion_settings_instructions_hint">Escribe siempre en español.</string>
+    <string name="companion_settings_instructions_detail">Los resúmenes de capítulos, las búsquedas de nombres y términos, «¿Dónde estaba?» y los resúmenes para escuchar usan por defecto el idioma del libro. Las peticiones de tono o estilo van aquí; para cambiar el idioma, usa Idioma de las respuestas. El resumen «Hasta ahora» de Story mantiene el idioma de sus resúmenes.</string>
+    <string name="companion_settings_instructions_hint">Escribe de forma informal.</string>
     <string name="companion_settings_recaps_group">Resúmenes en segundo plano</string>
     <string name="companion_settings_recaps">Resumir capítulos mientras lees</string>
     <string name="companion_settings_recaps_summary">Resume cada capítulo en segundo plano al terminarlo, para búsquedas más rápidas. Cada libro puede cambiarlo en Aa, Avanzado.</string>

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.chmouel.liseur.R
 import com.chmouel.liseur.data.security.SecretCipher
+import com.chmouel.liseur.data.settings.COMPANION_LANGUAGE_APP
 import com.chmouel.liseur.data.settings.AppSettingsRepository
 import com.chmouel.liseur.data.settings.ServerChange
 import com.chmouel.liseur.providers.ServerConnections
@@ -29,6 +30,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Before
+import java.util.Locale
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -46,6 +48,7 @@ class CompanionServerTest {
     private lateinit var settings: AppSettingsRepository
     private lateinit var companion: CompanionServer
     private lateinit var serverId: String
+    private var appLocale: Locale = Locale.GERMAN
 
     private val other = object : CompanionService {
         override val id = "other"
@@ -78,7 +81,7 @@ class CompanionServerTest {
             keyForTesting = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         }
         val connections = ServerConnections(settings, ServerKeys(folder.newFolder("keys"), cipher), client = OpenAiTtsClient(), scope = scope)
-        companion = CompanionServer(settings, ServerCompanionService(connections, settings), listOf(other))
+        companion = CompanionServer(settings, ServerCompanionService(connections, settings), listOf(other)) { appLocale }
         serverId = (settings.addServer("Home", "http://127.0.0.1:1/v1") as ServerChange.Saved).id
         settings.selectCompanionServer(serverId)
         settings.setCompanionServerModel("http://127.0.0.1:1/v1", "m")
@@ -124,6 +127,28 @@ class CompanionServerTest {
         expect<TranslationError.NotSetUp> {
             runBlocking { companion.chat(CHOICE.copy(service = "gemini")).reply(listOf(ChatMessage("user", "q"))) {} }
         }
+    }
+
+    @Test
+    fun `preferences resolve the answer language per call and combine it with the free text`(): Unit = runBlocking {
+        appLocale = Locale.GERMAN
+        assertEquals("", companion.preferences())
+
+        settings.setCompanionLanguage("fr")
+        assertEquals("Write all answer text in French.", companion.preferences())
+
+        settings.setCompanionLanguage(COMPANION_LANGUAGE_APP)
+        assertEquals("Write all answer text in German.", companion.preferences())
+        appLocale = Locale.FRENCH
+        assertEquals("Write all answer text in French.", companion.preferences())
+
+        settings.setCompanionInstructions("Keep it casual.")
+        assertEquals("Write all answer text in French. Keep it casual.", companion.preferences())
+        appLocale = Locale.GERMAN
+        assertEquals("Write all answer text in German. Keep it casual.", companion.preferences())
+
+        settings.setCompanionLanguage("")
+        assertEquals("Keep it casual.", companion.preferences())
     }
 
     @Test
