@@ -386,6 +386,19 @@ class ListeningRecapTest {
     }
 
     @Test
+    fun `listening recaps carry the reader instructions into the outgoing request`() = runTest {
+        val recap = singlePartRecap()
+        val systems = mutableListOf<String>()
+        val chat = CompanionChat { messages, before ->
+            before()
+            systems += messages.first { it.role == "system" }.content
+            """{"summary":"Mira returns."}"""
+        }
+        recap.summarize(0, chat, RecapSize.LONG, instructions = "Schreibe immer auf Deutsch.")
+        assertTrue(systems.single().contains("Schreibe immer auf Deutsch."))
+    }
+
+    @Test
     fun `each recap size asks for its own length and cuts a longer reply to it`() = runTest {
         val recap = singlePartRecap()
         val wordy = "Mira returns home at last. ".repeat(80).trim()

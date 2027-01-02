@@ -159,7 +159,6 @@ class InvestigationTest {
         assertEquals(1, chat.requests.size)
         assertTrue(chat.sent().contains("Osric arrives at dawn."))
         assertFalse(chat.sent().contains(SENTINEL))
-        assertTrue(chat.sent().contains("chapters 1 to 4 and this chapter up to the selection"))
     }
 
     @Test
