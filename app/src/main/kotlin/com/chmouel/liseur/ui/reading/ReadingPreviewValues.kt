@@ -4,7 +4,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
-import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ReaderTextAlign
 
 /**
@@ -58,9 +57,10 @@ fun previewParagraphGapSp(value: Double?, textSp: Double): Double =
  * Weight as a Compose [FontWeight].
  *
  * Readium's multiplier is against the element's own weight, which for
- * body text is 400. Clamped to the 1..1000 that [FontWeight] accepts.
+ * body text is 400. Readium truncates the result to an integer CSS weight.
+ * Clamped to the 1..1000 that [FontWeight] accepts.
  */
-fun previewFontWeight(weight: ReaderFontWeight): FontWeight {
-    val multiplier = weight.multiplier ?: return FontWeight(FontWeight.Normal.weight)
+fun previewFontWeight(weight: Double?): FontWeight {
+    val multiplier = weight?.takeIf { it.isFinite() } ?: return FontWeight.Normal
     return FontWeight((multiplier * FontWeight.Normal.weight).toInt().coerceIn(1, 1000))
 }

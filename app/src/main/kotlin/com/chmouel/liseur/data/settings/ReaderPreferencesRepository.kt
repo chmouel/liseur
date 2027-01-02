@@ -57,6 +57,9 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
     suspend fun backupValues(): JSONObject {
         val stored = store.data.first()
         val values = stored.backupJson(READER_BACKUP_TYPES.keys - "page_turn_animation")
+        stored[Keys.FONT_WEIGHT]?.takeIf(ReaderFontWeight::isValidStoredString)?.let {
+            values.put("font_weight", ReaderFontWeight.toStoredString(ReaderFontWeight.fromStoredString(it)))
+        }
         val style = stored[Keys.PAGE_TURN_STYLE]
         val legacyAnimation = stored[Keys.LEGACY_PAGE_TURN_ANIMATION]
         if (style != null || legacyAnimation != null) {
@@ -71,6 +74,10 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
         values.validateBackupJson(READER_BACKUP_TYPES)
         store.edit {
             values.applyBackupJson(it, READER_BACKUP_TYPES)
+            if (values.has("font_weight")) {
+                val weight = ReaderFontWeight.fromStoredString(values.getString("font_weight"))
+                it[Keys.FONT_WEIGHT] = ReaderFontWeight.toStoredString(weight)
+            }
             if (!values.has("page_turn_style") && values.has("page_turn_animation")) {
                 it[Keys.PAGE_TURN_STYLE] = pageTurnStyleFrom(null, values.getBoolean("page_turn_animation")).id
             }
@@ -165,7 +172,7 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
             columnMode = ColumnMode.fromId(p[Keys.COLUMN_MODE]),
             autoScrollSpeed = p[Keys.AUTO_SCROLL_SPEED] ?: AutoScrollPreference.DEFAULT_STEP,
             textAlign = ReaderTextAlign.fromId(p[Keys.TEXT_ALIGN]),
-            fontWeight = ReaderFontWeight.fromId(p[Keys.FONT_WEIGHT]),
+            fontWeight = ReaderFontWeight.fromStoredString(p[Keys.FONT_WEIGHT]),
             hyphens = p[Keys.HYPHENS],
             letterSpacing = p[Keys.LETTER_SPACING],
             wordSpacing = p[Keys.WORD_SPACING],
@@ -414,8 +421,8 @@ class ReaderPreferencesRepository(private val store: DataStore<Preferences>) {
         store.edit { it[Keys.TEXT_ALIGN] = align.id }
     }
 
-    suspend fun setFontWeight(weight: ReaderFontWeight) {
-        store.edit { it[Keys.FONT_WEIGHT] = weight.id }
+    suspend fun setFontWeight(weight: Double?) {
+        store.edit { it[Keys.FONT_WEIGHT] = ReaderFontWeight.toStoredString(weight) }
     }
 
     suspend fun setHyphens(value: Boolean?) {

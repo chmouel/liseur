@@ -9,13 +9,14 @@ import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
 import com.chmouel.liseur.data.settings.FooterSlot
 import com.chmouel.liseur.data.settings.PageTurnStyle
-import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ReaderOrientation
 import com.chmouel.liseur.data.settings.ReaderPrefs
 import com.chmouel.liseur.data.settings.ReaderTextAlign
 import com.chmouel.liseur.data.settings.ReaderTheme
 import com.chmouel.liseur.data.settings.ReadingCss
 import com.chmouel.liseur.data.settings.TypographyRange
+import com.chmouel.liseur.data.settings.spacingCommit
+import com.chmouel.liseur.data.settings.spacingThumb
 import com.chmouel.liseur.ui.reading.AdvancedAppearanceFocusTarget
 import com.chmouel.liseur.ui.reading.AdvancedAppearanceTab
 import com.chmouel.liseur.ui.reading.FineTypographyActions
@@ -116,6 +117,17 @@ class AdvancedSheetTest {
     }
 
     @Test
+    fun `weight default and explicit 400 share a thumb but not a committed value`() {
+        val range = TypographyRange.FONT_WEIGHT
+        val up = stepSpacingValue(null, range, 1, 1.0)
+        assertEquals(1.125, up, 0.0)
+        assertEquals(0.875, stepSpacingValue(null, range, -1, 1.0), 0.0)
+        assertEquals(1.0, stepSpacingValue(up, range, -1, 1.0), 0.0)
+        assertEquals(1.0, spacingCommit(1f, range), 0.0)
+        assertEquals(1f, spacingThumb(null, range, 1.0), 0f)
+    }
+
+    @Test
     fun `stepSpacingValue steps to zero and first notch from null default`() {
         val range = TypographyRange.LETTER_SPACING
         assertEquals(0.0, stepSpacingValue(null, range, -1), 1e-9)
@@ -146,7 +158,7 @@ class AdvancedSheetTest {
         assertFalse(hasTypographyOverrides(cjkAlignOnly, ReadingCss.Cjk))
         assertTrue(hasTypographyOverrides(cjkAlignOnly, ReadingCss.Rtl))
 
-        val fixedBook = ReaderPrefs(lineHeight = 1.8, fontWeight = ReaderFontWeight.BOLD)
+        val fixedBook = ReaderPrefs(lineHeight = 1.8, fontWeight = 1.75)
         assertFalse(hasTypographyOverrides(fixedBook, ReadingCss.Unsupported))
     }
 
@@ -154,7 +166,7 @@ class AdvancedSheetTest {
     fun `effectivePreviewTypography masks settings the book cannot honour`() {
         val custom = ReaderPrefs(
             lineHeight = 1.8,
-            fontWeight = ReaderFontWeight.BOLD,
+            fontWeight = 1.75,
             textAlign = ReaderTextAlign.JUSTIFIED,
             letterSpacing = 0.05,
             wordSpacing = 0.1,
@@ -165,7 +177,7 @@ class AdvancedSheetTest {
         assertEquals(
             PreviewTypography(
                 lineHeight = 1.8,
-                fontWeight = ReaderFontWeight.BOLD,
+                fontWeight = 1.75,
                 textAlign = ReaderTextAlign.JUSTIFIED,
                 letterSpacing = 0.05,
                 wordSpacing = 0.1,
@@ -178,7 +190,7 @@ class AdvancedSheetTest {
         assertEquals(
             PreviewTypography(
                 lineHeight = 1.8,
-                fontWeight = ReaderFontWeight.BOLD,
+                fontWeight = 1.75,
                 textAlign = ReaderTextAlign.JUSTIFIED,
                 letterSpacing = null,
                 wordSpacing = null,
@@ -191,7 +203,7 @@ class AdvancedSheetTest {
         assertEquals(
             PreviewTypography(
                 lineHeight = 1.8,
-                fontWeight = ReaderFontWeight.BOLD,
+                fontWeight = 1.75,
                 textAlign = ReaderTextAlign.DEFAULT,
                 letterSpacing = null,
                 wordSpacing = null,
@@ -204,7 +216,7 @@ class AdvancedSheetTest {
         assertEquals(
             PreviewTypography(
                 lineHeight = null,
-                fontWeight = ReaderFontWeight.DEFAULT,
+                fontWeight = null,
                 textAlign = ReaderTextAlign.DEFAULT,
                 letterSpacing = null,
                 wordSpacing = null,
@@ -369,7 +381,7 @@ class AdvancedSheetTest {
         var lineHeight: Double? = 1.8
         var textAlign = ReaderTextAlign.JUSTIFIED
         var hyphens: Boolean? = false
-        var fontWeight = ReaderFontWeight.BOLD
+        var fontWeight: Double? = 1.75
         var letterSpacing: Double? = 0.05
         var wordSpacing: Double? = 0.1
         var paragraphSpacing: Double? = 0.5
@@ -452,7 +464,7 @@ class AdvancedSheetTest {
         assertNull(lineHeight)
         assertEquals(ReaderTextAlign.DEFAULT, textAlign)
         assertNull(hyphens)
-        assertEquals(ReaderFontWeight.DEFAULT, fontWeight)
+        assertNull(fontWeight)
         assertNull(letterSpacing)
         assertNull(wordSpacing)
         assertNull(paragraphSpacing)

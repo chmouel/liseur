@@ -85,8 +85,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.intl.Locale
@@ -1523,9 +1526,21 @@ private fun SelectedMark(selected: Boolean) {
  * screen would not fail to draw one row, it would fail to draw at all,
  * and the reader would have no way back to the font that did it.
  */
+@OptIn(ExperimentalTextApi::class)
 @Composable
-private fun rememberImportedFamily(font: UserFont): FontFamily? = remember(font.id) {
-    runCatching { FontFamily(Font(font.file)) }.getOrNull()
+private fun rememberImportedFamily(
+    font: UserFont,
+    weight: FontWeight = FontWeight.Normal,
+): FontFamily? = remember(font.id, weight) {
+    runCatching {
+        val range = font.weightRange
+        if (range != null && range.first < range.last) {
+            val axis = FontVariation.weight(weight.weight.coerceIn(range))
+            FontFamily(Font(font.file, weight = weight, variationSettings = FontVariation.Settings(axis)))
+        } else {
+            FontFamily(Font(font.file))
+        }
+    }.getOrNull()
 }
 
 /**
@@ -1546,14 +1561,17 @@ private fun ReadingFont.displayName(imported: List<UserFont>): String =
 
 /** The face to preview a font in, resolving one that is no longer installed. */
 @Composable
-internal fun ReadingFont.readingFamily(imported: List<UserFont>): FontFamily? {
+internal fun ReadingFont.readingFamily(
+    imported: List<UserFont>,
+    weight: FontWeight = FontWeight.Normal,
+): FontFamily? {
     val context = LocalContext.current
     return when (val resolved = effective(imported.mapTo(HashSet()) { it.id })) {
-        is ReadingFont.Bundled -> remember(resolved.font) {
-            resolved.font.composeFamily(context.assets)
+        is ReadingFont.Bundled -> remember(resolved.font, weight) {
+            resolved.font.composeFamily(context.assets, weight)
         }
         is ReadingFont.Imported ->
-            rememberImportedFamily(imported.first { it.id == resolved.id })
+            rememberImportedFamily(imported.first { it.id == resolved.id }, weight)
     }
 }
 
@@ -1850,14 +1868,30 @@ internal val PageTurnStyle.detail: Int
         PageTurnStyle.NONE -> R.string.reader_page_turn_style_none_detail
     }
 
-internal fun ReaderFont.composeFamily(assets: android.content.res.AssetManager): FontFamily? =
-    when (this) {
-        ReaderFont.LITERATA -> FontFamily(Font("fonts/Literata.ttf", assets))
-        ReaderFont.VOLLKORN -> FontFamily(Font("fonts/Vollkorn.ttf", assets))
-        ReaderFont.ATKINSON -> FontFamily(Font("fonts/AtkinsonHyperlegible-Regular.ttf", assets))
-        ReaderFont.INTER -> FontFamily(Font("fonts/Inter.ttf", assets))
+@OptIn(ExperimentalTextApi::class)
+internal fun ReaderFont.composeFamily(
+    assets: android.content.res.AssetManager,
+    weight: FontWeight = FontWeight.Normal,
+): FontFamily? {
+    fun variable(path: String, min: Int) = FontFamily(
+        Font(
+            path,
+            assets,
+            weight = weight,
+            variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight.coerceIn(min, 900))),
+        ),
+    )
+    return when (this) {
+        ReaderFont.LITERATA -> variable("fonts/Literata.ttf", 200)
+        ReaderFont.VOLLKORN -> variable("fonts/Vollkorn.ttf", 400)
+        ReaderFont.ATKINSON -> FontFamily(
+            Font("fonts/AtkinsonHyperlegible-Regular.ttf", assets, weight = FontWeight.Normal),
+            Font("fonts/AtkinsonHyperlegible-Bold.ttf", assets, weight = FontWeight.Bold),
+        )
+        ReaderFont.INTER -> variable("fonts/Inter.ttf", 100)
         ReaderFont.PUBLISHER -> null
     }
+}
 
 /*
  * The names these settings go by, mapped where the strings live rather

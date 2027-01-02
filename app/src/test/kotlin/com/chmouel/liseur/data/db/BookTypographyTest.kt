@@ -3,7 +3,6 @@ package com.chmouel.liseur.data.db
 import com.chmouel.liseur.data.settings.FooterMode
 import com.chmouel.liseur.data.settings.PageTurnStyle
 import com.chmouel.liseur.data.settings.ReaderFont
-import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ReadingFont
 import com.chmouel.liseur.data.settings.ReaderPrefs
 import com.chmouel.liseur.data.settings.ReaderTextAlign
@@ -117,7 +116,7 @@ class BookTypographyTest {
         // over silently would be the feature quietly growing.
         val tuned = shared.copy(
             textAlign = ReaderTextAlign.JUSTIFIED,
-            fontWeight = ReaderFontWeight.LIGHT,
+            fontWeight = 0.75,
             hyphens = true,
             letterSpacing = 0.05,
             wordSpacing = 0.1,
@@ -126,7 +125,7 @@ class BookTypographyTest {
         val effective = tuned.withTypographyOf(own)
 
         assertEquals(ReaderTextAlign.JUSTIFIED, effective.textAlign)
-        assertEquals(ReaderFontWeight.LIGHT, effective.fontWeight)
+        assertEquals(0.75, effective.fontWeight)
         assertEquals(true, effective.hyphens)
         assertEquals(0.05, effective.letterSpacing!!, 1e-9)
         assertEquals(0.1, effective.wordSpacing!!, 1e-9)

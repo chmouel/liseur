@@ -830,14 +830,11 @@
     <string name="reader_text_align_justified">Justifié</string>
     <string name="reader_hyphens">Césure</string>
     <string name="reader_hyphens_default">Par défaut</string>
+    <string name="reader_control_reset">Réinitialiser %1$s</string>
     <string name="reader_hyphens_off">Désactivée</string>
     <string name="reader_hyphens_on">Activée</string>
     <string name="reader_hyphens_justified_note">Le texte justifié se coupe automatiquement. Désactivez la césure pour l\'arrêter.</string>
     <string name="reader_font_weight">Graisse</string>
-    <string name="reader_font_weight_default">Par défaut</string>
-    <string name="reader_font_weight_light">Fine</string>
-    <string name="reader_font_weight_normal">Normale</string>
-    <string name="reader_font_weight_bold">Grasse</string>
     <string name="reader_letter_spacing">Espacement des lettres</string>
     <string name="reader_word_spacing">Espacement des mots</string>
     <string name="reader_paragraph_spacing">Espacement des paragraphes</string>

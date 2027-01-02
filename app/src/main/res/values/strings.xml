@@ -865,11 +865,8 @@
     <string name="reader_hyphens_off">Off</string>
     <string name="reader_hyphens_on">On</string>
     <string name="reader_hyphens_justified_note">Justified text hyphenates automatically. Turn off hyphenation to stop it.</string>
+    <string name="reader_control_reset">Reset %1$s</string>
     <string name="reader_font_weight">Weight</string>
-    <string name="reader_font_weight_default">Default</string>
-    <string name="reader_font_weight_light">Light</string>
-    <string name="reader_font_weight_normal">Normal</string>
-    <string name="reader_font_weight_bold">Bold</string>
     <string name="reader_letter_spacing">Letter spacing</string>
     <string name="reader_word_spacing">Word spacing</string>
     <string name="reader_paragraph_spacing">Paragraph spacing</string>

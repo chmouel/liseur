@@ -860,14 +860,11 @@
     <string name="reader_text_align_justified">Justificado</string>
     <string name="reader_hyphens">Hifenização</string>
     <string name="reader_hyphens_default">Padrão</string>
+    <string name="reader_control_reset">Redefinir %1$s</string>
     <string name="reader_hyphens_off">Desativada</string>
     <string name="reader_hyphens_on">Ativada</string>
     <string name="reader_hyphens_justified_note">O texto justificado usa hifenização automaticamente. Desative a hifenização para impedir isso.</string>
     <string name="reader_font_weight">Peso da fonte</string>
-    <string name="reader_font_weight_default">Padrão</string>
-    <string name="reader_font_weight_light">Leve</string>
-    <string name="reader_font_weight_normal">Normal</string>
-    <string name="reader_font_weight_bold">Negrito</string>
     <string name="reader_letter_spacing">Espaçamento entre letras</string>
     <string name="reader_word_spacing">Espaçamento entre palavras</string>
     <string name="reader_paragraph_spacing">Espaçamento entre parágrafos</string>

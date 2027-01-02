@@ -10,6 +10,7 @@ import com.chmouel.liseur.data.settings.APP_BACKUP_TYPES
 import com.chmouel.liseur.data.settings.AutoScrollPreference
 import com.chmouel.liseur.data.settings.BackupValueType
 import com.chmouel.liseur.data.settings.BrightnessOverride
+import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ImportResult as FontImportResult
 import com.chmouel.liseur.data.settings.READER_BACKUP_TYPES
 import com.chmouel.liseur.data.settings.ReaderPreferencesRepository
@@ -1602,8 +1603,13 @@ class SettingsBackupRepository internal constructor(
             "footer_right" to com.chmouel.liseur.data.settings.FooterField.entries.map { it.id }.toSet(),
             "column_mode" to com.chmouel.liseur.data.settings.ColumnMode.entries.map { it.id }.toSet(),
             "text_align" to com.chmouel.liseur.data.settings.ReaderTextAlign.entries.map { it.id }.toSet(),
-            "font_weight" to com.chmouel.liseur.data.settings.ReaderFontWeight.entries.map { it.id }.toSet(),
         ))
+        if (reader.has("font_weight")) {
+            val raw = reader.get("font_weight")
+            require(raw is String && ReaderFontWeight.isValidStoredString(raw)) {
+                "Unsupported setting value: font_weight"
+            }
+        }
         if (reader.has("theme")) {
             val theme = reader.getString("theme")
             if (com.chmouel.liseur.data.settings.ReaderThemeChoice.fromId(theme).id != theme) {

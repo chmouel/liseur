@@ -52,11 +52,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,7 +97,6 @@ import com.chmouel.liseur.data.settings.ColumnMode
 import com.chmouel.liseur.data.settings.FooterField
 import com.chmouel.liseur.data.settings.FooterMode
 import com.chmouel.liseur.data.settings.FooterSlot
-import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ReaderPrefs
 import com.chmouel.liseur.data.settings.ReaderTextAlign
 import com.chmouel.liseur.data.settings.ReadingCss
@@ -233,7 +234,7 @@ internal fun resolveAdvancedPalette(
 
 internal data class PreviewTypography(
     val lineHeight: Double?,
-    val fontWeight: ReaderFontWeight,
+    val fontWeight: Double?,
     val textAlign: ReaderTextAlign,
     val letterSpacing: Double?,
     val wordSpacing: Double?,
@@ -247,7 +248,7 @@ internal fun effectivePreviewTypography(
     if (!readingCss.honoursAnything) {
         return PreviewTypography(
             lineHeight = null,
-            fontWeight = ReaderFontWeight.DEFAULT,
+            fontWeight = null,
             textAlign = ReaderTextAlign.DEFAULT,
             letterSpacing = null,
             wordSpacing = null,
@@ -278,7 +279,7 @@ internal fun countFineTypographyOverrides(prefs: ReaderPrefs, css: ReadingCss): 
 
 internal fun hasTypographyOverrides(prefs: ReaderPrefs, css: ReadingCss): Boolean {
     if (!css.honoursAnything) return false
-    if (prefs.lineHeight != null || prefs.fontWeight != ReaderFontWeight.DEFAULT) return true
+    if (prefs.lineHeight != null || prefs.fontWeight != null) return true
     if (css.honoursAlignment && prefs.textAlign != ReaderTextAlign.DEFAULT) return true
     return countFineTypographyOverrides(prefs, css) > 0
 }
@@ -331,7 +332,7 @@ internal fun resetTypographySection(
 ) {
     if (!readingCss.honoursAnything) return
     onLineHeightChanged(null)
-    fineTypography.onFontWeightChanged(ReaderFontWeight.DEFAULT)
+    fineTypography.onFontWeightChanged(null)
     if (readingCss.honoursAlignment) {
         fineTypography.onTextAlignChanged(ReaderTextAlign.DEFAULT)
     }
@@ -420,21 +421,23 @@ internal fun resetAppearanceTab(
 /**
  * Steps a nullable spacing or margin by [delta] notches (-1 or +1).
  *
- * When [current] is null (Default), stepping down commits [TypographyRange.min]
- * (`0.0` / "None") and stepping up commits the first positive notch, so both
- * explicit zero and positive adjustments are reachable in one tap without a
- * separate toggle button.
+ * When [current] is null (Default), stepping starts from [defaultThumb]:
+ * one notch away from it, in the direction of the tap. With the default
+ * thumb at [TypographyRange.min] that commits `range.min` below and the
+ * first positive notch above, so both an explicit zero and positive
+ * adjustments are reachable in one tap without a separate toggle button.
  */
 internal fun stepSpacingValue(
     current: Double?,
     range: TypographyRange.Slider,
     delta: Int,
+    defaultThumb: Double = range.min,
 ): Double {
-    if (current == null) {
+    if (current == null && defaultThumb == range.min) {
         val targetTick = if (delta < 0) 0 else 1.coerceAtMost(range.tickCount)
         return range.min + targetTick * range.increment
     }
-    val nextTick = (range.tickOf(current) + delta).coerceIn(0, range.tickCount)
+    val nextTick = (range.tickOf(current ?: defaultThumb) + delta).coerceIn(0, range.tickCount)
     return range.min + nextTick * range.increment
 }
 
@@ -613,6 +616,7 @@ internal fun AdvancedTypographySection(
     fineTypography: FineTypographyActions,
     onLineHeightChanged: (Double?) -> Unit,
     showPreview: Boolean = true,
+    onFontWeightPreview: ((Double?) -> Unit)? = null,
     fineSpacingExpanded: Boolean? = null,
     onFineSpacingExpandedChange: ((Boolean) -> Unit)? = null,
     anchors: AdvancedReadingAnchors = AdvancedReadingAnchors(),
@@ -624,9 +628,14 @@ internal fun AdvancedTypographySection(
     val isFineExpanded = fineSpacingExpanded ?: internalFineExpanded
     val setFineExpanded: (Boolean) -> Unit = onFineSpacingExpandedChange ?: { internalFineExpanded = it }
 
+    var previewWeight by remember(prefs.fontWeight) { mutableStateOf<Double?>(null) }
+    val currentFontWeightPreview by rememberUpdatedState(onFontWeightPreview)
+    DisposableEffect(Unit) {
+        onDispose { currentFontWeightPreview?.invoke(null) }
+    }
     if (showPreview) {
         TypographyLivePreview(
-            prefs = prefs,
+            prefs = prefs.copy(fontWeight = previewWeight ?: prefs.fontWeight),
             readingCss = readingCss,
             palette = palette,
         )
@@ -693,25 +702,30 @@ internal fun AdvancedTypographySection(
 
     SectionHairline(palette)
 
-    FlatLabeledChoiceGroup(
+    CompactSpacingControl(
         label = stringResource(R.string.reader_font_weight),
+        value = prefs.fontWeight,
+        range = TypographyRange.FONT_WEIGHT,
+        defaultThumb = 1.0,
+        enabled = enabled,
+        note = null,
         palette = palette,
         modifier = anchors.fontWeight,
-    ) {
-        FlatChoiceRow(palette = palette) {
-            ReaderFontWeight.entries.forEach { weight ->
-                FlatChoiceSegment(
-                    text = stringResource(weight.labelRes()),
-                    selected = prefs.fontWeight == weight,
-                    enabled = enabled,
-                    palette = palette,
-                    fontWeightOverride = previewFontWeight(weight),
-                    onClick = { fineTypography.onFontWeightChanged(weight) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
+        formatValue = { weight ->
+            weight?.let { previewFontWeight(it).weight.toString() }
+                ?: stringResource(R.string.reader_spacing_value_default)
+        },
+        onPreviewChanged = {
+            previewWeight = it
+            onFontWeightPreview?.invoke(it)
+        },
+        onChanged = {
+            val pending = it.takeIf { next -> next != prefs.fontWeight }
+            previewWeight = pending
+            onFontWeightPreview?.invoke(pending)
+            fineTypography.onFontWeightChanged(it)
+        },
+    )
 
     SectionHairline(palette)
 
@@ -859,10 +873,10 @@ private fun TypographyLivePreview(
     val context = LocalContext.current
     val imported by remember(context) { context.container.userFonts.fonts }
         .collectAsStateWithLifecycle()
-    val family = prefs.font.readingFamily(imported) ?: FontFamily.Serif
     val effective = remember(prefs, readingCss) {
         effectivePreviewTypography(prefs, readingCss)
     }
+    val family = prefs.font.readingFamily(imported, previewFontWeight(effective.fontWeight)) ?: FontFamily.Serif
     val baseSp = 15.0
     val paragraphGap = with(LocalDensity.current) {
         previewParagraphGapSp(effective.paragraphSpacing, baseSp).sp.toDp()
@@ -1626,10 +1640,12 @@ internal fun CompactSpacingControl(
     palette: AdvancedPalette,
     onChanged: (Double?) -> Unit,
     modifier: Modifier = Modifier,
+    defaultThumb: Double = range.min,
+    onPreviewChanged: ((Double?) -> Unit)? = null,
     formatValue: @Composable (Double?) -> String = { spacingLabel(it) },
 ) {
     var currentValue by remember(value) { mutableStateOf(value) }
-    var thumb by remember(value) { mutableFloatStateOf(spacingThumb(value, range)) }
+    var thumb by remember(value) { mutableFloatStateOf(spacingThumb(value, range, defaultThumb)) }
     var scrubbing by remember(value) { mutableStateOf(false) }
     val activeValue = currentValue
     val displayedValue = if (scrubbing) spacingCommit(thumb, range) else activeValue
@@ -1676,27 +1692,24 @@ internal fun CompactSpacingControl(
                     },
                 )
                 if (activeValue != null && enabled) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .clickable(
-                                role = Role.Button,
-                                onClick = {
-                                    currentValue = null
-                                    thumb = spacingThumb(null, range)
-                                    onChanged(null)
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
+                    IconButton(
+                        onClick = {
+                            currentValue = null
+                            thumb = spacingThumb(null, range, defaultThumb)
+                            onPreviewChanged?.invoke(null)
+                            onChanged(null)
+                        },
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Restore,
-                            contentDescription = stringResource(R.string.reader_spacing_reset),
+                            contentDescription = stringResource(R.string.reader_control_reset, label),
                             tint = palette.accent,
                             modifier = Modifier.size(16.dp),
                         )
                     }
+                } else {
+                    Spacer(Modifier.size(48.dp))
                 }
             }
         }
@@ -1712,9 +1725,10 @@ internal fun CompactSpacingControl(
                 contentDescription = decreaseDesc,
                 palette = palette,
                 onClick = {
-                    val next = stepSpacingValue(currentValue, range, -1)
+                    val next = stepSpacingValue(currentValue, range, -1, defaultThumb)
                     currentValue = next
                     thumb = next.toFloat()
+                    onPreviewChanged?.invoke(next)
                     onChanged(next)
                 },
             )
@@ -1738,6 +1752,7 @@ internal fun CompactSpacingControl(
                 onValueChange = {
                     scrubbing = true
                     thumb = range.snap(it.toDouble()).toFloat()
+                    onPreviewChanged?.invoke(spacingCommit(thumb, range))
                 },
                 onValueChangeFinished = {
                     scrubbing = false
@@ -1795,9 +1810,10 @@ internal fun CompactSpacingControl(
                 contentDescription = increaseDesc,
                 palette = palette,
                 onClick = {
-                    val next = stepSpacingValue(currentValue, range, 1)
+                    val next = stepSpacingValue(currentValue, range, 1, defaultThumb)
                     currentValue = next
                     thumb = next.toFloat()
+                    onPreviewChanged?.invoke(next)
                     onChanged(next)
                 },
             )
@@ -1911,7 +1927,6 @@ internal fun FlatChoiceSegment(
     palette: AdvancedPalette,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    fontWeightOverride: FontWeight? = null,
 ) {
     val backgroundColor = when {
         !selected -> Color.Transparent
@@ -1952,7 +1967,7 @@ internal fun FlatChoiceSegment(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = fontWeightOverride ?: if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = textColor,
             textAlign = TextAlign.Center,
             maxLines = 2,

@@ -2,8 +2,11 @@ package com.chmouel.liseur.data.liseursync
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.chmouel.liseur.data.remote.RemoteCredentials
+import com.chmouel.liseur.data.settings.AppSettingsRepository
+import com.chmouel.liseur.data.settings.ReaderPreferencesRepository
 import com.chmouel.liseur.data.settings.SettingsSyncRepository
 import com.chmouel.liseur.data.settings.SyncableSetting
+import com.chmouel.liseur.data.settings.syncableSettings
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -88,6 +91,28 @@ class LiseurSyncSettingsTest {
         assertEquals("dark", values["app.theme_mode"])
         assertEquals(0, puts())
         assertEquals(mapOf("reader.font_size" to "140", "app.theme_mode" to "dark"), stored())
+    }
+
+    @Test
+    fun `font weight restores understood strings and replaces only invalid server values`() = runTest {
+        val app = AppSettingsRepository(PreferenceDataStoreFactory.create { folder.newFile("app.preferences_pb") })
+        val reader = ReaderPreferencesRepository(
+            PreferenceDataStoreFactory.create { folder.newFile("reader.preferences_pb") },
+        )
+        val key = "reader.font_weight"
+        val weight = syncableSettings(app, reader).single { it.key == key }
+        val engine = LiseurSyncSettings(syncState = syncState, settings = listOf(weight), now = { clock })
+        for ((raw, canonical) in mapOf("bold" to "bold", "1.125" to "1.125", "1.250" to "1.25")) {
+            enqueueGet(key to Entry(raw, LATER))
+            assertEquals(1, sync(account = raw, engine = engine))
+            assertEquals(canonical, weight.read())
+            assertEquals(0, puts())
+        }
+        enqueueGet(key to Entry("invalid", LATER))
+        enqueuePut(key to Entry("1.25", LATER + 1))
+        sync(engine = engine)
+        assertEquals("1.25", weight.read())
+        assertEquals("1.25", pushed()[key])
     }
 
     @Test
@@ -467,7 +492,8 @@ class LiseurSyncSettingsTest {
         canApplyReaderSettings: Boolean = true,
         connected: Boolean = true,
         device: String? = null,
-    ): Int = sync.sync(
+        engine: LiseurSyncSettings = sync,
+    ): Int = engine.sync(
         accountKey = account,
         baseUrl = server.url("/").toString().removeSuffix("/"),
         credentials = RemoteCredentials.Bearer("token"),

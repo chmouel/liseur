@@ -5,7 +5,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.intl.Locale
 import com.chmouel.liseur.R
-import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ReaderTextAlign
 import com.chmouel.liseur.data.settings.ReadingCss
 import java.text.NumberFormat
@@ -22,7 +21,7 @@ import java.text.NumberFormat
 data class FineTypographyActions(
     val onTextAlignChanged: (ReaderTextAlign) -> Unit,
     val onHyphensChanged: (Boolean?) -> Unit,
-    val onFontWeightChanged: (ReaderFontWeight) -> Unit,
+    val onFontWeightChanged: (Double?) -> Unit,
     val onLetterSpacingChanged: (Double?) -> Unit,
     val onWordSpacingChanged: (Double?) -> Unit,
     val onParagraphSpacingChanged: (Double?) -> Unit,
@@ -39,13 +38,6 @@ internal fun latinNote(css: ReadingCss, enabled: Boolean): String? = when {
     css == ReadingCss.Cjk -> stringResource(R.string.reader_typography_latin_not_in_cjk)
     css == ReadingCss.Unknown -> stringResource(R.string.reader_typography_latin_only)
     else -> null
-}
-
-internal fun ReaderFontWeight.labelRes(): Int = when (this) {
-    ReaderFontWeight.DEFAULT -> R.string.reader_font_weight_default
-    ReaderFontWeight.LIGHT -> R.string.reader_font_weight_light
-    ReaderFontWeight.NORMAL -> R.string.reader_font_weight_normal
-    ReaderFontWeight.BOLD -> R.string.reader_font_weight_bold
 }
 
 /**

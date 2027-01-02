@@ -4,7 +4,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
-import com.chmouel.liseur.data.settings.ReaderFontWeight
 import com.chmouel.liseur.data.settings.ReaderTextAlign
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -88,16 +87,29 @@ class ReadingPreviewValuesTest {
 
     @Test
     fun `weight is a multiple of body text's own`() {
-        assertEquals(FontWeight(400), previewFontWeight(ReaderFontWeight.DEFAULT))
-        assertEquals(FontWeight(300), previewFontWeight(ReaderFontWeight.LIGHT))
-        assertEquals(FontWeight(400), previewFontWeight(ReaderFontWeight.NORMAL))
-        assertEquals(FontWeight(700), previewFontWeight(ReaderFontWeight.BOLD))
+        assertEquals(FontWeight(400), previewFontWeight(null))
+        assertEquals(FontWeight(300), previewFontWeight(0.75))
+        assertEquals(FontWeight(400), previewFontWeight(1.0))
+        assertEquals(FontWeight(700), previewFontWeight(1.75))
     }
 
     @Test
-    fun `no offered weight lands outside what FontWeight accepts`() {
-        ReaderFontWeight.entries.forEach {
-            assertTrue(previewFontWeight(it).weight in 1..1000)
-        }
+    fun `intermediate and endpoint weights use CSS units`() {
+        assertEquals(FontWeight(200), previewFontWeight(0.5))
+        assertEquals(FontWeight(500), previewFontWeight(1.25))
+        assertEquals(FontWeight(600), previewFontWeight(1.5))
+        assertEquals(FontWeight(900), previewFontWeight(2.25))
+    }
+
+    @Test
+    fun `off-notch weights truncate the same way as Readium`() {
+        assertEquals(FontWeight(500), previewFontWeight(1.252))
+    }
+
+    @Test
+    fun `non-finite weights fall back to body weight`() {
+        assertEquals(FontWeight(400), previewFontWeight(Double.NaN))
+        assertEquals(FontWeight(400), previewFontWeight(Double.POSITIVE_INFINITY))
+        assertEquals(FontWeight(400), previewFontWeight(Double.NEGATIVE_INFINITY))
     }
 }

@@ -263,6 +263,7 @@ import com.chmouel.liseur.reader.chrome.FocusReadingOverlay
 import com.chmouel.liseur.reader.chrome.autoScrollControlsShown
 import com.chmouel.liseur.reader.focus.FocusReadingHud
 import com.chmouel.liseur.reader.focus.FocusReadingState
+import com.chmouel.liseur.ui.reading.previewFontWeight
 import com.chmouel.liseur.ui.reading.readingFamily
 import com.chmouel.liseur.reader.chrome.ExtendSelectionPill
 import com.chmouel.liseur.reader.chrome.JumpBackPill
@@ -5690,7 +5691,7 @@ internal fun ReaderScreen(
         val activeFocusState = focusReadingState
         if (activeFocusState != null) {
             val importedFonts by context.container.userFonts.fonts.collectAsStateWithLifecycle()
-            val focusFontFamily = prefs.font.readingFamily(importedFonts)
+            val focusFontFamily = prefs.font.readingFamily(importedFonts, previewFontWeight(prefs.fontWeight))
             val navigatorOverflow = navigator?.overflow?.collectAsStateWithLifecycle()?.value
             val focusRtl = isFocusReadingRtl(
                 navigatorProgression = navigatorOverflow?.readingProgression,

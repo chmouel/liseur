@@ -768,7 +768,10 @@ class SettingsBackupRepositoryTest {
             it[booleanPreferencesKey("dynamic_color")] = false
         }
         val readerStore = store("invalid-source-reader.preferences_pb")
-        readerStore.edit { it[doublePreferencesKey("font_size")] = 999.0 }
+        readerStore.edit {
+            it[doublePreferencesKey("font_size")] = 999.0
+            it[stringPreferencesKey("font_weight")] = "2.251"
+        }
         val repository = repository(
             AppSettingsRepository(appStore),
             ReaderPreferencesRepository(readerStore),
@@ -792,6 +795,7 @@ class SettingsBackupRepositoryTest {
         assertFalse(settings.getJSONObject("app").has("theme_mode"))
         assertEquals(false, settings.getJSONObject("app").getBoolean("dynamic_color"))
         assertFalse(settings.getJSONObject("reader").has("font_size"))
+        assertFalse(settings.getJSONObject("reader").has("font_weight"))
     }
 
     @Test
@@ -957,6 +961,29 @@ class SettingsBackupRepositoryTest {
     }
 
     @Test
+    fun `restore keeps absent font weight and canonicalizes accepted strings`() = runTest {
+        val fonts = UserFontRepository(context, this, loadCheck = { true })
+        fonts.awaitReady()
+        val reader = ReaderPreferencesRepository(store("weights-reader.preferences_pb"))
+        val repository = repository(AppSettingsRepository(store("weights-app.preferences_pb")), reader, fonts)
+        reader.setFontWeight(1.5)
+        val weights = mapOf(
+            null to "1.5",
+            "light" to "light",
+            "1.125" to "1.125",
+            "1.250" to "1.25",
+            "1.0" to "normal",
+            "default" to "default",
+        )
+        for ((raw, expected) in weights) {
+            val payload = JSONObject().put("app", JSONObject()).put("reader", JSONObject().put("font_weight", raw))
+            val backup = archive("weight-$raw.zip", payload)
+            assertEquals(SettingsBackupRestoreResult.Restored(0, 0, 0), restore(repository, Uri.fromFile(backup)))
+            assertEquals(expected, reader.backupValues().getString("font_weight"))
+        }
+    }
+
+    @Test
     fun `restore rejects numeric settings outside the reader controls`() = runTest {
         val fonts = UserFontRepository(context, this, loadCheck = { true })
         fonts.awaitReady()
@@ -964,7 +991,17 @@ class SettingsBackupRepositoryTest {
         app.setThemeMode(ThemeMode.LIGHT)
         val reader = ReaderPreferencesRepository(store("numeric-reader.preferences_pb"))
         val repository = repository(app, reader, fonts)
+        reader.setFontWeight(1.125)
         val invalidReaderSettings = listOf(
+            JSONObject().put("font_weight", 1.25),
+            JSONObject().put("font_weight", true),
+            JSONObject().put("font_weight", JSONObject.NULL),
+            JSONObject().put("font_weight", "bad"),
+            JSONObject().put("font_weight", "Infinity"),
+            JSONObject().put("font_weight", "NaN"),
+            JSONObject().put("font_weight", "0.499"),
+            JSONObject().put("font_weight", "2.251"),
+
             JSONObject().put("font_size", 999),
             JSONObject().put("brightness", -2),
             JSONObject().put("auto_scroll_speed", 2.5),
@@ -980,6 +1017,7 @@ class SettingsBackupRepositoryTest {
                 SettingsBackupRestoreResult.Failed(SettingsBackupFailure.INVALID_ARCHIVE),
                 restore(repository, Uri.fromFile(backup)),
             )
+            assertEquals(1.125, reader.prefs.first().fontWeight)
             assertEquals(ThemeMode.LIGHT, app.settings.first().themeMode)
         }
     }
