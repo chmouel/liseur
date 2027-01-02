@@ -2128,11 +2128,14 @@ separate from translation's, moved and forgotten with server edits in
   is written the fallback prefers one at that level. Detailed prompts state
   the parsers' claim limits. Saved recaps keep their length and are
   not rewritten (no `Recaps.FORMAT` bump).
-- Chapter recaps default to the passages' language. The optional
-  `recap_instructions` setting (in the settings backup) goes only into
-  chapter recap requests, read once at the start of each chapter run. Saved
-  batches are reused only when that prompt is unchanged. Changing the
-  reader's language or style preference leaves saved recaps in place.
+- Companion answers default to the passages' language. The optional
+  `recap_instructions` setting (in the settings backup, shown as answer
+  instructions) goes into the system prompt of chapter recaps, lookups,
+  "Where was I?" and listening recaps through `CompanionPrompt.reader`.
+  Chapter runs read it once at their start, and saved batches are reused
+  only when that prompt is unchanged; the lookup and "Where was I?"
+  in-memory caches key on it. Changing the reader's language or style
+  preference leaves saved recaps in place.
 - Chapters come from the contents (`ChapterMap`), not files; parts that
   open several files contribute their entries as chapters, and deeper
   entries never split one. Titles stay on the phone. Text of uncertain
@@ -2151,8 +2154,8 @@ separate from translation's, moved and forgotten with server edits in
 - Only these go into a request body: the selected name, the numeric scope,
   app-issued refs (`S1`…), and eligible passage text. Never
   `Locator.text.before/after`, chapter titles, notes, recap prose, or the
-  model's malformed reply. Exceptions: chapter recaps include the reader's
-  optional instructions, Story's running summary
+  model's malformed reply. Exceptions: recaps, lookups, "Where was I?" and
+  listening recaps include the reader's optional instructions, Story's running summary
   (ADR-0057) sends recap summary sentences of listed chapters in `<summary
   chapter="N">` blocks, with chapter numbers only, and "Where was I?"
   (`Reimmersion`, ADR-0067) sends up to six such summaries as `C` refs plus

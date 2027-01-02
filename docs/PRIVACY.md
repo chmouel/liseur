@@ -470,9 +470,11 @@ Liseur asks it not to, and shows next to every statement the passage
 from the book it relied on, but it cannot guarantee what a model
 writes.
 
-If you enter extra instructions for chapter recaps, Liseur sends them
-to your chosen service with each part of each chapter it recaps, whether
-in the background or from Story. Settings backups include those instructions.
+If you enter answer instructions for the companion, Liseur sends them
+to your chosen service with every companion request: each part of each
+chapter it recaps, whether in the background or from Story, each name you
+look up, "Where was I?" and listening catch-up recaps. Story's "so far"
+summary does not get them. Settings backups include those instructions.
 
 Companion's Story tab, shown once a companion server is chosen, lists the
 chapters before yours with their recaps. Recapping a chapter from there,
